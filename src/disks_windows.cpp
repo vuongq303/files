@@ -1,4 +1,5 @@
 #include "recovery/disks.hpp"
+#include "windows_storage.hpp"
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -16,6 +17,7 @@
 #include <new>
 #include <stdexcept>
 #include <system_error>
+#include <utility>
 
 namespace recovery {
 namespace {
@@ -62,6 +64,18 @@ File open_existing(const wchar_t* path, DWORD access, const std::string& operati
     return File(handle);
 }
 
+Geometry checked_geometry(LONGLONG bytes, DWORD logical_sector, const std::string& device) {
+    if (bytes <= 0 || logical_sector == 0) {
+        throw std::runtime_error(device + " returned incomplete or invalid geometry");
+    }
+    const auto size = static_cast<std::uint64_t>(bytes);
+    const auto sector_size = static_cast<std::uint32_t>(logical_sector);
+    if (size % sector_size != 0) {
+        throw std::runtime_error(device + " byte length is not a multiple of its logical sector size");
+    }
+    return {size, sector_size};
+}
+
 Geometry query_geometry(HANDLE disk, const std::string& device) {
     DISK_GEOMETRY_EX result{};
     DWORD bytes_returned = 0;
@@ -71,16 +85,49 @@ Geometry query_geometry(HANDLE disk, const std::string& device) {
         throw windows_error(error, device + " IOCTL_DISK_GET_DRIVE_GEOMETRY_EX");
     }
 
-    if (bytes_returned < offsetof(DISK_GEOMETRY_EX, Data) || result.DiskSize.QuadPart <= 0 ||
-        result.Geometry.BytesPerSector == 0) {
+    if (bytes_returned < offsetof(DISK_GEOMETRY_EX, Data)) {
         throw std::runtime_error(device + " returned incomplete or invalid geometry");
     }
-    const auto size = static_cast<std::uint64_t>(result.DiskSize.QuadPart);
-    const auto sector_size = static_cast<std::uint32_t>(result.Geometry.BytesPerSector);
-    if (size % sector_size != 0) {
-        throw std::runtime_error(device + " byte length is not a multiple of its logical sector size");
+    return checked_geometry(result.DiskSize.QuadPart, result.Geometry.BytesPerSector, device);
+}
+
+DWORD query_volume_sector_size(HANDLE volume, const std::string& device) {
+    STORAGE_PROPERTY_QUERY property{};
+    property.PropertyId = StorageAccessAlignmentProperty;
+    property.QueryType = PropertyStandardQuery;
+    STORAGE_ACCESS_ALIGNMENT_DESCRIPTOR alignment{};
+    DWORD returned = 0;
+    if (::DeviceIoControl(volume, IOCTL_STORAGE_QUERY_PROPERTY, &property,
+                          static_cast<DWORD>(sizeof(property)), &alignment,
+                          static_cast<DWORD>(sizeof(alignment)), &returned, nullptr) &&
+        returned >= sizeof(alignment) && alignment.BytesPerLogicalSector != 0) {
+        return alignment.BytesPerLogicalSector;
     }
-    return {size, sector_size};
+
+    DISK_GEOMETRY geometry{};
+    if (!::DeviceIoControl(volume, IOCTL_DISK_GET_DRIVE_GEOMETRY, nullptr, 0,
+                           &geometry, static_cast<DWORD>(sizeof(geometry)), &returned, nullptr)) {
+        const auto error = ::GetLastError();
+        throw windows_error(error, device + " IOCTL_DISK_GET_DRIVE_GEOMETRY");
+    }
+    if (returned < sizeof(geometry) || geometry.BytesPerSector == 0) {
+        throw std::runtime_error(device + " returned an invalid logical sector size");
+    }
+    return geometry.BytesPerSector;
+}
+
+Geometry query_volume_geometry(HANDLE volume, const std::string& device) {
+    GET_LENGTH_INFORMATION length{};
+    DWORD returned = 0;
+    if (!::DeviceIoControl(volume, IOCTL_DISK_GET_LENGTH_INFO, nullptr, 0, &length,
+                           static_cast<DWORD>(sizeof(length)), &returned, nullptr)) {
+        const auto error = ::GetLastError();
+        throw windows_error(error, device + " IOCTL_DISK_GET_LENGTH_INFO");
+    }
+    if (returned < sizeof(length)) {
+        throw std::runtime_error(device + " returned an invalid volume length");
+    }
+    return checked_geometry(length.Length.QuadPart, query_volume_sector_size(volume, device), device);
 }
 
 std::uint32_t query_disk_number(HANDLE disk) {
@@ -130,13 +177,10 @@ std::wstring device_path(HDEVINFO devices, SP_DEVICE_INTERFACE_DATA& interface_d
     return path;
 }
 
-class PhysicalDiskReader final : public Reader {
+class WindowsBlockReader final : public Reader {
 public:
-    explicit PhysicalDiskReader(std::uint32_t number)
-        : label_("PhysicalDrive" + std::to_string(number)),
-          disk_(open_existing((L"\\\\.\\PhysicalDrive" + std::to_wstring(number)).c_str(),
-                              GENERIC_READ, label_ + " CreateFileW (read-only open)")),
-          geometry_(query_geometry(disk_.get(), label_)) {
+    WindowsBlockReader(File disk, Geometry geometry, std::string label)
+        : label_(std::move(label)), disk_(std::move(disk)), geometry_(geometry) {
         if (geometry_.sector_size != 512 && geometry_.sector_size != 4096) {
             throw std::runtime_error(label_ + " has unsupported logical sector size " +
                                      std::to_string(geometry_.sector_size));
@@ -268,7 +312,33 @@ DiskInventory list_physical_disks() {
 }
 
 std::unique_ptr<Reader> open_physical_disk(std::uint32_t number) {
-    return std::make_unique<PhysicalDiskReader>(number);
+    auto label = "PhysicalDrive" + std::to_string(number);
+    const auto path = L"\\\\.\\PhysicalDrive" + std::to_wstring(number);
+    auto disk = open_existing(path.c_str(), GENERIC_READ, label + " CreateFileW (read-only open)");
+    const auto geometry = query_geometry(disk.get(), label);
+    return std::make_unique<WindowsBlockReader>(std::move(disk), geometry, std::move(label));
+}
+
+std::unique_ptr<Reader> windows_storage::open_volume_reader(const std::filesystem::path& device,
+                                                            std::string label) {
+    auto volume = open_existing(device.c_str(), GENERIC_READ, label + " CreateFileW (read-only volume open)");
+    if (::GetFileType(volume.get()) != FILE_TYPE_DISK) {
+        throw std::runtime_error(label + " is not a block volume");
+    }
+    const auto geometry = query_volume_geometry(volume.get(), label);
+
+    // The request only relaxes filesystem boundary checks on this handle. The
+    // reader still refuses any request beyond the verified volume length.
+    DWORD returned = 0;
+    if (!::DeviceIoControl(volume.get(), FSCTL_ALLOW_EXTENDED_DASD_IO, nullptr, 0,
+                           nullptr, 0, &returned, nullptr)) {
+        const auto error = ::GetLastError();
+        if (error != ERROR_INVALID_FUNCTION && error != ERROR_NOT_SUPPORTED) {
+            throw windows_error(error, label + " FSCTL_ALLOW_EXTENDED_DASD_IO");
+        }
+    }
+
+    return std::make_unique<WindowsBlockReader>(std::move(volume), geometry, std::move(label));
 }
 
 }  // namespace recovery

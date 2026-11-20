@@ -20,3 +20,60 @@ add_test(
         "-Dworkdir=${CMAKE_CURRENT_BINARY_DIR}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cli_test.cmake"
 )
+
+add_executable(recovery_ntfs_tests ntfs_tests.cpp)
+target_link_libraries(recovery_ntfs_tests PRIVATE recovery_core)
+
+foreach(test IN ITEMS scan content damage offset session session_errors)
+    add_test(NAME unit.ntfs_${test} COMMAND recovery_ntfs_tests ${test})
+endforeach()
+
+add_test(
+    NAME integration.ntfs_cli
+    COMMAND "${CMAKE_COMMAND}"
+        "-Dcli=$<TARGET_FILE:recovery>"
+        "-Dfixture_writer=$<TARGET_FILE:recovery_ntfs_tests>"
+        "-Dworkdir=${CMAKE_CURRENT_BINARY_DIR}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/ntfs_cli_test.cmake"
+)
+
+add_executable(recovery_imaging_tests imaging_tests.cpp)
+target_link_libraries(recovery_imaging_tests PRIVATE recovery_core)
+
+foreach(test IN ITEMS copy retries resume tamper exclusive)
+    add_test(NAME unit.imaging_${test} COMMAND recovery_imaging_tests ${test})
+endforeach()
+
+add_test(
+    NAME integration.imaging_cli
+    COMMAND "${CMAKE_COMMAND}"
+        "-Dcli=$<TARGET_FILE:recovery>"
+        "-Dworkdir=${CMAKE_CURRENT_BINARY_DIR}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/imaging_cli_test.cmake"
+)
+
+foreach(test IN ITEMS prompt destination_alias)
+    add_test(
+        NAME integration.menu_${test}
+        COMMAND "${CMAKE_COMMAND}"
+            "-Dcli=$<TARGET_FILE:recovery>"
+            "-Dfixture_writer=$<TARGET_FILE:recovery_ntfs_tests>"
+            "-Dworkdir=${CMAKE_CURRENT_BINARY_DIR}"
+            "-Dcase=${test}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/menu_test.cmake"
+    )
+endforeach()
+set_tests_properties(integration.menu_destination_alias PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: unable to create destination alias")
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    find_package(Python3 QUIET COMPONENTS Interpreter)
+    if(Python3_Interpreter_FOUND)
+        add_test(
+            NAME integration.menu_recovery
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/menu_recovery_test.py"
+                "$<TARGET_FILE:recovery>" "$<TARGET_FILE:recovery_ntfs_tests>"
+                "${CMAKE_CURRENT_BINARY_DIR}"
+        )
+        set_tests_properties(integration.menu_recovery PROPERTIES SKIP_RETURN_CODE 77)
+    endif()
+endif()

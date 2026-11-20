@@ -297,7 +297,21 @@ void test_image_readers()
     unchanged.read(reinterpret_cast<char*>(actual.data()), static_cast<std::streamsize>(actual.size()));
     require(unchanged && content == actual, "RAW input changed during reading");
 
-#ifndef _WIN32
+#ifdef _WIN32
+    auto absolute_image = fs::absolute(image).make_preferred().native();
+    if (!absolute_image.starts_with(LR"(\\?\)")) {
+        if (absolute_image.starts_with(LR"(\\)")) {
+            absolute_image = LR"(\\?\UNC\)" + absolute_image.substr(2);
+        } else {
+            absolute_image = LR"(\\?\)" + absolute_image;
+        }
+    }
+    ImageReader extended_reader(fs::path(absolute_image), 4096);
+    std::array<std::byte, 13> tail{};
+    extended_reader.read(content.size() - tail.size(), tail);
+    require(std::ranges::equal(tail, ConstBytes(content).last(tail.size())),
+            "RAW reader rejected or misread a Windows extended filesystem path");
+#else
     // Reproduce an underlying short read after the reader has captured the file size.
     const auto truncated = directory / "short-read.raw";
     write_file(truncated, content);

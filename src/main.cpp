@@ -1,3 +1,5 @@
+#include "cli.hpp"
+
 #include "recovery/partitions.hpp"
 #include "recovery/reader.hpp"
 
@@ -8,7 +10,6 @@
 
 #include <algorithm>
 #include <atomic>
-#include <charconv>
 #include <csignal>
 #include <filesystem>
 #include <iostream>
@@ -17,8 +18,6 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
-#include <system_error>
-#include <utility>
 #include <vector>
 
 namespace {
@@ -29,11 +28,6 @@ constexpr int interrupted = 130;
 
 std::atomic<bool> stop_requested{false};
 static_assert(decltype(stop_requested)::is_always_lock_free);
-
-class Cancelled final : public std::exception {};
-class UsageError final : public std::runtime_error {
-    using std::runtime_error::runtime_error;
-};
 
 #ifdef _WIN32
 BOOL WINAPI request_stop(DWORD event)
@@ -51,38 +45,16 @@ void request_stop(int)
 }
 #endif
 
+} // namespace
+
+namespace recovery::cli {
+
 void check_cancelled()
 {
     if (stop_requested.load(std::memory_order_relaxed)) {
         throw Cancelled{};
     }
 }
-
-class CancellableReader final : public recovery::Reader {
-public:
-    explicit CancellableReader(std::unique_ptr<recovery::Reader> reader)
-        : reader_(std::move(reader)) {}
-
-    std::uint64_t size() const noexcept override { return reader_->size(); }
-    std::uint32_t sector_size() const noexcept override { return reader_->sector_size(); }
-
-    void read(std::uint64_t offset, std::span<std::byte> data) override
-    {
-        check_cancelled();
-        reader_->read(offset, data);
-    }
-
-private:
-    std::unique_ptr<recovery::Reader> reader_;
-};
-
-struct Options {
-    std::optional<std::filesystem::path> image;
-    std::optional<std::uint32_t> disk;
-    std::optional<std::uint32_t> sector_size;
-    std::optional<std::uint64_t> lba;
-    std::optional<std::uint64_t> count;
-};
 
 std::string safe_text(std::string_view input)
 {
@@ -94,6 +66,50 @@ std::string safe_text(std::string_view input)
     }
     return result;
 }
+
+bool safe_basename(std::string_view name)
+{
+    if (name.empty() || name.size() > 240 || name.front() == '.' || name.back() == '.'
+        || name.back() == ' ' || name.find_first_of("<>:\"/\\|?*") != std::string_view::npos
+        || safe_text(name) != name) {
+        return false;
+    }
+    std::string stem(name.substr(0, name.find('.')));
+    while (!stem.empty() && stem.back() == ' ') {
+        stem.pop_back();
+    }
+    for (auto& character : stem) {
+        if (character >= 'a' && character <= 'z') {
+            character = static_cast<char>(character - 'a' + 'A');
+        }
+    }
+    if (stem == "CON" || stem == "PRN" || stem == "AUX" || stem == "NUL"
+        || stem == "CONIN$" || stem == "CONOUT$") {
+        return false;
+    }
+    if (stem.starts_with("COM") || stem.starts_with("LPT")) {
+        const auto suffix = std::string_view(stem).substr(3);
+        if ((suffix.size() == 1 && suffix.front() >= '0' && suffix.front() <= '9')
+            || suffix == "\xc2\xb9" || suffix == "\xc2\xb2" || suffix == "\xc2\xb3") {
+            return false;
+        }
+    }
+    return true;
+}
+
+} // namespace recovery::cli
+
+namespace {
+
+using namespace recovery::cli;
+
+struct Options {
+    std::optional<std::filesystem::path> image;
+    std::optional<std::uint32_t> disk;
+    std::optional<std::uint32_t> sector_size;
+    std::optional<std::uint64_t> lba;
+    std::optional<std::uint64_t> count;
+};
 
 void print_help(std::string_view command = {})
 {
@@ -108,22 +124,10 @@ void print_help(std::string_view command = {})
                      " --lba LBA [--count SECTORS]\n"
                      "Print the requested sectors in hex. The default count is 1.\n";
     } else {
-        std::cout << "Advanced Recovery CLI 0.1.0\n"
-                     "Usage: recovery <disks|partitions|read> [options]\n"
+        std::cout << "Advanced Recovery CLI " RECOVERY_VERSION "\n"
+                     "Usage: recovery <disks|partitions|read|image|scan|recover|verify|report> [options]\n"
                      "Run recovery <command> --help for details.\n";
     }
-}
-
-template<class Number>
-Number parse_number(std::string_view flag, std::string_view argument)
-{
-    Number number{};
-    const auto end = argument.data() + argument.size();
-    const auto result = std::from_chars(argument.data(), end, number);
-    if (result.ec != std::errc{} || result.ptr != end) {
-        throw UsageError(std::string(flag) + " expects an unsigned decimal integer in range.");
-    }
-    return number;
 }
 
 Options parse_options(std::span<const std::string> arguments, bool reading)
@@ -141,7 +145,7 @@ Options parse_options(std::span<const std::string> arguments, bool reading)
 
         if (flag == "--image" && !options.image) {
             const auto& path = get_value();
-            options.image = std::filesystem::path(std::u8string(path.begin(), path.end()));
+            options.image = utf8_path(path);
         } else if (flag == "--disk" && !options.disk) {
             options.disk = parse_number<std::uint32_t>(flag, get_value());
         } else if (flag == "--sector-size" && !options.sector_size) {
@@ -290,13 +294,30 @@ int show_sectors(recovery::Reader& reader, std::uint64_t lba, std::uint64_t coun
 
 int run(std::span<const std::string> arguments)
 {
-    if (arguments.empty() || (arguments.size() == 1 && arguments.front() == "--help")) {
+    if (arguments.empty()) {
+        return run_menu();
+    }
+    if (arguments.size() == 1 && arguments.front() == "--help") {
         print_help();
         return 0;
     }
 
     const auto& command = arguments.front();
     const auto options = arguments.subspan(1);
+    if (command == "image") {
+        if (options.size() == 1 && options.front() == "--help") {
+            print_image_help();
+            return 0;
+        }
+        return run_image_command(options);
+    }
+    if (is_ntfs_command(command)) {
+        if (options.size() == 1 && options.front() == "--help") {
+            print_ntfs_help(command);
+            return 0;
+        }
+        return run_ntfs_command(command, options);
+    }
     if (command != "disks" && command != "partitions" && command != "read") {
         throw UsageError("Unknown command: " + safe_text(command) + ".");
     }

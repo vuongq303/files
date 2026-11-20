@@ -4,6 +4,7 @@
 #include <limits>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <system_error>
 
 namespace recovery {
@@ -19,8 +20,19 @@ ImageReader::ImageReader(const std::filesystem::path& path, std::uint32_t sector
     // Require a filesystem path here. Physical drives have a separate entry point.
     auto native = path.native();
     std::replace(native.begin(), native.end(), L'/', L'\\');
-    if (native.starts_with(LR"(\\.\)") || native.starts_with(LR"(\\?\)") ||
-        native.starts_with(LR"(\??\)")) {
+    bool is_extended_file_path = false;
+    if (native.starts_with(LR"(\\?\)")) {
+        const auto extended = std::wstring_view(native).substr(4);
+        const bool drive_letter = !extended.empty() &&
+            ((extended[0] >= L'A' && extended[0] <= L'Z') || (extended[0] >= L'a' && extended[0] <= L'z'));
+        const bool rooted_drive = extended.size() >= 3 && drive_letter &&
+            extended[1] == L':' && extended[2] == L'\\';
+        const bool rooted_volume = extended.starts_with(L"Volume{") && extended.size() >= 45 &&
+            extended[43] == L'}' && extended[44] == L'\\';
+        is_extended_file_path = rooted_drive || rooted_volume || extended.starts_with(LR"(UNC\)");
+    }
+    if (native.starts_with(LR"(\\.\)") || native.starts_with(LR"(\??\)") ||
+        (native.starts_with(LR"(\\?\)") && !is_extended_file_path)) {
         throw std::invalid_argument("Use a regular filesystem path for a RAW image.");
     }
 #endif
