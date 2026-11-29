@@ -23,7 +23,7 @@ public final class RoyalCastleSmoke {
     private record CastleFixture(CityLayout layout, MedievalCityPiece.Columns column,
                                  MedievalCityPiece.Palette palette) {}
 
-    private static CastleFixture build(GameTestHelper test, boolean twoStories) {
+    private static CastleFixture build(GameTestHelper test, int version) {
         ServerLevel level = test.getLevel();
         BlockPos center = test.absolutePos(new BlockPos(27, 10, 55));
         var scale = KingdomOptions.Scale.SMALL;
@@ -41,15 +41,19 @@ public final class RoyalCastleSmoke {
         data.putInt("Width", layout.width());
         data.putString("Scale", scale.name());
         data.putInt("LayoutVersion", 2);
+        if (version > 1) data.putInt("CastleVersion", version);
         data.putIntArray("Grades", new int[9]);
-        var piece = new MedievalCityPiece(StructurePieceSerializationContext.fromLevel(level), data);
+        var context = StructurePieceSerializationContext.fromLevel(level);
+        var piece = new MedievalCityPiece(context, data);
+        int savedVersion = piece.createTag(context).getIntOr("CastleVersion", -1);
+        test.assertValueEqual(savedVersion, version, "The castle geometry version persists in native structure data");
         var column = piece.new Columns(level, List.of());
         var palette = MedievalCityPiece.Palette.forProvince("desert");
         for (int x = -24; x <= 24; x++) {
             for (int z = -52; z <= 6; z++) {
                 column.x = center.getX() + x;
                 column.z = center.getZ() + z;
-                RoyalCastle.place(column, layout, palette, 8, twoStories);
+                RoyalCastle.place(column, layout, palette, 8, savedVersion);
             }
         }
         return new CastleFixture(layout, column, palette);
@@ -57,7 +61,7 @@ public final class RoyalCastleSmoke {
 
     @GameTest(structure = "kingdoms_game_test:royal_castle_arena", maxTicks = 120)
     public void royalRoomsStairsAndTreasure(GameTestHelper test) {
-        var fixture = build(test, true);
+        var fixture = build(test, RoyalCastle.ORNATE_VERSION);
         var level = test.getLevel();
         var layout = fixture.layout();
         var center = layout.center();
@@ -84,9 +88,23 @@ public final class RoyalCastleSmoke {
                         && level.getBlockState(center.offset(2, 8, -20)).is(Blocks.OCHRE_FROGLIGHT),
                 "The main flat paths have inset lighting on both floors");
         test.assertTrue(level.getBlockState(center.offset(15, 11, -35)).isAir()
-                        && level.getBlockState(center.offset(22, 18, -12)).is(Blocks.CUT_SANDSTONE)
-                        && level.getBlockState(center.offset(0, 24, -30)).isAir(),
-                "The two-story version removes the upper stairway, closes the tower roof and lowers the ridge");
+                        && level.getBlockState(center.offset(0, 16, -28)).is(Blocks.BIRCH_PLANKS)
+                        && level.getBlockState(center.offset(0, 26, -30)).isAir(),
+                "The new roof caps the two-story palace without adding an accessible floor");
+        test.assertTrue(level.getBlockState(center.offset(18, 13, -31)).isAir()
+                        && level.getBlockState(center.offset(18, 13, -32)).is(Blocks.CUT_SANDSTONE)
+                        && level.getBlockState(center.offset(17, 13, -31)).is(Blocks.STAINED_GLASS.orange()),
+                "A recessed window has a narrower arched top and glazing behind the facade");
+        test.assertTrue(level.getBlockState(center.offset(-16, 17, -30)).is(Blocks.SMOOTH_SANDSTONE_STAIRS)
+                        && level.getBlockState(center.offset(0, 8, -5)).is(Blocks.SMOOTH_SANDSTONE_SLAB)
+                        && level.getBlockState(center.offset(22, 26, -12)).is(Blocks.SMOOTH_SANDSTONE_STAIRS)
+                        && level.getBlockState(center.offset(19, 28, -12)).is(Blocks.CUT_SANDSTONE)
+                        && level.getBlockState(center.offset(20, 33, -12)).is(Blocks.WOOL.orange()),
+                "The process builds the sloping roof, balcony lip, tiered tower dome and physical banner");
+        test.assertTrue(level.getBlockState(center.offset(-11, 12, -44)).is(Blocks.WOOL.orange())
+                        && level.getBlockState(center.offset(11, 9, -44)).is(Blocks.CARTOGRAPHY_TABLE)
+                        && level.getBlockState(center.offset(0, -8, -46)).is(Blocks.GILDED_BLACKSTONE),
+                "The king's canopy, dedicated map room and gilded vault have actual decorative fixtures");
 
         var lootKinds = new HashSet<String>();
         int count = 0;
@@ -107,7 +125,7 @@ public final class RoyalCastleSmoke {
         test.assertTrue(!chest.isEmpty(), "An heirloom loot table generates items");
         fixture.column().x = chestPosition.getX();
         fixture.column().z = chestPosition.getZ();
-        RoyalCastle.place(fixture.column(), layout, fixture.palette(), 8, true);
+        RoyalCastle.place(fixture.column(), layout, fixture.palette(), 8, RoyalCastle.ORNATE_VERSION);
         test.assertTrue(level.getBlockEntity(chestPosition) == chest && chest.getLootTable() == null,
                 "Reprocessing the column preserves an already opened chest");
         test.assertTrue(level.getBlockState(center.offset(6, -2, -42)).is(Blocks.LANTERN),
@@ -121,12 +139,13 @@ public final class RoyalCastleSmoke {
                 center.offset(12, -8, -32), center.offset(0, -8, -32));
         assertPath(test, center.offset(12, -8, -32), center.offset(12, 0, -23));
         assertRoute(test, layout.throne(), center.offset(-9, 9, -35), center.offset(-12, 9, -43));
+        assertRoute(test, layout.throne(), center.offset(10, 9, -37), center.offset(9, 9, -42));
         test.succeed();
     }
 
     @GameTest(structure = "kingdoms_game_test:royal_castle_arena", maxTicks = 120)
     public void originalPalaceRemainsAvailableForSavedPieces(GameTestHelper test) {
-        var center = build(test, false).layout().center();
+        var center = build(test, 1).layout().center();
         var level = test.getLevel();
         test.assertTrue(level.getBlockState(center.offset(-8, 17, -44)).is(Blocks.BED.orange())
                         && level.getBlockState(center.offset(0, 25, -33)).is(Blocks.CARTOGRAPHY_TABLE),
@@ -137,6 +156,20 @@ public final class RoyalCastleSmoke {
                 "The original tower decks keep their ladder access");
         assertPath(test, center.offset(15, 9, -37), center.offset(15, 17, -28));
         assertPath(test, center.offset(12, 17, -27), center.offset(12, 25, -36));
+        test.succeed();
+    }
+
+    @GameTest(structure = "kingdoms_game_test:royal_castle_arena", maxTicks = 120)
+    public void firstTwoStoryPalaceKeepsItsOriginalSilhouette(GameTestHelper test) {
+        var center = build(test, 2).layout().center();
+        var level = test.getLevel();
+        test.assertTrue(level.getBlockState(center.offset(22, 18, -12)).is(Blocks.CUT_SANDSTONE)
+                        && level.getBlockState(center.offset(22, 26, -12)).isAir()
+                        && level.getBlockState(center.offset(0, 22, -31)).is(Blocks.CUT_SANDSTONE)
+                        && level.getBlockState(center.offset(0, 24, -31)).isAir(),
+                "The saved version-2 castle retains its original deck and lower roof profile");
+        assertWalkable(test, center.offset(0, 9, -8));
+        assertPath(test, center.offset(-10, 0, -15), center.offset(-10, 9, -25));
         test.succeed();
     }
 

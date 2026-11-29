@@ -1,0 +1,12 @@
+Kiểm thử nâng cấp tuyến tuần tra từ 2.5.0 lên 2.5.1
+
+Tệp phát hành kingdoms-of-minecraft-fabric-26.3-2.5.1.jar
+SHA-256 65f09cac46a5155e49764620eb96c1e78042e1b12c59a7b78670879f9ba80b9f
+
+Chạy bản sao thế giới 2.5.0 trên dedicated server Minecraft 26.3, Fabric Loader 0.20.1 và Java 25. Thành phố đồng bằng rộng 256 khối ở seed 42, tâm (496, 77, −752). Máy chủ chỉ lắng nghe trên loopback. Tải tạm 10 chunk quanh lính tường rồi 16 chunk quanh lính nội thành. Đọc vị trí theo UUID bằng lệnh data get entity, bỏ tải tạm, lưu thế giới rồi dừng máy chủ bằng lệnh stop.
+
+- Lính tường af51c607-53b0-3c2b-88d3-60d5b4403658 đi từ (X 440,63 / Y 90,00 / Z −878,48) tới (X 450,22 / Y 90,00 / Z −877,50). Tất cả tám lần đo đều ở Y=90. Tuyến lưu trong 2.5.0 kết thúc ở X=446.
+- Lính nội thành f32d9bad-1678-36d2-a1ed-faee2ecd733f đi từ (X 496,92 / Y 88,00 / Z −656,16) tới (X 496,54 / Y 88,00 / Z −649,57). Ba mốc tuần tra lưu trong 2.5.0 đều ở Z=−656.
+- Sau khi lưu, cả 20 lính tường và 20 lính nội thành giữ nguyên UUID, vai trò và chốt lưu. Danh sách 133 thực thể đã lưu vẫn khớp. Chín trạng thái khối kiểm tra của lâu đài và cổng, tám bản ghi rương kho báu, dữ liệu cổng, các mốc công trình và phiên bản bố cục đều giữ nguyên.
+
+Phạm vi quan sát di chuyển gồm một lính mỗi nhóm. Đối chiếu lưu trữ bao gồm đủ 40 lính và các điểm công trình nêu trên.

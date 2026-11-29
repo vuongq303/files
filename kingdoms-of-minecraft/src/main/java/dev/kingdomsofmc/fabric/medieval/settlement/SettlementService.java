@@ -474,6 +474,35 @@ public final class SettlementService implements GolemSupport {
         return post.distSqr(site.formation.isPresent() ? gate.atY(post.getY()) : gate) <= 16 * 16;
     }
 
+    /** Supply generated routes without changing the captain's saved post or the assignment format. */
+    public VillageDefense.GeneratedPatrol generatedPatrol(Villager guard, VillageDefense.Assignment assignment) {
+        if (assignment.patrol().isEmpty()) return null;
+        boolean wall = assignment.kind() == PostKind.WALL;
+        if (!wall && assignment.kind() != PostKind.SQUARE) return null;
+        UUID id = guard.getUUID();
+        Site site = members.get(id);
+        if (site == null || site.city == null || site.formation.isEmpty() || !site.id.equals(assignment.settlement())
+                || !site.dimension.equals(guard.level().dimension().identifier())) return null;
+        Unit unit = site.units.get(id);
+        if (unit == null || unit.dead() || !unit.duty().military() || unit.post().filter(assignment.station()::equals).isEmpty()) {
+            return null;
+        }
+        // The founding keys still identify every previous patrol member, including saved 2.4/2.5 garrisons.
+        int count = wall ? CityPopulation.WALL_GUARDS : CityPopulation.INNER_GUARDS;
+        for (int slot = 0; slot < count; slot++) {
+            if (!id.equals(cityFounder(site, CityPopulation.formationKey(wall ? "wall" : "inner", slot)))) continue;
+            return wall
+                    ? new VillageDefense.GeneratedPatrol(CityFortifications.wallCircuit(site.city), true,
+                            CityFortifications.wallAccess(site.city))
+                    : new VillageDefense.GeneratedPatrol(site.city.innerPatrol(slot), false, List.of());
+        }
+        return null;
+    }
+
+    private static UUID cityFounder(Site site, String key) {
+        return deterministic(site.id + ":city_founder:" + key);
+    }
+
     /** Mirror the old founded post in a natural gate's separate staffing or prior-duty record. */
     public BlockPos migrateExteriorGatePost(ServerLevel level, UUID siteId, UUID guardId, BlockPos savedPost) {
         Site site = members.get(guardId);
@@ -895,7 +924,7 @@ public final class SettlementService implements GolemSupport {
                 .map(realm -> Kingdoms.MAX_CITIZENS - realm.citizens().size()).orElse(0));
         while (attempts-- > 0 && spawned < SPAWNS_PER_SITE_UPDATE && !orders.isEmpty()) {
             var order = orders.removeFirst();
-            UUID id = deterministic(site.id + ":city_founder:" + order.key());
+            UUID id = cityFounder(site, order.key());
             if (site.units.containsKey(id)) continue;
             if (order.duty() != Duty.GOLEM && vacantPlaces <= 0) {
                 orders.addLast(order);

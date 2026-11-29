@@ -98,4 +98,49 @@ public final class CityFootprintSmoke {
         }
         helper.succeed();
     }
+
+    @GameTest(structure = "kingdoms_game_test:castle_arena")
+    public void fivePatrolSquadsCoverTheRoadNetwork(GameTestHelper helper) {
+        var center = new BlockPos(-448, 67, 544);
+        for (int width : new int[]{192, 224, 256, 288, 384, 512, 640}) {
+            var layout = new CityLayout(center, width, KingdomOptions.Scale.MEDIUM, true);
+            var coverage = new HashSet<BlockPos>();
+            var squadRoutes = new HashSet<Set<BlockPos>>();
+            var firstPosts = new HashSet<BlockPos>();
+            for (int index = 0; index < 20; index++) {
+                var route = layout.innerPatrol(index);
+                helper.assertTrue(route.size() > 12, "Each street patrol covers several city blocks");
+                helper.assertTrue(firstPosts.add(route.getFirst()), "Each patrol member starts at its own post");
+                if (index % 4 == 0) squadRoutes.add(Set.copyOf(route));
+                for (int point = 0; point < route.size(); point++) {
+                    var from = route.get(point);
+                    var to = route.get((point + 1) % route.size());
+                    helper.assertTrue(layout.contains(from.getX(), from.getZ(), 0) && from.getY() == center.getY(),
+                            "Patrol addresses stay on the city's street plane");
+                    int dx = Math.abs(from.getX() - to.getX());
+                    int dz = Math.abs(from.getZ() - to.getZ());
+                    helper.assertTrue((dx == 0) != (dz == 0) && dx + dz <= 8,
+                            "The street walk remains connected, including the last leg back to its start");
+                }
+                coverage.addAll(route);
+            }
+            helper.assertValueEqual(squadRoutes.size(), 5, "The five patrol squads have distinct circuits");
+            helper.assertTrue(coverage.contains(center.south(5))
+                            && coverage.contains(new BlockPos(center.getX(), center.getY(), layout.maxZ() - 20)),
+                    "The patrol network reaches the royal forecourt and main gate avenue");
+            for (int x : new int[]{layout.minX() + 31, layout.maxX() - 32}) {
+                for (int z : new int[]{layout.minZ() + 31, layout.maxZ() - 32}) {
+                    helper.assertTrue(coverage.contains(new BlockPos(x, center.getY(), z)),
+                            "Patrols reach the outer street junctions in every quarter");
+                }
+            }
+            for (var plot : layout.professionSites()) {
+                BlockPos entrance = plot.entrance(center.getY());
+                helper.assertTrue(coverage.stream().anyMatch(point -> Math.abs(point.getX() - entrance.getX()) <= CityLayout.PLOT_SIZE
+                                && Math.abs(point.getZ() - entrance.getZ()) <= CityLayout.PLOT_SIZE),
+                        "Every profession district has a patrol street within one block of buildings");
+            }
+        }
+        helper.succeed();
+    }
 }

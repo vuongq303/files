@@ -1,5 +1,19 @@
 # Báo cáo kiểm thử
 
+## Fabric 2.5.1 cho Minecraft Java 26.3
+
+**56/56 GameTest đạt** trên Minecraft Java 26.3 bằng JAR có SHA-256 `65f09cac46a5155e49764620eb96c1e78042e1b12c59a7b78670879f9ba80b9f`. Bộ thử chạy riêng cạnh JAR phát hành. Ca tuần tra đối chiếu năm tuyến nội thành, UUID của 20 lính trên tường và 20 lính nội thành, các đoạn qua góc, tháp và cổng, xử lý vật cản và tiếp tục tuần tra sau giao tranh. Ca cung điện kiểm tra phiên bản mới và hình học của các phiên bản đã lưu. [XML GameTest](docs/test-reports/2.5.1/packaged-gametest.xml)
+
+Máy khách Java 26.3 với Loader 0.20.0 kết nối máy chủ Dedicated Loader 0.20.1 qua localhost. Cả hai dùng đúng JAR phát hành và mở lại thành đầm lầy seed 42 do bản tích hợp tạo. Các lớp sinh công trình của hai bản khớp từng byte. Ảnh ghi lại mái vòm, đại sảnh, phòng ngai, phòng ngủ, phòng bản đồ và kho báu. Máy chủ lưu thế giới và cả hai tiến trình thoát mã 0. [Cung điện](docs/test-reports/2.5.1/palace-domes.png) · [Đại sảnh](docs/test-reports/2.5.1/palace-hall.png) · [Phòng ngai](docs/test-reports/2.5.1/palace-throne.png) · [Phòng ngủ](docs/test-reports/2.5.1/royal-bedroom.png) · [Phòng bản đồ](docs/test-reports/2.5.1/royal-map-room.png) · [Kho báu](docs/test-reports/2.5.1/royal-vault.png)
+
+Trong cùng phiên, năm mẫu vị trí của một lính tường giữ nguyên Y 84 và có Z giảm từ 47,84 xuống −14,73 sau 12 giây, dọc tường phía tây. Máy chủ chỉ đọc tọa độ của lính. [Nhật ký máy chủ và máy khách](docs/test-reports/2.5.1/release-palace-and-patrol.txt)
+
+Trong phép thử hình học riêng, bộ tìm đường Minecraft đi được cả 128 đoạn liền nhau của vòng tường 256 × 256 block, kể cả đoạn khép vòng. 1.004 ô đi bộ có nền đỡ và chỗ trống, với đường đi giữ nguyên độ cao trên tường. Ba ca thử cung điện riêng xác nhận nội thất, lối đi giữa các tầng và phiên bản kiến trúc cũ. [Vòng tường](docs/test-reports/2.5.1/full-wall-loop.xml) · [Cung điện](docs/test-reports/2.5.1/palace-focused.xml)
+
+Trên bản sao thế giới 2.5.0, máy chủ dùng JAR bàn giao ghi vị trí của cùng một lính tường di chuyển theo trục X từ 440,63 đến 450,22 ở Y 90. Lính nội thành giữ nguyên UUID và đi theo tuyến mới. Bản lưu sau kiểm tra giữ 40 UUID lính, 133 hồ sơ thực thể, tám rương và các block lâu đài, cổng đã đối chiếu. [Kiểm tra nâng cấp](docs/test-reports/2.5.1/legacy-patrol-upgrade.txt)
+
+Phép thử đồ họa dùng một máy khách trên Linux và máy chủ localhost. Phép đo đường đi tập trung vào seed 42, cùng bộ thử tự động kiểm tra tuyến và tình huống giao tranh.
+
 ## Fabric 2.5.0 cho Minecraft Java 26.3
 
 **52/52 GameTest đạt** trên Minecraft Java 26.3 với Fabric Loader 0.20.0. Bộ kiểm thử chạy riêng bên cạnh đúng JAR phát hành. Các ca kiểm tra Zombie xuất hiện ban đêm, tử vong ngay tick đầu dưới nắng trực tiếp, đồn trú chờ đến đêm, cầu thang và kho báu lâu đài, chế tạo và đặt cổng, HP dùng chung, dựng lại cổng, quyền cướp kho, cùng việc kiểm tra lại rương đôi và xe mỏ có kho khi cổng được dựng lại. [XML GameTest](docs/test-reports/2.5.0/packaged-gametest.xml)

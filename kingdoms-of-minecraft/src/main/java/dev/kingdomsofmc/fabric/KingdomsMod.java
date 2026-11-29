@@ -71,7 +71,11 @@ public final class KingdomsMod implements ModInitializer {
         });
         Castles.registerWorldgen(() -> Settings.current().castles());
         MedievalVillageWorld.register();
-        VillageDefense.register(this::trainedRole);
+        VillageDefense.register(this::trainedRole, (villager, assignment) -> {
+            if (!(villager.level() instanceof ServerLevel level)) return null;
+            var running = active(level.getServer());
+            return running == null ? null : running.settlements.generatedPatrol(villager, assignment);
+        });
         GolemController.register(() -> Settings.current().golems(), server ->
                 session != null && session.server == server ? session.settlements : GolemSupport.NONE);
 

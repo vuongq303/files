@@ -1,5 +1,13 @@
 # Báo cáo nâng cấp dữ liệu
 
+## Từ 2.5.0 lên 2.5.1
+
+Cung điện bắt đầu sinh trong bản này dùng `CastleVersion=3`. Hai phiên bản thiết kế đã lưu tiếp tục được dùng để hoàn thiện phần công trình còn nằm ở chunk chưa sinh. UUID vua, chốt hoàng gia và dữ liệu rương dùng cùng định dạng.
+
+Lính tuần tra tự sinh của thành hiện đại dùng lại UUID và chốt đã lưu để nhận tuyến nội thành hoặc tuyến trên tường. Tuyến dài được tính khi chơi. Chốt chỉ huy do người chơi đặt vẫn được đọc theo cấu hình đã lưu.
+
+Một bản sao thế giới đã lưu bằng 2.5.0 mở và lưu lại được trên Dedicated Server 2.5.1. Cả 20 UUID lính tường và 20 UUID lính nội thành cùng chốt đã lưu đều khớp. Hai lính được theo dõi đã đi qua giới hạn tuyến cũ. Các điểm đối chiếu của lâu đài, rương kho báu và dữ liệu người chơi vẫn khớp. [Kiểm tra nâng cấp bằng JAR bàn giao](docs/test-reports/2.5.1/legacy-patrol-upgrade.txt)
+
 ## Từ 2.4.0 lên 2.5.0
 
 Thiết kế lâu đài hai tầng nổi và một tầng hầm áp dụng cho những thành bắt đầu sinh từ 2.5.0. Các cấu trúc đã lưu từ 2.4.0 tiếp tục dùng bản thiết kế cũ ngay cả khi một phần của chúng còn nằm trong chunk chưa sinh. Rương và nội dung đã lưu vẫn dùng dữ liệu container của Minecraft.

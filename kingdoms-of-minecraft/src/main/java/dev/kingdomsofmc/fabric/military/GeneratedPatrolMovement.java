@@ -1,0 +1,247 @@
+package dev.kingdomsofmc.fabric.military;
+
+import dev.kingdomsofmc.fabric.military.VillageDefense.GeneratedPatrol;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.phys.Vec3;
+
+/** Runtime cursor and bounded path recovery for one generated soldier. */
+final class GeneratedPatrolMovement {
+    private static final double ARRIVAL_RADIUS_SQUARED = 2.25;
+    private static final int STEP_RETRY = 12;
+    private static final int NO_PROGRESS = 50;
+    private static final int PARTIAL_JOIN_DISTANCE = 12;
+    private static final int SHORT_HOP = 20;
+
+    private final GeneratedPatrol route;
+    private final int minX;
+    private final int maxX;
+    private final int minZ;
+    private final int maxZ;
+    private final int deckY;
+    private int index;
+    private int direction = 1;
+    private int previousIndex = -1;
+    private BlockPos anchor;
+    private BlockPos destination;
+    private Path path;
+    private int destinationIndex;
+    private long nextAttempt;
+    private long lastProgress;
+    private long avoidUntil;
+    private int obstructedWaypoint = -1;
+    private Vec3 lastPosition;
+    private boolean onDeck;
+
+    GeneratedPatrolMovement(GeneratedPatrol route, Villager guard) {
+        this.route = route;
+        minX = route.points().stream().mapToInt(BlockPos::getX).min().orElseThrow();
+        maxX = route.points().stream().mapToInt(BlockPos::getX).max().orElseThrow();
+        minZ = route.points().stream().mapToInt(BlockPos::getZ).min().orElseThrow();
+        maxZ = route.points().stream().mapToInt(BlockPos::getZ).max().orElseThrow();
+        deckY = route.points().getFirst().getY();
+        index = nearest(guard.blockPosition());
+        onDeck = !route.wall() || onDeck(guard.blockPosition());
+        anchor = route.wall() ? route.points().get(index) : guard.blockPosition();
+    }
+
+    BlockPos anchor() { return anchor; }
+    boolean wall() { return route.wall(); }
+
+    boolean onDeck(BlockPos position) {
+        if (position.getY() != deckY) return false;
+        int x = position.getX();
+        int z = position.getZ();
+        if (x < minX - 2 || x > maxX + 2 || z < minZ - 2 || z > maxZ + 2) return false;
+        return Math.abs(x - minX) <= 2 || Math.abs(x - maxX) <= 2
+                || Math.abs(z - minZ) <= 2 || Math.abs(z - maxZ) <= 2;
+    }
+
+    boolean mayFightFrom(BlockPos position) { return !route.wall() || onDeck(position); }
+
+    boolean safeDeck(ServerLevel level, BlockPos position) { return onDeck(position) && standable(level, position); }
+
+    void pause() {
+        path = null;
+        destination = null;
+    }
+
+    void tick(ServerLevel level, Villager guard, long now, float speed) {
+        boolean reachedDeck = !route.wall() || onDeck(guard.blockPosition());
+        if (reachedDeck != onDeck) {
+            pause();
+            GuardCombat.stopMovement(guard);
+            onDeck = reachedDeck;
+            nextAttempt = now;
+            if (onDeck) {
+                index = nearest(guard.blockPosition());
+                previousIndex = -1;
+                anchor = route.points().get(index);
+            }
+        }
+
+        if (destination != null) {
+            if (near(guard, destination)) {
+                var finished = destination;
+                int finishedIndex = destinationIndex;
+                pause();
+                GuardCombat.stopMovement(guard);
+                if (finishedIndex >= 0) {
+                    anchor = finished;
+                    previousIndex = finishedIndex;
+                    index = wrap(finishedIndex + direction);
+                } else if (!route.wall()) {
+                    anchor = finished;
+                }
+                nextAttempt = now + 3 + Math.floorMod(guard.getUUID().hashCode(), 5);
+                return;
+            }
+            if (guard.position().distanceToSqr(lastPosition) > 0.16) {
+                lastPosition = guard.position();
+                lastProgress = now;
+            }
+            var navigation = guard.getNavigation();
+            if (navigation.getPath() == path) {
+                if (!navigation.isDone() && now - lastProgress < NO_PROGRESS) return;
+                obstructedWaypoint = destinationIndex;
+                avoidUntil = now + NO_PROGRESS;
+            }
+            pause();
+            GuardCombat.stopMovement(guard);
+        }
+
+        if (now < nextAttempt) return;
+        nextAttempt = now + STEP_RETRY;
+        if (!onDeck) {
+            climb(level, guard, now, speed);
+            return;
+        }
+        if (walk(level, guard, index, now, speed)) return;
+        int alternate = wrap(index + direction);
+        if (guard.blockPosition().distManhattan(route.points().get(alternate).atY(guard.blockPosition().getY())) <= SHORT_HOP
+                && walk(level, guard, alternate, now, speed)) return;
+
+        // A blocked or unloaded leg turns the soldier back along the same circuit.
+        if (previousIndex >= 0) {
+            direction = -direction;
+            index = wrap(previousIndex + direction);
+            walk(level, guard, index, now, speed);
+        } else {
+            walk(level, guard, wrap(index - direction), now, speed);
+        }
+    }
+
+    private boolean walk(ServerLevel level, Villager guard, int waypoint, long now, float speed) {
+        if (waypoint == obstructedWaypoint && now < avoidUntil) return false;
+        BlockPos point = route.points().get(waypoint);
+        if (!level.hasChunkAt(point)) return false;
+        BlockPos goal = route.wall() ? point : point.atY(level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+                point.getX(), point.getZ()));
+        if (!standable(level, goal)) return false;
+        if (near(guard, goal)) {
+            anchor = goal;
+            previousIndex = waypoint;
+            index = wrap(waypoint + direction);
+            nextAttempt = now + 3 + Math.floorMod(guard.getUUID().hashCode(), 5);
+            return true;
+        }
+        return beginPath(level, guard, goal, waypoint, now, speed, route.wall(),
+                !route.wall() && previousIndex < 0);
+    }
+
+    private void climb(ServerLevel level, Villager guard, long now, float speed) {
+        var stairs = route.stairs();
+        if (stairs.isEmpty()) return;
+        int closest = -1;
+        int alternate = -1;
+        double best = Double.MAX_VALUE;
+        double secondBest = Double.MAX_VALUE;
+        BlockPos current = guard.blockPosition();
+        for (int i = 0; i < stairs.size(); i += 3) {
+            if (!level.hasChunkAt(stairs.get(i))) continue;
+            double distance = stairs.get(i).atY(current.getY()).distSqr(current);
+            if (distance < best) {
+                alternate = closest;
+                secondBest = best;
+                closest = i;
+                best = distance;
+            } else if (distance < secondBest) {
+                alternate = i;
+                secondBest = distance;
+            }
+        }
+        if (!climbFrom(level, guard, closest, now, speed)) climbFrom(level, guard, alternate, now, speed);
+    }
+
+    private boolean climbFrom(ServerLevel level, Villager guard, int start, long now, float speed) {
+        if (start < 0) return false;
+        BlockPos current = guard.blockPosition();
+        for (int i = start; i < start + 3; i++) {
+            BlockPos point = route.stairs().get(i);
+            if (point.getY() + 1 < current.getY() || near(guard, point) || !standable(level, point)) continue;
+            if (beginPath(level, guard, point, -1, now, speed, false, true)) return true;
+        }
+        return false;
+    }
+
+    private boolean beginPath(ServerLevel level, Villager guard, BlockPos goal, int waypoint, long now,
+                              float speed, boolean wall, boolean allowPartial) {
+        var navigation = guard.getNavigation();
+        var candidate = navigation.createPath(goal, 0);
+        if (candidate == null || candidate.getNodeCount() == 0) return false;
+        BlockPos end = candidate.getNodePos(candidate.getNodeCount() - 1);
+        boolean complete = candidate.canReach();
+        if (!complete && (!allowPartial || guard.blockPosition().distSqr(goal) < PARTIAL_JOIN_DISTANCE * PARTIAL_JOIN_DISTANCE
+                || end.distSqr(goal) + 16 >= guard.blockPosition().distSqr(goal))) return false;
+
+        BlockPos previous = guard.blockPosition();
+        for (int i = 0; i < candidate.getNodeCount(); i++) {
+            BlockPos node = candidate.getNodePos(i);
+            if (!level.hasChunkAt(node) || Math.abs(node.getY() - previous.getY()) > 1
+                    || wall && !safeDeck(level, node)) return false;
+            previous = node;
+        }
+        if (guard.isSleeping()) guard.stopSleeping();
+        guard.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
+        if (!navigation.moveTo(candidate, speed)) return false;
+        path = navigation.getPath();
+        destination = complete ? goal : end;
+        destinationIndex = complete ? waypoint : -1;
+        lastPosition = guard.position();
+        lastProgress = now;
+        return true;
+    }
+
+    private static boolean standable(ServerLevel level, BlockPos point) {
+        return level.hasChunkAt(point) && level.isInsideBuildHeight(point.above())
+                && level.isInsideBuildHeight(point.below()) && level.getFluidState(point).isEmpty()
+                && level.getBlockState(point).getCollisionShape(level, point).isEmpty()
+                && level.getBlockState(point.above()).getCollisionShape(level, point.above()).isEmpty()
+                && !level.getBlockState(point.below()).getCollisionShape(level, point.below()).isEmpty();
+    }
+
+    private static boolean near(Villager guard, BlockPos point) {
+        return guard.distanceToSqr(Vec3.atBottomCenterOf(point)) <= ARRIVAL_RADIUS_SQUARED;
+    }
+
+    private int wrap(int waypoint) { return Math.floorMod(waypoint, route.points().size()); }
+
+    private int nearest(BlockPos point) {
+        int closest = 0;
+        long distance = Long.MAX_VALUE;
+        for (int i = 0; i < route.points().size(); i++) {
+            var candidate = route.points().get(i);
+            // Street Y is a placeholder, while all deck points already have their exact elevation.
+            long squared = (long) candidate.atY(point.getY()).distSqr(point);
+            if (squared < distance) {
+                closest = i;
+                distance = squared;
+            }
+        }
+        return closest;
+    }
+}

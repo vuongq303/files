@@ -103,6 +103,53 @@ public final class CityFortificationSmoke {
         test.succeed();
     }
 
+    @GameTest(structure = "kingdoms_game_test:castle_arena", maxTicks = 80)
+    public void wallCircuitPathCrossesAllCornersTowersStairsAndGate(GameTestHelper test) {
+        var anchor = test.absolutePos(new BlockPos(8, 1, 8));
+        var layout = layout(new BlockPos(0, anchor.getY(), 0));
+        for (int width : new int[]{KingdomOptions.MIN_CITY_WIDTH, layout.width(), KingdomOptions.MAX_CITY_WIDTH}) {
+            var sized = new CityLayout(layout.center(), width, KingdomOptions.Scale.SMALL, true);
+            var route = CityFortifications.wallCircuit(sized);
+            test.assertValueEqual(new HashSet<>(route).size(), route.size(), "Every circuit waypoint is distinct");
+            int length = 0;
+            for (int i = 0; i < route.size(); i++) {
+                BlockPos from = route.get(i);
+                BlockPos to = route.get((i + 1) % route.size());
+                int dx = Math.abs(from.getX() - to.getX());
+                int dz = Math.abs(from.getZ() - to.getZ());
+                test.assertTrue(from.getY() == CityFortifications.wallWalkY(sized) && (dx == 0 || dz == 0)
+                                && dx + dz > 0 && dx + dz <= 8,
+                        "Every step, including the final return, stays on the deck within native navigation range");
+                length += dx + dz;
+            }
+            test.assertValueEqual(length, 4 * (width - 5), "The route covers the full length of all four walls");
+        }
+
+        int y = CityFortifications.wallWalkY(layout);
+        int west = layout.minX() + 2;
+        int east = layout.maxX() - 2;
+        int north = layout.minZ() + 2;
+        int south = layout.maxZ() - 2;
+        for (int x : new int[]{west, east}) {
+            for (int z : new int[]{north, south}) {
+                var corner = new BlockPos(x, y, z);
+                verifyDeckSection(test, layout, anchor, corner.offset(0, 0, z == north ? 5 : -5), corner,
+                        corner.offset(x == west ? 5 : -5, 0, 0));
+            }
+        }
+        var landing = CityFortifications.wallStairWaypoint(layout, 0);
+        var tower = new BlockPos(landing.getX() - 7, y, north);
+        verifyDeckSection(test, layout, anchor, tower.west(10), tower);
+        verifyDeckSection(test, layout, anchor, tower, tower.east(10));
+        var stairBypass = new BlockPos(landing.getX(), y, north);
+        verifyDeckSection(test, layout, anchor, stairBypass.west(4), stairBypass.east(4));
+        var bridge = new BlockPos(layout.center().getX(), y, south);
+        for (int x = -24; x < 24; x += 8) {
+            verifyDeckSection(test, layout, anchor, bridge.east(x), bridge.east(x + 8));
+        }
+        test.succeed();
+    }
+
     @GameTest(structure = "kingdoms_game_test:castle_arena", maxTicks = 180)
     public void villagerTakesPhysicalStairsFromPatrolRoadToDeck(GameTestHelper test) {
         BlockPos desired = test.absolutePos(new BlockPos(2, 1, 8));
@@ -170,6 +217,47 @@ public final class CityFortificationSmoke {
                 + ". Closest point: " + (route == null ? "none" : route.getEndNode().asBlockPos()));
         villager.getBrain().setMemory(MemoryModuleType.WALK_TARGET, new WalkTarget(target, 1.0F, 1));
         test.assertTrue(villager.getNavigation().moveTo(route, 1.0), "Actual villager follows the planned route");
+    }
+
+    private static void verifyDeckSection(GameTestHelper test, CityLayout canonical, BlockPos anchor, BlockPos... route) {
+        var first = route[0];
+        var last = route[route.length - 1];
+        int minX = Math.min(first.getX(), last.getX());
+        int minZ = Math.min(first.getZ(), last.getZ());
+        int width = Math.abs(last.getX() - first.getX());
+        int depth = Math.abs(last.getZ() - first.getZ());
+        var shift = new BlockPos(anchor.getX() - minX - width / 2, 0, anchor.getZ() - minZ - depth / 2);
+        var localized = layout(canonical.center().offset(shift));
+        var columns = columns(test, localized);
+        var palette = MedievalCityPiece.Palette.forProvince("plains");
+        for (int x = -2; x <= width + 2; x++) {
+            for (int z = -2; z <= depth + 2; z++) {
+                columns.x = minX + shift.getX() + x;
+                columns.z = minZ + shift.getZ() + z;
+                CityFortifications.place(columns, localized, palette);
+            }
+        }
+        var guard = EntityTypes.VILLAGER.create(test.getLevel(), EntitySpawnReason.COMMAND);
+        if (guard == null) throw test.assertionException("Could not create the pathfinding guard");
+        for (int i = 0; i + 1 < route.length; i++) {
+            var from = route[i].offset(shift);
+            var to = route[i + 1].offset(shift);
+            int dx = to.getX() - from.getX();
+            int dz = to.getZ() - from.getZ();
+            for (int step = 0; step <= Math.abs(dx) + Math.abs(dz); step++) {
+                var at = from.offset(Integer.signum(dx) * step, 0, Integer.signum(dz) * step);
+                walkable(test, at, "Continuous three-block-clear physical deck at " + at);
+            }
+            guard.snapTo(Vec3.atBottomCenterOf(from));
+            guard.setOnGround(true);
+            var path = guard.getNavigation().createPath(to, 0);
+            test.assertTrue(path != null && path.canReach(), "Native path can cross deck section " + route[i]
+                    + " to " + route[i + 1]);
+            for (int node = 0; node < path.getNodeCount(); node++) {
+                test.assertTrue(path.getNode(node).asBlockPos().getY() == from.getY(),
+                        "Native path crosses the fortification without leaving the deck");
+            }
+        }
     }
 
     private static CityLayout layout(BlockPos center) {

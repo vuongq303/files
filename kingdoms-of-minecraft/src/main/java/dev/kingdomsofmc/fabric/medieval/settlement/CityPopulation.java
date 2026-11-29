@@ -81,8 +81,8 @@ final class CityPopulation {
                 case 1 -> Duty.ARCHER;
                 default -> Duty.WALL_GUARD;
             };
-            add("wall", i, weapon, deck ? walls.get(i) : position(city, city.quarterPosts(), i), !deck,
-                    deck ? CityFortifications.wallPatrol(city, i) : List.of(), false);
+            BlockPos station = deck ? walls.get(i) : position(city, city.quarterPosts(), i);
+            add("wall", i, weapon, station, !deck, deck ? List.of(station) : List.of(), false);
         }
         remainingGuards -= wallCount;
         var gate = options.generateCityWalls() ? CityFortifications.gatePosts(city) : List.<BlockPos>of();
@@ -103,7 +103,8 @@ final class CityPopulation {
         remainingGuards -= royalCount;
         int innerCount = Math.min(INNER_GUARDS, remainingGuards);
         for (int i = 0; i < innerCount; i++) {
-            add("inner", i, INNER.get(i % INNER.size()), position(city, city.innerPosts(), i), true, city.innerPatrol(i), false);
+            BlockPos station = city.innerPatrol(i).getFirst();
+            add("inner", i, INNER.get(i % INNER.size()), station, true, List.of(station), false);
         }
         remainingGuards -= innerCount;
         for (int i = 0; i < remainingGuards; i++) {
@@ -123,8 +124,12 @@ final class CityPopulation {
             case "inner", "quarter" -> PostKind.SQUARE;
             default -> null;
         };
-        orders.addLast(new Order("v2." + cohort + "." + slot, orders.size(), duty, station,
+        orders.addLast(new Order(formationKey(cohort, slot), orders.size(), duty, station,
                 terrain, List.copyOf(patrol), mobile, kind));
+    }
+
+    static String formationKey(String cohort, int slot) {
+        return "v2." + cohort + "." + slot;
     }
 
     private static BlockPos position(CityLayout city, List<BlockPos> posts, int index) {

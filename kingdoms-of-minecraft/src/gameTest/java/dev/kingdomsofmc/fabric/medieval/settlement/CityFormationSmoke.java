@@ -11,6 +11,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 
 public final class CityFormationSmoke {
     @GameTest
@@ -27,8 +28,9 @@ public final class CityFormationSmoke {
                 "One complete default city plans exactly eight golems");
         test.assertValueEqual(orders.stream().filter(CityPopulation.Order::mobile).count(), 1L,
                 "Only the planned mobile golem uses a wider patrol");
+        var streetPosts = IntStream.range(0, CityPopulation.INNER_GUARDS).mapToObj(slot -> city.innerPatrol(slot).getFirst()).toList();
         Map.of("wall", CityFortifications.wallPosts(city), "gate", CityFortifications.gatePosts(city),
-                "royal", RoyalCastle.royalPosts(city), "inner", city.innerPosts(), "quarter", city.quarterPosts(),
+                "royal", RoyalCastle.royalPosts(city), "inner", streetPosts, "quarter", city.quarterPosts(),
                 "golem", city.golemPosts()).forEach((cohort, positions) -> {
                     var found = orders.stream().filter(order -> order.key().startsWith("v2." + cohort + "."))
                             .map(CityPopulation.Order::station).toList();
@@ -37,12 +39,14 @@ public final class CityFormationSmoke {
         test.assertValueEqual(orders.stream().map(CityPopulation.Order::key).distinct().count(), (long) orders.size(),
                 "Every founder has a distinct stable key");
         test.assertTrue(orders.stream().filter(order -> order.key().startsWith("v2.wall.")).allMatch(order ->
-                order.postKind() == PostKind.WALL && order.duty().military() && !order.followTerrain() && order.patrol().size() >= 2),
-                "All wall soldiers use authored deck positions and patrol points");
+                order.postKind() == PostKind.WALL && order.duty().military() && !order.followTerrain()
+                        && order.patrol().equals(List.of(order.station()))),
+                "All twenty wall soldiers use authored deck positions and keep a persisted patrol marker");
         test.assertTrue(orders.stream().anyMatch(order -> order.postKind() == PostKind.WALL && order.duty() == Duty.CROSSBOWMAN),
                 "The wall cohort includes actual crossbowmen");
         test.assertTrue(orders.stream().filter(order -> order.key().startsWith("v2.inner.")).allMatch(order ->
-                order.postKind() == PostKind.SQUARE && order.patrol().size() >= 2), "Every inner soldier receives a street patrol");
+                order.postKind() == PostKind.SQUARE && order.patrol().equals(List.of(order.station()))),
+                "Every inner soldier starts on the street and keeps a persisted patrol marker");
         for (CityLayout.Plot plot : city.professionSites()) {
             test.assertTrue(orders.stream().anyMatch(order -> order.duty().name().equals(plot.job().name())
                     && order.station().equals(plot.entrance(center.getY()))), "A native worker serves " + plot.job());

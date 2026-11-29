@@ -16,6 +16,7 @@ import net.minecraft.world.level.levelgen.structure.BoundingBox;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.IntStream;
 
 /** Deterministic fortification columns, routes and evidence markers shared by generated city sections. */
 public final class CityFortifications {
@@ -33,6 +34,8 @@ public final class CityFortifications {
     private static final int TOWER_ROOF = 23;
     private static final int WALL_MARKER_SPAN = 8;
     private static final int LIGHT_INTERVAL = 8;
+    private static final int PATROL_INSET = 2;
+    private static final int PATROL_STEP = 8;
     private static final int MIDDLE_LANDING = 6;
     private static final int STAIR_RUN = WALL_HEIGHT + 1;
     private static final int NONE = Integer.MIN_VALUE;
@@ -346,8 +349,36 @@ public final class CityFortifications {
         return List.of(inner.relative(across, -5), station, inner.relative(across, 5));
     }
 
+    /** Clockwise deck waypoints, including every corner and a short final segment back to the start. */
+    public static List<BlockPos> wallCircuit(CityLayout layout) {
+        int west = layout.minX() + PATROL_INSET;
+        int east = layout.maxX() - PATROL_INSET;
+        int north = layout.minZ() + PATROL_INSET;
+        int south = layout.maxZ() - PATROL_INSET;
+        int y = wallWalkY(layout);
+        var corners = List.of(new BlockPos(west, y, north), new BlockPos(east, y, north),
+                new BlockPos(east, y, south), new BlockPos(west, y, south));
+        var route = new ArrayList<BlockPos>();
+        for (int side = 0; side < corners.size(); side++) {
+            var from = corners.get(side);
+            var to = corners.get((side + 1) % corners.size());
+            int dx = to.getX() - from.getX();
+            int dz = to.getZ() - from.getZ();
+            for (int offset = 0; offset < Math.abs(dx) + Math.abs(dz); offset += PATROL_STEP) {
+                route.add(from.offset(Integer.signum(dx) * offset, 0, Integer.signum(dz) * offset));
+            }
+        }
+        return List.copyOf(route);
+    }
+
     public static BlockPos wallStairWaypoint(CityLayout layout, int index) {
         return wallStairRoute(layout, index).getLast();
+    }
+
+    /** Three landings per stair, covering all four walls for guards returning from below. */
+    public static List<BlockPos> wallAccess(CityLayout layout) {
+        return IntStream.range(0, 20).mapToObj(index -> wallStairRoute(layout, index)).distinct()
+                .flatMap(List::stream).toList();
     }
 
     /** Ground, intermediate and top landings support ordinary 16-block mob searches. */

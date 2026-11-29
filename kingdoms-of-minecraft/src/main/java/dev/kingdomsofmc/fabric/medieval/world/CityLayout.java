@@ -4,9 +4,13 @@ import dev.kingdomsofmc.fabric.medieval.KingdomOptions;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -20,6 +24,9 @@ public final class CityLayout {
     public static final String CITY_GATE_TAG = "kingdomsofmc.medieval_station.gate.city";
     public static final String GATE_ALONG_Z_TAG = "kingdomsofmc.medieval_station.gate.along_z";
     public static final String MODERN_TAG = "kingdomsofmc.medieval_city.royal_quarter";
+    private static final int INNER_SQUADS = 5;
+    private static final int PATROL_SQUAD_SIZE = 4;
+    private static final int PATROL_STEP = 8;
 
     public enum District { RESIDENTIAL, CRAFT, MARKET, FARM, MILITARY, WAREHOUSE, FORGE, REPAIR, PARK }
     public enum Job {
@@ -51,6 +58,7 @@ public final class CityLayout {
     private final List<Gate> gates;
     private final Map<District, List<BlockPos>> entrances;
     private final List<Plot> professionSites;
+    private volatile List<List<BlockPos>> innerRoutes;
 
     public CityLayout(BlockPos center, int width, KingdomOptions.Scale scale) {
         this(center, width, scale, false);
@@ -198,8 +206,116 @@ public final class CityLayout {
     }
 
     public List<BlockPos> innerPatrol(int postIndex) {
-        BlockPos station = innerPosts().get(postIndex);
-        return List.of(station.west(7), station, station.east(7));
+        if (!modern) {
+            BlockPos station = innerPosts().get(postIndex);
+            return List.of(station.west(7), station, station.east(7));
+        }
+        var routes = innerRoutes;
+        if (routes == null) {
+            routes = planInnerPatrols();
+            innerRoutes = routes;
+        }
+        return routes.get(postIndex);
+    }
+
+    private List<List<BlockPos>> planInnerPatrols() {
+        var streets = new LinkedHashMap<BlockPos, List<BlockPos>>();
+        for (int row = 1; row < columns; row++) {
+            for (int column = 1; column < columns; column++) {
+                BlockPos junction = streetJunction(column, row);
+                if (column > 1) connectStreet(streets, junction.west(PLOT_SIZE), junction);
+                if (row > 1) connectStreet(streets, junction.north(PLOT_SIZE), junction);
+            }
+        }
+        int plazaRow = (center.getZ() + 6 - minZ()) / PLOT_SIZE + 1;
+        connectAvenue(streets, plazaRow, center.south(5));
+        connectAvenue(streets, columns - 1, new BlockPos(center.getX(), center.getY(), maxZ() - 20));
+
+        // Travel each connected street in both directions and divide that walk among the existing squads.
+        var pending = new HashMap<BlockPos, ArrayDeque<BlockPos>>();
+        streets.forEach((junction, exits) -> pending.put(junction, new ArrayDeque<>(exits)));
+        var walk = new ArrayDeque<BlockPos>();
+        var circuit = new ArrayList<BlockPos>();
+        walk.push(streets.firstEntry().getKey());
+        while (!walk.isEmpty()) {
+            var next = pending.get(walk.peek()).pollFirst();
+            if (next == null) circuit.add(walk.pop());
+            else walk.push(next);
+        }
+        var ordered = circuit.reversed();
+        var routes = new ArrayList<List<BlockPos>>(INNER_SQUADS * PATROL_SQUAD_SIZE);
+        var assignedPosts = new HashSet<BlockPos>();
+        for (int squad = 0; squad < INNER_SQUADS; squad++) {
+            int start = squad * (ordered.size() - 1) / INNER_SQUADS;
+            int end = (squad + 1) * (ordered.size() - 1) / INNER_SQUADS;
+            var junctions = new ArrayList<>(ordered.subList(start, end + 1));
+            junctions.addAll(returnStreets(streets, junctions.getLast(), junctions.getFirst()));
+            var points = patrolSteps(junctions);
+            for (int member = 0; member < PATROL_SQUAD_SIZE; member++) {
+                int post = points.size() * member / PATROL_SQUAD_SIZE;
+                for (int shift = 0; shift < points.size(); shift++) {
+                    int candidate = (post + shift) % points.size();
+                    if (assignedPosts.add(points.get(candidate))) {
+                        post = candidate;
+                        break;
+                    }
+                }
+                var route = new ArrayList<>(points.subList(post, points.size()));
+                route.addAll(points.subList(0, post));
+                routes.add(List.copyOf(route));
+            }
+        }
+        return List.copyOf(routes);
+    }
+
+    private BlockPos streetJunction(int column, int row) {
+        return new BlockPos(minX() + column * PLOT_SIZE - 1, center.getY(), minZ() + row * PLOT_SIZE - 1);
+    }
+
+    private void connectStreet(Map<BlockPos, List<BlockPos>> streets, BlockPos from, BlockPos to) {
+        if (Math.max(from.getX(), to.getX()) >= center.getX() - 25 && Math.min(from.getX(), to.getX()) <= center.getX() + 25
+                && Math.max(from.getZ(), to.getZ()) >= center.getZ() - 53 && Math.min(from.getZ(), to.getZ()) < center.getZ() + 5) return;
+        streets.computeIfAbsent(from, ignored -> new ArrayList<>()).add(to);
+        streets.computeIfAbsent(to, ignored -> new ArrayList<>()).add(from);
+    }
+
+    private void connectAvenue(Map<BlockPos, List<BlockPos>> streets, int row, BlockPos landmark) {
+        var street = streetJunction(columns / 2, row);
+        var crossing = new BlockPos(center.getX(), center.getY(), street.getZ());
+        connectStreet(streets, street, crossing);
+        connectStreet(streets, crossing, landmark);
+    }
+
+    /** Join the ends of a patrol with nearby connected roads, including around the palace. */
+    private static List<BlockPos> returnStreets(Map<BlockPos, List<BlockPos>> streets, BlockPos from, BlockPos to) {
+        if (from.equals(to)) return List.of();
+        var frontier = new ArrayDeque<BlockPos>();
+        var previous = new HashMap<BlockPos, BlockPos>();
+        frontier.add(from);
+        previous.put(from, from);
+        while (!frontier.isEmpty() && !previous.containsKey(to)) {
+            var junction = frontier.removeFirst();
+            for (var neighbor : streets.get(junction)) {
+                if (previous.putIfAbsent(neighbor, junction) == null) frontier.addLast(neighbor);
+            }
+        }
+        var route = new ArrayList<BlockPos>();
+        for (var junction = to; !junction.equals(from); junction = previous.get(junction)) route.add(junction);
+        return route.reversed();
+    }
+
+    private static List<BlockPos> patrolSteps(List<BlockPos> junctions) {
+        var route = new ArrayList<BlockPos>();
+        for (int index = 0; index + 1 < junctions.size(); index++) {
+            var from = junctions.get(index);
+            var to = junctions.get(index + 1);
+            int dx = to.getX() - from.getX();
+            int dz = to.getZ() - from.getZ();
+            for (int step = 0; step < Math.abs(dx) + Math.abs(dz); step += PATROL_STEP) {
+                route.add(from.offset(Integer.signum(dx) * step, 0, Integer.signum(dz) * step));
+            }
+        }
+        return List.copyOf(route);
     }
 
     public List<BlockPos> quarterPosts() {

@@ -1,5 +1,11 @@
 # Nhật ký thay đổi
 
+## 2.5.1 cho Fabric 26.3
+
+- Cung điện mới có bốn tháp mái vòm cắm cờ, cửa sổ đặt sâu, mặt tiền và ban công có vòm. Đại sảnh, phòng ngai, phòng ngủ vua, phòng bản đồ quân sự và kho báu có nội thất riêng.
+- Lính tuần tra trên tường dùng một tuyến khép kín qua các góc, tháp và cầu nối cổng. Lính nội thành theo tuyến riêng qua các khu phố. Lính có thể tiếp tục tuần tra sau giao tranh hoặc khi lối đi khả dụng.
+- Lâu đài đã lưu tiếp tục dùng đúng phiên bản kiến trúc của thành đó. Lính tự sinh từ các bản trước nhận tuyến mới theo hồ sơ và UUID hiện có.
+
 ## 2.5.0 cho Fabric 26.3
 
 - Họ Zombie chỉ xuất hiện trong khoảng tick 13.000–22.999. Ánh nắng trực tiếp ban ngày giết ngay Zombie đang sống. Zombie đồn trú của lâu đài chờ đến đêm mới xuất hiện.
