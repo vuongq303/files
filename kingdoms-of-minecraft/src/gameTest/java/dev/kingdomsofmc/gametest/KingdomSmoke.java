@@ -5,6 +5,7 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import io.netty.channel.embedded.EmbeddedChannel;
 import dev.kingdomsofmc.core.Kingdoms;
 import dev.kingdomsofmc.fabric.castle.Castles;
+import dev.kingdomsofmc.fabric.items.MaximumEnchantments;
 import dev.kingdomsofmc.simulation.NpcRoster;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -21,10 +22,13 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.permissions.PermissionSet;
 import net.minecraft.server.permissions.Permissions;
+import net.minecraft.world.entity.DropChances;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
@@ -41,17 +45,13 @@ import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
 public final class KingdomSmoke {
-    private static final Map<EquipmentSlot, Set<Item>> REQUIRED_ARMOR = Map.of(
-            EquipmentSlot.HEAD, Set.of(Items.DIAMOND_HELMET, Items.NETHERITE_HELMET),
-            EquipmentSlot.CHEST, Set.of(Items.DIAMOND_CHESTPLATE, Items.NETHERITE_CHESTPLATE),
-            EquipmentSlot.LEGS, Set.of(Items.DIAMOND_LEGGINGS, Items.NETHERITE_LEGGINGS),
-            EquipmentSlot.FEET, Set.of(Items.DIAMOND_BOOTS, Items.NETHERITE_BOOTS));
+    private static final String LEGACY_UNDEAD_KIT = "kingdomsofmc.undead_equipment_v2";
     private static final Set<Item> WEAPONS = Set.of(
             Items.DIAMOND_SWORD, Items.NETHERITE_SWORD, Items.DIAMOND_AXE, Items.NETHERITE_AXE,
             Items.DIAMOND_SPEAR, Items.NETHERITE_SPEAR, Items.BOW, Items.CROSSBOW, Items.TRIDENT, Items.MACE);
@@ -128,7 +128,7 @@ public final class KingdomSmoke {
     }
 
     @GameTest(environment = "kingdoms_game_test:overworld_night")
-    public void undeadEquipment(GameTestHelper helper) {
+    public void undeadKeepsNativeEquipmentAndAttributes(GameTestHelper helper) {
         for (EntityType<? extends Mob> type : List.of(
                 EntityTypes.ZOMBIE, EntityTypes.HUSK, EntityTypes.DROWNED, EntityTypes.ZOMBIE_VILLAGER,
                 EntityTypes.ZOMBIFIED_PIGLIN, EntityTypes.GIANT,
@@ -153,27 +153,91 @@ public final class KingdomSmoke {
             throw helper.assertionException("Could not create the requested undead");
         }
         mob.snapTo(at(helper, 1, 1));
-        helper.assertTrue(helper.getLevel().addFreshEntity(mob), "Undead must join the test world");
-        for (var slot : List.of(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET)) {
-            var stack = mob.getItemBySlot(slot);
-            helper.assertTrue(REQUIRED_ARMOR.get(slot).contains(stack.getItem()), mob.getName().getString() + " has " + slot + " armor");
-            checkEnchantments(helper, stack);
+        var level = helper.getLevel();
+        mob.finalizeSpawn(level, level.getCurrentDifficultyAt(mob.blockPosition()), EntitySpawnReason.COMMAND, null);
+        var gear = new EnumMap<EquipmentSlot, ItemStack>(EquipmentSlot.class);
+        for (var slot : EquipmentSlot.values()) gear.put(slot, mob.getItemBySlot(slot).copy());
+        var drops = mob.getDropChances();
+        var health = mob.getMaxHealth();
+        var speed = mob.getAttributeValue(Attributes.MOVEMENT_SPEED);
+        boolean pickup = mob.canPickUpLoot();
+        helper.assertTrue(level.addFreshEntity(mob), "Undead must join the test world");
+        for (var slot : EquipmentSlot.values()) {
+            helper.assertTrue(ItemStack.isSameItemSameComponents(mob.getItemBySlot(slot), gear.get(slot)),
+                    mob.getType() + " preserves vanilla gear at " + slot);
         }
-        var weapon = mob.getMainHandItem();
-        helper.assertTrue(WEAPONS.contains(weapon.getItem()), "Undead holds an allowed weapon");
-        checkEnchantments(helper, weapon);
+        helper.assertTrue(mob.getDropChances().equals(drops) && mob.canPickUpLoot() == pickup
+                && mob.getMaxHealth() == health && mob.getAttributeValue(Attributes.MOVEMENT_SPEED) == speed,
+                "Undead retains the native pickup flag, drop chances, health and movement speed");
+        helper.assertFalse(mob.entityTags().contains(LEGACY_UNDEAD_KIT), "Fresh spawns never receive the old kit tag");
         mob.discard();
     }
 
-    private static void checkEnchantments(GameTestHelper helper, ItemStack stack) {
-        var enchantments = EnchantmentHelper.getEnchantmentsForCrafting(stack);
-        helper.assertTrue(!enchantments.isEmpty(), "Issued equipment must be enchanted");
-        for (var entry : enchantments.entrySet()) {
-            helper.assertTrue(!entry.getKey().is(net.minecraft.world.item.enchantment.Enchantments.MENDING),
-                    "Issued equipment cannot have Mending");
-            helper.assertTrue(entry.getIntValue() == entry.getKey().value().getMaxLevel(),
-                    "Enchantments must be at maximum level");
+    @GameTest(environment = "kingdoms_game_test:overworld_night")
+    public void migratesKnownUndeadKitAndPreservesPlayerGear(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var zombie = EntityTypes.ZOMBIE.create(level, EntitySpawnReason.LOAD);
+        var skeleton = EntityTypes.SKELETON.create(level, EntitySpawnReason.LOAD);
+        var drowned = EntityTypes.DROWNED.create(level, EntitySpawnReason.LOAD);
+        if (zombie == null || skeleton == null || drowned == null) throw helper.assertionException("Could not restore test undead");
+        var playerHelmet = new ItemStack(Items.DIAMOND_HELMET);
+        playerHelmet.set(DataComponents.CUSTOM_NAME, Component.literal("Family helm"));
+        var oldHealth = Identifier.fromNamespaceAndPath("kingdomsofmc", "undead_rank_health");
+        var oldSpeed = Identifier.fromNamespaceAndPath("kingdomsofmc", "undead_rank_speed");
+        var otherSpeed = Identifier.fromNamespaceAndPath("kingdoms_game_test", "saved_speed");
+        var health = zombie.getAttribute(Attributes.MAX_HEALTH);
+        var speed = zombie.getAttribute(Attributes.MOVEMENT_SPEED);
+        health.setBaseValue(28);
+        health.addPermanentModifier(new AttributeModifier(oldHealth, 6, AttributeModifier.Operation.ADD_VALUE));
+        speed.addPermanentModifier(new AttributeModifier(oldSpeed, 0.02, AttributeModifier.Operation.ADD_VALUE));
+        speed.addPermanentModifier(new AttributeModifier(otherSpeed, 0.01, AttributeModifier.Operation.ADD_VALUE));
+        zombie.setHealth(31);
+
+        var enchantments = new MaximumEnchantments();
+        for (Mob mob : List.of(zombie, skeleton, drowned)) {
+            // A zero least-significant half picks the legacy sword or bow loadout respectively.
+            mob.setUUID(new UUID(mob.getUUID().getMostSignificantBits(), 0));
+            mob.addTag(LEGACY_UNDEAD_KIT);
+            putLegacy(level, enchantments, mob, EquipmentSlot.HEAD, Items.DIAMOND_HELMET);
+            putLegacy(level, enchantments, mob, EquipmentSlot.CHEST, Items.DIAMOND_CHESTPLATE);
+            putLegacy(level, enchantments, mob, EquipmentSlot.LEGS, Items.DIAMOND_LEGGINGS);
+            putLegacy(level, enchantments, mob, EquipmentSlot.FEET, Items.DIAMOND_BOOTS);
+            Item weapon = mob == zombie ? Items.DIAMOND_SWORD : mob == skeleton ? Items.BOW : Items.TRIDENT;
+            putLegacy(level, enchantments, mob, EquipmentSlot.MAINHAND, weapon);
+            if (mob == zombie) {
+                mob.setItemSlot(EquipmentSlot.HEAD, playerHelmet);
+                mob.setDropChance(EquipmentSlot.HEAD, 2F);
+                mob.setCanPickUpLoot(true);
+            }
+            mob.snapTo(at(helper, 1, 1));
+            helper.assertTrue(level.addFreshEntity(mob), "Legacy mob is loaded into the server level");
+            helper.assertTrue(mob.getItemBySlot(EquipmentSlot.CHEST).isEmpty()
+                            && mob.getDropChances().byEquipment(EquipmentSlot.CHEST) == DropChances.DEFAULT_EQUIPMENT_DROP_CHANCE,
+                    "Exact legacy chestplate is consumed and its native drop policy restored");
+            helper.assertFalse(mob.entityTags().contains(LEGACY_UNDEAD_KIT), "Legacy migration is completed once");
         }
+        helper.assertTrue(zombie.getMainHandItem().isEmpty() && zombie.canPickUpLoot()
+                        && ItemStack.isSameItemSameComponents(zombie.getItemBySlot(EquipmentSlot.HEAD), playerHelmet)
+                        && zombie.getDropChances().byEquipment(EquipmentSlot.HEAD) == 2F,
+                "The zombie's mod sword is removed and player gear with native pickup/drop state survives");
+        helper.assertTrue(zombie.getMaxHealth() == 28 && zombie.getHealth() == 28
+                && !health.hasModifier(oldHealth) && !speed.hasModifier(oldSpeed) && speed.hasModifier(otherSpeed),
+                "Only old mod rank bonuses are removed and current health is clamped to its own base");
+        helper.assertTrue(skeleton.getMainHandItem().is(Items.BOW) && !skeleton.getMainHandItem().isEnchanted(),
+                "The old legendary bow is replaced by a standard skeleton bow");
+        helper.assertTrue(drowned.getMainHandItem().is(Items.TRIDENT), "An ambiguous trident is preserved");
+        zombie.discard();
+        skeleton.discard();
+        drowned.discard();
+        helper.succeed();
+    }
+
+    private static void putLegacy(ServerLevel level, MaximumEnchantments enchantments, Mob mob,
+                                  EquipmentSlot slot, Item item) {
+        var stack = new ItemStack(item);
+        enchantments.apply(level, stack);
+        mob.setItemSlot(slot, stack);
+        mob.setDropChance(slot, 0F);
     }
 
     @GameTest
@@ -254,10 +318,9 @@ public final class KingdomSmoke {
             helper.assertValueEqual(guards.stream().filter(entity -> entity.getType() == EntityTypes.SKELETON).count(),
                     2L, "Two skeleton guards");
             for (var guard : guards) {
-                for (var expected : REQUIRED_ARMOR.entrySet()) {
-                    var armor = guard.getItemBySlot(expected.getKey());
-                    helper.assertTrue(expected.getValue().contains(armor.getItem()), "Castle guard has high-tier armor");
-                    checkEnchantments(helper, armor);
+                helper.assertFalse(guard.entityTags().contains(LEGACY_UNDEAD_KIT), "Castle defenders use native equipment");
+                if (guard.getType() == EntityTypes.SKELETON) {
+                    helper.assertTrue(guard.getMainHandItem().is(Items.BOW), "Skeleton castle guard uses a vanilla bow");
                 }
             }
 

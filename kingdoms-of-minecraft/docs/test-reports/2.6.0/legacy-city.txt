@@ -1,0 +1,11 @@
+Nâng cấp bản sao thành Đầm lầy từ 2.5.1 lên 2.6.0
+
+Minecraft Java 26.3, Fabric Loader 0.20.1, Java 25, Dedicated Server localhost.
+SHA-256 JAR kiểm thử: 417e698b4e7227509af4d3526e7b759a79b08c6304faf64242b93b2d33ccfe55.
+Thế giới đầu vào đã lưu bằng 2.5.1. Thành có tâm (-400, 71, 0) và kích thước 256 × 256.
+
+Máy chủ báo Done và nạp dữ liệu Kingdoms. Lệnh kiểm tra trong Minecraft khớp 11 vị trí đã ghi trước khi nâng cấp, gồm đại sảnh, ngai, sàn hầm, cổng phía nam và lối đi tường phía tây. Game đã lưu rồi thoát với mã 0.
+
+Đối chiếu tệp đã dừng xác nhận bốn bản ghi cấu trúc mẫu còn Width=256 và CastleVersion=3. Các chunk bắt đầu nằm ở (-29,-4), (-29,4), (-25,0) và (-21,-4).
+
+Kết quả giữ tâm, UUID, biome, quân số cấu hình và 49 UUID đơn vị đã ghi trước khi thử, gồm vai trò và chốt của từng đơn vị. Cổng cũ giữ UUID, trạng thái, HP đã lưu, tám chốt và kích thước cửa 11 × 12. Bản sao đầu vào là một thành đang sinh dở. Số 49 chỉ đếm dữ liệu xuất hiện trước khi kiểm thử.

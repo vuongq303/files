@@ -7,7 +7,7 @@ import dev.kingdomsofmc.fabric.items.ItemRules;
 import dev.kingdomsofmc.fabric.medieval.KingdomOptions;
 import dev.kingdomsofmc.fabric.medieval.golem.GolemOptions;
 import dev.kingdomsofmc.fabric.military.VillageDefense;
-import dev.kingdomsofmc.fabric.undead.UndeadEquipment;
+import dev.kingdomsofmc.fabric.undead.ZombieTactics;
 import dev.kingdomsofmc.fabric.villager.VillagerPresentation;
 import dev.kingdomsofmc.fabric.territory.TerritoryService;
 import dev.kingdomsofmc.fabric.territory.defense.BorderDefense;
@@ -19,6 +19,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.Locale;
 
@@ -26,7 +27,8 @@ record Settings(boolean work, boolean families, boolean army, boolean recruitmen
                 boolean castles, boolean capture, boolean diplomacy, boolean war,
                 int trainingTicks, int activeSoldiers, GolemOptions golems,
                 TerritoryService.Limits territoryLimits, GateOptions gates, TerritoryProtection.Options protection,
-                BorderDefense.Options defense, RecruitmentService.Options recruiting, JsonObject values) {
+                BorderDefense.Options defense, RecruitmentService.Options recruiting, ZombieTactics.Options zombieTactics,
+                JsonObject values) {
     private static Settings current = parse(new JsonObject());
 
     static Settings current() {
@@ -59,6 +61,8 @@ record Settings(boolean work, boolean families, boolean army, boolean recruitmen
         var gates = group(root, "gates");
         var protection = group(root, "borderProtection");
         var defense = group(root, "borderDefense");
+        var zombies = group(root, "zombie");
+        var zombieDefaults = ZombieTactics.Options.defaults();
         int training = integer(villagers, "trainingTicks", 600, 20, 72_000);
         return new Settings(
                 bool(kingdom, "enableAutomaticConstruction", true), bool(villagers, "enableFamily", true),
@@ -79,7 +83,9 @@ record Settings(boolean work, boolean families, boolean army, boolean recruitmen
                         integer(defense, "chaseRange", 32, 12, 64)),
                 RecruitmentService.Options.fromJson(group(root, "recruitment"),
                         bool(villagers, "enableRecruitment", true), bool(villagers, "enableMilitary", true),
-                        bool(kingdom, "enableAutomaticConstruction", true), training), root);
+                        bool(kingdom, "enableAutomaticConstruction", true), training),
+                new ZombieTactics.Options(bool(zombies, "tacticsEnabled", zombieDefaults.enabled()),
+                        number(zombies, "nightSpawnMultiplier", zombieDefaults.nightSpawnMultiplier(), 0, 4)), root);
     }
 
     void configureGameplay() {
@@ -107,19 +113,6 @@ record Settings(boolean work, boolean families, boolean army, boolean recruitmen
                 bool(military, "forceFullArmor", true), bool(military, "forceMaxEnchantments", true),
                 bool(military, "civilianArmor", false), bool(military, "royalGuardEnabled", true),
                 bool(military, "patrolEnabled", true)));
-        JsonObject undead = group(values, "undead");
-        var defaults = UndeadEquipment.Options.defaults();
-        UndeadEquipment.configure(new UndeadEquipment.Options(
-                bool(group(values, "zombie"), "enabled", defaults.zombies()),
-                bool(group(values, "skeleton"), "enabled", defaults.skeletons()),
-                bool(undead, "allowNetherite", defaults.allowNetherite()),
-                bool(undead, "balanceLoot", defaults.balanceLoot()),
-                number(undead, "weaponDropChance", defaults.weaponDropChance(), 0, 1),
-                number(undead, "armorDropChance", defaults.armorDropChance(), 0, 1),
-                number(undead, "diamondDropMultiplier", defaults.diamondDropMultiplier(), 0, 1),
-                number(undead, "netheriteDropMultiplier", defaults.netheriteDropMultiplier(), 0, 1),
-                number(undead, "enchantedDropMultiplier", defaults.enchantedDropMultiplier(), 0, 1),
-                number(undead, "lootingBonusPerLevel", defaults.lootingBonusPerLevel(), 0, 1)));
         JsonObject weapons = group(values, "weapons");
         JsonObject enchantments = group(values, "enchantments");
         ItemRules.configure(
@@ -131,18 +124,11 @@ record Settings(boolean work, boolean families, boolean army, boolean recruitmen
     }
 
     private static JsonObject defaultValues() {
-        var defaults = UndeadEquipment.Options.defaults();
+        var zombieDefaults = ZombieTactics.Options.defaults();
         var root = new JsonObject();
-        root.add("zombie", flags("enabled", defaults.zombies()));
-        root.add("skeleton", flags("enabled", defaults.skeletons()));
-        var undead = flags("allowNetherite", defaults.allowNetherite(), "balanceLoot", defaults.balanceLoot());
-        undead.addProperty("weaponDropChance", defaults.weaponDropChance());
-        undead.addProperty("armorDropChance", defaults.armorDropChance());
-        undead.addProperty("diamondDropMultiplier", defaults.diamondDropMultiplier());
-        undead.addProperty("netheriteDropMultiplier", defaults.netheriteDropMultiplier());
-        undead.addProperty("enchantedDropMultiplier", defaults.enchantedDropMultiplier());
-        undead.addProperty("lootingBonusPerLevel", defaults.lootingBonusPerLevel());
-        root.add("undead", undead);
+        var zombies = flags("tacticsEnabled", zombieDefaults.enabled());
+        zombies.addProperty("nightSpawnMultiplier", zombieDefaults.nightSpawnMultiplier());
+        root.add("zombie", zombies);
         root.add("weapons", flags("unbreakable", true, "restoreExistingDurability", true, "includeModdedWeapons", true,
                 "unbreakableArmor", false, "unbreakableNonWeaponTools", false));
         root.add("enchantments", flags("disableMending", true, "removeExistingMending", true,
@@ -203,18 +189,22 @@ record Settings(boolean work, boolean families, boolean army, boolean recruitmen
         return root;
     }
 
-    private static EnumMap<KingdomOptions.Scale, KingdomOptions.Profile> profiles(JsonObject world) {
+    static EnumMap<KingdomOptions.Scale, KingdomOptions.Profile> profiles(JsonObject world) {
         var profiles = new EnumMap<KingdomOptions.Scale, KingdomOptions.Profile>(KingdomOptions.Scale.class);
         var profilesJson = group(world, "profiles");
         boolean legacy = !world.has("citySpacingChunks");
+        boolean previousDefaults = Arrays.stream(KingdomOptions.Scale.values()).allMatch(scale ->
+                integer(group(profilesJson, scale.name().toLowerCase(Locale.ROOT)), "width", -1, -1, 640) == 256);
         for (var scale : KingdomOptions.Scale.values()) {
             var fallback = KingdomOptions.defaultNewProfile(scale);
             var configured = group(profilesJson, scale.name().toLowerCase(Locale.ROOT));
-            int width = integer(configured, "width", fallback.width(), 192, 640);
+            int width = integer(configured, "width", fallback.width(), KingdomOptions.MIN_CITY_WIDTH, 640);
             int civilians = integer(configured, "civilians", fallback.civilians(), 0, 200);
+            if (previousDefaults) width = fallback.width();
             if (legacy && configured.has("width") && width == scale.defaults().width()) width = fallback.width();
             if (legacy && configured.has("civilians") && civilians == scale.defaults().civilians()) civilians = fallback.civilians();
-            profiles.put(scale, new KingdomOptions.Profile(Math.clamp(width, 224, 288), civilians,
+            int supported = width == KingdomOptions.COMPACT_CITY_WIDTH ? width : Math.clamp(width, 224, 288);
+            profiles.put(scale, new KingdomOptions.Profile(supported, civilians,
                     integer(configured, "guards", fallback.guards(), 0, 100),
                     integer(configured, "golems", fallback.golems(), 0, 15)));
         }

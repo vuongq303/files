@@ -38,10 +38,10 @@ public final class ZombieCycle {
 
     public static boolean denySpawn(EntityType<?> type, Level level, EntitySpawnReason reason) {
         return level instanceof ServerLevel && TYPES.contains(type)
-                && reason != EntitySpawnReason.LOAD && reason != EntitySpawnReason.DIMENSION_TRAVEL && !night(level);
+                && reason != EntitySpawnReason.LOAD && reason != EntitySpawnReason.DIMENSION_TRAVEL && !isNight(level);
     }
 
-    private static boolean night(Level level) {
+    public static boolean isNight(Level level) {
         long tick = Math.floorMod(level.dimensionType().defaultClock().isPresent() && level.dimensionType().hasSkyLight()
                 ? level.getDefaultClockTime() : level.getOverworldClockTime(), 24_000L);
         return tick >= 13_000L && tick < 23_000L;
@@ -49,7 +49,7 @@ public final class ZombieCycle {
 
     public static void killInSunlight(LivingEntity entity) {
         if (!(entity.level() instanceof ServerLevel level) || !TYPES.contains(entity.getType()) || !entity.isAlive()
-                || !level.dimensionType().hasSkyLight() || !level.isBrightOutside() || night(level)) return;
+                || !level.dimensionType().hasSkyLight() || !level.isBrightOutside() || isNight(level)) return;
 
         BlockPos eyes = BlockPos.containing(entity.getEyePosition());
         if (!level.canSeeSky(eyes) || level.getBrightness(LightLayer.SKY, eyes) < 15 || level.isRainingAt(eyes)
@@ -88,7 +88,7 @@ public final class ZombieCycle {
 
     public static void fillCastleGuard(Marker marker) {
         var data = ((AttachmentTarget) marker).getAttached(DEFERRED_GUARD);
-        if (data == null || !(marker.level() instanceof ServerLevel level) || !night(level)
+        if (data == null || !(marker.level() instanceof ServerLevel level) || !isNight(level)
                 || level.getDifficulty() == Difficulty.PEACEFUL) return;
 
         var entity = loadStructureEntity(level, data, ProblemReporter.DISCARDING).orElse(null);

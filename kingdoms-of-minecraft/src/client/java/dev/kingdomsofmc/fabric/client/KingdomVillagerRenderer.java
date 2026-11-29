@@ -52,9 +52,10 @@ final class KingdomVillagerRenderer
     public void extractRenderState(Villager villager, State state, float partialTick) {
         super.extractRenderState(villager, state, partialTick);
         var data = villager.getVillagerData();
-        state.skin = VillagerAppearance.skin(villager.getUUID(), data, state.isBaby, options);
+        var biome = VillagerAppearance.biome(data, options.biomeAppearance());
+        state.skin = VillagerAppearance.skin(villager.getUUID(), biome, state.isBaby, options.enableGender());
         Outfit outfit = VillagerPresentation.outfit(villager);
-        state.outfit = state.isBaby ? null : VillagerAppearance.outfit(villager, data, options, outfit);
+        state.outfit = state.isBaby ? null : VillagerAppearance.outfit(villager, data, biome, options, outfit);
         state.royal = !state.isBaby && outfit == Outfit.KING;
         state.unhappy = villager.getUnhappyCounter() > 0;
         state.standingHeight = villager.getDimensions(Pose.STANDING).height();

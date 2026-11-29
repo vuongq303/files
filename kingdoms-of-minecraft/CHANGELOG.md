@@ -1,5 +1,12 @@
 # Nhật ký thay đổi
 
+## 2.6.0 cho Fabric 26.3
+
+- Thành tự sinh mặc định rộng 128 × 128 block, với lưới ứng viên cũ, 80 lính, 8 Iron Golem và khu nghề đầy đủ. Thành đã lưu dùng kích thước và mẫu công trình đã ghi.
+- Cung điện mới theo ảnh tham khảo có cổng vòm, bốn tháp mái đá sẫm, cờ đỏ và hàng cây thấp. Đại sảnh, phòng của vua và kho báu vẫn trải trên hai tầng nổi và một tầng hầm.
+- Zombie và Skeleton mới dùng trang bị, chỉ số và cơ chế rơi đồ Vanilla. Các món nhận diện được là do mod cấp được gỡ khỏi xác sống cũ khi tải. Zombie thường tiếp cận theo nhóm, chia vị trí đánh cổng và có quy mô nhóm sinh ban đêm mặc định 1,5 lần.
+- Lính giữ mục tiêu hợp lệ lâu hơn, dùng lại đường đang đi và chuyển hướng bằng bộ điều khiển nhìn của Minecraft. Giảm xung lực va chạm lặp giữa các NPC đang đánh nhau và dùng chung kết quả nhận diện biome khi vẽ dân làng.
+
 ## 2.5.1 cho Fabric 26.3
 
 - Cung điện mới có bốn tháp mái vòm cắm cờ, cửa sổ đặt sâu, mặt tiền và ban công có vòm. Đại sảnh, phòng ngai, phòng ngủ vua, phòng bản đồ quân sự và kho báu có nội thất riêng.

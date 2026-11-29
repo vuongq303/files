@@ -13,13 +13,14 @@ public final class RoyalCityLayoutSmoke {
         BlockPos center = new BlockPos(-448, 67, 544);
         for (var scale : KingdomOptions.Scale.values()) {
             var defaults = KingdomOptions.defaultNewProfile(scale);
-            helper.assertTrue(defaults.width() == 256 && defaults.guards() == 80 && defaults.golems() == 8,
-                    "Every default profile creates a 256-wide city with 80 soldiers and eight golems");
+            helper.assertTrue(defaults.width() == 128 && defaults.guards() == 80 && defaults.golems() == 8,
+                    "Every default profile creates a 128-wide city with 80 soldiers and eight golems");
         }
-        for (int width : new int[]{224, 256, 288}) {
+        for (int width : new int[]{128, 224, 256, 288}) {
             var city = new CityLayout(center, width, KingdomOptions.Scale.MEDIUM, true);
             helper.assertTrue(city.modern() && city.width() == width && city.gates().size() == 1,
                     "A compact city has its configured width and one principal gate");
+            helper.assertTrue(city.compact() == (width == 128), "Only the new 128-wide footprint uses compact lots");
             helper.assertTrue(city.professionSites().size() == CityLayout.Job.values().length - 1,
                     "Every occupation has its own primary workplace");
             var assignments = new HashSet<BlockPos>();

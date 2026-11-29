@@ -15,6 +15,7 @@ final class MedievalCityPlacement extends RandomSpreadStructurePlacement {
     private static final int VANILLA_SALT = 10387312;
     private static final int BUFFER = 3;
     private static final int MIN_OFFSET_RANGE = 4;
+    static final int PREVIOUS_DEFAULT_WIDTH = 256;
     private static final RandomSpreadStructurePlacement VANILLA =
             new RandomSpreadStructurePlacement(VANILLA_SPACING, VANILLA_SEPARATION, RandomSpreadType.LINEAR, VANILLA_SALT);
     static final MedievalCityPlacement INSTANCE = new MedievalCityPlacement();
@@ -59,12 +60,17 @@ final class MedievalCityPlacement extends RandomSpreadStructurePlacement {
     static RandomSpreadStructurePlacement grid(int requestedSpacing, int blockWidth) {
         var cached = lastGrid;
         if (cached != null && cached.spacing() == requestedSpacing && cached.blockWidth() == blockWidth) return cached.placement();
-        // Neighboring footprints can approach within separation + 1 chunks. Leave two free after the gate apron.
-        int separation = blockWidth / 16 + BUFFER - 1;
+        // Compact defaults share the former random-spread grid, including its separation and salt.
+        int envelope = placementEnvelope(blockWidth);
+        int separation = envelope / 16 + BUFFER - 1;
         int spacing = Math.max(requestedSpacing, separation + MIN_OFFSET_RANGE);
         var placement = new RandomSpreadStructurePlacement(spacing, separation, RandomSpreadType.LINEAR, VANILLA_SALT);
         lastGrid = new Grid(requestedSpacing, blockWidth, placement);
         return placement;
+    }
+
+    static int placementEnvelope(int blockWidth) {
+        return blockWidth == KingdomOptions.COMPACT_CITY_WIDTH ? PREVIOUS_DEFAULT_WIDTH : blockWidth;
     }
 
     Section section(long seed, int chunkX, int chunkZ, KingdomOptions options, int blockWidth) {

@@ -1,6 +1,7 @@
 package dev.kingdomsofmc.fabric.undead.mixin;
 
 import dev.kingdomsofmc.fabric.undead.ZombieCycle;
+import dev.kingdomsofmc.fabric.undead.ZombieTactics;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.EntitySpawnReason;
@@ -18,6 +19,7 @@ abstract class ZombieSpawnPlacementMixin {
     private static void kingdoms$restrictZombiePlacement(EntityType<?> type, ServerLevelAccessor level,
                                                          EntitySpawnReason reason, BlockPos pos, RandomSource random,
                                                          CallbackInfoReturnable<Boolean> callback) {
-        if (ZombieCycle.denySpawn(type, level.getLevel(), reason)) callback.setReturnValue(false);
+        if (ZombieCycle.denySpawn(type, level.getLevel(), reason)
+                || ZombieTactics.denyNaturalSpawn(type, reason)) callback.setReturnValue(false);
     }
 }

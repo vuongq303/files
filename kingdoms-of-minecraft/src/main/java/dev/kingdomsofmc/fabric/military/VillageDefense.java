@@ -313,12 +313,29 @@ public final class VillageDefense {
         if (soldier.level() instanceof ServerLevel level) {
             Defense defense = SERVERS.get(level.getServer());
             Duty duty = defense == null ? null : defense.loaded.get(soldier);
-            if (duty != null) {
+            if (duty != null && duty.commandTarget != null) {
+                if (duty.combat.targets(duty.commandTarget) && duty.defenseTarget == null) {
+                    duty.combat.disengage(soldier);
+                }
                 duty.commandTarget = null;
                 duty.onOrderedHit = null;
-                duty.combat.disengage(soldier);
             }
         }
+    }
+
+    public static LivingEntity orderedTarget(Villager soldier) {
+        if (!(soldier.level() instanceof ServerLevel level)) return null;
+        Defense defense = SERVERS.get(level.getServer());
+        Duty duty = defense == null ? null : defense.loaded.get(soldier);
+        return duty == null || duty.commandUntil < defense.clock ? null : entity(level, duty.commandTarget);
+    }
+
+    public static boolean canPursue(Villager soldier, LivingEntity target) {
+        if (!(soldier.level() instanceof ServerLevel level)) return false;
+        Defense defense = SERVERS.get(level.getServer());
+        Duty duty = defense == null ? null : defense.loaded.get(soldier);
+        return validThreat(target) && target.level() == level
+                && (duty == null || duty.combat.canPursue(target, defense.clock));
     }
 
     private static Defense state(ServerLevel level) {
@@ -368,7 +385,8 @@ public final class VillageDefense {
         Duty track(Villager villager) {
             return loaded.computeIfAbsent(villager, actor -> {
                 var duty = new Duty();
-                pending.add(new Update(actor, duty, clock + UPDATE_INTERVAL));
+                int phase = Math.floorMod(actor.getUUID().hashCode(), UPDATE_INTERVAL);
+                pending.add(new Update(actor, duty, clock + 1 + phase));
                 return duty;
             });
         }
@@ -532,7 +550,8 @@ public final class VillageDefense {
             List<BlockPos> alternativePosts = duty.generated == null && options.patrolEnabled()
                     && (role == Role.PATROL || role == Role.CAVALRY) ? assignment.patrol() : List.of();
             LivingEntity previous = entity(level, duty.defenseTarget);
-            if (inRange(villager, role, previous, anchor, alternativePosts)) {
+            if (inRange(villager, role, previous, anchor, alternativePosts)
+                    && duty.combat.canPursue(previous, clock)) {
                 return previous;
             }
             duty.defenseTarget = null;
@@ -542,11 +561,13 @@ public final class VillageDefense {
             }
             duty.nextSearch = clock + 18 + Math.floorMod(villager.getUUID().hashCode(), 7);
             LivingEntity recent = recentAttacker(villager);
-            LivingEntity target = inRange(villager, role, recent, anchor, alternativePosts) ? recent
+            LivingEntity target = inRange(villager, role, recent, anchor, alternativePosts)
+                    && duty.combat.canPursue(recent, clock) ? recent
                     : activeAlarm(level, assignment.settlement());
-            if (!inRange(villager, role, target, anchor, alternativePosts)) {
+            if (!inRange(villager, role, target, anchor, alternativePosts) || !duty.combat.canPursue(target, clock)) {
                 target = level.getEntitiesOfClass(Mob.class, villager.getBoundingBox().inflate(Math.min(role.pursuit, 24)),
                         mob -> spontaneousThreat(mob) && inRange(villager, role, mob, anchor, alternativePosts)
+                                && duty.combat.canPursue(mob, clock)
                                 && (!role.ranged() || villager.getSensing().hasLineOfSight(mob)))
                         .stream().min(Comparator.comparingDouble(villager::distanceToSqr)).orElse(null);
             }
@@ -566,16 +587,19 @@ public final class VillageDefense {
             }
             LivingEntity previous = entity(level, duty.defenseTarget);
             if (defendLocally(level, guard, assignment, role, border, previous, leash, anchor)
+                    && duty.combat.canPursue(previous, clock)
                     && border.reserve(guard, previous, role.ranged())) return previous;
             releaseTarget(level, guard, duty);
             if (clock < duty.nextSearch) return null;
             duty.nextSearch = clock + 14 + Math.floorMod(guard.getUUID().hashCode(), 7);
             LivingEntity reported = activeAlarm(level, assignment.settlement());
             var nearby = new ArrayList<LivingEntity>();
-            if (defendLocally(level, guard, assignment, role, border, reported, leash, anchor)) nearby.add(reported);
+            if (defendLocally(level, guard, assignment, role, border, reported, leash, anchor)
+                    && duty.combat.canPursue(reported, clock)) nearby.add(reported);
             level.getEntities(EntityTypeTest.forClass(LivingEntity.class),
                     guard.getBoundingBox().inflate(Math.min(leash, role.ranged() ? 27 : 32)),
-                    candidate -> candidate != reported && defendLocally(level, guard, assignment, role, border, candidate, leash, anchor),
+                    candidate -> candidate != reported && duty.combat.canPursue(candidate, clock)
+                            && defendLocally(level, guard, assignment, role, border, candidate, leash, anchor),
                     nearby, MAX_SEARCH_RESULTS);
             nearby.sort(Comparator.comparingDouble(guard::distanceToSqr));
             for (LivingEntity target : nearby) {

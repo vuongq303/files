@@ -5,10 +5,9 @@
   "compatibilityLevel": "JAVA_25",
   "mixins": [
     "MobGoalsAccess",
-    "UndeadMobMixin",
-    "UndeadProjectileMixin",
     "ZombieSpawnMixin",
     "ZombieSpawnPlacementMixin",
+    "ZombieNaturalPackMixin",
     "ZombieSunlightMixin",
     "DeferredZombieGuardMixin",
     "DeferredZombieMarkerMixin"

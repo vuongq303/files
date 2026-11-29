@@ -17,7 +17,7 @@ public final class CityFootprintSmoke {
         long seed = 617303L;
         var options = KingdomOptions.current();
         var placement = MedievalCityPlacement.INSTANCE;
-        for (int width : new int[] {192, 256, 384, 512, 640}) {
+        for (int width : new int[] {128, 192, 256, 384, 512, 640}) {
             var grid = MedievalCityPlacement.grid(options.citySpacingChunks(), width);
             ChunkPos center = grid.getPotentialStructureChunk(seed, -191, 253);
             int diameter = width / 16;
@@ -58,8 +58,17 @@ public final class CityFootprintSmoke {
                 }
             }
         }
-        helper.assertTrue(MedievalCityPlacement.grid(KingdomOptions.DEFAULT_CITY_SPACING, 256).spacing() == 28,
-                "The default supports a denser candidate grid for full-size sites that pass terrain checks");
+        var oldDefault = MedievalCityPlacement.grid(KingdomOptions.DEFAULT_CITY_SPACING, 256);
+        var compactDefault = MedievalCityPlacement.grid(KingdomOptions.DEFAULT_CITY_SPACING, 128);
+        helper.assertTrue(compactDefault.spacing() == oldDefault.spacing() && compactDefault.separation() == oldDefault.separation()
+                        && MedievalCityPlacement.placementEnvelope(128) == 256,
+                "Compact cities use the former default's candidate grid and terrain envelope");
+        for (int x : new int[]{-512, -33, 0, 271}) {
+            for (int z : new int[]{-520, -1, 17, 204}) {
+                helper.assertValueEqual(compactDefault.getPotentialStructureChunk(seed, x, z),
+                        oldDefault.getPotentialStructureChunk(seed, x, z), "City starts remain stable at signed seed coordinates");
+            }
+        }
         helper.assertTrue(MedievalCityPlacement.grid(50, 256).spacing() == 50,
                 "A custom candidate spacing changes the grid");
         var fallback = new KingdomOptions(false, true, true, true, true, true, true, true, true,
@@ -102,7 +111,7 @@ public final class CityFootprintSmoke {
     @GameTest(structure = "kingdoms_game_test:castle_arena")
     public void fivePatrolSquadsCoverTheRoadNetwork(GameTestHelper helper) {
         var center = new BlockPos(-448, 67, 544);
-        for (int width : new int[]{192, 224, 256, 288, 384, 512, 640}) {
+        for (int width : new int[]{128, 192, 224, 256, 288, 384, 512, 640}) {
             var layout = new CityLayout(center, width, KingdomOptions.Scale.MEDIUM, true);
             var coverage = new HashSet<BlockPos>();
             var squadRoutes = new HashSet<Set<BlockPos>>();
@@ -121,6 +130,13 @@ public final class CityFootprintSmoke {
                     int dz = Math.abs(from.getZ() - to.getZ());
                     helper.assertTrue((dx == 0) != (dz == 0) && dx + dz <= 8,
                             "The street walk remains connected, including the last leg back to its start");
+                    if (layout.compact()) {
+                        for (int step = 0; step <= dx + dz; step++) {
+                            var cell = from.offset(Integer.signum(to.getX() - from.getX()) * step, 0,
+                                    Integer.signum(to.getZ() - from.getZ()) * step);
+                            helper.assertTrue(layout.compactRoad(cell.getX(), cell.getZ()), "Compact patrols stay on authored road cells");
+                        }
+                    }
                 }
                 coverage.addAll(route);
             }
@@ -128,8 +144,9 @@ public final class CityFootprintSmoke {
             helper.assertTrue(coverage.contains(center.south(5))
                             && coverage.contains(new BlockPos(center.getX(), center.getY(), layout.maxZ() - 20)),
                     "The patrol network reaches the royal forecourt and main gate avenue");
-            for (int x : new int[]{layout.minX() + 31, layout.maxX() - 32}) {
-                for (int z : new int[]{layout.minZ() + 31, layout.maxZ() - 32}) {
+            int outer = layout.compact() ? 27 : 31;
+            for (int x : new int[]{layout.minX() + outer, layout.maxX() - outer - 1}) {
+                for (int z : new int[]{layout.minZ() + outer, layout.maxZ() - outer - 1}) {
                     helper.assertTrue(coverage.contains(new BlockPos(x, center.getY(), z)),
                             "Patrols reach the outer street junctions in every quarter");
                 }

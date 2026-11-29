@@ -84,6 +84,10 @@ final class CityBuildings {
     static void place(Columns c, CityLayout layout, CityLayout.Plot plot, Palette m, int floor) {
         int x = c.x - plot.x();
         int z = c.z - plot.z();
+        if (plot.compact()) {
+            compact(c, plot, m, Style.fromProvince(m.province()), floor, x, z);
+            return;
+        }
         if (Math.abs(x) > MAX_INTERIOR || Math.abs(z) > MAX_INTERIOR) return;
         Style style = Style.fromProvince(m.province());
         int tileX = Math.floorDiv(plot.x(), CityLayout.PLOT_SIZE);
@@ -99,6 +103,88 @@ final class CityBuildings {
             case REPAIR -> forge(c, m, style, floor, x, z, plot.job(), true);
             case MILITARY -> barracks(c, m, style, floor, x, z);
             case PARK -> { }
+        }
+    }
+
+    private static void compact(Columns c, CityLayout.Plot plot, Palette m, Style style, int floor, int x, int z) {
+        if (Math.abs(x) > 4 || z < -5 || z > 4) return;
+        var job = plot.job();
+        c.pad(floor, x == 0 ? m.road() : m.trim(), 5);
+        if (plot.district() == CityLayout.District.FARM) {
+            compactFarm(c, job, style, m, floor, x, z);
+        } else if (plot.district() == CityLayout.District.MARKET) {
+            if (Math.abs(x) >= 1 && Math.abs(x) <= 4 && z >= -4 && z <= 0) {
+                c.put(floor + 4, ((x + z) & 1) == 0 ? m.cloth() : Blocks.WOOL.white().defaultBlockState());
+                if (Math.abs(x) == 4 && (z == -4 || z == 0)) c.fill(floor + 1, floor + 3, style.beam);
+                if (Math.abs(x) == 2 && z == -2) c.loot(floor + 1, BARREL, loot(job, "city_market"));
+            }
+        } else if (plot.district() != CityLayout.District.PARK) {
+            boolean quarters = plot.district() == CityLayout.District.RESIDENTIAL || plot.district() == CityLayout.District.MILITARY;
+            if (Math.abs(x) <= 3 && z >= -4 && z <= 2) {
+                shell(c, m, style, floor, x, z + 1, 3, 3, 4,
+                        plot.district() != CityLayout.District.RESIDENTIAL, true);
+                if (quarters) {
+                    if (Math.abs(x) == 2) {
+                        bed(c, style, floor, z, -3);
+                        bed(c, style, floor, z, 0);
+                    }
+                    if (x == -1 && z == -3) c.loot(floor + 1, CHEST,
+                            plot.district() == CityLayout.District.MILITARY ? "city_barracks" : "city_home");
+                } else if (plot.district() == CityLayout.District.WAREHOUSE) {
+                    if (Math.abs(x) == 2 && z >= -3 && z <= -1) c.loot(floor + 1, BARREL, loot(job, "city_warehouse"));
+                } else {
+                    if (x == -2 && z == -3) c.loot(floor + 1, CHEST, loot(job, "city_workshop"));
+                    if (x == 2 && z == -3) c.put(floor + 1, prop(job));
+                }
+                if (x == 1 && z == 0) c.put(floor + 1, LANTERN);
+            }
+            if (plot.district() == CityLayout.District.MILITARY && Math.abs(x) == 3 && z == 3) {
+                c.put(floor + 1, style.beam);
+                c.put(floor + 2, Blocks.TARGET.defaultBlockState());
+            }
+            if (plot.district() == CityLayout.District.FORGE || plot.district() == CityLayout.District.REPAIR) {
+                if (x == -2 && z == 3) c.put(floor + 1, Blocks.ANVIL.defaultBlockState());
+                if (x == 2 && z == 3) c.put(floor + 1, Blocks.WATER_CAULDRON.defaultBlockState());
+                if (plot.district() == CityLayout.District.REPAIR && z >= 2 && Math.abs(x) <= 3) {
+                    c.put(floor + 5, m.roof());
+                    if (Math.abs(x) == 3 && z == 4) c.fill(floor + 1, floor + 4, style.beam);
+                }
+            }
+        }
+        if (x == 0 && z == 3 && job != Job.NONE) c.put(floor + 1, workplace(job));
+        if (x == -4 && z == 3) c.put(floor + 1, LANTERN);
+    }
+
+    private static void compactFarm(Columns c, Job job, Style style, Palette m, int floor, int x, int z) {
+        if (Math.abs(x) > 3 || z < -4 || z > 1) return;
+        if (job == Job.FISHERMAN) {
+            if (Math.abs(x) <= 2 && z >= -3 && z <= 0) {
+                c.put(floor - 2, m.brick());
+                c.fill(floor - 1, floor, Blocks.WATER.defaultBlockState());
+            }
+            return;
+        }
+        if (job == Job.RANCHER || job == Job.SHEPHERD) {
+            c.put(floor, Blocks.GRASS_BLOCK.defaultBlockState());
+            boolean end = z == -4 || z == 1;
+            boolean side = Math.abs(x) == 3;
+            if (x == 0 && z == 1) {
+                c.put(floor + 1, m.gate().defaultBlockState().setValue(FenceGateBlock.FACING, Direction.SOUTH));
+            } else if (end || side) {
+                c.put(floor + 1, style.fence.setValue(BlockStateProperties.NORTH, side && z > -4)
+                        .setValue(BlockStateProperties.SOUTH, side && z < 1)
+                        .setValue(BlockStateProperties.WEST, end && x > -3)
+                        .setValue(BlockStateProperties.EAST, end && x < 3));
+            } else if (x == -2 && z == -3) c.put(floor + 1, Blocks.HAY_BLOCK.defaultBlockState());
+            return;
+        }
+        if (x == 0 && z >= -4 && z <= 0) {
+            c.put(floor - 1, m.brick());
+            c.put(floor, Blocks.WATER.defaultBlockState());
+        } else if (x != 0 && z >= -4 && z <= 0) {
+            c.put(floor, Blocks.FARMLAND.defaultBlockState().setValue(FarmlandBlock.MOISTURE, 7));
+            var crop = (CropBlock) (x < 0 ? Blocks.WHEAT : Blocks.CARROTS);
+            c.put(floor + 1, crop.getStateForAge(crop.getMaxAge()));
         }
     }
 

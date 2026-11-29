@@ -1,5 +1,13 @@
 # Báo cáo nâng cấp dữ liệu
 
+## Từ 2.5.1 lên 2.6.0
+
+Các thành sinh mới dùng bề rộng 128 block theo mặc định và cung điện phiên bản 4. Vị trí, kích thước, thiết kế và dữ liệu của thành đã lưu tiếp tục dùng định dạng cũ. Cấu hình 2.5.1 có cả ba hồ sơ rộng 256 block nhận mặc định 128 cho lần sinh mới. Hồ sơ với bề rộng tùy chỉnh vẫn đọc được.
+
+Khi Zombie hoặc Skeleton cũ được tải, mod dọn các món khớp với bộ trang bị đã cấp trong các bản trước. Trang bị có nguồn gốc không phân biệt được như đinh ba vốn có của Drowned được giữ lại. Sao lưu thế giới và cấu hình trước khi cập nhật.
+
+Đã mở, kiểm tra và lưu lại một bản sao thành 2.5.1 bằng đúng JAR 2.6.0. Thành rộng 256 block, 49 UUID đã ghi, 11 điểm khối, bốn bản ghi thiết kế lâu đài và trạng thái cổng đều khớp sau cập nhật. Phép thử riêng đã tải dữ liệu thực của bốn xác sống 2.5.1 để kiểm tra trang bị Vanilla và mũ đã được người chơi đặt tên. [Bản sao thành cũ](docs/test-reports/2.6.0/legacy-city.txt) · [Dữ liệu xác sống cũ](docs/test-reports/2.6.0/legacy-undead.txt)
+
 ## Từ 2.5.0 lên 2.5.1
 
 Cung điện bắt đầu sinh trong bản này dùng `CastleVersion=3`. Hai phiên bản thiết kế đã lưu tiếp tục được dùng để hoàn thiện phần công trình còn nằm ở chunk chưa sinh. UUID vua, chốt hoàng gia và dữ liệu rương dùng cùng định dạng.

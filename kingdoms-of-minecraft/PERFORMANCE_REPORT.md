@@ -1,5 +1,20 @@
 # Báo cáo hiệu năng
 
+## Fabric 2.6.0 so với 2.5.1 trong trận chiến
+
+Hai lượt chạy tuần tự trên Minecraft Java 26.3. Mỗi lượt dùng một Dedicated Server Loader 0.20.1 và một máy khách đồ họa Loader 0.20.0 cùng Fabric API 0.167.0+26.3. Cả hai tiến trình trong mỗi lượt nạp cùng JAR phát hành. Máy ảo Linux dùng quota 4 vCPU trên Intel Xeon Platinum 8573C, Temurin 25.0.5.1+2 và Mesa OpenGL kết xuất bằng phần mềm ở 1.024 × 768. Máy khách và máy chủ đều dùng tầm nhìn 5 chunk, máy chủ mô phỏng 5 chunk.
+
+Sân thử Flat seed 42 đặt 80 bộ binh và 80 Zombie trong hai đội hình cố định với sáu vật cản. Bộ binh dùng kiếm kim cương thường, Zombie dùng kiếm sắt thường, cả hai nhóm không mặc giáp. Tắt sinh quái ngẫu nhiên, khóa thời gian ở nửa đêm, giữ nguyên camera và tăng máu để duy trì 160 thực thể. Bản 2.5.1 tắt nâng cấp trang bị xác sống để hai lượt có cùng đầu vào. Bản 2.6.0 bật chiến thuật Zombie mặc định.
+
+Sau 240 tick làm nóng, bộ đo đọc thời gian xử lý từng tick trên máy chủ ở 400 tick tiếp theo. TPS tính theo thời gian trôi thực tế. Máy khách lấy FPS từ Minecraft trong cùng cửa sổ, tối đa một mẫu mỗi giây. Đây là một cặp lượt đo giao chiến phòng thủ, với AI chiến đấu của cả hai phía hoạt động. Ca này không phát lệnh hành quân nên không đo riêng chi phí của lệnh điều quân.
+
+| JAR phát hành | Lính và Zombie | TPS | MSPT trung bình | P95 (ms) | P99 (ms) | FPS trung vị |
+|---|---:|---:|---:|---:|---:|---:|
+| 2.5.1 `65f09cac` | 80 + 80 | 19,988 | 16,427 | 29,482 | 70,698 | 11 (20 mẫu) |
+| 2.6.0 `417e698b` | 80 + 80 | 20,003 | 14,758 | 24,175 | 42,439 | 7 (19 mẫu) |
+
+Cả hai bản giữ xấp xỉ 20 TPS. Ở 2.6.0, MSPT trung bình giảm khoảng 10% và P95 giảm khoảng 18%. FPS trung vị giảm từ 11 xuống 7 trên máy khách kết xuất phần mềm. FPS dao động từ 9 đến 13 ở 2.5.1 và từ 6 đến 10 ở 2.6.0. Trong cửa sổ quan sát, quota CPU chưa giới hạn lượt 2.5.1 và giới hạn lượt 2.6.0 một lần trong 4,44 ms. Cả hai lượt giữ đủ quân số và đúng trang bị tại hai đầu mẫu. Đây là kết quả của một trận chiến và một cấu hình đồ họa. Chưa có số đo trên GPU hoặc với nhiều người chơi. [Số liệu gốc, SHA-256 và mẫu FPS](docs/test-reports/2.6.0/battle-performance.txt)
+
 ## Fabric 2.4.0
 
 Đo bằng Dedicated Server chính thức trên bản sao lưu thành đồng bằng seed `42`, tọa độ tâm `(496, 77, -752)`. Thành rộng 256 × 256 block và đã có đủ đội hình trước phép đo. Máy ảo dùng quota 4 vCPU trên Xeon 8573C, Temurin 25, tầm nhìn 12 chunk, tầm mô phỏng 10 chunk và độ khó Peaceful. Một người chơi thử nạp vùng bằng cơ chế Minecraft thông thường. Mỗi lượt làm nóng ít nhất 550 tick rồi đo 300 tick. Số liệu MSPT dùng 100 mẫu cuối. Cột dân làng bao gồm vua và lính.

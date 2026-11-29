@@ -22,6 +22,63 @@ import java.util.UUID;
 import java.util.function.BiFunction;
 
 public final class GeneratedPatrolSmoke {
+    @GameTest(structure = "kingdoms_game_test:castle_arena", maxTicks = 220)
+    public void orderedSoldierKeepsLegalTargetThroughCrossing(GameTestHelper test) {
+        var level = test.getLevel();
+        var session = KingdomsMod.active(level.getServer());
+        if (session == null) throw test.assertionException("Kingdoms session is inactive");
+        for (int x = 1; x <= 15; x++) {
+            for (int z = 1; z <= 15; z++) test.setBlock(x, 0, z, Blocks.STONE);
+        }
+        var owner = test.makeMockServerPlayerInLevel();
+        owner.snapTo(Vec3.atBottomCenterOf(test.absolutePos(new BlockPos(9, 1, 9))));
+        UUID friendly = owner.getUUID();
+        UUID rival = UUID.randomUUID();
+        String rivalName = "Foe" + rival.toString().substring(0, 8);
+        var guard = spawnAt(test, test.absolutePos(new BlockPos(3, 1, 8)));
+        var first = spawnAt(test, test.absolutePos(new BlockPos(5, 1, 8)));
+        var second = spawnAt(test, test.absolutePos(new BlockPos(6, 1, 8)));
+        guard.setNoAi(true);
+        List<Villager> fighters = List.of(guard, first, second);
+        test.runBeforeTestEnd(() -> {
+            session.army.remove(friendly);
+            for (Villager soldier : fighters) {
+                session.roster.remove(soldier.getUUID());
+                soldier.discard();
+            }
+            if (session.kingdoms.hasRealm(friendly)) session.kingdoms.disband(friendly);
+            if (session.kingdoms.hasRealm(rival)) session.kingdoms.disband(rival);
+            level.getServer().getPlayerList().remove(owner);
+        });
+        session.kingdoms.create(friendly, "Order" + friendly.toString().substring(0, 8));
+        session.kingdoms.create(rival, rivalName);
+        train(session, friendly, guard);
+        for (Villager enemy : List.of(first, second)) {
+            enemy.setNoAi(true);
+            enemy.getAttribute(Attributes.MAX_HEALTH).setBaseValue(200);
+            enemy.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
+            enemy.setHealth(enemy.getMaxHealth());
+            train(session, rival, enemy);
+        }
+        session.kingdoms.war(friendly, rivalName);
+        session.army.issue(session, owner, friendly, ArmyOrders.Mode.ATTACK, rivalName, first.blockPosition(),
+                guard.getUUID(), null);
+
+        float[] initialHit = new float[1];
+        test.startSequence().thenWaitUntil(() -> test.assertTrue(first.getHealth() < first.getMaxHealth(),
+                        "The attack order initially strikes the nearer enemy"))
+                .thenExecute(() -> {
+                    initialHit[0] = first.getHealth();
+                    second.snapTo(Vec3.atBottomCenterOf(test.absolutePos(new BlockPos(3, 1, 7))));
+                }).thenIdle(45).thenExecute(() -> {
+                    test.assertTrue(first.getHealth() < initialHit[0], "The soldier keeps attacking the legal target");
+                    test.assertTrue(second.getHealth() == second.getMaxHealth(), "A nearer enemy does not interrupt the attack");
+                    first.discard();
+                }).thenWaitUntil(() -> test.assertTrue(second.getHealth() < second.getMaxHealth(),
+                        "The attack order switches when the current enemy leaves"))
+                .thenSucceed();
+    }
+
     @GameTest(structure = "kingdoms_game_test:castle_arena", maxTicks = 1_600)
     public void districtPatrolDetoursAndResumesAfterPeace(GameTestHelper test) {
         var level = test.getLevel();

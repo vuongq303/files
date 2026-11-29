@@ -8,6 +8,7 @@ import dev.kingdomsofmc.fabric.territory.Permission;
 import dev.kingdomsofmc.fabric.territory.Territory;
 import dev.kingdomsofmc.fabric.territory.TerritoryService;
 import dev.kingdomsofmc.fabric.territory.TerritoryStatus;
+import dev.kingdomsofmc.fabric.undead.ZombieTactics;
 import dev.kingdomsofmc.simulation.NpcRoster;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -27,11 +28,15 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Marker;
 import net.minecraft.world.entity.NeutralMob;
 import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.entity.EntityTypeTest;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 import java.nio.charset.StandardCharsets;
@@ -62,6 +67,8 @@ public final class GateService {
     private static final int MANAGEMENT_RANGE = 36;
     private static final int ATTACK_COOLDOWN = 10;
     private static final int REPAIR_HEALTH = 100;
+    private static final int ZOMBIE_GATE_RANGE = 24;
+    private static final double ZOMBIE_REACH_SQUARED = 9.0;
     public static final String KIT_NAME = "kingdomsofmc.gate.kit_title";
     private static Function<MinecraftServer, GateService> getService = ignored -> null;
 
@@ -81,6 +88,8 @@ public final class GateService {
     public record Gate(UUID id, String name, Identifier dimension, GateShape shape, UUID territoryId, UUID realmId,
                        boolean natural, Mode mode, State state, List<UUID> guards, int requiredGuards,
                        long siegeTicksRemaining, int health, int maxHealth, boolean multiblock) {}
+
+    public record ZombieGate(UUID id, GateShape shape, Direction side) {}
 
     private record Chunk(Identifier dimension, int x, int z) {}
 
@@ -294,14 +303,84 @@ public final class GateService {
         attackReady.put(actor.getUUID(), now + ATTACK_COOLDOWN);
         ItemStack weapon = actor.getMainHandItem();
         int damage = weapon.is(ItemTags.AXES) ? 40 : weapon.is(ItemTags.PICKAXES) ? 30 : weapon.is(ItemTags.SWORDS) ? 24 : 10;
-        if (damage >= gate.health) {
-            if (destroy(level, gate)) message(actor, "destroyed", title(gate));
-            else message(actor, "kit_unavailable");
-        } else {
-            gate.health -= damage;
-            data.setDirty();
-            message(actor, "damaged", gate.health, GateData.MAX_HEALTH);
+        if (!hurt(level, gate, damage)) message(actor, "kit_unavailable");
+        else if (gate.destroyed()) message(actor, "destroyed", title(gate));
+        else message(actor, "damaged", gate.health, GateData.MAX_HEALTH);
+        return true;
+    }
+
+    /** Finds an existing physical gate near an ordinary, active night zombie. */
+    public Optional<ZombieGate> zombieGate(Zombie zombie, UUID skip) {
+        if (!(zombie.level() instanceof ServerLevel level) || !ZombieTactics.operational(zombie, level)) {
+            return Optional.empty();
         }
+        GateData.Entry nearest = null;
+        double closest = ZOMBIE_GATE_RANGE * ZOMBIE_GATE_RANGE;
+        for (var gate : candidates(level, zombie.blockPosition())) {
+            double distance = gate.shape.opening().distanceToSqr(zombie.position());
+            if (distance >= closest || gate.id.equals(skip) || !zombieCanTargetGate(level, gate)) continue;
+            nearest = gate;
+            closest = distance;
+        }
+        if (nearest == null) return Optional.empty();
+        Direction side = approachSide(nearest.shape, zombie.blockPosition());
+        if (side == null) side = nearest.shape.alongX() ? Direction.SOUTH : Direction.EAST;
+        return Optional.of(new ZombieGate(nearest.id, nearest.shape, side));
+    }
+
+    public boolean zombieCanTargetGate(Zombie zombie, UUID id) {
+        if (!(zombie.level() instanceof ServerLevel level) || !ZombieTactics.operational(zombie, level)) return false;
+        var gate = data.gates.get(id);
+        return gate != null && gate.dimension.equals(level.dimension().identifier()) && zombieCanTargetGate(level, gate);
+    }
+
+    private boolean zombieCanTargetGate(ServerLevel level, GateData.Entry gate) {
+        return !gate.destroyed() && hasClaim(level, gate) && intact(level, gate)
+                && (gate.panel ? !gate.raised : !level.getBlockState(gate.shape.base()).getValue(FenceGateBlock.OPEN));
+    }
+
+    public Optional<BlockPos> reachableZombiePart(Zombie zombie, ZombieGate target) {
+        if (!zombieCanTargetGate(zombie, target.id())) return Optional.empty();
+        var gate = data.gates.get(target.id());
+        ServerLevel level = (ServerLevel) zombie.level();
+        BlockPos closest = null;
+        double distance = ZOMBIE_REACH_SQUARED;
+        for (int column = 0; column < gate.shape.width(); column++) {
+            for (int row = 0; row < (gate.panel ? 2 : 1); row++) {
+                BlockPos part = gate.shape.at(column).above(row);
+                double there = zombie.getEyePosition().distanceToSqr(Vec3.atCenterOf(part));
+                if (there > distance || !clearZombieStrike(level, zombie, part)) continue;
+                closest = part;
+                distance = there;
+            }
+        }
+        return Optional.ofNullable(closest);
+    }
+
+    public boolean damageFromZombie(Zombie zombie, UUID id, BlockPos part) {
+        if (!zombieCanTargetGate(zombie, id)) return false;
+        ServerLevel level = (ServerLevel) zombie.level();
+        var gate = data.gates.get(id);
+        if (locked.get(cell(level, part)) != gate || part.getY() < gate.shape.base().getY()
+                || !clearZombieStrike(level, zombie, part)) return false;
+        long now = clock();
+        if (attackReady.getOrDefault(zombie.getUUID(), 0L) > now) return false;
+        attackReady.put(zombie.getUUID(), now + 20);
+        return hurt(level, gate, 10);
+    }
+
+    private static boolean clearZombieStrike(ServerLevel level, Zombie zombie, BlockPos part) {
+        Vec3 center = Vec3.atCenterOf(part);
+        if (zombie.getEyePosition().distanceToSqr(center) > ZOMBIE_REACH_SQUARED) return false;
+        var hit = level.clip(new ClipContext(zombie.getEyePosition(), center, ClipContext.Block.COLLIDER,
+                ClipContext.Fluid.NONE, zombie));
+        return hit.getType() == HitResult.Type.BLOCK && hit.getBlockPos().equals(part);
+    }
+
+    private boolean hurt(ServerLevel level, GateData.Entry gate, int damage) {
+        if (damage >= gate.health) return destroy(level, gate);
+        gate.health -= damage;
+        data.setDirty();
         return true;
     }
 

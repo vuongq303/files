@@ -3,7 +3,7 @@
   "minVersion": "0.8.7",
   "package": "dev.kingdomsofmc.fabric.villager.mixin",
   "compatibilityLevel": "JAVA_25",
-  "mixins": ["VillagerStatureMixin"],
+  "mixins": ["VillagerStatureMixin", "BattleCrowdingMixin"],
   "client": ["client.VillagerNameRendererMixin"],
   "injectors": {"defaultRequire": 1}
 }

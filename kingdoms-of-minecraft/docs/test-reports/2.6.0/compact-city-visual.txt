@@ -1,0 +1,61 @@
+Kiểm tra đồ họa thành 128 × 128 trên Minecraft Java 26.3
+Seed 42, thành đồng bằng ở (496, 77, −752). Máy chủ chỉ lắng nghe localhost.
+
+Thành được sinh lần đầu bằng bản tích hợp:
+  de05ceb8b58de1ab098410d5b60f93a988ef26861801f1346a015bc94346ddfa
+Bản ghi cấu trúc ở chunk (31, −47): Width=128, LayoutVersion=2, CastleVersion=4.
+Máy chủ và máy khách mở lại save bằng cùng JAR bàn giao:
+  417e698b4e7227509af4d3526e7b759a79b08c6304faf64242b93b2d33ccfe55
+
+Ba mục ZIP có nội dung thay đổi giữa hai bản chỉ thuộc ZombieTactics:
+dev/kingdomsofmc/fabric/undead/ZombieTactics$ApproachGoal.class
+dev/kingdomsofmc/fabric/undead/ZombieTactics$PathBudget.class
+dev/kingdomsofmc/fabric/undead/ZombieTactics.class
+
+Ảnh palace-front.png ghi trên bản tích hợp sau khi tải địa hình.
+Hai ảnh compact-city.png và palace-throne.png ghi lúc quay lại với JAR bàn giao.
+Đây là ảnh chụp trực tiếp từ máy khách.
+e8d2a1c5c5cc43b669f4011f03368818800ad0ca3b76b69d173a0b05d41825ed  palace-front.png
+aec0fd6292fb72ff496868cfe135b4e3b858e5b45362dccf180f3d22e26d4094  compact-city.png
+8ee01832b09061816041a42650eaafec47214a69901365b21b784aee133cca8a  palace-throne.png
+
+Các tọa độ quan sát (X, Y, Z, yaw, pitch):
+candidate-palace-clean	496.5	90	-728.5	180	3
+release-palace-front	496.5	90	-728.5	180	3
+release-palace-gateway	496.5	81	-755.5	180	1
+release-city-128	496.5	175	-746.5	180	85
+release-palace-throne	496.5	86	-774.5	180	5
+
+Trích log Dedicated khi sinh và xem lần đầu:
+[16:17:30] [Server thread/INFO]: System chat: The nearest minecraft:village_plains is at [496, ~, -752] (0 blocks away)
+[16:20:46] [Server thread/INFO]: System chat: Teleported KingdomsQA to 496.500000, 90.000000, -728.500000
+
+Trích log Dedicated 0.20.1 trên JAR bàn giao:
+[16:23:03] [main/INFO]: Loading Minecraft 26.3 with Fabric Loader 0.20.1
+	- kingdomsofmc 2.6.0
+[16:23:25] [Server thread/INFO]: Starting Minecraft server on 127.0.0.1:25728
+[16:23:26] [Server thread/INFO]: Done (0.521s)! For help, type "help"
+[16:23:26] [Server thread/INFO]: Saving chunks for level 'ServerLevel[compact-castle-qa]'/minecraft:overworld
+[16:23:26] [Server thread/INFO]: Saving chunks for level 'ServerLevel[compact-castle-qa]'/minecraft:the_end
+[16:23:26] [Server thread/INFO]: Saving chunks for level 'ServerLevel[compact-castle-qa]'/minecraft:the_nether
+[16:23:27] [Server thread/INFO]: Kingdoms of Minecraft world data loaded
+[16:24:02] [Server thread/INFO]: KingdomsQA[localhost] logged in with entity id 42 at (496.5, 90.0, -728.5)
+[16:24:02] [Server thread/INFO]: System chat: Teleported KingdomsQA to 496.500000, 90.000000, -728.500000
+[16:24:09] [Server thread/INFO]: System chat: Teleported KingdomsQA to 496.500000, 81.000000, -755.500000
+[16:24:15] [Server thread/INFO]: System chat: Teleported KingdomsQA to 496.500000, 175.000000, -746.500000
+[16:24:27] [Server thread/INFO]: System chat: Teleported KingdomsQA to 496.500000, 86.000000, -774.500000
+[16:24:34] [Server thread/INFO]: System chat: Unmarked all force loaded chunks in minecraft:overworld
+[16:24:34] [Server thread/INFO]: System chat: Saved the game
+[16:24:34] [Server thread/INFO]: Stopping server
+[16:24:35] [Server thread/INFO]: Saving chunks for level 'ServerLevel[compact-castle-qa]'/minecraft:overworld
+[16:24:38] [Server thread/INFO]: Saving chunks for level 'ServerLevel[compact-castle-qa]'/minecraft:the_end
+[16:24:38] [Server thread/INFO]: Saving chunks for level 'ServerLevel[compact-castle-qa]'/minecraft:the_nether
+
+Trích log máy khách 0.20.0 trên JAR bàn giao:
+[16:23:29] [main/INFO]: Loading Minecraft 26.3 with Fabric Loader 0.20.0
+	- kingdomsofmc 2.6.0
+[16:23:49] [Render thread/INFO]: Using graphics backend OpenGL, using drivers: 4.5 (Core Profile) Mesa 25.0.7-2+deb13u1
+[16:23:58] [Render thread/INFO]: Connecting to 127.0.0.1, 25728
+[16:24:39] [Render thread/INFO]: Stopping!
+
+Đã bỏ force-load tạm, lưu world và đóng cả hai tiến trình với mã thoát 0.

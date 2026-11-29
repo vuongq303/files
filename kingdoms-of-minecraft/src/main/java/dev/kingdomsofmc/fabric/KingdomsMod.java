@@ -17,6 +17,7 @@ import dev.kingdomsofmc.fabric.medieval.golem.GolemSupport;
 import dev.kingdomsofmc.fabric.medieval.world.MedievalVillageWorld;
 import dev.kingdomsofmc.fabric.military.VillageDefense;
 import dev.kingdomsofmc.fabric.undead.UndeadEquipment;
+import dev.kingdomsofmc.fabric.undead.ZombieTactics;
 import dev.kingdomsofmc.fabric.villager.VillagerPresentation;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
@@ -25,6 +26,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.npc.villager.Villager;
@@ -35,7 +37,7 @@ import java.io.IOException;
 
 public final class KingdomsMod implements ModInitializer {
     static final Logger LOGGER = LogUtils.getLogger();
-    private static Session session;
+    private static volatile Session session;
 
     static Session active(MinecraftServer server) {
         return session != null && session.server == server ? session : null;
@@ -44,6 +46,11 @@ public final class KingdomsMod implements ModInitializer {
     public static TerritoryService territories(MinecraftServer server) {
         var running = active(server);
         return running == null ? null : running.territories;
+    }
+
+    public static boolean protectsExistingCity(ServerLevel level, BlockPos center) {
+        var running = active(level.getServer());
+        return running != null && running.settlements.protectsExistingCity(level, center);
     }
 
     @Override
@@ -56,6 +63,7 @@ public final class KingdomsMod implements ModInitializer {
         Wanderers.register();
         GateService.install(server -> active(server) == null ? null : active(server).gates);
         GateKit.register();
+        ZombieTactics.register(() -> Settings.current().zombieTactics());
         BorderDefense.install(server -> active(server) == null ? null : active(server).defense);
         TerritoryProtection.register(KingdomsMod::territories, (level, attacker, victim) -> {
             var running = active(level.getServer());
@@ -86,12 +94,8 @@ public final class KingdomsMod implements ModInitializer {
         ServerLifecycleEvents.SERVER_STARTING.register(server -> ItemRules.activate());
         ServerLifecycleEvents.SERVER_STARTED.register(this::start);
         ServerLifecycleEvents.SERVER_STOPPING.register(this::stop);
-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
-            UndeadEquipment.clear(server);
-            ItemRules.deactivate();
-        });
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> ItemRules.deactivate());
         ServerTickEvents.END_SERVER_TICK.register(server -> {
-            UndeadEquipment.tick(server);
             if (session != null && session.server == server) {
                 session.tick();
             }
@@ -115,7 +119,6 @@ public final class KingdomsMod implements ModInitializer {
             }
         });
         ServerEntityEvents.ENTITY_UNLOAD.register((entity, level) -> {
-            UndeadEquipment.onUnload(entity, level);
             if (session != null && session.server == level.getServer()) {
                 session.settlements.onUnload(entity, level);
                 session.gates.onUnload(entity, level);
@@ -124,7 +127,6 @@ public final class KingdomsMod implements ModInitializer {
                 if (entity instanceof LivingEntity living) session.unloadBadge(living);
             }
         });
-        ServerEntityEvents.EQUIPMENT_CHANGE.register(UndeadEquipment::onEquipmentChange);
         ServerLivingEntityEvents.AFTER_DAMAGE.register((entity, source, baseDamage, damageTaken, blocked) -> {
             if (!blocked && damageTaken > 0 && session != null
                     && entity.level() instanceof ServerLevel level && session.server == level.getServer()) {

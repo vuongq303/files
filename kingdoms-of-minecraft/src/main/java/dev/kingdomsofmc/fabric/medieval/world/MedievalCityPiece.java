@@ -1,5 +1,6 @@
 package dev.kingdomsofmc.fabric.medieval.world;
 
+import dev.kingdomsofmc.fabric.KingdomsMod;
 import dev.kingdomsofmc.fabric.medieval.KingdomOptions;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -98,7 +99,7 @@ final class MedievalCityPiece extends StructurePiece {
         materialProvince = options.biomeSpecificArchitecture() ? province : "plains";
         palette = Palette.forProvince(materialProvince);
         treasureChests = options.royalTreasureChests();
-        castleVersion = RoyalCastle.ORNATE_VERSION;
+        castleVersion = RoyalCastle.KEEP_VERSION;
         features = (options.generateCastles() ? CASTLES : 0) | (options.generateCityWalls() ? WALLS : 0)
                 | (options.generateResidentialArea() ? HOMES : 0) | (options.generateProfessionBuildings() ? PROFESSIONS : 0)
                 | (options.generateBlacksmith() ? FORGE : 0) | (options.generateMilitaryDistrict() ? MILITARY : 0);
@@ -172,6 +173,7 @@ final class MedievalCityPiece extends StructurePiece {
     @Override
     public void postProcess(WorldGenLevel level, StructureManager structures, ChunkGenerator generator,
                             RandomSource random, BoundingBox clip, ChunkPos chunk, BlockPos pivot) {
+        if (layout.compact() && KingdomsMod.protectsExistingCity(level.getLevel(), layout.center())) return;
         BoundingBox bounds = getBoundingBox();
         List<BoundingBox> reserved = layout.modern() ? reservedStructures(structures, chunk, clip) : List.of();
         var work = new Columns(level, reserved);
@@ -191,7 +193,8 @@ final class MedievalCityPiece extends StructurePiece {
         for (var start : structures.startsForStructure(chunk.x(), chunk.z(), structure -> true)) {
             for (var piece : start.getPieces()) {
                 if (piece instanceof MedievalCityPiece city && city.layout.modern()
-                        && city.layout.center().equals(layout.center())) continue;
+                        && city.layout.center().equals(layout.center()) && city.layout.width() == layout.width()
+                        && city.castleVersion == castleVersion) continue;
                 BoundingBox bounds = piece.getBoundingBox();
                 if (bounds.intersects(clip)) reserved.add(bounds);
             }
@@ -204,8 +207,16 @@ final class MedievalCityPiece extends StructurePiece {
             gateApproach(c);
             return;
         }
+        if (layout.compact()) {
+            int floor = CityFortifications.floor(layout);
+            c.fill(floor + 1, c.level.getHeight(Heightmap.Types.WORLD_SURFACE_WG, c.x, c.z) - 1, AIR);
+        }
         if (enabled(WALLS) && CityFortifications.place(c, layout, palette)) return;
         if (enabled(CASTLES) && RoyalCastle.place(c, layout, palette, treasureChests, castleVersion)) return;
+        if (layout.compact()) {
+            compactColumn(c);
+            return;
+        }
         CityLayout.Plot plot = layout.plot(c.x, c.z);
         int dx = c.x - plot.x();
         int dz = c.z - plot.z();
@@ -232,12 +243,29 @@ final class MedievalCityPiece extends StructurePiece {
         }
     }
 
+    private void compactColumn(Columns c) {
+        int floor = CityFortifications.floor(layout);
+        CityLayout.Plot plot = layout.plot(c.x, c.z);
+        if (layout.compactRoad(c.x, c.z)) {
+            c.pad(floor, palette.road, 4);
+            if (c.x - plot.x() == -5 && c.z - plot.z() == -5 && Math.abs(c.x - layout.center().getX()) > 4) {
+                c.put(floor + 1, Blocks.STONE_BRICK_WALL.defaultBlockState());
+                c.put(floor + 2, Blocks.LANTERN.defaultBlockState());
+            }
+        } else if (allows(plot.district())) {
+            CityBuildings.place(c, layout, plot, palette, floor);
+        } else {
+            c.pad(floor, plot.district() == CityLayout.District.PARK ? Blocks.GRASS_BLOCK.defaultBlockState() : palette.trim, 4);
+        }
+    }
+
     private void gateApproach(Columns c) {
         int offset = c.z - layout.maxZ();
         int lateral = Math.abs(c.x - layout.center().getX());
         if (lateral > (offset <= 4 ? 11 : 5)) return;
         int gateFloor = layout.center().getY() - 1;
         int ground = grade(layout.center().getX(), layout.maxZ() + GATE_APPROACH);
+        if (layout.compact()) ground = gateFloor + Math.clamp(ground - gateFloor, 4 - GATE_APPROACH, GATE_APPROACH - 4);
         int y = approachFloor(offset, gateFloor, ground);
         c.pad(y, palette.road, 5);
         if (offset > 4 && offset < GATE_APPROACH) {

@@ -27,7 +27,8 @@ public final class RoyalCastleSmoke {
         ServerLevel level = test.getLevel();
         BlockPos center = test.absolutePos(new BlockPos(27, 10, 55));
         var scale = KingdomOptions.Scale.SMALL;
-        var layout = new CityLayout(center, scale.defaults().width(), scale, true);
+        int width = version == RoyalCastle.KEEP_VERSION ? 128 : 256;
+        var layout = new CityLayout(center, width, scale, true);
         var data = new CompoundTag();
         data.putIntArray("BB", new int[] {
                 center.getX() - 28, level.getMinY(), center.getZ() - 56,
@@ -57,6 +58,72 @@ public final class RoyalCastleSmoke {
             }
         }
         return new CastleFixture(layout, column, palette);
+    }
+
+    @GameTest(structure = "kingdoms_game_test:royal_castle_arena", maxTicks = 120)
+    public void compactKeepFitsTheCityAndRetainsRoyalPaths(GameTestHelper test) {
+        var fixture = build(test, RoyalCastle.KEEP_VERSION);
+        var level = test.getLevel();
+        var layout = fixture.layout();
+        var center = layout.center();
+        var column = fixture.column();
+        column.x = center.getX() + RoyalCastle.KEEP_HALF_WIDTH + 1;
+        column.z = center.getZ();
+        test.assertTrue(!RoyalCastle.place(column, layout, fixture.palette(), 8, RoyalCastle.KEEP_VERSION),
+                "The keep does not consume adjacent lots outside the planned 39-column width");
+        column.x = center.getX();
+        column.z = center.getZ() + RoyalCastle.KEEP_NORTH - 1;
+        test.assertTrue(!RoyalCastle.place(column, layout, fixture.palette(), 8, RoyalCastle.KEEP_VERSION),
+                "The northern roof leaves room between the keep and the city wall");
+        column.z = center.getZ() + RoyalCastle.KEEP_SOUTH + 1;
+        test.assertTrue(!RoyalCastle.place(column, layout, fixture.palette(), 8, RoyalCastle.KEEP_VERSION),
+                "The southern apron meets the street without overwriting it");
+
+        test.assertTrue(level.getBlockState(center.offset(0, 5, -8)).isAir()
+                        && level.getBlockState(center.offset(3, 3, -8)).is(Blocks.DEEPSLATE_BRICKS)
+                        && level.getBlockState(center.offset(0, 13, -8)).isAir()
+                        && level.getBlockState(center.offset(7, 11, -10)).is(Blocks.IRON_BARS)
+                        && level.getBlockState(center.offset(8, 10, -9)).is(Blocks.CUT_SANDSTONE)
+                        && level.getBlockState(center.offset(0, 18, -8)).is(Blocks.CUT_SANDSTONE),
+                "The projecting gatehouse has stepped arches, slit windows, pilasters and broad crenellations");
+        test.assertTrue(level.getBlockState(center.offset(15, 19, -12)).is(Blocks.STRIPPED_BIRCH_LOG)
+                        && level.getBlockState(center.offset(19, 21, -12)).is(Blocks.CUT_SANDSTONE)
+                        && level.getBlockState(center.offset(18, 25, -12)).is(Blocks.DEEPSLATE_TILE_STAIRS)
+                        && level.getBlockState(center.offset(15, 31, -12)).is(Blocks.DEEPSLATE_TILE_SLAB)
+                        && level.getBlockState(center.offset(10, 27, -34)).is(Blocks.DEEPSLATE_TILE_SLAB)
+                        && level.getBlockState(center.offset(16, 34, -12)).is(Blocks.WOOL.red()),
+                "The four towers have biome timber, projecting eaves, two slate roof heights and real pennants");
+        test.assertTrue(level.getBlockState(center.offset(-10, 9, -32)).is(Blocks.BED.orange())
+                        && level.getBlockState(center.offset(10, 9, -32)).is(Blocks.CARTOGRAPHY_TABLE)
+                        && level.getBlockState(center.offset(-7, 0, -19)).is(Blocks.LECTERN),
+                "The narrower keep still has a bedroom, council table and reception desk");
+        for (int z = 4; z >= -29; z--) assertWalkable(test, center.offset(0, 0, z));
+        for (int z = -7; z >= -29; z--) assertWalkable(test, center.offset(0, 9, z));
+        for (int z = -12; z >= -32; z--) assertWalkable(test, center.offset(0, -8, z));
+        var posts = RoyalCastle.royalPosts(layout);
+        test.assertValueEqual(new HashSet<>(posts).size(), 12, "Every royal guard station remains distinct");
+        for (var post : posts) assertWalkable(test, post);
+        assertRoute(test, center.offset(0, 0, -13), center.offset(-10, 0, -15),
+                center.offset(-10, 9, -25), layout.throne());
+        assertRoute(test, layout.throne(), center.offset(-10, 9, -25), center.offset(-11, 9, -31));
+        assertRoute(test, layout.throne(), center.offset(10, 9, -25), center.offset(11, 9, -31));
+        assertRoute(test, center.offset(0, 0, -23), center.offset(10, 0, -23),
+                center.offset(10, -8, -32), center.offset(0, -8, -32));
+        assertPath(test, center.offset(10, -8, -32), center.offset(10, 0, -23));
+
+        var lootKinds = new HashSet<String>();
+        int chests = 0;
+        for (int z : new int[]{-33, -30, -27, -24, -21, -18}) {
+            for (int x : new int[]{-8, 8}) {
+                if (level.getBlockEntity(center.offset(x, -8, z)) instanceof RandomizableContainer chest
+                        && chest.getLootTable() != null) {
+                    lootKinds.add(chest.getLootTable().identifier().getPath());
+                    chests++;
+                }
+            }
+        }
+        test.assertTrue(chests == 8 && lootKinds.size() == 3, "The compact vault keeps the same chest count and loot tiers");
+        test.succeed();
     }
 
     @GameTest(structure = "kingdoms_game_test:royal_castle_arena", maxTicks = 120)

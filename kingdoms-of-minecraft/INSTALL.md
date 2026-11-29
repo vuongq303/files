@@ -1,4 +1,4 @@
-# Cài đặt Kingdoms of Minecraft 2.5.1
+# Cài đặt Kingdoms of Minecraft 2.6.0
 
 Bản mod dành riêng cho Minecraft Java Edition 26.3 chạy Fabric. Cài cùng JAR mod trên client Java và Dedicated Server.
 
@@ -20,7 +20,7 @@ Dự án dùng mẫu chính thức của Fabric cho Minecraft 26.3 với Loom v�
 
 Bộ cài khuyến nghị gồm Minecraft Java 26.3, Fabric Loader 0.20.1, Java 25 64 bit và hai JAR trong thư mục `mods` của profile hoặc máy chủ:
 
-- `kingdoms-of-minecraft-fabric-26.3-2.5.1.jar`
+- `kingdoms-of-minecraft-fabric-26.3-2.6.0.jar`
 - `fabric-api-0.167.0+26.3.jar`
 
 Fabric Loader 0.20.0 cũng được hỗ trợ. Fabric Loader 0.20.0 và 0.20.1 đã đi kèm MixinExtras 0.5.5.
@@ -36,7 +36,7 @@ Thoát client hoặc dừng server trước khi thay bản. Chuyển JAR Kingdom
    gradlew.bat clean build --stacktrace
    ```
 
-3. Khi build thành công, lấy `build\libs\kingdoms-of-minecraft-fabric-26.3-2.5.1.jar`. Trên Linux dùng `./gradlew clean build --stacktrace`. JAR của module `core` dùng cho phát triển. Tác vụ `verifyReleaseJar` trong build kiểm tra metadata, entrypoint, Mixin và tài nguyên của JAR phân phối.
+3. Khi build thành công, lấy `build\libs\kingdoms-of-minecraft-fabric-26.3-2.6.0.jar`. Trên Linux dùng `./gradlew clean build --stacktrace`. JAR của module `core` dùng cho phát triển. Tác vụ `verifyReleaseJar` trong build kiểm tra metadata, entrypoint, Mixin và tài nguyên của JAR phân phối.
 4. Dùng `gradlew.bat -PcoreOnly :core:check` để chỉ chạy bộ kiểm thử Java độc lập. Sau khi có dependency, chạy `gradlew.bat runGameTest` để thử các kịch bản trong Minecraft. Xem [TEST_REPORT.md](TEST_REPORT.md) để phân biệt kết quả kiểm thử mô hình với kết quả chạy mod thật.
 
 ## Fabric Dedicated Server
@@ -126,8 +126,7 @@ Client đọc `config/kingdomsofmc-client.json`. Các công tắc mặc định 
 
 | Nhóm | Các khóa điều chỉnh |
 |---|---|
-| `zombie`, `skeleton` | `enabled` bật trang bị theo từng họ mob. |
-| `undead` | `allowNetherite` thêm lựa chọn Netherite. `balanceLoot` bật cơ chế rơi do mod quản lý. `weaponDropChance`, `armorDropChance`, các hệ số `diamondDropMultiplier`, `netheriteDropMultiplier`, `enchantedDropMultiplier` và `lootingBonusPerLevel` điều chỉnh từng xác suất. Tất cả dùng số từ 0 đến 1. |
+| `zombie` | `tacticsEnabled` mặc định bật, cho Zombie thường phối hợp và tấn công cổng. `nightSpawnMultiplier` mặc định 1,5, nhận từ 0 đến 4. Giá trị 1 dùng quy mô nhóm Vanilla. Giá trị 0 tắt sinh tự nhiên của Zombie thường. Máy chủ vẫn áp dụng giới hạn quái vật của Minecraft. Các cấu hình trang bị xác sống cũ không còn được đọc. |
 | `weapons` | `unbreakable` và `restoreExistingDurability` mặc định bật. `includeModdedWeapons` áp dụng cho vũ khí mod khác có tag phù hợp, gồm `#kingdomsofmc:weapons` và `#c:weapons`. `unbreakableArmor` và `unbreakableNonWeaponTools` mặc định tắt. |
 | `enchantments` | `disableMending`, `removeExistingMending`, `disableMendingTrades`, `disableMendingLoot` đều mặc định bật. Khóa registry của Mending được giữ để dữ liệu thế giới cũ vẫn đọc được. Khi lọc, các enchant hợp lệ khác được giữ. Ưu đãi sách chỉ có Mending có thể được đổi sang Protection. |
 | `villager` | `adultHeight` mặc định 1,85 block, nhận 1,80–1,90. `showName` và `generatePersonalName` mặc định tắt. Các khóa `enableFamily`, `enableRecruitment`, `enableMilitary`, `trainingTicks` và `activeSoldiersPerRealm` tiếp tục áp dụng. |
@@ -138,8 +137,8 @@ Client đọc `config/kingdomsofmc-client.json`. Các công tắc mặc định 
 | `gates` | `guardsPerGate` mặc định 2 (2–8). `captureSeconds` mặc định 25 giây (5–300), `accessSeconds` mặc định 90 giây (10–600), `threatRadius` mặc định 12 block (4–24). `closeWhenThreatened` mặc định bật. |
 | `borderProtection` | `preventNaturalHostileSpawns` và `protectAssets` mặc định bật. Các công tắc cũ về chặn di chuyển khi qua ranh giới không còn tác dụng. |
 | `borderDefense` | `detectionRange` mặc định 10 block (2–32), `chaseRange` mặc định 32 block (12–64). |
-| `kingdom.profiles` | Thành mới có `width` mặc định 256 block. Các lựa chọn chấp nhận là 224, 256 và 288. Ba hồ sơ điều chỉnh `civilians`, `guards` và `golems`. Quân đồn trú tự sinh mặc định có 80 lính và 8 Iron Golem. Các giá trị cao hơn dùng giới hạn máy chủ. |
-| Sinh thành và kho báu | `kingdom.citySpacingChunks` mặc định 28 chunk cho ô lấy ứng viên. Khoảng cách tối thiểu giữa các thành phụ thuộc chiều rộng và lối dẫn vào cổng. `kingdom.cityMaxTerrainRelief` mặc định 22 block. `kingdom.royalTreasureChests` mặc định 8, nhận từ 6 đến 12 rương. |
+| `kingdom.profiles` | Thành mới có `width` mặc định 128 block. Các hồ sơ tùy chỉnh 224, 256 hoặc 288 vẫn đọc được. Bộ cấu hình cũ có cả ba chiều rộng mặc định 256 chuyển sang 128 khi sinh thành mới. Ba hồ sơ điều chỉnh `civilians`, `guards` và `golems`. Quân đồn trú tự sinh có ít nhất 80 lính và 8 Iron Golem. |
+| Sinh thành và kho báu | `kingdom.citySpacingChunks` mặc định 28 chunk cho ô lấy ứng viên. Hồ sơ 128 dùng cùng lưới ứng viên với mặc định 256 trước đây. `kingdom.cityMaxTerrainRelief` mặc định 22 block. `kingdom.royalTreasureChests` mặc định 8, nhận từ 6 đến 12 rương. |
 | `recruitment` | `populationCap`, `batchLimit` và `prices.<loại>` điều chỉnh sức chứa, số lượng mỗi giao dịch và giá Emerald. |
 
 ## Xử lý lỗi
@@ -150,7 +149,7 @@ Client đọc `config/kingdomsofmc-client.json`. Các công tắc mặc định 
 | Loader báo thiếu dependency hoặc trùng mod | Kiểm tra Minecraft 26.3, Fabric Loader 0.20.0 hoặc 0.20.1 và Fabric API 0.167.0+26.3 trên chính profile hoặc thư mục server đó. Chỉ để một bản Kingdoms trong `mods`. |
 | Gradle lỗi tải dependency | Đọc mã HTTP và máy chủ đầu tiên trong log. Build cần truy cập các nguồn chính thức của Fabric và Minecraft. |
 | Client không thấy ngoại hình mới | Chọn đúng profile Fabric, kiểm tra mod ID `kingdomsofmc` ở client và thử với cùng phiên bản JAR trên server. |
-| Que Chỉ Huy không mở giao diện | Kiểm tra cả server và client dùng 2.5.1, nhân vật đang cầm đúng Que Chỉ Huy và đang ở chế độ chơi cho phép tương tác. Chế tạo lại bằng gậy và ngọc lục bảo nếu que đã mất. |
+| Que Chỉ Huy không mở giao diện | Kiểm tra cả server và client dùng 2.6.0, nhân vật đang cầm đúng Que Chỉ Huy và đang ở chế độ chơi cho phép tương tác. Chế tạo lại bằng gậy và ngọc lục bảo nếu que đã mất. |
 | Không kết nối được localhost | Kiểm tra server đã khởi động, đang lắng nghe tại TCP 25565, đúng profile client và danh sách whitelist. |
 | Log báo dữ liệu mod không đọc được | Dừng server thử nghiệm, lưu lại log và đối chiếu dữ liệu `kingdomsofmc` với bản sao lưu. |
 | Launcher thoát với mã lỗi | Mở `logs/latest.log` và báo cáo mới nhất trong `crash-reports` nếu có. Ghi Minecraft, Loader, API và Java đang chạy cùng lỗi đầu tiên và chuỗi `Caused by`. |

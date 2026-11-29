@@ -1,0 +1,27 @@
+Minecraft Java 26.3 · Fabric Loader 0.20.0 · Fabric API 0.167.0 · Java 25
+JAR kingdoms-of-minecraft-fabric-26.3-2.6.0.jar
+SHA-256 417e698b4e7227509af4d3526e7b759a79b08c6304faf64242b93b2d33ccfe55
+
+Mẫu thử dùng 2.400 lượt thực thi NaturalSpawner gốc trong sa mạc, dưới mái che,
+với đồng hồ thế giới đặt ở 18.000 và bộ lọc chỉ đếm Zombie thường. Mỗi lượt dùng
+luật sinh quái gốc của máy chủ. Bộ lọc giới hạn loại được đếm để kiểm tra số lượng
+Zombie trong mỗi lượt. Hệ số mặc định là 1,5.
+
+Số lượt theo số Zombie được tạo
+  0  2178
+  1    33
+  2    27
+  3    29
+  4    31
+  5    46
+  6    56
+  Trên 6  0
+
+Trong 222 lượt sinh thành công, 102 lượt tạo được hơn 4 Zombie. Mức 4 là giới
+hạn cụm gốc của Minecraft Java 26.3. Mẫu đo từng lượt sinh tại một điểm thử.
+Tổng số quái trong thế giới còn phụ thuộc số điểm sinh hợp lệ và giới hạn quái
+của máy chủ.
+
+Trích nhật ký máy chủ
+KINGDOM NATURAL ZOMBIE PACKS clock=18000 biome=minecraft:desert witness-distance=2405.0 total=2400 counted=[2178, 33, 27, 29, 31, 46, 56, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+[16:22:28] [Server thread/INFO]: All 1 required tests passed :)

@@ -9,7 +9,8 @@ public record KingdomOptions(boolean replaceVanillaVillages, boolean generateCas
                              boolean generateMilitaryDistrict, boolean biomeSpecificArchitecture,
                              Scale scale, int civilianCap, int guardCap, int golemCap, Map<Scale, Profile> profiles,
                              int citySpacingChunks, int cityMaxTerrainRelief, int royalTreasureChests) {
-    public static final int MIN_CITY_WIDTH = 192;
+    public static final int COMPACT_CITY_WIDTH = 128;
+    public static final int MIN_CITY_WIDTH = COMPACT_CITY_WIDTH;
     public static final int MAX_CITY_WIDTH = 640;
     public static final int MAX_CIVILIANS = 200;
     public static final int MAX_GUARDS = 100;
@@ -22,8 +23,8 @@ public record KingdomOptions(boolean replaceVanillaVillages, boolean generateCas
 
     public record Profile(int width, int civilians, int guards, int golems) {
         public Profile {
-            if (width < MIN_CITY_WIDTH || width > MAX_CITY_WIDTH || width % 32 != 0) {
-                throw new IllegalArgumentException("City width must be 192–640 blocks and divisible by 32.");
+            if (width != COMPACT_CITY_WIDTH && (width < 192 || width > MAX_CITY_WIDTH || width % 32 != 0)) {
+                throw new IllegalArgumentException("City width must be 128 blocks or a multiple of 32 from 192 to 640 blocks.");
             }
             if (civilians < 0 || civilians > MAX_CIVILIANS || guards < 0 || guards > MAX_GUARDS
                     || golems < 0 || golems > MAX_GOLEMS) {
@@ -80,7 +81,7 @@ public record KingdomOptions(boolean replaceVanillaVillages, boolean generateCas
             case MEDIUM -> 48;
             case LARGE -> 64;
         };
-        return new Profile(256, civilians, MIN_MODERN_GUARDS, MIN_MODERN_GOLEMS);
+        return new Profile(COMPACT_CITY_WIDTH, civilians, MIN_MODERN_GUARDS, MIN_MODERN_GOLEMS);
     }
 
     public Profile profile(Scale selected) { return profiles.getOrDefault(selected, defaultNewProfile(selected)); }

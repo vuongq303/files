@@ -1,0 +1,74 @@
+Đo trực tiếp trong trận chiến 80 lính bộ binh và 80 Zombie
+Minecraft Java 26.3, Fabric Loader máy chủ 0.20.1 và máy khách 0.20.0,
+Fabric API 0.167.0+26.3, Temurin 25.0.5.1+2, Linux 4 vCPU Intel Xeon Platinum 8573C.
+Đồ họa OpenGL 4.5 Mesa 25.0.7, llvmpipe LLVM 19.1.7, ảnh 1024 × 768.
+Hai lượt đo riêng, cùng bộ cấu hình, sân Flat seed 42, Normal, nửa đêm, trời quang.
+Một máy khách qua localhost, góc nhìn cố định. Tắt sinh thực thể ngẫu nhiên.
+Mỗi lượt làm nóng 240 tick, lấy 400 tick kế tiếp. FPS do máy khách Minecraft báo.
+Mọi lính có kiếm kim cương thường và mọi Zombie có kiếm sắt thường, không có giáp
+trên hai bộ trang bị. Cùng UUID, cùng sơ đồ, cùng cấu hình máu để duy trì số lượng.
+Cả hai tiến trình dùng bộ ghi số liệu giống nhau, nạp riêng với JAR phát hành.
+
+SHA-256 bộ đo: da7823b0f0852349550e83d45b157ee15235d99f234087a368e0d20ef0549ca1
+
+
+Fabric 2.5.1
+SHA-256 JAR cả hai phía: 65f09cac46a5155e49764620eb96c1e78042e1b12c59a7b78670879f9ba80b9f
+[16:26:09] [Render thread/INFO]: Using graphics device: llvmpipe (LLVM 19.1.7, 256 bits) (Mesa)
+[16:26:24] [Server thread/INFO]: [STDOUT]: BATTLE_ARMED tick=699 soldiers=80 zombies=80 camera=0.5,-34,40.5 yaw=180 pitch=30 gear_guard=diamond_sword gear_zombie=iron_sword
+BATTLE_BEGIN tick=939 soldiers=80 zombies=80 normalized_guard=80 normalized_zombie=80 total_guard_hp=81104.0 total_zombie_hp=81024.6
+BATTLE_END tick=1339 soldiers=80 zombies=80 normalized_guard=80 normalized_zombie=80 total_guard_hp=78048.0 total_zombie_hp=76671.3
+BATTLE_RESULT ticks=400 tps=19.988 mspt=16.427 p50=13.659 p95=29.482 p99=70.698 max_aggressive=80 active_snapshots=20
+[16:26:36] [Render thread/INFO]: [STDOUT]: BATTLE_FRAME_SAMPLE fps=10
+[16:26:37] [Render thread/INFO]: [STDOUT]: BATTLE_FRAME_SAMPLE fps=10
+[16:26:38] [Render thread/INFO]: [STDOUT]: BATTLE_FRAME_SAMPLE fps=12
+[16:26:39] [Render thread/INFO]: [STDOUT]: BATTLE_FRAME_SAMPLE fps=11
+[16:26:40] [Render thread/INFO]: [STDOUT]: BATTLE_FRAME_SAMPLE fps=9
+[16:26:41] [Render thread/INFO]: [STDOUT]: BATTLE_FRAME_SAMPLE fps=10
+[16:26:42] [Render thread/INFO]: [STDOUT]: BATTLE_FRAME_SAMPLE fps=11
+[16:26:43] [Render thread/INFO]: [STDOUT]: BATTLE_FRAME_SAMPLE fps=10
+[16:26:44] [Render thread/INFO]: [STDOUT]: BATTLE_FRAME_SAMPLE fps=10
+[16:26:46] [Render thread/INFO]: [STDOUT]: BATTLE_FRAME_SAMPLE fps=10
+[16:26:47] [Render thread/INFO]: [STDOUT]: BATTLE_FRAME_SAMPLE fps=10
+[16:26:48] [Render thread/INFO]: [STDOUT]: BATTLE_FRAME_SAMPLE fps=12
+[16:26:49] [Render thread/INFO]: [STDOUT]: BATTLE_FRAME_SAMPLE fps=11
+[16:26:50] [Render thread/INFO]: [STDOUT]: BATTLE_FRAME_SAMPLE fps=11
+[16:26:51] [Render thread/INFO]: [STDOUT]: BATTLE_FRAME_SAMPLE fps=12
+[16:26:52] [Render thread/INFO]: [STDOUT]: BATTLE_FRAME_SAMPLE fps=12
+[16:26:53] [Render thread/INFO]: [STDOUT]: BATTLE_FRAME_SAMPLE fps=13
+[16:26:54] [Render thread/INFO]: [STDOUT]: BATTLE_FRAME_SAMPLE fps=12
+[16:26:55] [Render thread/INFO]: [STDOUT]: BATTLE_FRAME_SAMPLE fps=12
+[16:26:56] [Render thread/INFO]: [STDOUT]: BATTLE_FRAME_SAMPLE fps=11
+FPS: 20 mẫu, trung vị 11, trung bình 10.95, thấp/cao 9/13.
+Cgroup toàn môi trường trong thời gian quan sát Sun Nov 29 16:26:36 UTC 2026 → Sun Nov 29 16:26:56 UTC 2026:
+{'usage_usec': 36881336, 'nr_periods': 201, 'nr_throttled': 0, 'throttled_usec': 0}
+
+Fabric 2.6.0
+SHA-256 JAR cả hai phía: 417e698b4e7227509af4d3526e7b759a79b08c6304faf64242b93b2d33ccfe55
+[16:27:49] [Render thread/INFO]: Using graphics device: llvmpipe (LLVM 19.1.7, 256 bits) (Mesa)
+[16:28:02] [Server thread/INFO]: [STDOUT]: BATTLE_ARMED tick=629 soldiers=80 zombies=80 camera=0.5,-34,40.5 yaw=180 pitch=30 gear_guard=diamond_sword gear_zombie=iron_sword
+BATTLE_BEGIN tick=869 soldiers=80 zombies=80 normalized_guard=80 normalized_zombie=80 total_guard_hp=81720.0 total_zombie_hp=81334.5
+BATTLE_END tick=1269 soldiers=80 zombies=80 normalized_guard=80 normalized_zombie=80 total_guard_hp=80744.0 total_zombie_hp=79571.2
+BATTLE_RESULT ticks=400 tps=20.003 mspt=14.758 p50=13.334 p95=24.175 p99=42.439 max_aggressive=78 active_snapshots=20
+[16:28:14] [Render thread/INFO]: [STDOUT]: BATTLE_FRAME_SAMPLE fps=6
+[16:28:15] [Render thread/INFO]: [STDOUT]: BATTLE_FRAME_SAMPLE fps=7
+[16:28:16] [Render thread/INFO]: [STDOUT]: BATTLE_FRAME_SAMPLE fps=6
+[16:28:17] [Render thread/INFO]: [STDOUT]: BATTLE_FRAME_SAMPLE fps=8
+[16:28:18] [Render thread/INFO]: [STDOUT]: BATTLE_FRAME_SAMPLE fps=8
+[16:28:19] [Render thread/INFO]: [STDOUT]: BATTLE_FRAME_SAMPLE fps=7
+[16:28:20] [Render thread/INFO]: [STDOUT]: BATTLE_FRAME_SAMPLE fps=8
+[16:28:22] [Render thread/INFO]: [STDOUT]: BATTLE_FRAME_SAMPLE fps=8
+[16:28:23] [Render thread/INFO]: [STDOUT]: BATTLE_FRAME_SAMPLE fps=7
+[16:28:24] [Render thread/INFO]: [STDOUT]: BATTLE_FRAME_SAMPLE fps=9
+[16:28:25] [Render thread/INFO]: [STDOUT]: BATTLE_FRAME_SAMPLE fps=7
+[16:28:26] [Render thread/INFO]: [STDOUT]: BATTLE_FRAME_SAMPLE fps=9
+[16:28:27] [Render thread/INFO]: [STDOUT]: BATTLE_FRAME_SAMPLE fps=7
+[16:28:28] [Render thread/INFO]: [STDOUT]: BATTLE_FRAME_SAMPLE fps=7
+[16:28:29] [Render thread/INFO]: [STDOUT]: BATTLE_FRAME_SAMPLE fps=6
+[16:28:30] [Render thread/INFO]: [STDOUT]: BATTLE_FRAME_SAMPLE fps=6
+[16:28:31] [Render thread/INFO]: [STDOUT]: BATTLE_FRAME_SAMPLE fps=9
+[16:28:32] [Render thread/INFO]: [STDOUT]: BATTLE_FRAME_SAMPLE fps=9
+[16:28:33] [Render thread/INFO]: [STDOUT]: BATTLE_FRAME_SAMPLE fps=10
+FPS: 19 mẫu, trung vị 7, trung bình 7.58, thấp/cao 6/10.
+Cgroup toàn môi trường trong thời gian quan sát Sun Nov 29 16:28:14 UTC 2026 → Sun Nov 29 16:28:34 UTC 2026:
+{'usage_usec': 50852093, 'nr_periods': 193, 'nr_throttled': 1, 'throttled_usec': 4440}

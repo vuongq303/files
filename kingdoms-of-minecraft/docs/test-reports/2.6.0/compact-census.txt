@@ -1,0 +1,13 @@
+Kiểm thử sinh thành phố 128×128 trong thế giới mới
+
+Tệp phát hành kingdoms-of-minecraft-fabric-26.3-2.6.0.jar
+SHA-256 417e698b4e7227509af4d3526e7b759a79b08c6304faf64242b93b2d33ccfe55
+
+Dedicated server Minecraft 26.3, Fabric Loader 0.20.0 và Java 25. Dùng thế giới địa hình thường mới, seed 42, hồ sơ MEDIUM mặc định và một người chơi kiểm thử trong máy chủ loopback. Thành phố đồng bằng được sinh ở tâm (496, 77, −752), cùng tọa độ thành phố 256×256 của bản trước trên seed này. Ranh giới đã đăng ký rộng đúng 128×128 khối.
+
+- Đếm được 80 lính đang sống gồm 20 lính tường (15 cung, 5 nỏ), 8 lính cổng, 12 cận vệ, 20 lính tuần tra nội thành và 20 lính khu doanh trại. Có 48 dân thường và một vua.
+- Thấy đủ 24 khối trạm nghề tại vị trí đã định, 64 giường và bốn doanh trại. Kiểm tra riêng bộ nhớ việc làm của dân làng và xác nhận 17 liên kết nghề Vanilla tới đúng trạm.
+- Cả tám golem đều có 300 HP tối đa. Bộ tìm đường của Minecraft tìm được đường từ từng golem đến một trạm sửa chữa đang hoạt động.
+- Sau khi lưu và dừng máy chủ, dữ liệu ghi nhận 80 đoạn phòng thủ tự nhiên và một cổng Nam đóng, rộng 11 khối, cao 12 khối, với tám chốt bên trong. Lối dẫn ngoài cổng dài 16 khối. Chênh lệch cao độ trên đường giữa tối đa một khối giữa hai ô liền kề.
+
+Phạm vi thực địa là một thành phố sinh tự nhiên. Kiểm thử vị trí kiểm tra riêng việc giữ lưới xuất hiện và vùng xét địa hình của cấu hình mặc định cũ.

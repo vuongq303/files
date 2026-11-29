@@ -1,5 +1,19 @@
 # Báo cáo kiểm thử
 
+## Fabric 2.6.0 cho Minecraft Java 26.3
+
+**63/63 GameTest đạt** trên Minecraft Java 26.3 bằng JAR phát hành có SHA-256 `417e698b4e7227509af4d3526e7b759a79b08c6304faf64242b93b2d33ccfe55`. Các ca kiểm tra thành 128 block, phiên bản lâu đài cũ, quái mang trang bị gốc, ba Zombie đánh vào HP chung của cổng từ các vị trí khác nhau, hỗ trợ vượt vật cản và đổi mục tiêu hợp lệ của lính. [XML GameTest](docs/test-reports/2.6.0/packaged-gametest.xml)
+
+JAR phát hành sinh thành đồng bằng 128 × 128 block tại `(496,77,-752)` trên seed 42. Kiểm đếm có 48 dân thường, vua, 80 lính và tám golem 300 HP. Cả tám golem tìm được đường về lò rèn trong lượt thử. Đã đối chiếu 24 trạm nghề, 17 liên kết nghề Minecraft, 64 giường, bốn doanh trại và cổng nam 11 × 12 block với tám lính đứng bên trong. [Kiểm đếm thành mới](docs/test-reports/2.6.0/compact-census.txt)
+
+Máy khách đồ họa Loader 0.20.0 kết nối Dedicated Server Loader 0.20.1 qua localhost và mở lại một thành đồng bằng cùng seed. Hai bên dùng JAR phát hành để ghi ảnh toàn thành và phòng ngai. Ảnh mặt tiền ghi trong lượt sinh thành bằng bản tích hợp `de05ceb8`. Hai JAR có các lớp sinh công trình khớp từng byte. Máy chủ lưu thế giới và cả hai tiến trình thoát mã 0. [Mặt tiền lâu đài](docs/test-reports/2.6.0/palace-front.png) · [Thành 128 block](docs/test-reports/2.6.0/compact-city.png) · [Phòng ngai](docs/test-reports/2.6.0/palace-throne.png) · [Nhật ký](docs/test-reports/2.6.0/compact-city-visual.txt)
+
+Phép thử riêng trên JAR phát hành chạy bộ sinh quái gốc 2.400 lượt trong sa mạc lúc nửa đêm, với bộ lọc đếm Zombie thường. Có 46 lượt tạo 5 Zombie và 56 lượt tạo 6 Zombie. Đây là kích thước cụm sinh tại điểm thử. [Dữ liệu cụm Zombie](docs/test-reports/2.6.0/zombie-natural.txt)
+
+Bản sao thành đầm lầy 256 × 256 block từ 2.5.1 khởi động và lưu bằng JAR phát hành. Bốn bản ghi cấu trúc giữ bề rộng 256 và phiên bản lâu đài 3. Mẫu đối chiếu giữ 49 UUID, 11 vị trí công trình và dữ liệu cổng phía nam. [Kiểm tra nâng cấp thành](docs/test-reports/2.6.0/legacy-city.txt) · [Báo cáo nâng cấp](MIGRATION_REPORT.md)
+
+Hai JAR phát hành chạy lần lượt với 80 bộ binh và 80 Zombie cùng trang bị, mỗi lượt đo 400 tick. Cả hai giữ xấp xỉ 20 TPS. MSPT trung bình giảm từ 16,427 xuống 14,758 và P95 từ 29,482 xuống 24,175 ms. FPS trung vị giảm từ 11 xuống 7 trên máy khách Linux kết xuất phần mềm. [Phương pháp đo](PERFORMANCE_REPORT.md) · [Số liệu gốc](docs/test-reports/2.6.0/battle-performance.txt)
+
 ## Fabric 2.5.1 cho Minecraft Java 26.3
 
 **56/56 GameTest đạt** trên Minecraft Java 26.3 bằng JAR có SHA-256 `65f09cac46a5155e49764620eb96c1e78042e1b12c59a7b78670879f9ba80b9f`. Bộ thử chạy riêng cạnh JAR phát hành. Ca tuần tra đối chiếu năm tuyến nội thành, UUID của 20 lính trên tường và 20 lính nội thành, các đoạn qua góc, tháp và cổng, xử lý vật cản và tiếp tục tuần tra sau giao tranh. Ca cung điện kiểm tra phiên bản mới và hình học của các phiên bản đã lưu. [XML GameTest](docs/test-reports/2.5.1/packaged-gametest.xml)

@@ -1,15 +1,17 @@
 {
   "schemaVersion": 1,
   "id": "kingdoms_game_test",
-  "version": "2.5.1",
+  "version": "2.6.0",
   "name": "Kingdoms of Minecraft GameTests",
   "environment": "*",
   "entrypoints": {
     "fabric-gametest": [
       "dev.kingdomsofmc.gametest.KingdomSmoke",
       "dev.kingdomsofmc.fabric.ZombieCycleSmoke",
+      "dev.kingdomsofmc.fabric.ZombieTacticsSmoke",
       "dev.kingdomsofmc.gametest.MilitarySmoke",
       "dev.kingdomsofmc.fabric.GeneratedPatrolSmoke",
+      "dev.kingdomsofmc.fabric.CompactUpdateSmoke",
       "dev.kingdomsofmc.gametest.MedievalSettlementSmoke",
       "dev.kingdomsofmc.fabric.medieval.golem.GolemSmoke",
       "dev.kingdomsofmc.fabric.wanderer.WandererSmoke",

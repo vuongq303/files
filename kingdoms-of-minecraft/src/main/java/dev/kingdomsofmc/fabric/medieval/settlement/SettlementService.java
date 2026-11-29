@@ -19,6 +19,8 @@ import dev.kingdomsofmc.fabric.villager.VillagerPresentation;
 import dev.kingdomsofmc.simulation.NpcRoster;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
@@ -95,6 +97,7 @@ public final class SettlementService implements GolemSupport {
     private final Kingdoms kingdoms;
     private final NpcRoster roster;
     private final SettlementData data;
+    private final Set<GlobalPos> existingWideCities;
     private final Map<UUID, Site> members = new HashMap<>();
     private final Set<Villager> relocatingGateGuards = new HashSet<>();
     private final Map<UUID, Marker> pending = new LinkedHashMap<>();
@@ -110,6 +113,9 @@ public final class SettlementService implements GolemSupport {
         this.kingdoms = kingdoms;
         this.roster = roster;
         data = server.overworld().getDataStorage().computeIfAbsent(SettlementData.TYPE);
+        existingWideCities = data.sites.values().stream().filter(site -> site.width() > KingdomOptions.COMPACT_CITY_WIDTH)
+                .map(site -> GlobalPos.of(ResourceKey.create(Registries.DIMENSION, site.dimension), site.center.atY(0)))
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
         for (Site site : data.sites.values()) {
             for (var entry : site.units.entrySet()) {
                 Unit unit = entry.getValue();
@@ -128,6 +134,11 @@ public final class SettlementService implements GolemSupport {
 
     public void territories(TerritoryService service) {
         territories = Objects.requireNonNull(service);
+    }
+
+    /** Immutable saved-city index for world generation workers. */
+    public boolean protectsExistingCity(ServerLevel level, BlockPos center) {
+        return existingWideCities.contains(GlobalPos.of(level.dimension(), center.atY(0)));
     }
 
     public void discoverLoaded() {

@@ -43,19 +43,18 @@ final class VillagerAppearance {
     private VillagerAppearance() {
     }
 
-    static Identifier skin(UUID id, VillagerData data, boolean child, VillagerClientOptions options) {
-        Biome biome = biome(data, options.biomeAppearance());
+    static Identifier skin(UUID id, Biome biome, boolean child, boolean genderEnabled) {
         int seed = id.hashCode();
         // The roster assigns a villager's persistent sex using the low bit of the same UUID hash.
-        int sex = options.enableGender() ? seed & 1 : 0;
+        int sex = genderEnabled ? seed & 1 : 0;
         int style = (child ? 2 : 0) + sex;
         int variant = (seed >>> 1) % VARIANTS;
         return biome.skins[style][variant];
     }
 
-    static Identifier outfit(Villager villager, VillagerData data, VillagerClientOptions options, Outfit outfit) {
+    static Identifier outfit(Villager villager, VillagerData data, Biome biome, VillagerClientOptions options, Outfit outfit) {
         if (outfit == Outfit.WANDERER) {
-            return biome(data, options.biomeAppearance()).wanderer;
+            return biome.wanderer;
         }
         if (outfit == Outfit.KING) {
             return ROYAL_ROBES;
@@ -64,7 +63,7 @@ final class VillagerAppearance {
             return GUARD_TABARD;
         }
         if (options.enableMilitary() && (outfit.military() || isArmed(villager))) {
-            return biome(data, options.biomeAppearance()).military;
+            return biome.military;
         }
         return options.enableProfessionVariants() ? data.profession().unwrapKey().map(OUTFITS::get).orElse(null) : null;
     }
@@ -76,7 +75,7 @@ final class VillagerAppearance {
                 || mainHand.is(Items.TRIDENT) || villager.getOffhandItem().is(Items.SHIELD);
     }
 
-    private static Biome biome(VillagerData data, boolean enabled) {
+    static Biome biome(VillagerData data, boolean enabled) {
         return enabled ? data.type().unwrapKey().map(BIOMES::get).orElse(Biome.PLAINS) : Biome.PLAINS;
     }
 
@@ -84,7 +83,7 @@ final class VillagerAppearance {
         return Identifier.fromNamespaceAndPath("kingdomsofmc", DIRECTORY + name + ".png");
     }
 
-    private enum Biome {
+    enum Biome {
         PLAINS, DESERT, JUNGLE, SAVANNA, SNOW, SWAMP, TAIGA;
 
         private final Identifier[][] skins = new Identifier[4][VARIANTS];

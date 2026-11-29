@@ -65,7 +65,7 @@ final class MedievalVillageStructure extends Structure {
                 QuartPos.fromBlock(elevation), QuartPos.fromBlock(z)))) return null;
         var center = new BlockPos(x, elevation, z);
         var key = new SiteKey(context.chunkGenerator(), context.randomState(), context.seed(), context.heightAccessor().getMinY(),
-                context.heightAccessor().getMaxY(), center, width, maxRelief, province.equals("swamp"));
+                context.heightAccessor().getMaxY(), center, MedievalCityPlacement.placementEnvelope(width), maxRelief, province.equals("swamp"));
         Boolean viable;
         synchronized (TERRAIN_CACHE) {
             viable = TERRAIN_CACHE.get(key);

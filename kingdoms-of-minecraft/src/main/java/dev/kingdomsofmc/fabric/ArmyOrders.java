@@ -13,6 +13,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
@@ -147,9 +148,11 @@ final class ArmyOrders {
                 return true;
             }
 
+            boolean defending = defendsPosition(order.mode());
+            List<LivingEntity> candidates = soldiers.isEmpty() ? List.of() : candidates(session, level, order, destination, defending);
             for (int i = 0; i < soldiers.size(); i++) {
                 Villager npc = soldiers.get(i);
-                LivingEntity target = selectTarget(session, level, npc, order, destination);
+                LivingEntity target = selectTarget(npc, destination, defending, candidates);
                 if (target == null) {
                     VillageDefense.clearOrderedAttack(npc);
                     rally(player, npc, order, destination, i);
@@ -187,36 +190,55 @@ final class ArmyOrders {
                 && session.roster.find(id).map(ArmyOrders::isSoldier).orElse(false));
     }
 
-    private static LivingEntity selectTarget(Session session, ServerLevel level, Villager npc, Order order, BlockPos destination) {
-        if (order.mode() == Mode.DEFEND || order.mode() == Mode.GUARD_GATE || order.mode() == Mode.GUARD_KING
-                || order.mode() == Mode.GUARD_GOLEM || order.mode() == Mode.PATROL) {
-            if (destination.distSqr(npc.blockPosition()) > 14 * 14) {
-                return null;
-            }
-            return level.getEntitiesOfClass(LivingEntity.class, npc.getBoundingBox().inflate(10), hostile ->
-                    hostile instanceof Enemy && hostile.isAlive() && destination.distSqr(hostile.blockPosition()) <= 14 * 14)
-                    .stream().min(Comparator.comparingDouble(npc::distanceToSqr)).orElse(null);
+    private static boolean defendsPosition(Mode mode) {
+        return mode == Mode.DEFEND || mode == Mode.GUARD_GATE || mode == Mode.GUARD_KING
+                || mode == Mode.GUARD_GOLEM || mode == Mode.PATROL;
+    }
+
+    private static List<LivingEntity> candidates(Session session, ServerLevel level, Order order, BlockPos destination,
+                                                 boolean defending) {
+        if (defending) {
+            return level.getEntitiesOfClass(LivingEntity.class, new AABB(destination).inflate(14), hostile ->
+                    hostile instanceof Enemy && hostile.isAlive() && destination.distSqr(hostile.blockPosition()) <= 14 * 14);
         }
         if (order.mode() != Mode.ATTACK && order.mode() != Mode.CAPTURE) {
-            return null;
+            return List.of();
         }
         Realm rival = session.kingdoms.find(order.rival()).orElse(null);
+        if (rival == null) return List.of();
+        var targets = new ArrayList<LivingEntity>();
+        for (UUID id : rival.citizens()) {
+            if (level.getEntity(id) instanceof Villager foe && foe.isAlive()
+                    && session.roster.find(id).map(ArmyOrders::isSoldier).orElse(false)
+                    && (order.mode() != Mode.CAPTURE || Session.land(level, foe.blockPosition()).equals(order.land()))) {
+                targets.add(foe);
+            }
+        }
+        return targets;
+    }
+
+    private static LivingEntity selectTarget(Villager npc, BlockPos destination, boolean defending, List<LivingEntity> candidates) {
+        if (candidates.isEmpty() || defending && destination.distSqr(npc.blockPosition()) > 14 * 14) return null;
+        AABB nearby = defending ? npc.getBoundingBox().inflate(10) : null;
+        LivingEntity previous = VillageDefense.orderedTarget(npc);
+        if (previous != null && candidates.contains(previous) && inOrderRange(npc, previous, nearby)
+                && VillageDefense.canPursue(npc, previous)) return previous;
+
         LivingEntity closest = null;
-        double distance = 12 * 12;
-        if (rival != null) {
-            for (UUID id : rival.citizens()) {
-                if (level.getEntity(id) instanceof Villager foe && foe.isAlive()
-                        && session.roster.find(id).map(ArmyOrders::isSoldier).orElse(false)
-                        && (order.mode() != Mode.CAPTURE || Session.land(level, foe.blockPosition()).equals(order.land()))) {
-                    double squared = npc.distanceToSqr(foe);
-                    if (squared < distance) {
-                        distance = squared;
-                        closest = foe;
-                    }
-                }
+        double distance = Double.POSITIVE_INFINITY;
+        for (LivingEntity target : candidates) {
+            if (!inOrderRange(npc, target, nearby) || !VillageDefense.canPursue(npc, target)) continue;
+            double squared = npc.distanceToSqr(target);
+            if (squared < distance) {
+                distance = squared;
+                closest = target;
             }
         }
         return closest;
+    }
+
+    private static boolean inOrderRange(Villager npc, LivingEntity target, AABB nearby) {
+        return nearby == null ? npc.distanceToSqr(target) < 12 * 12 : nearby.intersects(target.getBoundingBox());
     }
 
     private static void rally(ServerPlayer player, Villager npc, Order order, BlockPos destination, int index) {
@@ -229,10 +251,15 @@ final class ArmyOrders {
         double back = 2 + (index / 4) * 1.5;
         double x = center.x + Math.cos(rotation) * sideways + Math.sin(rotation) * back;
         double z = center.z + Math.sin(rotation) * sideways - Math.cos(rotation) * back;
+        var navigation = npc.getNavigation();
         if (npc.distanceToSqr(x, center.y, z) > 3.0) {
-            npc.getNavigation().moveTo(x, center.y, z, 1.05);
-        } else {
-            npc.getNavigation().stop();
+            BlockPos prior = navigation.getTargetPos();
+            if (navigation.isDone() || navigation.isStuck() || prior == null
+                    || prior.distSqr(BlockPos.containing(x, center.y, z)) >= 4D) {
+                navigation.moveTo(x, center.y, z, 1.05);
+            }
+        } else if (!navigation.isDone()) {
+            navigation.stop();
         }
     }
 }

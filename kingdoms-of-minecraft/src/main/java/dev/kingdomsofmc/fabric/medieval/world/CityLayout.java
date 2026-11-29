@@ -18,6 +18,8 @@ import java.util.Map;
 public final class CityLayout {
     public static final int LEGACY_WIDTH = 61;
     public static final int PLOT_SIZE = 32;
+    private static final int COMPACT_PLOT_SIZE = 12;
+    private static final int COMPACT_LOTS_RADIUS = 48;
     public static final String WIDTH_TAG = "kingdomsofmc.medieval_city.width.";
     public static final String SECTION_TAG = "kingdomsofmc.medieval_city.section";
     public static final String SITE_TAG = "kingdomsofmc.medieval_city.site.";
@@ -38,10 +40,11 @@ public final class CityLayout {
     private static final List<Job> GENERAL_JOBS = Arrays.stream(Job.values())
             .filter(job -> job != Job.NONE && !forgeJob(job)).toList();
 
-    public record Plot(District district, int x, int z, Job job) {
+    public record Plot(District district, int x, int z, Job job, boolean compact) {
         public Plot(District district, int x, int z) { this(district, x, z, Job.NONE); }
-        public BlockPos entrance(int y) { return new BlockPos(x, y, z + 12); }
-        public BlockPos workstation(int y) { return new BlockPos(x, y, z + 9); }
+        public Plot(District district, int x, int z, Job job) { this(district, x, z, job, false); }
+        public BlockPos entrance(int y) { return new BlockPos(x, y, z + (compact ? 5 : 12)); }
+        public BlockPos workstation(int y) { return new BlockPos(x, y, z + (compact ? 3 : 9)); }
     }
 
     public record Gate(Direction outward, int x, int z) {
@@ -52,6 +55,7 @@ public final class CityLayout {
     private final BlockPos center;
     private final int width;
     private final int columns;
+    private final boolean compact;
     private final int keepRadius;
     private final boolean modern;
     private final List<Plot> plots;
@@ -65,13 +69,14 @@ public final class CityLayout {
     }
 
     public CityLayout(BlockPos center, int width, KingdomOptions.Scale scale, boolean modern) {
-        if (width < KingdomOptions.MIN_CITY_WIDTH || width > KingdomOptions.MAX_CITY_WIDTH || width % PLOT_SIZE != 0) {
+        if (width != KingdomOptions.COMPACT_CITY_WIDTH && (width < 192 || width > KingdomOptions.MAX_CITY_WIDTH || width % PLOT_SIZE != 0)) {
             throw new IllegalArgumentException("Invalid city width.");
         }
         this.center = center.immutable();
         this.width = width;
         this.modern = modern;
-        columns = width / PLOT_SIZE;
+        compact = modern && width == KingdomOptions.COMPACT_CITY_WIDTH;
+        columns = compact ? 2 * COMPACT_LOTS_RADIUS / COMPACT_PLOT_SIZE : width / PLOT_SIZE;
         keepRadius = switch (scale) {
             case SMALL -> 26;
             case MEDIUM -> 34;
@@ -81,8 +86,14 @@ public final class CityLayout {
         int jobIndex = 0;
         for (int row = 0; row < columns; row++) {
             for (int column = 0; column < columns; column++) {
-                int x = minX() + column * PLOT_SIZE + PLOT_SIZE / 2;
-                int z = minZ() + row * PLOT_SIZE + PLOT_SIZE / 2;
+                int x = lotsWest() + column * plotSize() + plotSize() / 2;
+                int z = lotsNorth() + row * plotSize() + plotSize() / 2;
+                if (compact) {
+                    Plot plot = compactPlot(column, row, x, z, jobIndex);
+                    plan.add(plot);
+                    if (plot.job() != Job.NONE && !forgeJob(plot.job())) jobIndex++;
+                    continue;
+                }
                 if (modern) {
                     Plot plot = modernPlot(column, row, x, z, jobIndex);
                     plan.add(plot);
@@ -115,6 +126,31 @@ public final class CityLayout {
             }
         }
         gates = List.copyOf(entrances);
+    }
+
+    private Plot compactPlot(int column, int row, int x, int z, int jobIndex) {
+        int dx = x - center.getX();
+        int dz = z - center.getZ();
+        if (Math.abs(dx) - 4 <= RoyalCastle.KEEP_HALF_WIDTH && dz + 4 >= RoyalCastle.KEEP_NORTH
+                && dz - 4 <= RoyalCastle.KEEP_SOUTH) return new Plot(District.PARK, x, z, Job.NONE, true);
+        if ((row == 2 || row == 5) && (column == 1 || column == 6)) {
+            return new Plot(District.MILITARY, x, z, Job.NONE, true);
+        }
+        if (row == 4 && column == 1) return new Plot(District.FORGE, x, z, Job.ARMORER, true);
+        if (row == 4 && column == 6) return new Plot(District.REPAIR, x, z, Job.TOOLSMITH, true);
+        if (row == 6 && column == 2) return new Plot(District.FORGE, x, z, Job.WEAPONSMITH, true);
+        if (row == 6 && column == 5) return new Plot(District.FORGE, x, z, Job.SMITH, true);
+        if (jobIndex < GENERAL_JOBS.size()) {
+            Job job = GENERAL_JOBS.get(jobIndex);
+            District district = switch (job) {
+                case FARMER, FISHERMAN, SHEPHERD, RANCHER -> District.FARM;
+                case MERCHANT -> District.MARKET;
+                case PORTER, STOREKEEPER -> District.WAREHOUSE;
+                default -> District.CRAFT;
+            };
+            return new Plot(district, x, z, job, true);
+        }
+        return new Plot(District.RESIDENTIAL, x, z, Job.NONE, true);
     }
 
     private Plot modernPlot(int column, int row, int x, int z, int jobIndex) {
@@ -175,6 +211,7 @@ public final class CityLayout {
     public BlockPos center() { return center; }
     public int width() { return width; }
     public boolean modern() { return modern; }
+    public boolean compact() { return compact; }
     public int minX() { return center.getX() - width / 2; }
     public int maxX() { return minX() + width - 1; }
     public int minZ() { return center.getZ() - width / 2; }
@@ -188,6 +225,12 @@ public final class CityLayout {
     public List<Plot> professionSites() { return professionSites; }
 
     public List<BlockPos> golemPosts() {
+        if (compact) {
+            return List.of(center.offset(-1, 0, 43), center.offset(1, 0, 45),
+                    center.offset(-46, 0, 11), center.offset(46, 0, 11),
+                    center.offset(-9, 0, 11), center.offset(9, 0, 11),
+                    center.offset(-25, 0, 35), center.offset(23, 0, 35));
+        }
         int gate = maxZ() - center.getZ();
         int housingRoad = minZ() + (columns / 2 + 1) * PLOT_SIZE - center.getZ() - 1;
         return List.of(center.offset(-3, 0, gate - 19), center.offset(3, 0, gate - 19),
@@ -197,6 +240,11 @@ public final class CityLayout {
     }
 
     public List<BlockPos> innerPosts() {
+        if (compact) {
+            var posts = new ArrayList<BlockPos>(INNER_SQUADS * PATROL_SQUAD_SIZE);
+            for (int i = 0; i < INNER_SQUADS * PATROL_SQUAD_SIZE; i++) posts.add(innerPatrol(i).getFirst());
+            return List.copyOf(posts);
+        }
         var posts = new ArrayList<BlockPos>(20);
         int baseZ = minZ() + columns / 2 * PLOT_SIZE;
         for (int z : new int[] {baseZ - 64, baseZ + 32, baseZ + 64, baseZ + 96}) {
@@ -223,11 +271,11 @@ public final class CityLayout {
         for (int row = 1; row < columns; row++) {
             for (int column = 1; column < columns; column++) {
                 BlockPos junction = streetJunction(column, row);
-                if (column > 1) connectStreet(streets, junction.west(PLOT_SIZE), junction);
-                if (row > 1) connectStreet(streets, junction.north(PLOT_SIZE), junction);
+                if (column > 1) connectStreet(streets, junction.west(plotSize()), junction);
+                if (row > 1) connectStreet(streets, junction.north(plotSize()), junction);
             }
         }
-        int plazaRow = (center.getZ() + 6 - minZ()) / PLOT_SIZE + 1;
+        int plazaRow = (center.getZ() + 6 - lotsNorth()) / plotSize() + 1;
         connectAvenue(streets, plazaRow, center.south(5));
         connectAvenue(streets, columns - 1, new BlockPos(center.getX(), center.getY(), maxZ() - 20));
 
@@ -269,12 +317,14 @@ public final class CityLayout {
     }
 
     private BlockPos streetJunction(int column, int row) {
-        return new BlockPos(minX() + column * PLOT_SIZE - 1, center.getY(), minZ() + row * PLOT_SIZE - 1);
+        return new BlockPos(lotsWest() + column * plotSize() - 1, center.getY(), lotsNorth() + row * plotSize() - 1);
     }
 
     private void connectStreet(Map<BlockPos, List<BlockPos>> streets, BlockPos from, BlockPos to) {
-        if (Math.max(from.getX(), to.getX()) >= center.getX() - 25 && Math.min(from.getX(), to.getX()) <= center.getX() + 25
-                && Math.max(from.getZ(), to.getZ()) >= center.getZ() - 53 && Math.min(from.getZ(), to.getZ()) < center.getZ() + 5) return;
+        int half = compact ? RoyalCastle.KEEP_HALF_WIDTH : 25;
+        int north = compact ? -RoyalCastle.KEEP_NORTH : 53;
+        if (Math.max(from.getX(), to.getX()) >= center.getX() - half && Math.min(from.getX(), to.getX()) <= center.getX() + half
+                && Math.max(from.getZ(), to.getZ()) >= center.getZ() - north && Math.min(from.getZ(), to.getZ()) < center.getZ() + 5) return;
         streets.computeIfAbsent(from, ignored -> new ArrayList<>()).add(to);
         streets.computeIfAbsent(to, ignored -> new ArrayList<>()).add(from);
     }
@@ -322,13 +372,33 @@ public final class CityLayout {
         var posts = new ArrayList<BlockPos>(20);
         for (Plot plot : plots) {
             if (plot.district() != District.MILITARY) continue;
-            for (int dx = -8; dx <= 8; dx += 4) posts.add(plot.entrance(center.getY()).offset(dx, 0, 0));
+            int step = compact ? 2 : 4;
+            for (int dx = -2 * step; dx <= 2 * step; dx += step) posts.add(plot.entrance(center.getY()).offset(dx, 0, 0));
         }
         return List.copyOf(posts);
     }
 
     public Plot plot(int x, int z) {
-        return plots.get((z - minZ()) / PLOT_SIZE * columns + (x - minX()) / PLOT_SIZE);
+        if (compact && !insideCompactLots(x, z)) return new Plot(District.PARK, x, z, Job.NONE, true);
+        return plots.get((z - lotsNorth()) / plotSize() * columns + (x - lotsWest()) / plotSize());
+    }
+
+    private int plotSize() { return compact ? COMPACT_PLOT_SIZE : PLOT_SIZE; }
+
+    private int lotsWest() { return compact ? center.getX() - COMPACT_LOTS_RADIUS : minX(); }
+
+    private int lotsNorth() { return compact ? center.getZ() - COMPACT_LOTS_RADIUS : minZ(); }
+
+    boolean insideCompactLots(int x, int z) {
+        return x >= lotsWest() && x < lotsWest() + 2 * COMPACT_LOTS_RADIUS
+                && z >= lotsNorth() && z < lotsNorth() + 2 * COMPACT_LOTS_RADIUS;
+    }
+
+    boolean compactRoad(int x, int z) {
+        if (Math.abs(x - center.getX()) <= 2 && z >= center.getZ() + 5) return true;
+        if (!insideCompactLots(x, z)) return false;
+        var plot = plot(x, z);
+        return Math.abs(x - plot.x()) >= 5 || Math.abs(z - plot.z()) >= 5;
     }
 
     public List<BlockPos> entrances(District district) { return entrances.get(district); }

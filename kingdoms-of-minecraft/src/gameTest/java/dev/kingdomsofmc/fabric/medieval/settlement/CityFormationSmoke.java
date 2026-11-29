@@ -16,9 +16,18 @@ import java.util.stream.IntStream;
 public final class CityFormationSmoke {
     @GameTest
     public void modernFormationMatchesPhysicalPostsWhileLegacyKeysRemainStable(GameTestHelper test) {
-        var options = KingdomOptions.defaults();
         var center = new BlockPos(0, 75, 0);
-        var city = new CityLayout(center, 256, KingdomOptions.Scale.SMALL, true);
+        for (int width : new int[]{128, 256}) checkModernFormation(test, center, width);
+        var old = new CityLayout(center, 256, KingdomOptions.Scale.SMALL);
+        var oldOrders = new CityPopulation(old, List.of(Duty.KING, Duty.FARMER, Duty.GATE_GUARD, Duty.GOLEM)).orders();
+        test.assertValueEqual(oldOrders.stream().map(CityPopulation.Order::key).toList(), List.of("0", "1", "2", "3"),
+                "A pre-upgrade city keeps its persisted index-based founder keys");
+        test.succeed();
+    }
+
+    private static void checkModernFormation(GameTestHelper test, BlockPos center, int width) {
+        var options = KingdomOptions.defaults();
+        var city = new CityLayout(center, width, KingdomOptions.Scale.SMALL, true);
         var target = new SettlementData.Formation(options.profile(KingdomOptions.Scale.SMALL).civilians(),
                 options.modernGuardTarget(KingdomOptions.Scale.SMALL), options.modernGolemTarget(KingdomOptions.Scale.SMALL));
         var orders = List.copyOf(new CityPopulation(city, target, options).orders());
@@ -55,10 +64,5 @@ public final class CityFormationSmoke {
         test.assertValueEqual(expanded.stream().filter(order -> order.duty().military()).map(CityPopulation.Order::key).toList(),
                 orders.stream().filter(order -> order.duty().military()).map(CityPopulation.Order::key).toList(),
                 "Different civilian counts cannot remap a soldier UUID");
-        var old = new CityLayout(center, 256, KingdomOptions.Scale.SMALL);
-        var oldOrders = new CityPopulation(old, List.of(Duty.KING, Duty.FARMER, Duty.GATE_GUARD, Duty.GOLEM)).orders();
-        test.assertValueEqual(oldOrders.stream().map(CityPopulation.Order::key).toList(), List.of("0", "1", "2", "3"),
-                "A pre-upgrade city keeps its persisted index-based founder keys");
-        test.succeed();
     }
 }

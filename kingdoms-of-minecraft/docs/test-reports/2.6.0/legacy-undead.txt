@@ -1,0 +1,14 @@
+Original 2.5.1 SHA-256 65f09cac46a5155e49764620eb96c1e78042e1b12c59a7b78670879f9ba80b9f
+2.6.0 candidate SHA-256 de05ceb8b58de1ab098410d5b60f93a988ef26861801f1346a015bc94346ddfa
+Published Minecraft Dedicated Server 26.3, Fabric Loader 0.20.0, Fabric API 0.167.0+26.3 and Java 25. Two separate native GameTest runs serialized the original entities and reloaded those same four NBT records.
+132:[16:11:37] [Server thread/INFO]: [STDOUT]: LEGACY_GEAR phase=capture type=entity.minecraft.zombie chest=1 minecraft:diamond_chestplate held=1 minecraft:diamond_spear helmet=Old world family helm health=22.0
+133:[16:11:37] [Server thread/INFO]: [STDOUT]: LEGACY_GEAR phase=capture type=entity.minecraft.skeleton chest=1 minecraft:diamond_chestplate held=1 minecraft:crossbow helmet=Diamond Helmet health=22.0
+134:[16:11:37] [Server thread/INFO]: [STDOUT]: LEGACY_GEAR phase=capture type=entity.minecraft.drowned chest=1 minecraft:diamond_chestplate held=1 minecraft:trident helmet=Diamond Helmet health=22.0
+135:[16:11:37] [Server thread/INFO]: [STDOUT]: LEGACY_GEAR phase=capture type=entity.minecraft.wither_skeleton chest=1 minecraft:diamond_chestplate held=1 minecraft:diamond_axe helmet=Diamond Helmet health=22.0
+138:[16:11:37] [Server thread/INFO]: All 1 required tests passed :)
+764:[16:16:16] [Server thread/INFO]: [STDOUT]: LEGACY_GEAR phase=restore type=entity.minecraft.zombie chest=0 minecraft:air held=0 minecraft:air helmet=Old world family helm health=20.0
+765:[16:16:16] [Server thread/INFO]: [STDOUT]: LEGACY_GEAR phase=restore type=entity.minecraft.skeleton chest=0 minecraft:air held=1 minecraft:bow helmet=Air health=20.0
+766:[16:16:16] [Server thread/INFO]: [STDOUT]: LEGACY_GEAR phase=restore type=entity.minecraft.drowned chest=0 minecraft:air held=1 minecraft:trident helmet=Air health=20.0
+767:[16:16:16] [Server thread/INFO]: [STDOUT]: LEGACY_GEAR phase=restore type=entity.minecraft.wither_skeleton chest=0 minecraft:air held=1 minecraft:stone_sword helmet=Air health=20.0
+770:[16:16:16] [Server thread/INFO]: All 1 required tests passed :)
+Known v2 gear was identified by multiple exact legacy components and the entity issuance marker. The renamed player helmet and ambiguous native-class trident survived.
