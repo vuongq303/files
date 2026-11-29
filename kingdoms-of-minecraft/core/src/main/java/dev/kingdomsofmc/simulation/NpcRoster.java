@@ -11,7 +11,7 @@ import java.util.UUID;
 
 /** Server-side profiles keyed by the actual Minecraft entity UUID. */
 public final class NpcRoster {
-    static final int MAX_PROFILES = 2_048;
+    static final int MAX_PROFILES = 16_384;
     static final int MAX_EXPERIENCE = 9_900;
     static final long ADULT_TICKS = 24_000;
     static final long ELDER_TICKS = ADULT_TICKS * 200;
@@ -36,10 +36,14 @@ public final class NpcRoster {
     }
 
     public enum Role {
-        CIVILIAN, FARMER, LUMBERJACK, MINER, BUILDER, GUARD, INFANTRY, ARCHER;
+        CIVILIAN, FARMER, LUMBERJACK, MINER, BUILDER, GUARD, INFANTRY, ARCHER,
+        SMITH, CROSSBOWMAN, SHIELD_GUARD, CAVALRY, ELITE;
 
         public boolean military() {
-            return this == GUARD || this == INFANTRY || this == ARCHER;
+            return switch (this) {
+                case GUARD, INFANTRY, ARCHER, CROSSBOWMAN, SHIELD_GUARD, CAVALRY, ELITE -> true;
+                default -> false;
+            };
         }
     }
 
@@ -159,6 +163,41 @@ public final class NpcRoster {
         }
         ensureCapacity();
         return update(newProfile(id, name, adult ? ADULT_TICKS : 0, null, null));
+    }
+
+    public int remainingCapacity() {
+        return MAX_PROFILES - profiles.size();
+    }
+
+    /** Validate every incoming profile before updating the roster. Existing civilian records keep their history. */
+    public void recruitBatch(List<UUID> citizens, Role role, int trainingTicks) {
+        Objects.requireNonNull(role, "role");
+        Training training = role.military() ? new Training(role, trainingTicks) : null;
+        var staged = new LinkedHashMap<UUID, Profile>();
+        int added = 0;
+        for (UUID id : citizens) {
+            Objects.requireNonNull(id, "citizen");
+            Profile profile = profiles.get(id);
+            if (profile == null) {
+                profile = newProfile(id, null, ADULT_TICKS, null, null);
+                added++;
+            }
+            if (profile.ageTicks() < ADULT_TICKS || profile.role().military() || profile.training() != null) {
+                throw new IllegalStateException("Only available adult civilians can join this recruitment.");
+            }
+            Profile recruited = profile.withRole(training == null ? role : Role.CIVILIAN, training,
+                    profile.experience(), profile.morale());
+            if (staged.putIfAbsent(id, recruited) != null) throw new IllegalArgumentException("Duplicate recruitment candidate.");
+        }
+        if (added > remainingCapacity()) throw new IllegalStateException("NPC roster is full.");
+        staged.values().forEach(this::update);
+    }
+
+    public void standDown(UUID id) {
+        Profile profile = profiles.get(id);
+        if (profile != null && (profile.role().military() || profile.training() != null)) {
+            update(profile.withRole(Role.CIVILIAN, null, profile.experience(), profile.morale()));
+        }
     }
 
     public boolean remove(UUID id) {

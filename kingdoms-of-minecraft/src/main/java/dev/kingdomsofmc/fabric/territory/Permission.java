@@ -14,6 +14,8 @@ public enum Permission {
     MANAGE_ECONOMY(Rank.GOLD, false, false),
     MANAGE_GATES(Rank.EMERALD, false, false),
     ISSUE_PERMITS(Rank.EMERALD, false, false),
+    PROPOSE_ACCESS(Rank.GOLD, true, false),
+    MANAGE_ACCESS(Rank.DIAMOND, false, false),
     MANAGE_BADGES(Rank.DIAMOND, false, false),
     MANAGE_MEMBERS(Rank.DIAMOND, false, false),
     MANAGE_TERRITORY(Rank.DIAMOND, false, false),

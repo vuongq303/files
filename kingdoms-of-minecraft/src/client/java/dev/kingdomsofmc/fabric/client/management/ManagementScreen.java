@@ -2,6 +2,7 @@ package dev.kingdomsofmc.fabric.client.management;
 
 import static dev.kingdomsofmc.fabric.client.management.ManagementTheme.*;
 
+import dev.kingdomsofmc.fabric.management.net.ManagementPayloads;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Action;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Feedback;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.MapPoint;
@@ -13,10 +14,13 @@ import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.IntConsumer;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 
@@ -30,16 +34,21 @@ final class ManagementScreen extends Screen {
     private final List<Label> labels = new ArrayList<>();
     private Snapshot view;
     private Page page;
+    private Menu menu;
+    private boolean choosingPage;
     private Row selected;
     private Form form;
     private String search = "";
-    private String feedback = "";
+    private Component feedback = Component.empty();
+    private Language language = Language.getInstance();
     private boolean success;
     private boolean radial;
     private boolean mapAsList;
     private boolean showSelectedTab = true;
+    private Filter filter = Filter.ALL;
     private int navPage;
     private int listPage;
+    private int listPages;
     private int pending;
     private long requestedAt;
     private int left;
@@ -53,16 +62,17 @@ final class ManagementScreen extends Screen {
     private ManagementMap map;
 
     ManagementScreen(Snapshot view) {
-        super(Component.literal("Kingdoms of Minecraft"));
+        super(ManagementPayloads.text("ui.title"));
         this.view = view;
         this.page = initialPage(view);
+        this.menu = Menu.forPage(page);
         radial = view.quick();
         map = new ManagementMap(view.map());
     }
 
     @Override
     public Component getNarrationMessage() {
-        return Component.literal(pageName(page, vietnamese()));
+        return choosingPage ? menu.nameComponent() : pageName(page);
     }
 
     @Override
@@ -75,7 +85,7 @@ final class ManagementScreen extends Screen {
         top = Math.max(8, (height - 422) / 2);
         bottom = height - top;
         control(right - 28, top + 10, 19, 18, "×", "", "", false, false,
-                view.cancelOnEscape() ? tr("Cancel selection and close", "Hủy vùng chọn và đóng") : tr("Close", "Đóng"),
+                view.cancelOnEscape() ? tr("cancel_close") : tr("close"),
                 this::leave);
         if (radial && form == null) {
             buildRadial();
@@ -83,7 +93,9 @@ final class ManagementScreen extends Screen {
         }
         buildNavigation();
         contentWidth = right - contentX - 10;
-        if (form != null) {
+        if (choosingPage) {
+            buildSubpages();
+        } else if (form != null) {
             buildForm();
         } else if (selected != null) {
             buildDetail();
@@ -100,43 +112,91 @@ final class ManagementScreen extends Screen {
         int count = Math.max(1, (bottom - top - 89) / 23);
         contentX = navX + navWidth + 10;
         int navTop = top + 48;
-        List<Section> sections = navigation();
+        Menu[] menus = Menu.values();
         if (showSelectedTab) {
-            for (int i = 0; i < sections.size(); i++) {
-                if (sections.get(i).page() == page) {
-                    navPage = i / count;
-                    break;
-                }
-            }
+            navPage = menu.ordinal() / count;
             showSelectedTab = false;
         }
-        navPage = limitPage(navPage, sections.size(), count);
+        navPage = limitPage(navPage, menus.length, count);
         int from = navPage * count;
-        int to = Math.min(sections.size(), from + count);
+        int to = Math.min(menus.length, from + count);
         for (int i = from; i < to; i++) {
-            Page next = sections.get(i).page();
-            String name = pageName(next, vietnamese());
-            control(navX, navTop + (i - from) * 23, navWidth, NAV_HEIGHT, name, "", pageIcon(next),
-                    next == page, false, name, () -> navigate(next));
+            Menu next = menus[i];
+            String name = next.nameComponent().getString();
+            var pages = pagesFor(next);
+            String unavailable = pages.isEmpty() ? tr("unavailable") : "";
+            var button = control(navX, navTop + (i - from) * 23, navWidth, NAV_HEIGHT, name, "",
+                    pageIcon(next.icon), next == menu, false, unavailable, () -> visit(next));
+            button.active = !pages.isEmpty();
         }
-        if (sections.size() > count) {
-            pager(navX, bottom - 38, navWidth, navPage, pageCount(sections.size(), count), this::changeNavPage);
+        if (menus.length > count) {
+            pager(navX, bottom - 38, navWidth, navPage, pageCount(menus.length, count), this::changeNavPage);
         }
+    }
+
+    private void buildSubpages() {
+        List<Section> pages = pagesFor(menu);
+        int count = Math.max(1, (bottom - top - 100) / ROW_HEIGHT);
+        listPage = limitPage(listPage, pages.size(), count);
+        int from = listPage * count;
+        for (int i = from; i < Math.min(pages.size(), from + count); i++) {
+            Section section = pages.get(i);
+            Page subpage = section.page();
+            control(contentX, top + 49 + (i - from) * ROW_HEIGHT, contentWidth, 25,
+                    pageName(subpage).getString(), "", pageIcon(subpage), false, false,
+                    section.hint().getString(), () -> navigate(subpage));
+        }
+        if (pages.size() > count) {
+            pager(contentX, bottom - 40, contentWidth, listPage, pageCount(pages.size(), count), this::changeListPage);
+        }
+    }
+
+    private void backToMenu() {
+        chooseMenu(menu);
+    }
+
+    private void visit(Menu target) {
+        List<Section> pages = pagesFor(target);
+        if (pages.size() == 1) {
+            navigate(pages.getFirst().page());
+        } else {
+            chooseMenu(target);
+        }
+    }
+
+    private void chooseMenu(Menu target) {
+        menu = target;
+        choosingPage = true;
+        form = null;
+        selected = null;
+        listPage = 0;
+        search = "";
+        filter = Filter.ALL;
+        rebuildWidgets();
+    }
+
+    private boolean hasSubpages() {
+        return pagesFor(menu).size() > 1;
     }
 
     private void buildSection() {
         Section section = section();
         int subheaderY = top + 49;
-        if (section != null && !section.hint().isBlank()) {
+        if (hasSubpages()) {
+            control(contentX, subheaderY - 2, 92, 18, tr("back"), "", "", false, false, "", this::backToMenu);
+            subheaderY += 21;
+        }
+        if (section != null && !section.hint().getString().isBlank()) {
             label(section.hint(), contentX, subheaderY, contentWidth, MUTED, 2);
             subheaderY += 25;
         }
         int refreshWidth = 24;
         int mapWidth = page == Page.MAP && !view.map().isEmpty() ? 55 : 0;
-        int inputWidth = contentWidth - refreshWidth - mapWidth - (mapWidth == 0 ? 5 : 10);
+        int filterWidth = Math.clamp(contentWidth / 3, 34, 108);
+        int inputWidth = contentWidth - refreshWidth - mapWidth - filterWidth - (mapWidth == 0 ? 10 : 15);
         var input = new EditBox(font, contentX, subheaderY, inputWidth, 20,
-                Component.literal(tr("Search", "Tìm kiếm")));
-        input.setHint(Component.literal(tr("Search this page", "Tìm trên trang này")));
+                Component.literal(tr("search")));
+        input.setHint(Component.literal(tr("search_page")));
         input.setMaxLength(100);
         input.setValue(search);
         input.setResponder(value -> {
@@ -145,10 +205,21 @@ final class ManagementScreen extends Screen {
             buildEntries();
         });
         addRenderableWidget(input);
-        control(contentX + inputWidth + 5, subheaderY, refreshWidth, 20, "↻", "", "", false, false,
-                tr("Refresh from server", "Tải lại từ máy chủ"), () -> send("refresh", "", List.of(), false));
+        List<Filter> filters = filters(section);
+        if (!filters.contains(filter)) {
+            filter = Filter.ALL;
+        }
+        var filterButton = control(contentX + inputWidth + 5, subheaderY, filterWidth, 20,
+                filter.caption().getString(), "", "minecraft:hopper", false, false, tr("filter"), () -> {
+                    filter = filters.get((filters.indexOf(filter) + 1) % filters.size());
+                    listPage = 0;
+                    rebuildWidgets();
+                });
+        filterButton.active = filters.size() > 1;
+        control(contentX + inputWidth + filterWidth + 10, subheaderY, refreshWidth, 20, "↻", "", "", false, false,
+                tr("refresh"), () -> send("refresh", "", List.of(), false));
         if (mapWidth > 0) {
-            control(right - 10 - mapWidth, subheaderY, mapWidth, 20, tr("Map", "Bản đồ"), "", pageIcon(Page.MAP),
+            control(right - 10 - mapWidth, subheaderY, mapWidth, 20, tr("map"), "", pageIcon(Page.MAP),
                     false, false, "", () -> {
                         mapAsList = false;
                         rebuildWidgets();
@@ -163,24 +234,27 @@ final class ManagementScreen extends Screen {
         listWidgets.forEach(this::removeWidget);
         listWidgets.clear();
         Section section = section();
-        String filter = fold(search);
+        String query = fold(search);
         var entries = new ArrayList<Entry>();
         if (section != null) {
             for (Action action : section.actions()) {
-                if (fold(action.label() + " " + action.lockReason()).contains(filter)) {
+                if (filter.matches(action) && fold(action.label().getString() + " "
+                        + action.lockReason().getString()).contains(query)) {
                     entries.add(new Entry(null, action));
                 }
             }
             for (Row row : section.rows()) {
-                String searchable = row.title() + " " + row.subtitle() + " " + row.status() + " "
-                        + String.join(" ", row.details());
-                if (fold(searchable).contains(filter)) {
+                String searchable = row.title().getString() + " " + row.subtitle().getString() + " " + row.status().getString() + " "
+                        + row.details().stream().map(Component::getString).collect(java.util.stream.Collectors.joining(" "));
+                if (filter.matches(row) && fold(searchable).contains(query)) {
                     entries.add(new Entry(row, null));
                 }
             }
         }
         int count = Math.max(1, (listBottom - listTop) / ROW_HEIGHT);
+        listPages = pageCount(entries.size(), count);
         listPage = limitPage(listPage, entries.size(), count);
+        int rowWidth = listPages > 1 ? contentWidth - 14 : contentWidth;
         int from = count * listPage;
         int to = Math.min(entries.size(), from + count);
         for (int i = from; i < to; i++) {
@@ -188,33 +262,57 @@ final class ManagementScreen extends Screen {
             int y = listTop + (i - from) * ROW_HEIGHT;
             Row row = entry.row();
             AbstractWidget widget = row == null
-                    ? actionButton(entry.action(), "", contentX, y, contentWidth, 25, false)
-                    : control(contentX, y, contentWidth, 25, row.title(), summary(row), pageIcon(page),
-                            false, false, row.title(), () -> showRow(row));
+                    ? actionButton(entry.action(), "", contentX, y, rowWidth, 25, false)
+                    : control(contentX, y, rowWidth, 25, row.title().getString(), summary(row), rowIcon(row),
+                            false, false, row.title().getString(), () -> showRow(row));
             listWidgets.add(widget);
         }
         if (entries.isEmpty()) {
             var blank = new PassiveLabel(contentX + 5, listTop + 8, contentWidth - 10,
-                    section == null ? tr("This page is unavailable.", "Trang này không khả dụng.")
-                            : filter.isEmpty() ? tr("No entries yet.", "Chưa có dữ liệu.")
-                                    : tr("No matching entries.", "Không có kết quả phù hợp."));
+                    section == null ? tr("unavailable")
+                            : query.isEmpty() && filter == Filter.ALL ? tr("empty")
+                                    : tr("no_matches"));
             listWidgets.add(addRenderableWidget(blank));
         }
-        if (entries.size() > count) {
-            listWidgets.addAll(pager(contentX, bottom - 40, contentWidth, listPage, pageCount(entries.size(), count),
+        if (listPages > 1) {
+            listWidgets.addAll(pager(contentX, bottom - 40, contentWidth, listPage, listPages,
                     next -> { listPage = next; buildEntries(); }));
+            listWidgets.add(addRenderableWidget(new ScrollBar(right - 20, listTop, listBottom - listTop)));
         }
     }
 
+    private String rowIcon(Row row) {
+        if (page == Page.RECRUITMENT && !row.actions().isEmpty()) {
+            return row.actions().getFirst().icon();
+        }
+        return pageIcon(page);
+    }
+
+    private static List<Filter> filters(Section section) {
+        if (section == null) {
+            return List.of(Filter.ALL);
+        }
+        var filters = new ArrayList<Filter>();
+        filters.add(Filter.ALL);
+        boolean hasActions = !section.actions().isEmpty() || section.rows().stream().anyMatch(row -> !row.actions().isEmpty());
+        if (hasActions) {
+            filters.add(Filter.AVAILABLE);
+            filters.add(Filter.LOCKED);
+        }
+        section.rows().stream().map(Row::status).filter(status -> !status.getString().isBlank()).distinct()
+                .limit(24).map(status -> new Filter(FilterKind.STATUS, status)).forEach(filters::add);
+        return filters;
+    }
+
     private void buildDetail() {
-        control(contentX, top + 47, 69, 19, tr("‹ Back", "‹ Quay lại"), "", "", false, false, "",
+        control(contentX, top + 47, 69, 19, tr("back"), "", "", false, false, "",
                 this::backToList);
         label(selected.title(), contentX + 78, top + 52, contentWidth - 78, GOLD, 1);
         var lines = new ArrayList<FormattedCharSequence>();
         if (!summary(selected).isBlank()) {
             lines.addAll(wrap(summary(selected), contentWidth - 12));
         }
-        for (String description : selected.details()) {
+        for (Component description : selected.details()) {
             lines.addAll(wrap(description, contentWidth - 12));
         }
         var actions = selected.actions();
@@ -243,18 +341,23 @@ final class ManagementScreen extends Screen {
 
     private void buildMap() {
         map.ensureDimension();
+        int mapTop = top + 48;
+        if (hasSubpages()) {
+            control(contentX, mapTop - 1, 92, 18, tr("back"), "", "", false, false, "", this::backToMenu);
+            mapTop += 22;
+        }
         String dimension = map.dimension();
-        var dimensions = control(contentX, top + 48, contentWidth - 94, 20, dimension, "", "minecraft:compass",
-                false, false, map.hasOtherDimensions() ? tr("Switch dimension", "Đổi chiều không gian") : "", () -> {
+        var dimensions = control(contentX, mapTop, contentWidth - 94, 20, dimension, "", "minecraft:compass",
+                false, false, map.hasOtherDimensions() ? tr("dimension") : "", () -> {
                     map.nextDimension();
                     rebuildWidgets();
                 });
         dimensions.active = map.hasOtherDimensions();
-        control(right - 99, top + 48, 89, 20, tr("Records", "Danh sách"), "", "minecraft:writable_book", false,
+        control(right - 99, mapTop, 89, 20, tr("records"), "", "minecraft:writable_book", false,
                 false, "", () -> { mapAsList = true; rebuildWidgets(); });
-        addRenderableWidget(map.canvas(font, contentX, top + 76, contentWidth, bottom - top - 122,
-                vietnamese(), this::showMapPoint));
-        label(tr("Scroll to zoom · Drag to move · Click a marker", "Cuộn để thu phóng · Kéo để di chuyển · Bấm điểm"),
+        addRenderableWidget(map.canvas(font, contentX, mapTop + 28, contentWidth, Math.max(20, bottom - mapTop - 74),
+                this::showMapPoint));
+        label(tr("map_controls"),
                 contentX, bottom - 39, contentWidth, MUTED, 1);
     }
 
@@ -277,7 +380,7 @@ final class ManagementScreen extends Screen {
             int y = (int) Math.round(centerY + Math.sin(angle) * radiusY) - 16;
             actionButton(actions.get(start + i), "", x, y, size, 34, true);
         }
-        control(centerX - 42, centerY - 17, 84, 34, tr("Dashboard", "Bảng điều khiển"), "",
+        control(centerX - 42, centerY - 17, 84, 34, tr("dashboard"), "",
                 pageIcon(Page.OVERVIEW), true, true, "", () -> {
                     radial = false;
                     navigate(view.sections().stream().anyMatch(section -> section.page() == Page.OVERVIEW)
@@ -290,7 +393,7 @@ final class ManagementScreen extends Screen {
 
     private void buildForm() {
         Action action = form.action;
-        control(contentX, top + 47, 69, 19, tr("‹ Back", "‹ Quay lại"), "", "", false, false, "", this::backForm);
+        control(contentX, top + 47, 69, 19, tr("back"), "", "", false, false, "", this::backForm);
         label(action.label(), contentX + 78, top + 53, contentWidth - 78, GOLD, 1);
         if (form.reviewing) {
             buildConfirmation();
@@ -308,9 +411,9 @@ final class ManagementScreen extends Screen {
         if (pages > 1) {
             pager(contentX, footer, 86, form.page, pages, next -> { form.page = next; rebuildWidgets(); });
         }
-        String next = action.confirmation().isBlank() ? tr("Apply", "Áp dụng") : tr("Review", "Xem lại");
+        String next = action.confirmation().getString().isBlank() ? tr("apply") : tr("review");
         control(right - 86, footer, 76, 20, next, "", action.icon(), false, false, "", () -> {
-            if (action.confirmation().isBlank()) {
+            if (action.confirmation().getString().isBlank()) {
                 submitForm(false);
             } else {
                 form.reviewing = true;
@@ -323,9 +426,9 @@ final class ManagementScreen extends Screen {
         var field = form.action.fields().get(index);
         label(field.label(), contentX + 1, y, contentWidth - 2, MUTED, 1);
         if (field.choices().isEmpty()) {
-            var input = new EditBox(font, contentX, y + 12, contentWidth, 20, Component.literal(field.label()));
+            var input = new EditBox(font, contentX, y + 12, contentWidth, 20, field.label());
             input.setMaxLength(field.maxLength());
-            input.setHint(Component.literal(field.hint()));
+            input.setHint(field.hint());
             input.setValue(form.values.get(index));
             input.setResponder(value -> form.values.set(index, value));
             addRenderableWidget(input);
@@ -342,8 +445,8 @@ final class ManagementScreen extends Screen {
         var choice = choices.get(current);
         form.values.set(index, choice.id());
         int next = (current + 1) % choices.size();
-        control(contentX, y + 12, contentWidth, 20, choice.label() + "  ›", "", choice.icon(), false, false,
-                field.hint(), () -> { form.values.set(index, choices.get(next).id()); rebuildWidgets(); });
+        control(contentX, y + 12, contentWidth, 20, choice.label().getString() + "  ›", "", choice.icon(), false, false,
+                field.hint().getString(), () -> { form.values.set(index, choices.get(next).id()); rebuildWidgets(); });
         if (choice.color() != 0) {
             var swatch = new PassiveLabel(right - 27, y + 18, 12, "▪", 0xFF000000 | choice.color());
             addRenderableWidget(swatch);
@@ -354,7 +457,7 @@ final class ManagementScreen extends Screen {
         var lines = new ArrayList<>(wrap(form.action.confirmation(), contentWidth));
         if (List.of("found", "claim", "resize", "gate_register").contains(form.action.id()) && section() != null) {
             section().rows().stream().filter(row -> row.id().equals("selection")).findFirst().ifPresent(selection -> {
-                for (String detail : selection.details()) {
+                for (Component detail : selection.details()) {
                     lines.addAll(wrap(detail, contentWidth));
                 }
             });
@@ -363,8 +466,8 @@ final class ManagementScreen extends Screen {
             var field = form.action.fields().get(i);
             String value = form.values.get(i);
             String display = field.choices().stream().filter(choice -> choice.id().equals(value))
-                    .map(choice -> choice.label()).findFirst().orElse(value);
-            lines.addAll(wrap(field.label() + "  ·  " + display, contentWidth));
+                    .map(choice -> choice.label().getString()).findFirst().orElse(value);
+            lines.addAll(wrap(field.label().getString() + "  ·  " + display, contentWidth));
         }
         int count = Math.max(1, (bottom - top - 132) / 13);
         int pages = pageCount(lines.size(), count);
@@ -377,15 +480,15 @@ final class ManagementScreen extends Screen {
             pager(contentX, bottom - 47, 86, form.reviewPage, pages,
                     next -> { form.reviewPage = next; rebuildWidgets(); });
         }
-        control(right - 99, bottom - 47, 89, 20, tr("Confirm", "Xác nhận"), "", form.action.icon(),
+        control(right - 99, bottom - 47, 89, 20, tr("confirm"), "", form.action.icon(),
                 true, false, "", () -> submitForm(true));
     }
 
     private Control actionButton(Action action, String subject, int x, int y, int width, int height,
                                  boolean radialButton) {
-        String reason = action.lockReason();
+        String reason = action.lockReason().getString();
         String summary = !radialButton && height >= 25 && !reason.isBlank() ? reason : "";
-        var button = control(x, y, width, height, action.label(), summary, action.icon(), false, radialButton,
+        var button = control(x, y, width, height, action.label().getString(), summary, action.icon(), false, radialButton,
                 reason, () -> openAction(action, subject));
         button.active = reason.isBlank();
         return button;
@@ -395,7 +498,7 @@ final class ManagementScreen extends Screen {
         if (pending != 0) {
             return;
         }
-        if (action.confirmation().isBlank() && action.fields().stream().allMatch(field -> field.choices().size() == 1)) {
+        if (action.confirmation().getString().isBlank() && action.fields().stream().allMatch(field -> field.choices().size() == 1)) {
             send(action.id(), subject, action.fields().stream().map(field -> field.choices().getFirst().id()).toList(),
                     false);
         } else {
@@ -414,8 +517,7 @@ final class ManagementScreen extends Screen {
         }
         pending = ManagementClient.send(view, action, subject, values, confirmed);
         requestedAt = System.nanoTime();
-        feedback = pending == 0 ? tr("The management channel is unavailable.", "Kênh quản lý không khả dụng.")
-                : tr("Waiting for the server…", "Đang chờ máy chủ…");
+        feedback = ManagementPayloads.text(pending == 0 ? "ui.channel_unavailable" : "ui.waiting");
         success = false;
         return pending != 0;
     }
@@ -440,18 +542,22 @@ final class ManagementScreen extends Screen {
         if (incoming.initial() != previous.initial() || incoming.quick() != previous.quick()) {
             radial = incoming.quick() && (incoming.initial() == Page.QUICK || !previous.quick());
             page = initialPage(incoming);
+            menu = Menu.forPage(page);
+            choosingPage = false;
             search = "";
+            filter = Filter.ALL;
             selected = null;
             form = null;
             listPage = 0;
             showSelectedTab = true;
         } else if (form != null && previous.revision() != incoming.revision()) {
             form = null;
-            feedback = tr("Data changed. Review the latest information.", "Dữ liệu đã đổi. Kiểm tra lại thông tin.");
+            feedback = ManagementPayloads.text("ui.data_changed");
             success = false;
         }
         if (section() == null) {
             page = initialPage(incoming);
+            menu = Menu.forPage(page);
             selected = null;
         } else if (selected != null) {
             String id = selected.id();
@@ -462,9 +568,13 @@ final class ManagementScreen extends Screen {
 
     @Override
     public void tick() {
+        if (language != Language.getInstance()) {
+            language = Language.getInstance();
+            rebuildWidgets();
+        }
         if (pending != 0 && System.nanoTime() - requestedAt > RESPONSE_TIMEOUT) {
             pending = 0;
-            feedback = tr("No response. Refresh before trying again.", "Chưa có phản hồi. Tải lại trước khi thử.");
+            feedback = ManagementPayloads.text("ui.no_response");
             success = false;
         }
     }
@@ -475,11 +585,12 @@ final class ManagementScreen extends Screen {
         graphics.outline(left, top, right - left, bottom - top, LINE);
         graphics.fill(left + 1, top + 1, right - 1, top + 40, PANEL);
         graphics.horizontalLine(left + 1, right - 2, top + 40, GOLD);
-        String category = pageName(radial && form == null ? Page.QUICK : page, vietnamese());
-        icon(graphics, icon(pageIcon(page)), left + 11, top + 11, 1);
+        Page heading = radial && form == null ? Page.QUICK : page;
+        String category = (choosingPage ? menu.nameComponent() : pageName(heading)).getString();
+        icon(graphics, icon(pageIcon(choosingPage ? menu.icon : heading)), left + 11, top + 11, 1);
         graphics.text(font, fit(font, category, right - left - 70), left + 35, top + 8, GOLD, false);
-        String realm = view.realm().isBlank() ? tr("No kingdom", "Chưa có vương quốc") : view.realm();
-        String header = view.rank().isBlank() ? realm : realm + "  ·  " + view.rank();
+        String realm = view.realm().getString().isBlank() ? tr("no_kingdom") : view.realm().getString();
+        String header = view.rank().getString().isBlank() ? realm : realm + "  ·  " + view.rank().getString();
         graphics.text(font, fit(font, header, right - left - 70), left + 35, top + 23, TEXT, false);
         if (!radial || form != null) {
             graphics.verticalLine(contentX - 6, top + 48, bottom - 34, LINE);
@@ -487,12 +598,12 @@ final class ManagementScreen extends Screen {
         for (Label label : labels) {
             graphics.text(font, label.text(), label.x(), label.y(), label.color(), false);
         }
-        if (!feedback.isBlank()) {
+        if (!feedback.getString().isBlank()) {
             int color = pending != 0 ? GOLD : success ? GOOD : ERROR;
             graphics.fill(left + 7, bottom - 18, right - 7, bottom - 4, PANEL);
-            graphics.text(font, fit(font, feedback, right - left - 22), left + 11, bottom - 15, color, false);
+            graphics.text(font, fit(font, feedback.getString(), right - left - 22), left + 11, bottom - 15, color, false);
             if (mouseY >= bottom - 19 && mouseY <= bottom - 4 && mouseX > left && mouseX < right) {
-                graphics.setTooltipForNextFrame(Component.literal(feedback), mouseX, mouseY);
+                graphics.setTooltipForNextFrame(feedback, mouseX, mouseY);
             }
         }
         super.extractRenderState(graphics, mouseX, mouseY, delta);
@@ -509,6 +620,18 @@ final class ManagementScreen extends Screen {
     }
 
     @Override
+    public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
+        boolean records = !choosingPage && !radial && form == null && selected == null
+                && (page != Page.MAP || mapAsList || view.map().isEmpty());
+        if (records && vertical != 0 && listPages > 1 && x >= contentX && x < right && y >= listTop && y < listBottom) {
+            listPage = Math.clamp(listPage + (vertical < 0 ? 1 : -1), 0, listPages - 1);
+            buildEntries();
+            return true;
+        }
+        return super.mouseScrolled(x, y, horizontal, vertical);
+    }
+
+    @Override
     public void onClose() {
         if (view.cancelOnEscape()) {
             leave();
@@ -516,6 +639,8 @@ final class ManagementScreen extends Screen {
             backForm();
         } else if (selected != null) {
             backToList();
+        } else if (!radial && !choosingPage && hasSubpages()) {
+            backToMenu();
         } else {
             leave();
         }
@@ -558,11 +683,14 @@ final class ManagementScreen extends Screen {
 
     private void navigate(Page next) {
         page = next;
+        menu = Menu.forPage(next);
+        choosingPage = false;
         showSelectedTab = true;
         form = null;
         selected = null;
         listPage = 0;
         search = "";
+        filter = Filter.ALL;
         rebuildWidgets();
     }
 
@@ -583,11 +711,11 @@ final class ManagementScreen extends Screen {
     }
 
     private List<AbstractWidget> pager(int x, int y, int width, int pageIndex, int pages,
-                                       java.util.function.IntConsumer click) {
-        var prev = control(x, y, 24, 18, "‹", "", "", false, false, tr("Previous page", "Trang trước"),
+                                       IntConsumer click) {
+        var prev = control(x, y, 24, 18, "‹", "", "", false, false, tr("previous"),
                 () -> click.accept(pageIndex - 1));
         var next = control(x + width - 24, y, 24, 18, "›", "", "", false, false,
-                tr("Next page", "Trang sau"), () -> click.accept(pageIndex + 1));
+                tr("next"), () -> click.accept(pageIndex + 1));
         prev.active = pageIndex > 0;
         next.active = pageIndex + 1 < pages;
         var counter = new PassiveLabel(x + 29, y + 5, width - 58, (pageIndex + 1) + " / " + pages);
@@ -595,6 +723,10 @@ final class ManagementScreen extends Screen {
     }
 
     private void label(String value, int x, int y, int width, int color, int maxLines) {
+        label(Component.literal(value), x, y, width, color, maxLines);
+    }
+
+    private void label(Component value, int x, int y, int width, int color, int maxLines) {
         List<FormattedCharSequence> lines = wrap(value, width);
         for (int i = 0; i < Math.min(lines.size(), maxLines); i++) {
             labels.add(new Label(lines.get(i), x, y + i * 11, color));
@@ -602,7 +734,11 @@ final class ManagementScreen extends Screen {
     }
 
     private List<FormattedCharSequence> wrap(String value, int width) {
-        return font.split(Component.literal(value), Math.max(1, width));
+        return wrap(Component.literal(value), width);
+    }
+
+    private List<FormattedCharSequence> wrap(Component value, int width) {
+        return font.split(value, Math.max(1, width));
     }
 
     private Section section() {
@@ -615,12 +751,15 @@ final class ManagementScreen extends Screen {
     }
 
     private static Row pointRow(MapPoint point) {
-        return new Row(point.id(), point.label(), point.dimension(), point.kind(),
-                List.of("X " + point.x() + "   Z " + point.z(), "X " + point.maxX() + "   Z " + point.maxZ()), List.of());
+        return new Row(point.id(), point.label(), Component.literal(point.dimension()),
+                ManagementPayloads.text("map." + point.kind()), List.of(
+                        Component.literal("X " + point.x() + "   Z " + point.z()),
+                        Component.literal("X " + point.maxX() + "   Z " + point.maxZ())), List.of());
     }
 
-    private List<Section> navigation() {
-        return view.sections().stream().filter(section -> section.page() != Page.QUICK).toList();
+    private List<Section> pagesFor(Menu target) {
+        return target.pages.stream().flatMap(page -> view.sections().stream().filter(section -> section.page() == page))
+                .filter(section -> section.page() != Page.CONTEXT || !section.rows().isEmpty()).toList();
     }
 
     private static Page initialPage(Snapshot view) {
@@ -630,10 +769,12 @@ final class ManagementScreen extends Screen {
     }
 
     private static String summary(Row row) {
-        if (row.status().isBlank()) {
-            return row.subtitle();
+        String status = row.status().getString();
+        String description = row.subtitle().getString();
+        if (status.isBlank()) {
+            return description;
         }
-        return row.subtitle().isBlank() ? row.status() : row.status() + "  ·  " + row.subtitle();
+        return description.isBlank() ? status : status + "  ·  " + description;
     }
 
     private static int pageCount(int size, int perPage) {
@@ -649,16 +790,90 @@ final class ManagementScreen extends Screen {
                 .replaceAll("\\p{M}+", "").replace('đ', 'd');
     }
 
-    private String tr(String english, String vietnamese) {
-        return language(vietnamese(), english, vietnamese);
-    }
-
-    private boolean vietnamese() {
-        return view.locale().toLowerCase(Locale.ROOT).startsWith("vi");
-    }
-
     private record Entry(Row row, Action action) {}
     private record Label(FormattedCharSequence text, int x, int y, int color) {}
+
+    private enum Menu {
+        KINGDOM(Page.OVERVIEW, Page.OVERVIEW, Page.FOUNDING, Page.RANKS, Page.JOURNAL),
+        TERRITORY(Page.TERRITORY, Page.TERRITORY, Page.MAP),
+        PEOPLE(Page.POPULATION, Page.POPULATION, Page.RECRUITMENT, Page.WANDERERS, Page.PROFESSIONS, Page.CONTEXT),
+        ARMY(Page.MILITARY, Page.MILITARY, Page.GUARDS, Page.GOLEMS),
+        CONSTRUCTION(Page.BUILDINGS, Page.BUILDINGS),
+        RESOURCES(Page.RESOURCES, Page.RESOURCES, Page.ECONOMY),
+        DEFENSE(Page.DEFENSE, Page.DEFENSE, Page.ACCESS, Page.GATES),
+        DIPLOMACY(Page.DIPLOMACY, Page.DIPLOMACY, Page.WAR),
+        SETTINGS(Page.SETTINGS, Page.SETTINGS);
+
+        private final Page icon;
+        private final List<Page> pages;
+
+        Menu(Page icon, Page... pages) {
+            this.icon = icon;
+            this.pages = List.of(pages);
+        }
+
+        private Component nameComponent() {
+            return ManagementPayloads.text("menu." + name().toLowerCase(Locale.ROOT));
+        }
+
+        private static Menu forPage(Page page) {
+            for (Menu menu : values()) {
+                if (menu.pages.contains(page)) {
+                    return menu;
+                }
+            }
+            return KINGDOM;
+        }
+    }
+
+    private enum FilterKind { ALL, AVAILABLE, LOCKED, STATUS }
+
+    private record Filter(FilterKind kind, Component caption) {
+        private static final Filter ALL = new Filter(FilterKind.ALL, ManagementPayloads.text("ui.filter_all"));
+        private static final Filter AVAILABLE = new Filter(FilterKind.AVAILABLE, ManagementPayloads.text("ui.filter_available"));
+        private static final Filter LOCKED = new Filter(FilterKind.LOCKED, ManagementPayloads.text("ui.filter_locked"));
+
+        private boolean matches(Action action) {
+            return switch (kind) {
+                case ALL -> true;
+                case AVAILABLE -> action.lockReason().getString().isBlank();
+                case LOCKED -> !action.lockReason().getString().isBlank();
+                case STATUS -> false;
+            };
+        }
+
+        private boolean matches(Row row) {
+            return kind == FilterKind.ALL || (kind == FilterKind.STATUS ? caption.equals(row.status())
+                    : row.actions().stream().anyMatch(this::matches));
+        }
+    }
+
+    private final class ScrollBar extends AbstractWidget {
+        private ScrollBar(int x, int y, int height) {
+            super(x, y, 9, Math.max(18, height), ManagementPayloads.text("ui.scroll_results"));
+        }
+
+        @Override
+        protected void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+            int thumb = Math.max(12, getHeight() / listPages);
+            int offset = (getHeight() - thumb) * listPage / (listPages - 1);
+            graphics.fill(getX(), getY(), getX() + getWidth(), getY() + getHeight(), PANEL);
+            graphics.fill(getX() + 1, getY() + offset, getX() + getWidth() - 1, getY() + offset + thumb,
+                    isHoveredOrFocused() ? GOLD : LINE);
+        }
+
+        @Override
+        public void onClick(MouseButtonEvent event, boolean doubleClick) {
+            double ratio = (event.y() - getY()) / getHeight();
+            listPage = Math.clamp((int) (ratio * listPages), 0, listPages - 1);
+            buildEntries();
+        }
+
+        @Override
+        protected void updateWidgetNarration(net.minecraft.client.gui.narration.NarrationElementOutput output) {
+            defaultButtonNarrationText(output);
+        }
+    }
 
     private static final class Form {
         private final Action action;

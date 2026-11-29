@@ -11,7 +11,6 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.PauseScreen;
-import net.minecraft.network.chat.Component;
 
 /** Receives management views and emits only explicit UI requests. */
 public final class ManagementClient {
@@ -95,8 +94,8 @@ public final class ManagementClient {
         } else {
             worldMode = feedback.cancelOnEscape();
         }
-        if (!feedback.message().isBlank()) {
-            client.gui.hud.setOverlayMessage(Component.literal(feedback.message()), false);
+        if (!feedback.message().getString().isBlank()) {
+            client.gui.hud.setOverlayMessage(feedback.message(), false);
         }
     }
 

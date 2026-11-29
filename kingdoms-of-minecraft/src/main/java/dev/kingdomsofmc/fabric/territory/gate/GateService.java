@@ -4,9 +4,7 @@ import dev.kingdomsofmc.core.Kingdoms;
 import dev.kingdomsofmc.fabric.medieval.settlement.SettlementService;
 import dev.kingdomsofmc.fabric.military.VillageDefense;
 import dev.kingdomsofmc.fabric.territory.Permission;
-import dev.kingdomsofmc.fabric.territory.Rank;
 import dev.kingdomsofmc.fabric.territory.Territory;
-import dev.kingdomsofmc.fabric.territory.TerritoryBounds;
 import dev.kingdomsofmc.fabric.territory.TerritoryService;
 import dev.kingdomsofmc.fabric.territory.TerritoryStatus;
 import dev.kingdomsofmc.simulation.NpcRoster;
@@ -28,7 +26,6 @@ import net.minecraft.world.entity.NeutralMob;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.level.entity.EntityTypeTest;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import java.nio.charset.StandardCharsets;
@@ -46,12 +43,13 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
-/** Authoritative management for loaded fence gate rows and bounded passages through a defended border. */
+/** Manages synchronized fence gate rows, their guard posts and physical sieges. */
 public final class GateService {
     public static final String NATURAL_MARKER = "kingdomsofmc.medieval_station.gate";
+    private static final String CITY_GATE_MARKER = NATURAL_MARKER + ".city";
+    private static final String CITY_GATE_ALONG_Z = NATURAL_MARKER + ".along_z";
     private static final int MAX_CAPTURES = 32;
-    private static final int MAX_ASSAULT_ADMISSIONS = 1024;
-    private static final int CONTEST_RADIUS = 8;
+    private static final int CAPTURE_APPROACH_DISTANCE = 3;
     private static final int MAX_UPDATES_PER_TICK = 12;
     private static final int INTERACT_RANGE = 8;
     private static final int MANAGEMENT_RANGE = 36;
@@ -72,20 +70,11 @@ public final class GateService {
                        boolean natural, Mode mode, State state, List<UUID> guards, int requiredGuards,
                        long siegeTicksRemaining) {}
 
-    public record AnnexationProgress(BlockPos objective, long holdTicksRemaining, long accessTicksRemaining) {
-        public boolean ready() { return holdTicksRemaining == 0 && accessTicksRemaining > 0; }
-    }
-
     private record Chunk(Identifier dimension, int x, int z) {}
 
     private record Approach(Direction outward, int length) {}
 
-    private record Capture(UUID player, UUID attacker, UUID defender, UUID territory, Approach approach, long finishes) {}
-
-    private record Admission(GateData.Entry gate, GateData.Lane lane) {}
-
-    private record Annexation(GateData.Entry gate, GateData.Lane lane, TerritoryBounds initialBounds,
-                              BlockPos objective, long readyAt) {}
+    private record Capture(UUID player, UUID attacker, UUID defender, UUID territory, Direction side, long finishes) {}
 
     private static final class Runtime {
         long openUntil;
@@ -107,8 +96,6 @@ public final class GateService {
     private final List<GateData.Entry> queue = new ArrayList<>();
     private final Map<GateData.Entry, Runtime> runtime = new IdentityHashMap<>();
     private final Map<GateData.Entry, Capture> captures = new LinkedHashMap<>();
-    private final Map<UUID, Admission> admissions = new HashMap<>();
-    private final Map<UUID, Annexation> annexations = new LinkedHashMap<>();
     private final Map<UUID, Marker> markers = new LinkedHashMap<>();
     private int cursor;
 
@@ -165,6 +152,23 @@ public final class GateService {
                         .map(territory -> view(actor.level(), gate, territory, clock())));
     }
 
+    /** Defense measures a gate from its real aperture, independently of border movement. */
+    public Optional<Territory> defenseSite(ServerLevel level, BlockPos position, UUID realm, int range) {
+        var point = Vec3.atBottomCenterOf(position);
+        double nearest = (double) range * range;
+        Territory best = null;
+        for (var gate : candidates(level, position)) {
+            double distance = gate.shape.opening().distanceToSqr(point);
+            if (distance > nearest) continue;
+            var site = territories.at(level, gate.shape.center()).orElse(null);
+            if (site != null && site.realmId().equals(realm) && gate.shape.intact(level)) {
+                nearest = distance;
+                best = site;
+            }
+        }
+        return Optional.ofNullable(best);
+    }
+
     public Optional<Gate> inspect(ServerPlayer actor, UUID id) {
         var gate = data.gates.get(id);
         if (gate == null || !gate.dimension.equals(actor.level().dimension().identifier())) return Optional.empty();
@@ -191,7 +195,7 @@ public final class GateService {
         Territory territory = managedTerritory(actor, gate);
         ServerLevel level = actor.level();
         if (!gate.shape.intact(level)) throw new IllegalStateException("Restore the gate and its clear opening first.");
-        if (laneActive(gate, territory, clock())) throw new IllegalStateException("This gate is under active siege control.");
+        if (breachActive(gate, territory, clock())) throw new IllegalStateException("This gate is under active siege control.");
         Runtime status = runtime.get(gate);
         if (mode == Mode.OPEN && (blocked(territory) || alertCloses(status, clock()))) {
             throw new IllegalStateException("Lift the blockade or secure the gate before holding it open.");
@@ -207,7 +211,7 @@ public final class GateService {
         GateData.Entry gate = requireGate(actor, id);
         Territory territory = managedTerritory(actor, gate);
         if (gate.naturalSite.isPresent()) throw new IllegalStateException("A generated city gate is part of its settlement.");
-        if (laneActive(gate, territory, clock())) throw new IllegalStateException("This gate is under active siege control.");
+        if (breachActive(gate, territory, clock())) throw new IllegalStateException("This gate is under active siege control.");
         for (var staff : gate.staff) {
             if (!(actor.level().getEntity(staff.id()) instanceof Villager)) {
                 throw new IllegalStateException("Load the assigned guards before removing the gate.");
@@ -218,8 +222,6 @@ public final class GateService {
         data.gates.remove(gate.id);
         queue.remove(gate);
         captures.remove(gate);
-        admissions.values().removeIf(admission -> admission.gate() == gate);
-        annexations.values().removeIf(annexation -> annexation.gate() == gate);
         runtime.remove(gate);
         cells(gate, key -> {
             var entries = nearby.get(key);
@@ -269,20 +271,20 @@ public final class GateService {
         if (territory == null) return false;
         long now = clock();
         if (!close(actor, position, INTERACT_RANGE) || !gate.shape.intact(level)) {
-            message(actor, "Gate invalid or outside your reach.");
+            message(actor, "outside_reach");
             return true;
         }
         var status = runtime.get(gate);
-        if (gate.mode == Mode.LOCKDOWN || blocked(territory) || alertCloses(status, now)) {
-            message(actor, "This gate is closed under alert or lockdown.");
-        } else if (laneActive(gate, territory, now)) {
-            message(actor, "This gate is under siege control.");
-        } else if (territories.mayEnterAtGate(actor, territory, gate.id, gate.shape.center())) {
+        if (breachActive(gate, territory, now)) {
+            message(actor, "capture_open");
+        } else if (gate.mode == Mode.LOCKDOWN || blocked(territory) || alertCloses(status, now)) {
+            message(actor, "locked");
+        } else if (territories.mayOpenGate(actor, territory)) {
             status.openUntil = now + 60;
             gate.shape.setOpen(level, true);
         } else {
             status.alertUntil = Math.max(status.alertUntil, now + 20);
-            message(actor, "Gate access denied. Use a valid realm badge or visitor permit.");
+            message(actor, "permission_required");
         }
         return true;
     }
@@ -298,184 +300,20 @@ public final class GateService {
         if (!atWar(attacker, territory.realmId())) {
             throw new IllegalStateException("Your realm must be at war with the gate's realm.");
         }
-        if (!canCapture(actor) || laneActive(gate, territory, clock()) || !gate.shape.intact(level)) {
+        if (!canCapture(actor) || breachActive(gate, territory, clock()) || !gate.shape.intact(level)) {
             throw new IllegalStateException("A loaded, intact gate and an active Survival or Adventure attacker are required.");
         }
-        var approach = approach(level, gate, territory.realmId(), actor.blockPosition());
-        if (approach == null || !holdsApproach(actor, gate, approach)) {
-            throw new IllegalStateException("Stand on the gate's outside approach, level with its opening.");
+        Direction side = approachSide(gate.shape, actor.blockPosition());
+        if (side == null || !gate.shape.onApproach(actor.blockPosition(), side, CAPTURE_APPROACH_DISTANCE)) {
+            throw new IllegalStateException("Stand within three blocks of the passage, level with the gate.");
         }
         if (captures.size() >= MAX_CAPTURES || captures.containsKey(gate)
                 || captures.values().stream().anyMatch(capture -> capture.player.equals(actor.getUUID()))) {
             throw new IllegalStateException("An attacker is already holding a gate or the active siege limit was reached.");
         }
         long finish = clock() + options.get().captureSeconds() * 20L;
-        captures.put(gate, new Capture(actor.getUUID(), attacker, territory.realmId(), territory.id(), approach, finish));
-        message(actor, "Hold your position on the outside gate approach until capture finishes.");
-    }
-
-    public Optional<BlockPos> annexationObjective(ServerPlayer actor, UUID gateId) {
-        var gate = data.gates.get(gateId);
-        if (gate == null || !gate.dimension.equals(actor.level().dimension().identifier()) || gate.naturalSite.isPresent()) {
-            return Optional.empty();
-        }
-        var territory = territories.at(actor.level(), gate.shape.center()).orElse(null);
-        if (territory == null || territory.legacy() || !laneActive(gate, territory, clock())
-                || !sameRealm(actor, gate.lane.attacker())) return Optional.empty();
-        return objective(actor.level(), gate, territory, gate.lane);
-    }
-
-    public Optional<AnnexationProgress> annexationProgress(ServerPlayer actor, UUID gateId) {
-        var hold = annexations.get(actor.getUUID());
-        if (hold == null || !hold.gate().id.equals(gateId)) return Optional.empty();
-        long now = clock();
-        return Optional.of(new AnnexationProgress(hold.objective(), Math.max(0, hold.readyAt() - now),
-                Math.max(0, hold.lane().expires() - now)));
-    }
-
-    public void beginAnnexation(ServerPlayer actor, UUID gateId) {
-        var gate = requireGate(actor, gateId);
-        var point = annexationObjective(actor, gateId).orElseThrow(() ->
-                new IllegalStateException("Capture and pass through an intact gate of an exact player territory first."));
-        var territory = territories.at(actor.level(), point).orElseThrow(GateService::unclaimed);
-        if (annexations.containsKey(actor.getUUID()) || annexations.values().stream()
-                .anyMatch(hold -> hold.lane().territory().equals(territory.id()))) {
-            throw new IllegalStateException("An annexation hold is already active for this territory or attacker.");
-        }
-        if (annexations.size() >= MAX_CAPTURES) throw new IllegalStateException("The active annexation limit was reached.");
-        long now = clock();
-        long duration = Math.min(Kingdoms.CAPTURE_TICKS, options.get().accessSeconds() * 10L);
-        var hold = new Annexation(gate, gate.lane, territory.bounds(), point, now + duration);
-        String blocked = annexationBlocker(actor, hold, now);
-        if (blocked != null) throw new IllegalStateException(blocked);
-        if (hold.lane().expires() - hold.readyAt() < 40) {
-            throw new IllegalStateException("Too little time remains on this gate's siege access to annex the territory.");
-        }
-        annexations.put(actor.getUUID(), hold);
-        message(actor, "Hold the inner gate objective, then confirm annexation before siege access expires.");
-    }
-
-    /** Final explicit confirmation after holding the objective, with all authority revalidated. */
-    public Territory finishAnnexation(ServerPlayer actor, UUID gateId) {
-        var hold = annexations.get(actor.getUUID());
-        if (hold == null || !hold.gate().id.equals(gateId)) throw new IllegalStateException("Start the annexation hold first.");
-        long now = clock();
-        String blocked = annexationBlocker(actor, hold, now);
-        if (blocked != null) {
-            annexations.remove(actor.getUUID());
-            throw new IllegalStateException(blocked);
-        }
-        if (now < hold.readyAt()) throw new IllegalStateException("Keep holding the inner gate objective until the timer finishes.");
-        var territory = territories.annexVerified(hold.lane().attacker(), hold.lane().territory());
-        var gate = hold.gate();
-        gate.lane = null;
-        gate.mode = Mode.CLOSED;
-        runtime.get(gate).openUntil = 0;
-        admissions.values().removeIf(admission -> admission.gate() == gate);
-        annexations.remove(actor.getUUID());
-        gate.shape.setOpen(actor.level(), false);
-        data.setDirty();
-        return territory;
-    }
-
-    /** Boundary movement calls this after ordinary membership/coverage has denied the path. */
-    public boolean gateTransit(ServerLevel level, Entity actor, BlockPos origin, BlockPos destination,
-                               Territory target) {
-        if (actor.level() != level || !target.bounds().contains(destination) || origin.distSqr(destination) > 4L) {
-            return false;
-        }
-        long now = clock();
-        if (admittedInside(level, actor, origin, destination, target, now)) return true;
-        for (var gate : candidates(level, destination)) {
-            var owner = territories.at(level, gate.shape.center()).orElse(null);
-            if (owner == null || !inScope(level, gate, owner.id(), owner.realmId(), target, destination)) continue;
-            if (laneActive(gate, owner, now)) {
-                GateData.Lane lane = gate.lane;
-                if (sameRealm(actor, lane.attacker()) && fits(gate, lane, origin, destination)
-                        && gate.shape.setOpen(level, true)) {
-                    if (gate.shape.signedOffset(origin, lane.outward()) > 0
-                            && gate.shape.signedOffset(destination, lane.outward()) <= 0
-                            && (admissions.size() < MAX_ASSAULT_ADMISSIONS || admissions.containsKey(actor.getUUID()))) {
-                        admissions.put(actor.getUUID(), new Admission(gate, lane));
-                    }
-                    return true;
-                }
-                continue;
-            }
-            Runtime state = runtime.get(gate);
-            if (gate.mode == Mode.LOCKDOWN || blocked(owner) || alertCloses(state, now)
-                    || !territories.mayEnterAtGate(actor, owner, gate.id, gate.shape.center())) continue;
-            Approach approach = approach(level, gate, owner.realmId(), origin);
-            if (approach == null || !inPassage(gate, approach, origin, destination)
-                    || !gate.shape.setOpen(level, true)) continue;
-            state.openUntil = now + 60;
-            int before = gate.shape.signedOffset(origin, approach.outward);
-            int after = gate.shape.signedOffset(destination, approach.outward);
-            if (before > 0 && after <= 0 && owner.id().equals(target.id())) {
-                return territories.admitAtGate(actor, target, gate.id, destination);
-            }
-            if (before > 0 && after > 0) return true;
-        }
-        return false;
-    }
-
-    /** A siege grants combat strictly within the same physical lane. Asset permissions stay independent. */
-    public boolean gateCombat(ServerLevel level, Entity attacker, BlockPos defendedPosition, Territory target) {
-        if (attacker.level() != level || !target.bounds().contains(defendedPosition)) return false;
-        long now = clock();
-        for (var gate : candidates(level, defendedPosition)) {
-            var owner = territories.at(level, gate.shape.center()).orElse(null);
-            if (owner != null && inScope(level, gate, owner.id(), owner.realmId(), target, defendedPosition)
-                    && laneActive(gate, owner, now)
-                    && sameRealm(attacker, gate.lane.attacker()) && gate.shape.intact(level)
-                    && fits(gate, gate.lane, attacker.blockPosition(), defendedPosition)) return true;
-        }
-        return false;
-    }
-
-    /** Interior siege combat after gate passage applies to actual defenders, including the sovereign king. */
-    public boolean gateCombat(ServerLevel level, Entity attacker, Entity victim, Territory target) {
-        return victim.level() == level && sameRealm(victim, target.realmId()) && defendingUnit(victim, target.realmId())
-                && (gateCombat(level, attacker, victim.blockPosition(), target)
-                || admittedInside(level, attacker, attacker.blockPosition(), victim.blockPosition(), target, clock()));
-    }
-
-    private boolean admittedInside(ServerLevel level, Entity actor, BlockPos origin, BlockPos destination,
-                                   Territory target, long now) {
-        var admission = admissions.get(actor.getUUID());
-        if (admission == null || actor.level() != level || admission.gate().lane != admission.lane()
-                || !admission.gate().dimension.equals(level.dimension().identifier())
-                || !sameRealm(actor, admission.lane().attacker())) {
-            return false;
-        }
-        var gate = admission.gate();
-        var lane = admission.lane();
-        var base = territories.at(level, gate.shape.center()).orElse(null);
-        return base != null && laneActive(gate, base, now)
-                && inScope(level, gate, lane.territory(), lane.defender(), target, destination)
-                && isInScope(level, gate, lane, actor.blockPosition()) && isInScope(level, gate, lane, origin);
-    }
-
-    private boolean isInScope(ServerLevel level, GateData.Entry gate, GateData.Lane lane, BlockPos position) {
-        var territory = territories.at(level, position).orElse(null);
-        return territory != null && inScope(level, gate, lane.territory(), lane.defender(), territory, position);
-    }
-
-    private boolean inScope(ServerLevel level, GateData.Entry gate, UUID territoryId, UUID defender,
-                            Territory other, BlockPos position) {
-        return other.realmId().equals(defender) && (other.id().equals(territoryId) || other.legacy()
-                && gate.naturalSite.filter(site -> settlements.isSettlementLand(site, level, position)).isPresent());
-    }
-
-    private boolean defendingUnit(Entity victim, UUID realm) {
-        if (victim instanceof ServerPlayer player) {
-            return territories.mayRealm(player.getUUID(), realm, Permission.COMMAND_ARMY);
-        }
-        if (settlements.npcIdentity(victim).filter(identity -> identity.rank().isAtLeast(Rank.SILVER)).isPresent()) {
-            return true;
-        }
-        return victim instanceof Villager villager && (guardPosts.containsKey(villager.getUUID())
-                || roster.find(villager.getUUID()).filter(profile -> profile.role().military()).isPresent());
+        captures.put(gate, new Capture(actor.getUUID(), attacker, territory.realmId(), territory.id(), side, finish));
+        message(actor, "capture_started");
     }
 
     public void discoverLoaded() {
@@ -500,13 +338,9 @@ public final class GateService {
 
     public void onUnload(Entity entity, ServerLevel level) {
         if (entity instanceof Marker marker) markers.remove(marker.getUUID(), marker);
-        admissions.remove(entity.getUUID());
-        annexations.remove(entity.getUUID());
     }
 
     public void onDeath(LivingEntity entity) {
-        admissions.remove(entity.getUUID());
-        annexations.remove(entity.getUUID());
         var gate = guardPosts.remove(entity.getUUID());
         if (gate != null) {
             gate.staff.removeIf(staff -> staff.id().equals(entity.getUUID()));
@@ -516,12 +350,7 @@ public final class GateService {
 
     public void tick(long now) {
         finishCaptures(now);
-        tickAnnexations(now);
-        if (now % 20 == 0) {
-            discoverNatural();
-            admissions.values().removeIf(admission -> admission.gate().lane != admission.lane()
-                    || admission.lane().expires() <= now);
-        }
+        if (now % 20 == 0) discoverNatural();
         int budget = Math.min(queue.size(), MAX_UPDATES_PER_TICK);
         for (int index = 0; index < budget; index++) {
             if (cursor >= queue.size()) cursor = 0;
@@ -535,18 +364,18 @@ public final class GateService {
 
     private void tickLoaded(ServerLevel level, GateData.Entry gate, Territory territory, long now) {
         if (!gate.shape.intact(level)) {
-            if (gate.lane != null) {
-                gate.lane = null;
+            if (gate.breach != null) {
+                gate.breach = null;
                 data.setDirty();
             }
             return;
         }
         var status = runtime.get(gate);
-        if (gate.lane != null && !laneActive(gate, territory, now)) {
-            gate.lane = null;
+        if (gate.breach != null && !breachActive(gate, territory, now)) {
+            gate.breach = null;
             data.setDirty();
         }
-        if (gate.lane != null) {
+        if (gate.breach != null) {
             gate.shape.setOpen(level, true);
             return;
         }
@@ -594,85 +423,23 @@ public final class GateService {
                     || !capture.defender().equals(territory.realmId()) || !sameRealm(player, capture.attacker())
                     || !capture.territory().equals(territory.id())
                     || !territories.mayRealm(player.getUUID(), capture.attacker(), Permission.COMMAND_ARMY)
-                    || !atWar(capture.attacker(), capture.defender()) || !holdsApproach(player, gate, capture.approach())) {
-                if (player != null) message(player, "Gate capture interrupted.");
+                    || !atWar(capture.attacker(), capture.defender())
+                    || !gate.shape.onApproach(player.blockPosition(), capture.side(), CAPTURE_APPROACH_DISTANCE)) {
+                if (player != null) message(player, "capture_interrupted");
                 it.remove();
                 continue;
             }
             if (now < capture.finishes()) continue;
             it.remove();
-            if (!capture.approach().equals(approach(level, gate, capture.defender(), player.blockPosition()))
-                    || !gate.shape.setOpen(level, true)) {
-                message(player, "Gate capture interrupted. Repair or clear the opening.");
+            if (!gate.shape.setOpen(level, true)) {
+                message(player, "capture_obstructed");
                 continue;
             }
-            gate.lane = new GateData.Lane(capture.attacker(), capture.defender(), capture.territory(), capture.approach().outward(),
-                    capture.approach().length(), now + options.get().accessSeconds() * 20L);
+            gate.breach = new GateData.Breach(capture.attacker(), capture.defender(), capture.territory(),
+                    now + options.get().accessSeconds() * 20L);
             data.setDirty();
-            message(player, "Gate captured. Your realm has temporary access through this opening.");
+            message(player, "capture_open");
         }
-    }
-
-    private void tickAnnexations(long now) {
-        for (Iterator<Map.Entry<UUID, Annexation>> it = annexations.entrySet().iterator(); it.hasNext();) {
-            var entry = it.next();
-            var player = server.getPlayerList().getPlayer(entry.getKey());
-            String blocked = player == null ? "Annexation canceled." : annexationBlocker(player, entry.getValue(), now);
-            if (blocked != null) {
-                it.remove();
-                if (player != null) message(player, blocked);
-            } else if (entry.getValue().readyAt() == now) {
-                message(player, "The inner gate objective is secure. Confirm annexation before access expires.");
-            }
-        }
-    }
-
-    private String annexationBlocker(ServerPlayer player, Annexation hold, long now) {
-        ServerLevel level = player.level();
-        var gate = hold.gate();
-        var lane = hold.lane();
-        var territory = territories.at(level, gate.shape.center()).orElse(null);
-        var admission = admissions.get(player.getUUID());
-        if (!canCapture(player) || !gate.dimension.equals(level.dimension().identifier()) || gate.lane != lane
-                || territory == null || territory.legacy() || !territory.bounds().equals(hold.initialBounds())
-                || !laneActive(gate, territory, now) || admission == null || admission.gate() != gate
-                || admission.lane() != lane || !sameRealm(player, lane.attacker())
-                || !territories.mayRealm(player.getUUID(), lane.attacker(), Permission.COMMAND_ARMY)
-                || !territories.mayRealm(player.getUUID(), lane.attacker(), Permission.MANAGE_TERRITORY)) {
-            return "Annexation requires the same active gate capture, lawful passage and granted military and territory authority.";
-        }
-        var actorLand = territories.at(level, player.blockPosition()).orElse(null);
-        if (actorLand == null || !actorLand.id().equals(territory.id()) || !close(player, hold.objective(), 3)
-                || gate.shape.signedOffset(player.blockPosition(), lane.outward()) >= 0
-                || !gate.shape.intact(level) || !objective(level, gate, territory, lane).filter(hold.objective()::equals).isPresent()) {
-            return "Stay on the loaded inner gate objective throughout the annexation hold.";
-        }
-        var blockers = new ArrayList<LivingEntity>();
-        level.getEntities(EntityTypeTest.forClass(LivingEntity.class), new AABB(hold.objective()).inflate(CONTEST_RADIUS),
-                entity -> entity != player && entity.isAlive() && !entity.isSpectator()
-                        && close(entity, hold.objective(), CONTEST_RADIUS)
-                        && contestedBy(entity, lane), blockers, 1);
-        return blockers.isEmpty() ? null : "A hostile defender contests the annexation objective.";
-    }
-
-    private Optional<BlockPos> objective(ServerLevel level, GateData.Entry gate, Territory territory, GateData.Lane lane) {
-        for (int depth = 2; depth >= 1; depth--) {
-            var point = gate.shape.center().relative(lane.outward().getOpposite(), depth);
-            if (!GateShape.loaded(level, point) || !territory.bounds().contains(point)
-                    || !level.getBlockState(point.below()).isFaceSturdy(level, point.below(), Direction.UP)
-                    || !level.getBlockState(point).getCollisionShape(level, point).isEmpty()
-                    || !level.getBlockState(point.above()).getCollisionShape(level, point.above()).isEmpty()) continue;
-            return Optional.of(point);
-        }
-        return Optional.empty();
-    }
-
-    private boolean contestedBy(LivingEntity entity, GateData.Lane lane) {
-        if (entity instanceof ServerPlayer player) {
-            return canCapture(player) && territories.realmOf(player)
-                    .filter(realm -> realm.equals(lane.defender()) || atWar(lane.attacker(), realm)).isPresent();
-        }
-        return sameRealm(entity, lane.defender()) && defendingUnit(entity, lane.defender());
     }
 
     private void discoverNatural() {
@@ -680,8 +447,10 @@ public final class GateService {
             UUID markerId = marker.getUUID();
             markers.remove(markerId);
             if (!marker.isAlive() || !(marker.level() instanceof ServerLevel level)) continue;
-            var center = marker.blockPosition().south(2);
-            var shape = new GateShape(center.west(2), true, 5, 3);
+            boolean city = marker.entityTags().contains(CITY_GATE_MARKER);
+            boolean alongX = !city || !marker.entityTags().contains(CITY_GATE_ALONG_Z);
+            var center = city ? marker.blockPosition() : marker.blockPosition().south(2);
+            var shape = new GateShape(alongX ? center.west(2) : center.north(2), alongX, 5, 3);
             UUID id = UUID.nameUUIDFromBytes(("native_gate:" + level.dimension().identifier() + ":"
                     + center.asLong()).getBytes(StandardCharsets.UTF_8));
             if (data.gates.containsKey(id)) continue;
@@ -690,7 +459,7 @@ public final class GateService {
                 continue;
             }
             var site = settlements.settlementAt(level, center)
-                    .filter(summary -> summary.center().south(27).equals(center)).orElse(null);
+                    .filter(summary -> city || summary.center().south(27).equals(center)).orElse(null);
             var owner = territories.at(level, center).orElse(null);
             if (site == null || owner == null) {
                 markers.put(markerId, marker);
@@ -703,7 +472,7 @@ public final class GateService {
 
     private void seedNaturalStaff(ServerLevel level, GateData.Entry gate, Territory territory, int count) {
         var naturalId = gate.naturalSite.orElseThrow();
-        for (UUID id : settlements.ensureGateGuards(level, naturalId, count)) {
+        for (UUID id : settlements.ensureGateGuards(level, naturalId, gate.shape.center(), count)) {
             if (gate.staff.size() >= count) return;
             if (!guardPosts.containsKey(id) && level.getEntity(id) instanceof Villager guard
                     && sameRealm(guard, territory.realmId())) assign(level, gate, guard, territory.realmId());
@@ -748,10 +517,12 @@ public final class GateService {
     private void unassign(ServerLevel level, GateData.Entry gate, GateData.Staff staff) {
         if (level.getEntity(staff.id()) instanceof Villager guard) {
             VillageDefense.clearAssignment(guard);
-            staff.previous().ifPresent(previous -> {
+            var realm = territories.at(level, gate.shape.center()).map(Territory::realmId);
+            boolean restore = guard.isAlive() && realm.filter(owner -> sameRealm(guard, owner)).isPresent();
+            staff.previous().filter(previous -> restore).ifPresent(previous -> {
                 if (previous.role().military()) {
                     VillageDefense.assignGuard(guard, previous.settlement(), previous.role(),
-                            previous.station(), previous.patrol());
+                            previous.station(), previous.patrol(), previous.kind());
                 } else {
                     VillageDefense.assignCivilian(guard, previous.settlement(), previous.station());
                 }
@@ -774,8 +545,11 @@ public final class GateService {
         var widthAxis = gate.shape.alongX() ? Direction.EAST : Direction.SOUTH;
         var normal = gate.shape.alongX() ? Direction.SOUTH : Direction.EAST;
         var center = gate.shape.center();
-        if (gate.naturalSite.isPresent()) normal = Direction.NORTH;
-        else {
+        if (gate.naturalSite.isPresent()) {
+            var city = settlements.settlementAt(level, center).map(SettlementService.Summary::center).orElse(center);
+            if (gate.shape.alongX()) normal = city.getZ() <= center.getZ() ? Direction.NORTH : Direction.SOUTH;
+            else normal = city.getX() <= center.getX() ? Direction.WEST : Direction.EAST;
+        } else {
             var owner = territories.at(level, center).orElse(null);
             if (owner != null) {
                 var outer = approach(level, gate, owner.realmId(), center);
@@ -800,23 +574,27 @@ public final class GateService {
         var threats = new ArrayList<LivingEntity>();
         level.getEntities(EntityTypeTest.forClass(LivingEntity.class), gate.shape.opening().inflate(radius),
                 entity -> entity.isAlive() && !entity.isSpectator() && close(entity, gate.shape.center(), radius)
-                        && hostile(entity, territory.realmId()), threats, 8);
+                        && hostile(entity, territory), threats, 8);
         return threats.stream().min(Comparator.comparingDouble(entity -> entity.distanceToSqr(
                 Vec3.atCenterOf(gate.shape.center())))).orElse(null);
     }
 
-    private boolean hostile(LivingEntity actor, UUID defender) {
+    private boolean hostile(LivingEntity actor, Territory territory) {
         if (actor instanceof ServerPlayer player && player.isCreative()) return false;
-        if (sameRealm(actor, defender)) return false;
-        if (actor instanceof Enemy && !(actor instanceof NeutralMob)) return true;
-        return territories.realmOf(actor).filter(realm -> atWar(realm, defender)).isPresent();
+        boolean dangerousMob = actor instanceof Enemy && !(actor instanceof NeutralMob);
+        boolean soldier = territories.realmOf(actor).filter(realm -> territories.defendingUnit(actor, realm)).isPresent();
+        if (!(actor instanceof ServerPlayer) && !dangerousMob && !soldier) return false;
+        return switch (territories.access(territory.realmId(), actor, territory.id())) {
+            case UNAUTHORIZED, ENEMY -> true;
+            case MEMBER, APPROVED, TEMPORARY -> false;
+        };
     }
 
     private boolean shouldOpenForApproach(ServerLevel level, GateData.Entry gate, Territory owner) {
         var arriving = new ArrayList<LivingEntity>();
         level.getEntities(EntityTypeTest.forClass(LivingEntity.class), gate.shape.opening().inflate(2.0, 0.0, 2.0),
                 entity -> entity.isAlive() && !entity.isSpectator() && !guardPosts.containsKey(entity.getUUID())
-                        && territories.mayEnterAtGate(entity, owner, gate.id, gate.shape.center()), arriving, 1);
+                        && territories.mayOpenGate(entity, owner), arriving, 1);
         return !arriving.isEmpty();
     }
 
@@ -826,7 +604,7 @@ public final class GateService {
         State state;
         if (!gate.shape.loaded(level)) state = State.UNLOADED;
         else if (!gate.shape.intact(level)) state = State.INVALID;
-        else if (laneActive(gate, territory, now)) state = State.CAPTURED;
+        else if (breachActive(gate, territory, now)) state = State.CAPTURED;
         else if (capture != null) state = State.CAPTURING;
         else if (gate.mode == Mode.LOCKDOWN || blocked(territory)) state = State.LOCKDOWN;
         else if (threatened(status, now)) state = State.ALERT;
@@ -834,7 +612,7 @@ public final class GateService {
         else state = State.CLOSED;
         return new Gate(gate.id, gate.name, gate.dimension, gate.shape, territory.id(), territory.realmId(),
                 gate.naturalSite.isPresent(), gate.mode, state, gate.staff.stream().map(GateData.Staff::id).toList(),
-                options.get().guardsPerGate(), state == State.CAPTURED ? gate.lane.expires() - now
+                options.get().guardsPerGate(), state == State.CAPTURED ? gate.breach.expires() - now
                 : state == State.CAPTURING ? Math.max(0, capture.finishes() - now) : 0);
     }
 
@@ -857,33 +635,22 @@ public final class GateService {
             BlockPos point = gate.shape.center().relative(outward, step);
             var at = territories.at(level, point).orElse(null);
             if (at == null) return step;
-            if (!inScope(level, gate, base.id(), owner, at, point)) return -1;
+            if (!at.id().equals(base.id())) return -1;
         }
         return -1;
     }
 
-    private static boolean holdsApproach(ServerPlayer player, GateData.Entry gate, Approach approach) {
-        BlockPos pos = player.blockPosition();
-        int step = gate.shape.signedOffset(pos, approach.outward());
-        return gate.shape.inLane(pos, approach.outward(), approach.length())
-                && step >= Math.max(1, approach.length() - 2);
+    private static Direction approachSide(GateShape shape, BlockPos position) {
+        Direction positive = shape.alongX() ? Direction.SOUTH : Direction.EAST;
+        int offset = shape.signedOffset(position, positive);
+        return offset == 0 ? null : offset > 0 ? positive : positive.getOpposite();
     }
 
-    private static boolean fits(GateData.Entry gate, GateData.Lane lane, BlockPos one, BlockPos two) {
-        return gate.shape.inLane(one, lane.outward(), lane.approach())
-                && gate.shape.inLane(two, lane.outward(), lane.approach());
-    }
-
-    private static boolean inPassage(GateData.Entry gate, Approach approach, BlockPos one, BlockPos two) {
-        return gate.shape.inLane(one, approach.outward(), approach.length())
-                && gate.shape.inLane(two, approach.outward(), approach.length());
-    }
-
-    private boolean laneActive(GateData.Entry gate, Territory territory, long now) {
-        return gate.lane != null && now < gate.lane.expires() && gate.lane.outward().getAxis() == gate.shape.normal()
-                && gate.lane.defender().equals(territory.realmId())
-                && gate.lane.territory().equals(territory.id())
-                && atWar(gate.lane.attacker(), territory.realmId());
+    private boolean breachActive(GateData.Entry gate, Territory territory, long now) {
+        return gate.breach != null && now < gate.breach.expires()
+                && gate.breach.defender().equals(territory.realmId())
+                && gate.breach.territory().equals(territory.id())
+                && atWar(gate.breach.attacker(), territory.realmId());
     }
 
     private static boolean blocked(Territory territory) {
@@ -1015,6 +782,6 @@ public final class GateService {
     }
 
     private static void message(ServerPlayer player, String message) {
-        player.sendSystemMessage(Component.literal(message), true);
+        player.sendSystemMessage(Component.translatable("kingdomsofmc.gate." + message), true);
     }
 }

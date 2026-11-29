@@ -44,6 +44,7 @@ final class CommandStick extends Item {
                 player.getInventory().placeItemBackInInventory(new ItemStack(ITEM), Prediction.SERVER_ONLY);
                 player.setAttached(grant, true);
             }
+            if (KingdomsMod.active(server) != null) player.sendSystemMessage(Component.translatable("kingdomsofmc.loaded"));
         });
         ServerPlayConnectionEvents.DISCONNECT.register((connection, server) -> {
             var session = KingdomsMod.active(server);

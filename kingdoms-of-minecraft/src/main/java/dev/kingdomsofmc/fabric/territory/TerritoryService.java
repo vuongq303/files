@@ -3,7 +3,6 @@ package dev.kingdomsofmc.fabric.territory;
 import dev.kingdomsofmc.core.Kingdoms;
 import dev.kingdomsofmc.core.Kingdoms.Land;
 import dev.kingdomsofmc.core.Kingdoms.Realm;
-import dev.kingdomsofmc.fabric.wanderer.Wanderers;
 import dev.kingdomsofmc.simulation.NpcRoster;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
@@ -23,6 +22,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -34,6 +34,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.LongSupplier;
 
@@ -46,14 +47,15 @@ public final class TerritoryService {
     static final int MAX_HISTORY = 512;
     private static final int MAX_MEMBERS_PER_REALM = 128;
     private static final int MAX_PERMITS_PER_REALM = 64;
+    private static final int MAX_GENERATED_SIDE = 1_024;
     private static final int GLOBAL_AXIS_LIMIT = 30_000_000;
     private static final long TRANSFER_LIFETIME = Duration.ofMinutes(5).toMillis();
 
     public record Limits(int territoriesPerRealm, int sideLength, long totalArea) {
         public static final Limits DEFAULT = new Limits(24, 256, 262_144);
         public Limits {
-            if (territoriesPerRealm < 1 || territoriesPerRealm > 64 || sideLength < 16 || sideLength > 512
-                    || totalArea < 256 || totalArea > 1_048_576) {
+            if (territoriesPerRealm < 1 || territoriesPerRealm > 64 || sideLength < 16 || sideLength > MAX_GENERATED_SIDE
+                    || totalArea < 256 || totalArea > 4_194_304) {
                 throw new IllegalArgumentException("Territory limits are out of range.");
             }
         }
@@ -79,9 +81,11 @@ public final class TerritoryService {
     public record TransferOffer(UUID id, UUID fromRealm, UUID nextRealm, UUID actor, UUID territoryId,
                                 TerritoryBounds bounds, long expiresAtMillis) { }
 
+    public enum AccessStatus { MEMBER, APPROVED, TEMPORARY, UNAUTHORIZED, ENEMY }
+
     public record Snapshot(List<Territory> territories, List<TerritoryMember> members, List<VisitorPermit> permits,
                            Map<UUID, RealmStyle> styles, Map<UUID, UUID> capitals, Map<UUID, UUID> animals,
-                           List<AuditEvent> history) {
+                           List<AuditEvent> history, List<AccessGrant> accessGrants, List<AccessProposal> accessProposals) {
         public Snapshot {
             territories = List.copyOf(territories);
             members = List.copyOf(members);
@@ -90,15 +94,20 @@ public final class TerritoryService {
             capitals = Map.copyOf(capitals);
             animals = Map.copyOf(animals);
             history = List.copyOf(history);
+            accessGrants = List.copyOf(accessGrants);
+            accessProposals = List.copyOf(accessProposals);
             if (territories.size() > MAX_TERRITORIES || members.size() > MAX_MEMBERS || permits.size() > MAX_PERMITS
                     || styles.size() > Kingdoms.MAX_REALMS || capitals.size() > Kingdoms.MAX_REALMS
-                    || animals.size() > MAX_ANIMALS || history.size() > MAX_HISTORY) {
+                    || animals.size() > MAX_ANIMALS || history.size() > MAX_HISTORY
+                    || accessGrants.size() > AccessBook.MAX_GRANTS || accessProposals.size() > AccessBook.MAX_PROPOSALS) {
                 throw new IllegalArgumentException("Territory snapshot exceeds storage limits.");
             }
             requireDistinct(territories.stream().map(Territory::id).toList());
             requireDistinct(members.stream().map(TerritoryMember::holder).toList());
             requireDistinct(members.stream().map(member -> member.badge().id()).toList());
             requireDistinct(permits.stream().map(VisitorPermit::id).toList());
+            requireDistinct(accessGrants.stream().map(AccessGrant::id).toList());
+            requireDistinct(accessProposals.stream().map(AccessProposal::id).toList());
         }
 
         public void save(Path file) throws IOException { TerritoryDisk.save(file, this); }
@@ -113,6 +122,8 @@ public final class TerritoryService {
     private final LongSupplier clock;
     private Limits limits = Limits.DEFAULT;
     private Function<Entity, Optional<NpcIdentity>> npcIdentity = entity -> Optional.empty();
+    private Function<UUID, List<UUID>> nativeArmy = realm -> List.of();
+    private BiPredicate<UUID, UUID> allies = (one, two) -> false;
     private final Map<UUID, Territory> records = new LinkedHashMap<>();
     private final Map<Identifier, Map<Long, ArrayList<Territory>>> exactIndex = new HashMap<>();
     private final Map<Identifier, Map<Long, Territory>> legacyIndex = new HashMap<>();
@@ -120,7 +131,7 @@ public final class TerritoryService {
     private final Map<UUID, TerritoryMember> members = new LinkedHashMap<>();
     private final Map<UUID, VisitorPermit> permits = new LinkedHashMap<>();
     private final Map<UUID, Set<UUID>> permitsByHolder = new HashMap<>();
-    private final Map<UUID, UUID> admissions = new HashMap<>();
+    private final AccessBook accessBook = new AccessBook();
     private final Map<UUID, RealmStyle> styles = new HashMap<>();
     private final Map<UUID, UUID> capitals = new HashMap<>();
     private final Map<UUID, UUID> animals = new HashMap<>();
@@ -128,6 +139,7 @@ public final class TerritoryService {
     private final ArrayDeque<AuditEvent> history = new ArrayDeque<>();
     private long legacyVersion = -1;
     private long revision;
+    private long nextAccessCleanup;
 
     public TerritoryService(Kingdoms kingdoms, NpcRoster roster) {
         this(kingdoms, roster, System::currentTimeMillis);
@@ -166,7 +178,7 @@ public final class TerritoryService {
         try {
             for (var territory : snapshot.territories()) {
                 if (territory.legacy()) throw new IllegalArgumentException("Legacy chunks must remain in realms.dat.");
-                service.validateShape(territory.bounds(), 512);
+                service.validateShape(territory.bounds(), MAX_GENERATED_SIDE);
                 service.requireFree(territory.bounds(), null);
                 service.insert(territory);
             }
@@ -176,6 +188,7 @@ public final class TerritoryService {
             service.capitals.putAll(snapshot.capitals());
             service.animals.putAll(snapshot.animals());
             service.history.addAll(snapshot.history());
+            service.accessBook.load(snapshot.accessGrants(), snapshot.accessProposals());
             return service;
         } catch (IllegalArgumentException | IllegalStateException failure) {
             kingdoms.protectAdditionalClaims(land -> false);
@@ -190,9 +203,18 @@ public final class TerritoryService {
         npcIdentity = Objects.requireNonNull(provider);
     }
 
+    public void setAllies(BiPredicate<UUID, UUID> alliedRealms) {
+        allies = Objects.requireNonNull(alliedRealms);
+    }
+
+    public void setNativeArmy(Function<UUID, List<UUID>> militaryRoster) {
+        nativeArmy = Objects.requireNonNull(militaryRoster);
+    }
+
     public Snapshot snapshot() {
         return new Snapshot(new ArrayList<>(records.values()), new ArrayList<>(members.values()),
-                new ArrayList<>(permits.values()), styles, capitals, animals, new ArrayList<>(history));
+                new ArrayList<>(permits.values()), styles, capitals, animals, new ArrayList<>(history),
+                accessBook.snapshotGrants(), accessBook.snapshotProposals());
     }
 
     public Optional<Territory> at(ServerLevel level, BlockPos position) {
@@ -330,7 +352,8 @@ public final class TerritoryService {
         if (realmId.equals(actor)) return true;
         TerritoryMember member = member(actor).orElse(null);
         if (member == null) {
-            return permission.ordinary() && kingdoms.citizenOwner(actor).filter(realmId::equals).isPresent();
+            return permission.ordinary() && badge(actor).filter(credential -> credential.realmId().equals(realmId)
+                    && credential.rank().isAtLeast(permission.minimumRank())).isPresent();
         }
         if (!member.realmId().equals(realmId) || !member.badge().active()
                 || !member.rank().isAtLeast(permission.minimumRank())
@@ -349,83 +372,61 @@ public final class TerritoryService {
     }
 
     public boolean may(UUID actor, Territory territory, Permission permission, BlockPos position) {
-        Territory current = current(territory);
-        if (current == null || position != null && !current.bounds().contains(position)) return false;
-        if (mayRealm(actor, current.realmId(), permission, current.id())) return true;
-        if (!VisitorPermit.ALLOWED.contains(permission) || position == null) return false;
-        VisitorPermit permit = permits.get(admissions.get(actor));
-        return permit != null && accepts(permit, actor, current, permission, position);
-    }
-
-    public boolean mayEnter(Entity actor, Territory territory, BlockPos position) {
-        var latest = current(territory);
-        return latest != null && position != null && latest.bounds().contains(position)
-                && (belongsTo(actor, latest) || mayVisit(actor, latest, position));
-    }
-
-    public boolean mayVisit(Entity actor, Territory territory, BlockPos position) {
-        VisitorPermit permit = permits.get(admissions.get(actor.getUUID()));
-        if (permit == null || position == null) return false;
         Territory latest = current(territory);
-        return latest != null && latest.bounds().contains(position) && eligibleVisitor(actor, latest)
-                && accepts(permit, actor.getUUID(), latest, Permission.ENTER, position);
+        if (latest == null || position != null && !latest.bounds().contains(position)) return false;
+        if (mayRealm(actor, latest.realmId(), permission, latest.id())) return true;
+        if (!VisitorPermit.ALLOWED.contains(permission) || position == null || !eligibleVisitor(actor)
+                || enemy(latest.realmId(), actor)) return false;
+        long time = now();
+        if (permission == Permission.ENTER && accessBook.active(latest.realmId(), latest.id(), actor, time) != null) return true;
+        return legacyPermit(actor, latest.realmId(), latest.id(), time, permission, latest, position);
     }
 
-    public boolean mayEnterAtGate(Entity actor, Territory territory, UUID gate, BlockPos position) {
-        var latest = current(territory);
-        return latest != null && position != null && latest.bounds().contains(position)
-                && (belongsTo(actor, latest) || permitsByHolder.containsKey(actor.getUUID())
-                && eligibleVisitor(actor, latest) && gatePermit(actor.getUUID(), latest, gate, position).isPresent());
+    public AccessStatus access(UUID realmId, Entity subject, UUID territoryId) {
+        if (!kingdomExists(realmId) || !subject.isAlive() || subject.isSpectator()) return AccessStatus.UNAUTHORIZED;
+        UUID holder = subject.getUUID();
+        if (realmOf(subject).filter(realmId::equals).isPresent()) return AccessStatus.MEMBER;
+        if (subject instanceof Enemy || atWar(realmId, affiliation(subject))) return AccessStatus.ENEMY;
+        if (!eligibleVisitor(holder) || !(subject instanceof ServerPlayer || subject instanceof Villager
+                || subject instanceof Animal || subject instanceof IronGolem)) return AccessStatus.UNAUTHORIZED;
+        UUID otherRealm = realmOf(subject).orElse(null);
+        if (otherRealm != null && allies.test(realmId, otherRealm)) return AccessStatus.APPROVED;
+        if (territoryId != null && territory(territoryId).filter(site -> site.realmId().equals(realmId)).isEmpty()) {
+            territoryId = null;
+        }
+        long time = now();
+        var grant = accessBook.active(realmId, territoryId, holder, time);
+        if (grant != null) return grant.permanent() ? AccessStatus.APPROVED : AccessStatus.TEMPORARY;
+        return legacyPermit(holder, realmId, territoryId, time, Permission.ENTER, null, null)
+                ? AccessStatus.TEMPORARY : AccessStatus.UNAUTHORIZED;
     }
 
-    public boolean mayEnterAtGate(UUID actor, Territory territory, UUID gate, BlockPos position) {
-        Territory current = current(territory);
-        return current != null && position != null && current.bounds().contains(position)
-                && (mayRealm(actor, current.realmId(), Permission.PASS_GATE, gate)
-                || gatePermit(actor, current, gate, position).isPresent());
+    public boolean defendingUnit(Entity subject, UUID realmId) {
+        if (realmOf(subject).filter(realmId::equals).isEmpty()) return false;
+        if (subject instanceof ServerPlayer) {
+            return subject.getUUID().equals(realmId) || member(subject.getUUID()).filter(TerritoryMember::military).isPresent();
+        }
+        return subject instanceof IronGolem
+                || npcIdentity.apply(subject).filter(identity -> identity.realmId().equals(realmId)
+                        && identity.rank().isAtLeast(Rank.SILVER)).isPresent()
+                || roster.find(subject.getUUID()).filter(profile -> profile.role().military()).isPresent();
     }
 
-    /** The caller must verify that this physical gate is the path the entity is actually crossing. */
-    public boolean admitAtGate(Entity actor, Territory territory, UUID gate, BlockPos position) {
-        var latest = current(territory);
-        if (latest == null || position == null || !latest.bounds().contains(position)) return false;
-        if (belongsTo(actor, latest)) return true;
-        if (!permitsByHolder.containsKey(actor.getUUID()) || !eligibleVisitor(actor, latest)) return false;
-        return admitVisitor(actor.getUUID(), latest, gate, position);
-    }
-
-    public boolean admitAtGate(UUID actor, Territory territory, UUID gate, BlockPos position) {
-        Territory current = current(territory);
-        if (current == null || position == null || !current.bounds().contains(position)) return false;
-        if (mayRealm(actor, current.realmId(), Permission.PASS_GATE, gate)) return true;
-        return admitVisitor(actor, current, gate, position);
-    }
-
-    private boolean admitVisitor(UUID actor, Territory territory, UUID gate, BlockPos position) {
-        var credential = gatePermit(actor, territory, gate, position);
-        credential.ifPresent(permit -> admissions.put(actor, permit.id()));
-        return credential.isPresent();
-    }
-
-    private boolean eligibleVisitor(Entity actor, Territory territory) {
-        if (!actor.isAlive() || actor.isSpectator() || actor instanceof Enemy) return false;
-        if (member(actor.getUUID()).filter(entry -> !entry.badge().active()).isPresent()) return false;
-        UUID realm = realmOf(actor).orElse(null);
-        if (enemyRealm(territory.realmId(), realm)) return false;
-        return switch (actor) {
-            case ServerPlayer ignored -> true;
-            case Villager villager -> !villager.isBaby() && (realm != null || !Wanderers.isWanderer(villager));
-            case Animal ignored -> kingdomExists(animals.get(actor.getUUID()));
-            case IronGolem ignored -> realm != null;
-            default -> false;
+    public boolean mayOpenGate(Entity actor, Territory territory) {
+        return switch (access(territory.realmId(), actor, territory.id())) {
+            case MEMBER, APPROVED, TEMPORARY -> true;
+            case UNAUTHORIZED, ENEMY -> false;
         };
     }
 
-    public void endVisit(UUID holder) { admissions.remove(holder); }
+    public boolean mayEnterAtGate(Entity actor, Territory territory, UUID gate, BlockPos position) {
+        Territory latest = current(territory);
+        return latest != null && position != null && latest.bounds().contains(position) && mayOpenGate(actor, latest);
+    }
 
-    public void endVisit(UUID holder, Territory territory) {
-        VisitorPermit permit = permits.get(admissions.get(holder));
-        if (permit != null && permit.territoryId().equals(territory.id())) admissions.remove(holder);
+    private boolean eligibleVisitor(UUID holder) {
+        var member = member(holder).orElse(null);
+        return member == null || member.badge().active();
     }
 
     public void validate(UUID realmId, TerritoryBounds bounds) {
@@ -463,8 +464,24 @@ public final class TerritoryService {
 
     public Territory claim(UUID actor, UUID realmId, String name, TerritoryBounds bounds) {
         requireAuthority(actor, realmId, Permission.MANAGE_TERRITORY, null);
-        String label = Territory.requireName(name);
         validate(realmId, bounds);
+        return addTerritory(actor, realmId, name, bounds);
+    }
+
+    /** Called by server world generation after validating the physical structure placement. */
+    public Territory claimGenerated(ServerLevel level, UUID realmId, String name, TerritoryBounds bounds) {
+        if (!kingdomExists(realmId) || !list(realmId).isEmpty()) {
+            throw new IllegalStateException("A generated city requires a new realm without territory.");
+        }
+        if (records.size() >= MAX_TERRITORIES) throw new IllegalStateException("The world territory limit is full.");
+        validateDimension(level, bounds);
+        validateShape(bounds, MAX_GENERATED_SIDE);
+        requireFree(bounds, null);
+        return addTerritory(realmId, realmId, name, bounds);
+    }
+
+    private Territory addTerritory(UUID actor, UUID realmId, String name, TerritoryBounds bounds) {
+        String label = Territory.requireName(name);
         boolean first = list(realmId).isEmpty();
         Territory territory = new Territory(UUID.randomUUID(), realmId, label, bounds, TerritoryStatus.PEACE, false, first);
         insert(territory);
@@ -495,12 +512,13 @@ public final class TerritoryService {
     private Territory checkedResize(UUID actor, UUID territoryId, TerritoryBounds bounds) {
         Territory original = requireExact(territoryId);
         requireAuthority(actor, original.realmId(), Permission.MANAGE_TERRITORY, territoryId);
-        if (!original.bounds().encloses(bounds) && !bounds.encloses(original.bounds())) {
+        boolean shrinking = original.bounds().encloses(bounds);
+        if (!shrinking && !bounds.encloses(original.bounds())) {
             throw new IllegalArgumentException("Expand or shrink a rectangle without moving it or changing dimension.");
         }
-        validateShape(bounds, limits.sideLength());
+        validateShape(bounds, shrinking ? MAX_GENERATED_SIDE : limits.sideLength());
         requireFree(bounds, original.id());
-        validateCapacity(original.realmId(), bounds, original.id());
+        if (!shrinking) validateCapacity(original.realmId(), bounds, original.id());
         for (VisitorPermit permit : permits.values()) {
             if (permit.territoryId().equals(territoryId) && !bounds.encloses(permit.zone())) {
                 throw new IllegalStateException("Revoke affected visitor permits before narrowing this territory.");
@@ -593,6 +611,36 @@ public final class TerritoryService {
         Realm defender = kingdoms.realm(source.realmId()).orElseThrow(() -> new IllegalStateException("No defending realm."));
         if (!kingdoms.atWar(attack.id(), defender.id())) throw new IllegalStateException("Annexation requires active war.");
         return changeOwner(source, attackerOwner, TerritoryStatus.OCCUPATION, attackerOwner, "annex");
+    }
+
+    /** Commit a verified whole-realm conquest alongside the core's transactional realm merge. */
+    public List<Territory> annexRealmVerified(UUID winner, UUID defeated, Runnable coreConquest) {
+        if (!atWar(winner, defeated)) throw new IllegalStateException("Annexation requires active war.");
+        var parcels = records.values().stream().filter(territory -> territory.realmId().equals(defeated)).toList();
+        var formerSubjects = new HashSet<>(kingdoms.realm(defeated).orElseThrow().citizens());
+        formerSubjects.add(defeated);
+        boolean winnerHasCapital = !list(winner).isEmpty();
+        UUID retainedCapital = capitals.get(defeated);
+        coreConquest.run();
+        var annexed = new ArrayList<Territory>(parcels.size());
+        // Inherited parcels keep their original dimensions and do not count as a new placement.
+        for (Territory lost : parcels) {
+            var site = new Territory(lost.id(), winner, lost.name(), lost.bounds(), TerritoryStatus.OCCUPATION, false, false);
+            replace(site);
+            annexed.add(site);
+            revokeTerritoryPermits(site.id());
+        }
+        if (!winnerHasCapital && !annexed.isEmpty()) {
+            UUID capital = annexed.stream().map(Territory::id).filter(id -> id.equals(retainedCapital))
+                    .findFirst().orElseGet(() -> annexed.getFirst().id());
+            capitals.put(winner, capital);
+        }
+        removeRealm(defeated);
+        for (UUID subject : formerSubjects) accessBook.withdraw(winner, subject);
+        permits.values().stream().filter(permit -> permit.realmId().equals(winner) && formerSubjects.contains(permit.holder()))
+                .map(VisitorPermit::id).toList().forEach(this::removePermit);
+        changed(winner, winner, "annex realm", defeated.toString());
+        return annexed.stream().map(this::withCapital).toList();
     }
 
     public TerritoryMember appoint(UUID actor, UUID realmId, UUID holder, Rank rank) {
@@ -714,6 +762,7 @@ public final class TerritoryService {
         List<UUID> invalid = permits.values().stream().filter(permit -> permit.realmId().equals(realmId))
                 .map(VisitorPermit::id).toList();
         invalid.forEach(this::removePermit);
+        accessBook.removeRealm(realmId);
         changed(realmId, realmId, "remove realm", "");
     }
 
@@ -744,6 +793,118 @@ public final class TerritoryService {
         if (animals.remove(animal, realmId)) changed(realmId, actor, "unregister animal", animal.toString());
     }
 
+    public boolean canProposeAccess(UUID actor, UUID realmId) {
+        return mayRealm(actor, realmId, Permission.PROPOSE_ACCESS);
+    }
+
+    public boolean canIssueAccess(UUID actor, UUID realmId, UUID territoryId, boolean permanent) {
+        if (territoryId != null && territory(territoryId).filter(site -> site.realmId().equals(realmId)).isEmpty()) return false;
+        return mayRealm(actor, realmId, Permission.MANAGE_ACCESS, territoryId)
+                || !permanent && territoryId != null && mayRealm(actor, realmId, Permission.ISSUE_PERMITS, territoryId);
+    }
+
+    public List<UUID> militaryAccessTargets(UUID sourceRealm) {
+        if (!kingdomExists(sourceRealm)) return List.of();
+        var soldiers = kingdoms.realm(sourceRealm).orElseThrow().citizens().stream()
+                .filter(member -> roster.find(member).filter(profile -> profile.role().military()).isPresent());
+        return java.util.stream.Stream.concat(soldiers, nativeArmy.apply(sourceRealm).stream()).distinct().sorted().toList();
+    }
+
+    public List<AccessGrant> accessGrants(UUID realmId) {
+        return accessBook.grants(realmId, now());
+    }
+
+    public List<AccessProposal> accessProposals(UUID realmId) {
+        return accessBook.proposals(realmId, now());
+    }
+
+    public List<AccessGrant> grantAccess(UUID actor, UUID realmId, UUID territoryId, Collection<UUID> holders,
+                                       int durationSeconds) {
+        requireAccessAuthority(actor, realmId, territoryId, durationSeconds == 0);
+        return issueAccess(checkedAccessRequest(actor, realmId, territoryId, holders, durationSeconds), actor);
+    }
+
+    public AccessProposal proposeAccess(UUID actor, UUID realmId, UUID territoryId, Collection<UUID> holders,
+                                       int durationSeconds) {
+        requireAuthority(actor, realmId, Permission.PROPOSE_ACCESS, null);
+        AccessProposal proposal = checkedAccessRequest(actor, realmId, territoryId, holders, durationSeconds);
+        accessBook.submit(proposal);
+        changed(realmId, actor, "propose access", accessDetail(proposal.holders()));
+        return proposal;
+    }
+
+    public List<AccessGrant> approveAccess(UUID actor, UUID proposalId) {
+        AccessProposal proposal = requireAccessProposal(proposalId);
+        requireAccessAuthority(actor, proposal.realmId(), proposal.territoryId(), proposal.permanent());
+        requireAuthority(proposal.proposer(), proposal.realmId(), Permission.PROPOSE_ACCESS, null);
+        checkedAccessRequest(actor, proposal.realmId(), proposal.territoryId(), proposal.holders(), proposal.durationSeconds());
+        List<AccessGrant> result = issueAccess(proposal, actor);
+        accessBook.remove(proposal);
+        changed(proposal.realmId(), actor, "approve access", proposal.id().toString());
+        return result;
+    }
+
+    public void rejectAccess(UUID actor, UUID proposalId) {
+        AccessProposal proposal = requireAccessProposal(proposalId);
+        if (!actor.equals(proposal.proposer())) {
+            requireAccessAuthority(actor, proposal.realmId(), proposal.territoryId(), proposal.permanent());
+        }
+        accessBook.remove(proposal);
+        changed(proposal.realmId(), actor, "reject access", accessDetail(proposal.holders()));
+    }
+
+    public void revokeAccess(UUID actor, UUID grantId) {
+        AccessGrant grant = accessBook.grant(grantId);
+        if (grant == null || !grant.active(now())) throw new IllegalStateException("The access grant no longer exists.");
+        requireAccessAuthority(actor, grant.realmId(), grant.territoryId(), grant.permanent());
+        accessBook.remove(grant);
+        changed(grant.realmId(), actor, "revoke access", grant.holder().toString());
+    }
+
+    public List<AuditEvent> accessHistory(UUID realmId) {
+        return history(realmId).stream().filter(event -> event.operation().endsWith(" access")
+                || event.operation().endsWith(" permit")).toList();
+    }
+
+    private AccessProposal requireAccessProposal(UUID id) {
+        AccessProposal proposal = accessBook.proposal(id);
+        if (proposal == null || !proposal.active(now())) throw new IllegalStateException("The access proposal is no longer pending.");
+        return proposal;
+    }
+
+    private void requireAccessAuthority(UUID actor, UUID realmId, UUID territoryId, boolean permanent) {
+        if (!canIssueAccess(actor, realmId, territoryId, permanent)) {
+            throw new IllegalStateException("Your rank and delegated area do not allow this access grant.");
+        }
+    }
+
+    private AccessProposal checkedAccessRequest(UUID actor, UUID realmId, UUID territoryId, Collection<UUID> holders,
+                                                int durationSeconds) {
+        if (territoryId != null && territory(territoryId).filter(site -> site.realmId().equals(realmId)).isEmpty()) {
+            throw new IllegalArgumentException("Select a territory belonging to this realm.");
+        }
+        if (holders.size() > Kingdoms.MAX_CITIZENS) throw new IllegalArgumentException("Too many visitors in one action.");
+        List<UUID> recipients = holders.stream().distinct().sorted().toList();
+        for (UUID holder : recipients) {
+            if (actor.equals(holder) || !eligibleVisitor(holder) || enemy(realmId, holder)
+                    || realmOf(holder).filter(realmId::equals).isPresent()) {
+                throw new IllegalStateException("This recipient cannot receive a visitor grant.");
+            }
+        }
+        return new AccessProposal(UUID.randomUUID(), realmId, territoryId, actor, recipients, durationSeconds, now());
+    }
+
+    private List<AccessGrant> issueAccess(AccessProposal request, UUID actor) {
+        long expiry = request.permanent() ? 0 : now() + request.durationSeconds() * 1_000L;
+        List<AccessGrant> granted = accessBook.issue(actor, request.realmId(), request.territoryId(), request.holders(), expiry);
+        changed(request.realmId(), actor, "grant access", accessDetail(request.holders()));
+        return granted;
+    }
+
+    private static String accessDetail(List<UUID> holders) {
+        return holders.size() == 1 ? holders.getFirst().toString() : holders.size() + " soldiers";
+    }
+
     public VisitorPermit issuePermit(UUID actor, UUID holder, UUID territoryId, UUID gateId, TerritoryBounds zone,
                                     Set<Permission> permissions, int durationSeconds) {
         Territory territory = requireTerritory(territoryId);
@@ -772,7 +933,7 @@ public final class TerritoryService {
     public void revokePermit(UUID actor, UUID permitId) {
         var permit = permits.get(permitId);
         if (permit == null) throw new IllegalStateException("The permit no longer exists.");
-        requireAuthority(actor, permit.realmId(), Permission.ISSUE_PERMITS, permit.territoryId());
+        requireAccessAuthority(actor, permit.realmId(), permit.territoryId(), false);
         removePermit(permitId);
         changed(permit.realmId(), actor, "revoke permit", permit.holder().toString());
     }
@@ -780,11 +941,22 @@ public final class TerritoryService {
     public void tick() {
         long time = now();
         transferOffers.values().removeIf(offer -> offer.expiresAtMillis() <= time);
+        if (time < nextAccessCleanup) return;
+        nextAccessCleanup = time + 1_000L;
         var expired = permits.values().stream().filter(permit -> permit.expiresAtMillis() <= time)
-                .map(VisitorPermit::id).toList();
-        if (expired.isEmpty()) return;
-        expired.forEach(this::removePermit);
-        revision++;
+                .toList();
+        for (var permit : expired) {
+            removePermit(permit.id());
+            changed(permit.realmId(), permit.issuer(), "expire permit", permit.holder().toString());
+        }
+        for (var grant : accessBook.expired(time)) {
+            accessBook.remove(grant);
+            changed(grant.realmId(), grant.issuer(), "expire access", grant.holder().toString());
+        }
+        for (var proposal : accessBook.expiredProposals(time)) {
+            accessBook.remove(proposal);
+            changed(proposal.realmId(), proposal.proposer(), "expire proposed access", proposal.id().toString());
+        }
     }
 
     private Territory current(Territory reference) {
@@ -793,25 +965,20 @@ public final class TerritoryService {
         return latest != null && kingdomExists(latest.realmId()) ? latest : null;
     }
 
-    private Optional<VisitorPermit> gatePermit(UUID actor, Territory territory, UUID gate, BlockPos position) {
-        if (gate == null || position == null) return Optional.empty();
+    private boolean legacyPermit(UUID actor, UUID realm, UUID territoryId, long time, Permission permission,
+                                 Territory territory, BlockPos position) {
+        if (territoryId == null) return false;
         Set<UUID> held = permitsByHolder.get(actor);
-        if (held == null) return Optional.empty();
+        if (held == null) return false;
         for (UUID id : held) {
             VisitorPermit permit = permits.get(id);
-            if (permit != null && (permit.gateId() == null || permit.gateId().equals(gate))
-                    && accepts(permit, actor, territory, Permission.ENTER, position)) return Optional.of(permit);
+            if (permit != null && permit.territoryId().equals(territoryId) && permit.realmId().equals(realm)
+                    && permit.expiresAtMillis() > time && permit.permissions().contains(permission)
+                    && mayRealm(permit.issuer(), realm, Permission.ISSUE_PERMITS, territoryId)
+                    && (territory == null || territory.status().permitsVisitors() && permit.zone().contains(position)
+                    && mayRealm(permit.issuer(), realm, permission, territoryId))) return true;
         }
-        return Optional.empty();
-    }
-
-    private boolean accepts(VisitorPermit permit, UUID actor, Territory territory, Permission permission, BlockPos pos) {
-        return permit.holder().equals(actor) && permit.territoryId().equals(territory.id())
-                && permit.realmId().equals(territory.realmId()) && permit.expiresAtMillis() > now()
-                && territory.status().permitsVisitors() && permit.permissions().contains(permission)
-                && permit.zone().contains(pos) && !enemy(territory.realmId(), actor)
-                && mayRealm(permit.issuer(), territory.realmId(), Permission.ISSUE_PERMITS, territory.id())
-                && mayRealm(permit.issuer(), territory.realmId(), permission, territory.id());
+        return false;
     }
 
     private void addPermit(VisitorPermit permit) {
@@ -827,12 +994,12 @@ public final class TerritoryService {
             held.remove(id);
             if (held.isEmpty()) permitsByHolder.remove(permit.holder());
         }
-        admissions.remove(permit.holder(), id);
     }
 
     private void revokeTerritoryPermits(UUID territoryId) {
         permits.values().stream().filter(permit -> permit.territoryId().equals(territoryId)).map(VisitorPermit::id)
                 .toList().forEach(this::removePermit);
+        accessBook.removeTerritory(territoryId);
     }
 
     private Territory changeOwner(Territory source, UUID next, TerritoryStatus status, UUID actor, String event) {
@@ -864,7 +1031,7 @@ public final class TerritoryService {
         UUID holder = member.holder();
         kingdoms.citizenOwner(holder).filter(member.realmId()::equals).ifPresent(owner -> kingdoms.release(owner, holder));
         members.remove(holder);
-        admissions.remove(holder);
+        accessBook.withdraw(member.realmId(), holder);
         permits.values().stream().filter(permit -> permit.realmId().equals(member.realmId())
                 && (permit.holder().equals(holder) || permit.issuer().equals(holder)))
                 .map(VisitorPermit::id).toList().forEach(this::removePermit);
@@ -906,10 +1073,23 @@ public final class TerritoryService {
     private long now() { return clock.getAsLong(); }
 
     private boolean enemy(UUID defendingRealm, UUID visitor) {
-        return enemyRealm(defendingRealm, realmOf(visitor).orElse(null));
+        return atWar(defendingRealm, affiliation(visitor));
     }
 
-    private boolean enemyRealm(UUID defendingRealm, UUID visitorRealm) {
+    private UUID affiliation(Entity subject) {
+        if (!(subject instanceof ServerPlayer)) {
+            var nativeRealm = npcIdentity.apply(subject).filter(identity -> kingdomExists(identity.realmId()));
+            if (nativeRealm.isPresent()) return nativeRealm.orElseThrow().realmId();
+        }
+        return affiliation(subject.getUUID());
+    }
+
+    private UUID affiliation(UUID holder) {
+        if (kingdoms.hasRealm(holder)) return holder;
+        return kingdoms.citizenOwner(holder).or(() -> member(holder).map(TerritoryMember::realmId)).orElseGet(() -> animals.get(holder));
+    }
+
+    public boolean atWar(UUID defendingRealm, UUID visitorRealm) {
         if (visitorRealm == null || visitorRealm.equals(defendingRealm)) return false;
         Realm defender = kingdoms.realm(defendingRealm).orElse(null);
         Realm attacker = kingdoms.realm(visitorRealm).orElse(null);

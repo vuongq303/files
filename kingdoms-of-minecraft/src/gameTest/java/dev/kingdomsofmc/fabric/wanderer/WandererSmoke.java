@@ -9,7 +9,6 @@ import net.minecraft.core.GlobalPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.npc.villager.Villager;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -66,17 +65,15 @@ public final class WandererSmoke {
                 player.teleportTo(workerPos.getX() - 0.5, workerPos.getY(), workerPos.getZ() + 0.5);
                 villager.snapTo(Vec3.atBottomCenterOf(workerPos));
                 kingdoms.create(player.getUUID(), "WandererQA");
-                test.assertFalse(wanderers.recruitmentIssue(player, villager, Wanderers.Offer.EMERALD).isEmpty(),
-                        "An offer is rejected without sufficient payment");
-                player.getInventory().setItem(0, new ItemStack(Wanderers.Offer.EMERALD.payment(), 3));
-                wanderers.recruit(player, villager, Wanderers.Offer.EMERALD);
-                test.assertValueEqual(player.getInventory().getItem(0).getCount(), 1, "Exactly two emeralds were paid");
+                kingdoms.recruit(player.getUUID(), id);
+                roster.register(id, null, true);
+                var receiving = GlobalPos.of(level.dimension(), workerPos);
+                wanderers.receiveRecruit(villager, receiving, null, receiving, null);
                 test.assertValueEqual(kingdoms.citizenOwner(id).orElseThrow(), player.getUUID(), "The existing entity joins the realm");
-                test.assertTrue(level.getEntity(id) == villager, "Recruitment neither replaces nor duplicates the entity");
-                test.assertValueEqual(Wanderers.profile(villager), appearance, "Recruitment preserves past job and skills");
+                test.assertTrue(level.getEntity(id) == villager, "Receiving a Wanderer neither replaces nor duplicates the entity");
+                test.assertValueEqual(Wanderers.profile(villager), appearance, "Receiving preserves past job and skills");
+                wanderers.setFollowing(player, villager, true);
                 test.assertValueEqual(Wanderers.orders(villager).follower().orElseThrow(), player.getUUID(), "Recruit follows its recruiter");
-                test.assertFalse(wanderers.recruitmentIssue(player, villager, Wanderers.Offer.EMERALD).isEmpty(),
-                        "A second recruitment is rejected");
                 var ore = workerPos.east();
                 kingdoms.claim(player.getUUID(), new Kingdoms.Land(level.dimension().identifier().toString(), ore.getX() >> 4, ore.getZ() >> 4));
                 level.setBlockAndUpdate(ore, Blocks.IRON_ORE.defaultBlockState());

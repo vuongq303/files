@@ -11,6 +11,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.Holder;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -32,6 +33,7 @@ import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
@@ -178,6 +180,19 @@ public final class GolemController {
         return "%s · HP %.0f/%.0f · slam %ds · charge %ds · guardian %ds".formatted(watch.state, golem.getHealth(),
                 golem.getMaxHealth(), seconds(memory.slamReady(), now), seconds(memory.chargeReady(), now),
                 seconds(memory.guardianReady(), now));
+    }
+
+    /** Defer state and status labels to the observing client's selected language. */
+    public static Component describeForClient(IronGolem golem) {
+        GolemController controller = controller(golem);
+        Watch watch = controller == null ? null : controller.loaded.get(golem.getUUID());
+        State state = watch == null ? State.IDLE : watch.state;
+        GolemMemory memory = watch == null ? GolemMemory.INITIAL : memory(golem);
+        long now = controller == null ? 0 : controller.time();
+        return Component.translatable("kingdomsofmc.panel.golem_status",
+                Component.translatable("kingdomsofmc.status." + state.name().toLowerCase(Locale.ROOT)),
+                Math.round(golem.getHealth()), Math.round(golem.getMaxHealth()), seconds(memory.slamReady(), now),
+                seconds(memory.chargeReady(), now), seconds(memory.guardianReady(), now));
     }
 
     public static boolean repair(IronGolem golem) {

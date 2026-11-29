@@ -11,7 +11,6 @@ import net.minecraft.world.level.levelgen.structure.StructureType;
 import net.minecraft.world.level.levelgen.structure.TerrainAdjustment;
 import net.minecraft.world.level.levelgen.structure.structures.JigsawStructure;
 
-import java.util.Arrays;
 import java.util.Optional;
 
 final class MedievalVillageStructure extends Structure {
@@ -21,9 +20,8 @@ final class MedievalVillageStructure extends Structure {
             JigsawStructure.CODEC.codec().optionalFieldOf("vanilla").forGetter(structure -> structure.vanilla)
     ).apply(instance, MedievalVillageStructure::new));
 
-    private static final int[] SAMPLE = {-29, -14, 0, 14, 29};
-    private static final int MAX_RELIEF = 15;
-    private static final int[][] CENTERS = {{0, 0}, {24, 0}, {-24, 0}, {0, 24}, {0, -24}};
+    private static final int[] SAMPLE = {-24, 0, 24};
+    private static final int MAX_CORE_RELIEF = 22;
     private final String province;
     private final Optional<JigsawStructure> vanilla;
 
@@ -39,58 +37,35 @@ final class MedievalVillageStructure extends Structure {
         if (!options.replaceVanillaVillages()) {
             return vanilla.flatMap(structure -> structure.findGenerationPoint(context));
         }
-        if (!context.couldValidBiomeExistOnTopOfChunkCenter()) {
-            return Optional.empty();
-        }
-
-        BlockPos center = locateSite(context);
-        if (center == null) {
-            return Optional.empty();
-        }
-        var templates = MedievalVillageWorld.districtIds(options, province);
-        var origin = center.offset(-MedievalVillageWorld.CENTER, -1, -MedievalVillageWorld.CENTER);
-        return Optional.of(new GenerationStub(center, pieces -> {
-            for (var template : templates) {
-                pieces.addPiece(new MedievalVillagePiece(context.structureTemplateManager(), template, origin));
-            }
-        }));
+        int width = options.profile(options.scale()).width();
+        var section = MedievalCityPlacement.INSTANCE.section(context.seed(), context.chunkPos().x(), context.chunkPos().z(), width);
+        if (section == null) return Optional.empty();
+        BlockPos center = locateSite(context, section);
+        if (center == null) return Optional.empty();
+        var layout = new CityLayout(center, width, options.scale());
+        return Optional.of(new GenerationStub(center, pieces ->
+                pieces.addPiece(new MedievalCityPiece(context, section, layout, province, options))));
     }
 
-    private BlockPos locateSite(GenerationContext context) {
-        int centerX = context.chunkPos().getMiddleBlockX();
-        int centerZ = context.chunkPos().getMiddleBlockZ();
-        boolean swamp = province.equals("swamp");
-        for (int[] shift : CENTERS) {
-            int x = centerX + shift[0];
-            int z = centerZ + shift[1];
-            if (!context.couldValidBiomeExistInTerrainColumn(x, z)) {
-                continue;
+    private BlockPos locateSite(GenerationContext context, MedievalCityPlacement.Section section) {
+        int x = section.city().getMinBlockX();
+        int z = section.city().getMinBlockZ();
+        if (!context.couldValidBiomeExistInTerrainColumn(x, z)) return null;
+        int elevation = terrain(context, x, z, Heightmap.Types.WORLD_SURFACE_WG);
+        int lowest = elevation;
+        int highest = elevation;
+        for (int dx : SAMPLE) {
+            for (int dz : SAMPLE) {
+                int grade = terrain(context, x + dx, z + dz, Heightmap.Types.WORLD_SURFACE_WG);
+                lowest = Math.min(grade, lowest);
+                highest = Math.max(grade, highest);
             }
-            int[] ground = new int[SAMPLE.length * SAMPLE.length];
-            int index = 0;
-            for (int dx : SAMPLE) {
-                for (int dz : SAMPLE) {
-                    ground[index++] = terrain(context, x + dx, z + dz, Heightmap.Types.OCEAN_FLOOR_WG);
-                }
-            }
-            Arrays.sort(ground);
-            if (ground[ground.length - 1] - ground[0] > MAX_RELIEF) {
-                continue;
-            }
-            int highestWater = swamp ? terrain(context, x, z, Heightmap.Types.WORLD_SURFACE_WG) : Integer.MIN_VALUE;
-            // A gently raised build plane keeps the defensive crest above the sampled exterior.
-            int elevation = Math.max(Math.max(ground[ground.length / 2], ground[ground.length - 1] - 3), highestWater + 1);
-            if (elevation - ground[0] > MedievalVillageWorld.FOUNDATION_DEPTH
-                    || elevation < context.heightAccessor().getMinY() + 2
-                    || elevation + MedievalVillageWorld.HEIGHT >= context.heightAccessor().getMaxY()) {
-                continue;
-            }
-            if (!swamp && terrain(context, x, z, Heightmap.Types.WORLD_SURFACE_WG) > elevation + 4) {
-                continue;
-            }
-            return new BlockPos(x, elevation, z);
         }
-        return null;
+        if (highest - lowest > MAX_CORE_RELIEF || elevation - lowest > 12
+                || elevation < context.heightAccessor().getMinY() + 2
+                || elevation + MedievalVillageWorld.HEIGHT >= context.heightAccessor().getMaxY()) return null;
+        if (!province.equals("swamp") && elevation - terrain(context, x, z, Heightmap.Types.OCEAN_FLOOR_WG) > 4) return null;
+        return new BlockPos(x, elevation, z);
     }
 
     private static int terrain(GenerationContext context, int x, int z, Heightmap.Types map) {

@@ -3,7 +3,10 @@ package dev.kingdomsofmc.fabric;
 import com.mojang.serialization.Codec;
 import dev.kingdomsofmc.core.Kingdoms.Resource;
 import dev.kingdomsofmc.fabric.castle.Castles;
+import dev.kingdomsofmc.fabric.management.net.ManagementPayloads;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Action;
+import dev.kingdomsofmc.fabric.recruitment.RecruitmentService.Kind;
+import dev.kingdomsofmc.fabric.territory.defense.BorderDefense.PostKind;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Feedback;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Page;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Request;
@@ -24,6 +27,7 @@ import net.minecraft.core.GlobalPos;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
@@ -38,7 +42,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 
 /** Management and selection state is bound to one authenticated player and one dimension. */
@@ -50,7 +53,8 @@ final class ManagementService {
     static final int RED = 0xf15656;
     static final int BLUE = 0x51a3f1;
 
-    enum Mode { NONE, FOUND, CLAIM, RESIZE, GATE, ORDER, LINK_FORGE, WORKPLACE, ARMORY }
+    enum Mode { NONE, FOUND, CLAIM, RESIZE, GATE, ORDER, LINK_FORGE, WORKPLACE, ARMORY,
+        RECRUIT_SITE, DEFENSE_WALL, DEFENSE_POST, DEFENSE_PATROL, CAPITAL_SEAT }
 
     record ActionKey(String action, String subject) { }
 
@@ -68,6 +72,13 @@ final class ManagementService {
         ArmyOrders.Mode order;
         Wanderers.PastJob job;
         UUID worker;
+        Kind recruitKind;
+        UUID recruitCandidate;
+        BlockPos recruitSite;
+        int recruitQuantity = 1;
+        boolean trainCitizen;
+        PostKind post;
+        int accessPage;
         BlockPos first;
         BlockPos second;
         String selectionError = "";
@@ -88,10 +99,8 @@ final class ManagementService {
 
     private static final net.fabricmc.fabric.api.attachment.v1.AttachmentType<Boolean> VIEW_BORDER =
             AttachmentRegistry.create(id("view_territory"), builder -> builder.persistent(Codec.BOOL).copyOnDeath());
-    private static final net.fabricmc.fabric.api.attachment.v1.AttachmentType<Boolean> VIETNAMESE =
-            AttachmentRegistry.create(id("management_vietnamese"), builder -> builder.persistent(Codec.BOOL).copyOnDeath());
-    private static final net.fabricmc.fabric.api.attachment.v1.AttachmentType<List<String>> JOURNAL =
-            AttachmentRegistry.create(id("management_journal"), builder -> builder.persistent(Codec.STRING.listOf(0, 32)).copyOnDeath());
+    private static final net.fabricmc.fabric.api.attachment.v1.AttachmentType<List<Component>> JOURNAL =
+            AttachmentRegistry.create(id("management_journal"), builder -> builder.persistent(ComponentSerialization.CODEC.listOf(0, 32)).copyOnDeath());
 
     private final Session session;
     private final Map<UUID, View> views = new HashMap<>();
@@ -112,7 +121,7 @@ final class ManagementService {
     void open(ServerPlayer player, Entity target, boolean quick) {
         if (!CommandStick.held(player) || !player.isAlive() || player.isSpectator()) return;
         if (!ServerPlayNetworking.canSend(player, Snapshot.TYPE)) {
-            player.sendSystemMessage(Component.literal("Install Kingdoms of Minecraft on your client to open management."), true);
+            player.sendSystemMessage(ManagementPayloads.text("panel.client_required"), true);
             return;
         }
         var view = current(player);
@@ -134,11 +143,11 @@ final class ManagementService {
             if (!target.isAlive() || player.distanceToSqr(target) > 64 || !player.hasLineOfSight(target)) return;
             try {
                 issue(player, view, view.order, target.blockPosition(), target, null);
-                note(player, "Army order issued.");
+                note(player, "kingdomsofmc.panel.order_issued");
                 reset(view);
                 update(player, view, Page.MILITARY);
             } catch (IllegalArgumentException | IllegalStateException failure) {
-                player.sendSystemMessage(Component.literal(safe(failure.getMessage())), true);
+                player.sendSystemMessage(displayMessage(safe(failure.getMessage())), true);
             }
             return;
         }
@@ -149,12 +158,23 @@ final class ManagementService {
         var view = current(player);
         if (view == null || view.mode == Mode.NONE) return false;
         if (!validClick(player, pos)) return true;
+        if (view.mode == Mode.RECRUIT_SITE || view.mode == Mode.DEFENSE_POST || view.mode == Mode.CAPITAL_SEAT) {
+            if (!first) {
+                try {
+                    var page = finishPointSelection(player, view, pos);
+                    update(player, view, page);
+                } catch (IllegalArgumentException | IllegalStateException failure) {
+                    player.sendSystemMessage(displayMessage(safe(failure.getMessage())), true);
+                }
+            }
+            return true;
+        }
         if (view.mode == Mode.ORDER || view.mode == Mode.LINK_FORGE || view.mode == Mode.WORKPLACE || view.mode == Mode.ARMORY) {
             if (first) return true;
             try {
                 if (view.mode == Mode.ARMORY) {
                     session.actions.demobilize(player, villager(player, view.worker.toString(), false), pos);
-                    note(player, "Returned military equipment to the armory.");
+                    note(player, "kingdomsofmc.panel.returned_kit");
                     reset(view);
                     update(player, view, Page.MILITARY);
                     return true;
@@ -162,7 +182,7 @@ final class ManagementService {
                 if (view.mode == Mode.WORKPLACE) {
                     if (view.job == Wanderers.PastJob.PORTER && view.first == null) {
                         view.first = pos.immutable();
-                        player.sendSystemMessage(Component.literal("Now right-click the receiving barrel."), true);
+                        player.sendSystemMessage(ManagementPayloads.text("panel.select_receiving_barrel"), true);
                         return true;
                     }
                     session.actions.require(player, Permission.RECRUIT);
@@ -171,23 +191,24 @@ final class ManagementService {
                     var station = GlobalPos.of(player.level().dimension(), view.first == null ? pos : view.first);
                     var destination = view.first == null ? null : GlobalPos.of(player.level().dimension(), pos);
                     session.wanderers.assignProfession(player, worker, view.job, station, destination);
-                    note(player, "Assigned " + view.job + " at " + station.pos().toShortString());
+                    note(player, ManagementPayloads.text("panel.assigned_work",
+                            ManagementPayloads.text("recruitment.kind." + view.job.getSerializedName()), station.pos().toShortString()));
                     reset(view);
                     update(player, view, Page.PROFESSIONS);
                     return true;
                 } else if (view.mode == Mode.LINK_FORGE) {
                     session.actions.requireOwner(player, Permission.MANAGE_ANIMALS);
                     MedievalCommands.link(session, player.createCommandSourceStack().withSuppressedOutput(), pos);
-                    note(player, "Linked the Iron Golem and forge.");
+                    note(player, "kingdomsofmc.panel.linked_forge");
                 } else {
                     issue(player, view, view.order, pos, null, null);
-                    note(player, "Army order issued.");
+                    note(player, "kingdomsofmc.panel.order_issued");
                 }
                 Page page = view.mode == Mode.LINK_FORGE ? Page.GOLEMS : Page.MILITARY;
                 reset(view);
                 update(player, view, page);
             } catch (IllegalArgumentException | IllegalStateException failure) {
-                player.sendSystemMessage(Component.literal(safe(failure.getMessage())), true);
+                player.sendSystemMessage(displayMessage(safe(failure.getMessage())), true);
             }
             return true;
         }
@@ -196,20 +217,52 @@ final class ManagementService {
             view.second = null;
             view.selectionError = "";
             view.expiry = session.time() + VIEW_TICKS;
-            player.sendSystemMessage(Component.literal("Corner 1: " + pos.toShortString() + ". Right-click corner 2."), true);
+            player.sendSystemMessage(ManagementPayloads.text("panel.first_corner", pos.toShortString()), true);
         } else if (view.first != null) {
             view.second = pos.immutable();
             view.selectionError = validate(player, view);
             view.closedForWorld = false;
-            update(player, view, view.mode == Mode.FOUND ? Page.FOUNDING : view.mode == Mode.GATE ? Page.GATES : Page.TERRITORY);
+            update(player, view, switch (view.mode) {
+                case FOUND -> Page.FOUNDING;
+                case GATE -> Page.GATES;
+                case DEFENSE_WALL, DEFENSE_PATROL -> Page.DEFENSE;
+                default -> Page.TERRITORY;
+            });
         } else {
-            player.sendSystemMessage(Component.literal("Left-click the first corner before selecting the second."), true);
+            player.sendSystemMessage(ManagementPayloads.text("panel.need_first_corner"), true);
         }
         return true;
     }
 
+    private Page finishPointSelection(ServerPlayer player, View view, BlockPos point) {
+        if (view.mode == Mode.RECRUIT_SITE) {
+            view.recruitSite = point.immutable();
+            view.mode = Mode.NONE;
+            view.closedForWorld = false;
+            return Page.RECRUITMENT;
+        }
+        if (view.mode == Mode.CAPITAL_SEAT) {
+            session.campaigns.registerSeat(player, point);
+            reset(view);
+            return Page.WAR;
+        }
+        session.defense.assignPost(player, selectedGuard(player, view), view.post, standPoint(player, point), List.of());
+        reset(view);
+        return Page.DEFENSE;
+    }
+
+    private static BlockPos standPoint(ServerPlayer player, BlockPos clicked) {
+        var level = player.level();
+        return level.getBlockState(clicked).getCollisionShape(level, clicked).isEmpty() ? clicked : clicked.above();
+    }
+
+    private Villager selectedGuard(ServerPlayer player, View view) {
+        if (view.selectedSoldier == null) throw new IllegalStateException("Select an assigned soldier in the Army panel.");
+        return villager(player, view.selectedSoldier.toString(), false);
+    }
+
     private String validate(ServerPlayer player, View view) {
-        if (view.mode == Mode.GATE) return "";
+        if (view.mode == Mode.GATE || view.mode == Mode.DEFENSE_WALL || view.mode == Mode.DEFENSE_PATROL) return "";
         UUID realm = session.territories.realmOf(player.getUUID()).orElse(null);
         try {
             if (view.mode == Mode.RESIZE) {
@@ -239,39 +292,47 @@ final class ManagementService {
         view.sequence = request.sequence();
         if (request.action().equals("cancel") && request.subject().isEmpty() && request.arguments().isEmpty()) {
             reset(view);
-            send(player, new Feedback(view.token, request.sequence(), true, "Selection cancelled.", false, false));
+            send(player, new Feedback(view.token, request.sequence(), true, ManagementPayloads.text("panel.selection_cancelled"), false, false));
             return;
         }
         if (!CommandStick.held(player) || !player.isAlive() || player.isSpectator()) {
-            fail(player, view, request, "Hold the Command Stick to continue.");
+            fail(player, view, request, "kingdomsofmc.panel.hold_stick");
             return;
         }
         if (request.revision() != view.revision) {
-            fail(player, view, request, "This page changed. Review the refreshed actions.");
+            fail(player, view, request, "kingdomsofmc.panel.stale_page");
             update(player, view, Page.OVERVIEW);
             return;
         }
         long now = session.time();
         if (view.lastAttempt == now) {
-            fail(player, view, request, "Wait for the previous action.");
+            fail(player, view, request, "kingdomsofmc.panel.wait_action");
             return;
         }
         view.lastAttempt = now;
         if (request.action().equals("refresh") && request.subject().isEmpty() && request.arguments().isEmpty()) {
-            send(player, new Feedback(view.token, request.sequence(), true, "Updated."));
+            send(player, new Feedback(view.token, request.sequence(), true, ManagementPayloads.text("panel.updated")));
             update(player, view, Page.OVERVIEW);
             return;
         }
         Action action = view.offered.get(new ActionKey(request.action(), request.subject()));
         if (!accepted(action, request)) {
-            fail(player, view, request, "This action is unavailable or its input is invalid.");
+            fail(player, view, request, "kingdomsofmc.panel.invalid_action");
             return;
         }
         try {
             view.closedForWorld = false;
             Page next = apply(player, view, request);
             if (view.closedForWorld) {
-                send(player, new Feedback(view.token, request.sequence(), true, "Select your target in the world.", true, true));
+                var prompt = switch (view.mode) {
+                    case RECRUIT_SITE -> ManagementPayloads.text("recruitment.requirement." + view.recruitKind.key());
+                    case DEFENSE_WALL, DEFENSE_PATROL -> ManagementPayloads.text("defense.select_ends");
+                    case DEFENSE_POST -> ManagementPayloads.text("defense.select_post");
+                    case CAPITAL_SEAT -> ManagementPayloads.text("conquest.select_seat");
+                    case NONE -> ManagementPayloads.text("recruitment.payment_open");
+                    default -> ManagementPayloads.text("panel.select_target");
+                };
+                send(player, new Feedback(view.token, request.sequence(), true, prompt, true, view.mode != Mode.NONE));
             } else {
                 if (!request.action().equals("select_soldier")) note(player, action.label());
                 send(player, new Feedback(view.token, request.sequence(), true, action.label()));
@@ -288,7 +349,7 @@ final class ManagementService {
     }
 
     static boolean accepted(Action action, Request request) {
-        if (action == null || !action.lockReason().isEmpty() || !action.confirmation().isEmpty() && !request.confirmed()
+        if (action == null || !action.lockReason().getString().isEmpty() || !action.confirmation().getString().isEmpty() && !request.confirmed()
                 || action.fields().size() != request.arguments().size()) return false;
         for (int index = 0; index < action.fields().size(); index++) {
             var field = action.fields().get(index);
@@ -350,15 +411,20 @@ final class ManagementService {
             }
             case "transfer" -> transfer(player, request);
             case "accept_transfer" -> acceptTransfer(player, request);
-            case "recruit" -> {
-                session.actions.recruit(player, villager(player, request.subject(), true));
-                yield Page.POPULATION;
+            case "recruit_select" -> selectRecruitment(player, view, Kind.valueOf(request.subject()), null, false);
+            case "recruit_target", "train_target" -> selectRecruitment(player, view, Kind.valueOf(args.getFirst()),
+                    uuid(request.subject()), key.equals("train_target"));
+            case "recruit_quantity" -> {
+                requireRecruitmentQuote(view);
+                int quantity = Integer.parseInt(args.getFirst());
+                if (view.trainCitizen || quantity < 1 || quantity > Settings.current().recruiting().batchLimit()
+                        || view.recruitCandidate != null && quantity != 1) {
+                    throw new IllegalArgumentException("Select a valid recruitment quantity.");
+                }
+                view.recruitQuantity = quantity;
+                yield Page.RECRUITMENT;
             }
-            case "wanderer_recruit" -> {
-                session.actions.require(player, Permission.RECRUIT);
-                session.wanderers.recruit(player, villager(player, request.subject(), true), Wanderers.Offer.valueOf(args.getFirst()));
-                yield Page.POPULATION;
-            }
+            case "recruit_escrow", "recruit_inventory" -> finishRecruitment(player, view, key.equals("recruit_escrow"));
             case "wanderer_follow" -> {
                 session.wanderers.setFollowing(player, villager(player, request.subject(), true), Boolean.parseBoolean(args.getFirst()));
                 yield Page.WANDERERS;
@@ -386,16 +452,18 @@ final class ManagementService {
                 view.worker = soldier.getUUID();
                 yield page;
             }
-            case "train" -> {
-                session.actions.train(player, villager(player, request.subject(), false), Role.valueOf(args.getFirst()));
-                yield Page.MILITARY;
-            }
             case "release" -> {
                 session.actions.release(player, villager(player, request.subject(), false));
                 yield Page.POPULATION;
             }
             case "badge_appoint", "badge_rank", "badge_revoke", "badge_reissue", "badge_grant", "badge_ungrant", "badge_unit", "badge_ununit", "military_authority", "expel" -> badge(player, request);
-            case "permit", "revoke_permit" -> permit(player, request);
+            case "access_prev", "access_next" -> {
+                view.accessPage = Integer.parseInt(args.getFirst());
+                yield Page.ACCESS;
+            }
+            case "access_grant", "access_propose", "access_army_grant", "access_army_propose",
+                    "access_approve", "access_reject", "access_revoke", "access_revoke_legacy" ->
+                    AccessPages.apply(session, player, request);
             case "deposit" -> {
                 session.actions.deposit(player, Resource.valueOf(request.subject()), Integer.parseInt(args.getFirst()));
                 yield Page.RESOURCES;
@@ -407,6 +475,60 @@ final class ManagementService {
             case "peace" -> {
                 session.actions.peace(player, request.subject());
                 yield Page.DIPLOMACY;
+            }
+            case "alliance_offer" -> {
+                session.campaigns.offerAlliance(player, request.subject());
+                yield Page.DIPLOMACY;
+            }
+            case "alliance_end" -> {
+                session.campaigns.endAlliance(player, request.subject());
+                yield Page.DIPLOMACY;
+            }
+            case "capital_seat" -> begin(player, view, Mode.CAPITAL_SEAT, Permission.MANAGE_TERRITORY, null);
+            case "siege_capital" -> {
+                session.campaigns.start(player, request.subject(), Campaigns.Disposition.valueOf(args.getFirst()));
+                yield Page.WAR;
+            }
+            case "defense_new" -> begin(player, view, Mode.DEFENSE_WALL, Permission.MANAGE_GATES, null);
+            case "defense_edit" -> begin(player, view, Mode.DEFENSE_WALL, Permission.MANAGE_GATES, uuid(request.subject()));
+            case "defense_save" -> {
+                requireMode(view, Mode.DEFENSE_WALL);
+                checkedBounds(player, view, "limited");
+                if (view.selectedTerritory == null) session.defense.register(player, args.getFirst(), view.first, view.second);
+                else session.defense.edit(player, view.selectedTerritory, args.getFirst(), view.first, view.second);
+                reset(view);
+                yield Page.DEFENSE;
+            }
+            case "defense_remove" -> {
+                session.defense.remove(player, uuid(request.subject()));
+                yield Page.DEFENSE;
+            }
+            case "defense_range" -> {
+                session.defense.setDetectionRange(player, Integer.parseInt(args.getFirst()));
+                yield Page.DEFENSE;
+            }
+            case "defense_post" -> {
+                selectedGuard(player, view);
+                begin(player, view, Mode.DEFENSE_POST, Permission.MANAGE_GATES, null);
+                view.post = PostKind.valueOf(args.getFirst());
+                yield Page.DEFENSE;
+            }
+            case "defense_patrol" -> {
+                selectedGuard(player, view);
+                yield begin(player, view, Mode.DEFENSE_PATROL, Permission.MANAGE_GATES, null);
+            }
+            case "defense_save_patrol" -> {
+                requireMode(view, Mode.DEFENSE_PATROL);
+                checkedBounds(player, view, "limited");
+                BlockPos start = standPoint(player, view.first);
+                BlockPos end = standPoint(player, view.second);
+                session.defense.assignPost(player, selectedGuard(player, view), PostKind.OUTER_PATROL, start, List.of(start, end));
+                reset(view);
+                yield Page.DEFENSE;
+            }
+            case "defense_clear_post" -> {
+                session.defense.clearPost(player, selectedGuard(player, view));
+                yield Page.DEFENSE;
             }
             case "army_order" -> {
                 ArmyOrders.Mode mode = ArmyOrders.Mode.valueOf(args.getFirst());
@@ -430,11 +552,6 @@ final class ManagementService {
                 view.selectedSoldier = selected;
                 yield Page.MILITARY;
             }
-            case "siege_keep" -> {
-                session.actions.requireOwner(player, Permission.COMMAND_ARMY);
-                MedievalCommands.capture(session, player.createCommandSourceStack().withSuppressedOutput());
-                yield Page.WAR;
-            }
             case "siege_undead" -> {
                 session.actions.requireOwner(player, Permission.COMMAND_ARMY);
                 if (!Settings.current().castles() || !Settings.current().capture()) throw new IllegalStateException("Castle capture is disabled.");
@@ -442,16 +559,10 @@ final class ManagementService {
                 yield Page.WAR;
             }
             case "build", "build_cancel", "field_mark", "field_clear" -> build(player, request);
-            case "gate_register", "gate_open", "gate_close", "gate_lock", "gate_siege", "gate_hold", "gate_annex", "gate_guard", "gate_unassign", "gate_remove" -> gate(player, view, request);
+            case "gate_register", "gate_open", "gate_close", "gate_lock", "gate_siege", "gate_guard", "gate_unassign", "gate_remove" -> gate(player, view, request);
             case "golem_repair", "register_animal" -> entityAction(player, request);
             case "view_border" -> {
                 player.setAttached(VIEW_BORDER, !viewBorder(player));
-                yield Page.SETTINGS;
-            }
-            case "language" -> {
-                boolean vietnamese = args.getFirst().equals("vi_vn");
-                player.setAttached(VIETNAMESE, vietnamese);
-                session.setVietnamese(player.getUUID(), vietnamese);
                 yield Page.SETTINGS;
             }
             case "disband" -> {
@@ -461,6 +572,39 @@ final class ManagementService {
             }
             default -> throw new IllegalStateException("Unsupported management action.");
         };
+    }
+
+    private Page selectRecruitment(ServerPlayer player, View view, Kind kind, UUID candidate, boolean training) {
+        var required = training ? Permission.TRAIN : Permission.RECRUIT;
+        if (candidate != null) villager(player, candidate.toString(), false);
+        if (training && !kind.military()) throw new IllegalArgumentException("Select a military unit for training.");
+        begin(player, view, Mode.RECRUIT_SITE, required, null);
+        view.recruitKind = kind;
+        view.recruitCandidate = candidate;
+        view.trainCitizen = training;
+        return Page.RECRUITMENT;
+    }
+
+    private static void requireRecruitmentQuote(View view) {
+        if (view.recruitKind == null || view.recruitSite == null) {
+            throw new IllegalStateException("Select the recruitment or training site with the Command Stick.");
+        }
+    }
+
+    private Page finishRecruitment(ServerPlayer player, View view, boolean escrow) {
+        requireRecruitmentQuote(view);
+        if (view.trainCitizen) {
+            if (escrow) throw new IllegalArgumentException("Use the explicit inventory payment for a current citizen.");
+            session.recruitment.trainExisting(player, villager(player, view.recruitCandidate.toString(), false),
+                    view.recruitKind, view.recruitSite);
+        } else if (escrow) {
+            session.recruitment.openPayment(player, view.recruitKind, view.recruitSite, view.recruitQuantity, view.recruitCandidate);
+        } else {
+            session.recruitment.recruitFromInventory(player, view.recruitKind, view.recruitSite, view.recruitQuantity, view.recruitCandidate);
+        }
+        reset(view);
+        if (escrow) view.closedForWorld = true;
+        return Page.RECRUITMENT;
     }
 
     private Page begin(ServerPlayer player, View view, Mode mode, Permission required, UUID selection) {
@@ -609,35 +753,6 @@ final class ManagementService {
         return Page.RANKS;
     }
 
-    private Page permit(ServerPlayer player, Request request) {
-        UUID target = uuid(request.subject());
-        if (request.action().equals("revoke_permit")) {
-            session.territories.revokePermit(player.getUUID(), target);
-            return Page.GATES;
-        }
-        var gate = session.gates.inspect(player, target).orElseThrow(() -> new IllegalStateException("Gate no longer available."));
-        var territory = session.territories.territory(gate.territoryId()).orElseThrow(
-                () -> new IllegalStateException("Gate territory is no longer available."));
-        var args = request.arguments();
-        var guest = uuid(args.get(0));
-        int seconds = Integer.parseInt(args.get(1));
-        Set<Permission> rights = switch (args.get(2)) {
-            case "trade" -> Set.of(Permission.ENTER, Permission.INTERACT, Permission.TRADE);
-            case "trade_stock" -> Set.of(Permission.ENTER, Permission.INTERACT, Permission.TRADE, Permission.CONTAINER);
-            case "work" -> Set.of(Permission.ENTER, Permission.INTERACT, Permission.BUILD);
-            default -> Set.of(Permission.ENTER);
-        };
-        var access = territory.bounds();
-        if (args.get(3).equals("gate_zone")) {
-            var center = gate.shape().center();
-            access = new TerritoryBounds(access.dimension(), Math.max(access.minX(), center.getX() - 7),
-                    Math.max(access.minZ(), center.getZ() - 7), Math.min(access.maxX(), center.getX() + 7),
-                    Math.min(access.maxZ(), center.getZ() + 7), access.minY(), access.maxY());
-        }
-        session.territories.issuePermit(player.getUUID(), guest, territory.id(), gate.id(), access, rights, seconds);
-        return Page.GATES;
-    }
-
     private Page gate(ServerPlayer player, View view, Request request) {
         if (request.action().equals("gate_register")) {
             requireMode(view, Mode.GATE);
@@ -652,8 +767,6 @@ final class ManagementService {
             case "gate_close" -> session.gates.close(player, id);
             case "gate_lock" -> session.gates.setLockdown(player, id, Boolean.parseBoolean(request.arguments().getFirst()));
             case "gate_siege" -> session.gates.beginCapture(player, id);
-            case "gate_hold" -> session.gates.beginAnnexation(player, id);
-            case "gate_annex" -> session.gates.finishAnnexation(player, id);
             case "gate_remove" -> session.gates.remove(player, id);
             case "gate_guard" -> {
                 if (view.selectedSoldier == null) throw new IllegalStateException("Select a soldier in the army panel first.");
@@ -743,6 +856,12 @@ final class ManagementService {
         view.order = null;
         view.job = null;
         view.worker = null;
+        view.recruitKind = null;
+        view.recruitCandidate = null;
+        view.recruitSite = null;
+        view.recruitQuantity = 1;
+        view.trainCitizen = false;
+        view.post = null;
     }
 
     void tick(long time) {
@@ -786,17 +905,20 @@ final class ManagementService {
     }
 
     static boolean viewBorder(ServerPlayer player) { return player.getAttachedOrElse(VIEW_BORDER, false); }
-    static boolean vietnamese(ServerPlayer player) { return player.getAttachedOrElse(VIETNAMESE, false); }
-    static List<String> journal(ServerPlayer player) { return player.getAttachedOrElse(JOURNAL, List.of()); }
+    static List<Component> journal(ServerPlayer player) { return player.getAttachedOrElse(JOURNAL, List.of()); }
 
-    private void note(ServerPlayer player, String event) {
+    private void note(ServerPlayer player, String translationKey) {
+        note(player, displayMessage(translationKey));
+    }
+
+    private void note(ServerPlayer player, Component event) {
         var log = new ArrayList<>(journal(player));
-        log.addFirst(session.time() + " · " + event);
+        log.addFirst(ManagementPayloads.text("panel.journal_event", session.time(), event));
         player.setAttached(JOURNAL, List.copyOf(log.subList(0, Math.min(32, log.size()))));
     }
 
     private static void fail(ServerPlayer player, View view, Request request, String message) {
-        send(player, new Feedback(view.token, request.sequence(), false, message));
+        send(player, new Feedback(view.token, request.sequence(), false, displayMessage(message)));
     }
 
     private static void send(ServerPlayer player, Feedback feedback) {
@@ -805,6 +927,11 @@ final class ManagementService {
 
     static UUID uuid(String text) { return UUID.fromString(text); }
     private static Identifier id(String name) { return Identifier.fromNamespaceAndPath("kingdomsofmc", name); }
+
+    private static Component displayMessage(String value) {
+        return value.startsWith("kingdomsofmc.") ? Component.translatable(value) : Component.literal(value);
+    }
+
     private static String safe(String text) {
         String result = Objects.requireNonNullElse(text, "The action could not be completed.");
         return result.substring(0, Math.min(380, result.length()));

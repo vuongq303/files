@@ -1,5 +1,14 @@
 # Báo cáo build và khởi động
 
+
+## Fabric 2.3.0 cho Minecraft Java 26.3
+
+Minecraft Java 26.3, Fabric Loader từ 0.20.0, Fabric API 0.167.0+26.3, Eclipse Temurin Java 25.0.5.1+2. Wrapper 9.8.2, Loom 1.19.6, mapping `official`. Fabric Loader cung cấp MixinExtras. [Cài đặt](INSTALL.md)
+
+Đã chạy `./gradlew --stop` và `./gradlew --offline clean build --stacktrace` trên Linux. Cả 18 tác vụ chạy thành công, gồm kiểm thử lõi và kiểm tra bản JAR. JAR có 292 lớp, bytecode Java 25 phiên bản 69 và SHA-256 `77f100ab9031a6676c57148226bfd9882b700ef58fa5eaffe89116b530d0f3f4`. [JAR 2.3.0](releases/kingdoms-of-minecraft-fabric-26.3-2.3.0.jar)
+
+Bản đóng gói được kiểm tra `fabric.mod.json`, các entrypoint, cấu hình Mixin, dữ liệu sinh thành, mẫu và công thức Que Chỉ Huy, tài nguyên huy hiệu cùng 13 tệp bản dịch. Những Mixin khóa di chuyển và dịch chuyển của 2.2 đã bị loại bỏ. Ca qua cổng đầu tiên đã được hiệu chỉnh để xét vị trí va chạm thực trong block cổng. [Kết quả chạy Minecraft](TEST_REPORT.md)
+
 ## Fabric 2.2.0 cho Minecraft Java 26.3
 
 JAR `build/libs/kingdoms-of-minecraft-fabric-26.3-2.2.0.jar` có SHA-256 `192d1288aff796e786f13d6dcf25b6beb994d45b8030835177bc3a8897242575`.

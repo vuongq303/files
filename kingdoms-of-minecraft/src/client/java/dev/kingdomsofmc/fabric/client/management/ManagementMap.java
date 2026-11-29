@@ -2,6 +2,7 @@ package dev.kingdomsofmc.fabric.client.management;
 
 import static dev.kingdomsofmc.fabric.client.management.ManagementTheme.*;
 
+import dev.kingdomsofmc.fabric.management.net.ManagementPayloads;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.MapPoint;
 import java.util.Comparator;
 import java.util.List;
@@ -62,8 +63,8 @@ final class ManagementMap {
         }
     }
 
-    AbstractWidget canvas(Font font, int x, int y, int width, int height, boolean vi, Consumer<String> select) {
-        return new Canvas(font, x, y, width, height, vi, select);
+    AbstractWidget canvas(Font font, int x, int y, int width, int height, Consumer<String> select) {
+        return new Canvas(font, x, y, width, height, select);
     }
 
     private void enter(String next) {
@@ -94,8 +95,8 @@ final class ManagementMap {
         private final Consumer<String> select;
         private boolean dragged;
 
-        private Canvas(Font font, int x, int y, int width, int height, boolean vi, Consumer<String> select) {
-            super(x, y, width, height, Component.literal(language(vi, "Territory map", "Bản đồ lãnh thổ")));
+        private Canvas(Font font, int x, int y, int width, int height, Consumer<String> select) {
+            super(x, y, width, height, ManagementPayloads.text("page.map"));
             this.font = font;
             this.select = select;
         }
@@ -111,7 +112,7 @@ final class ManagementMap {
             for (MapPoint point : visiblePoints) {
                 drawPoint(graphics, point, mouseX, mouseY);
             }
-            graphics.text(font, "N ↑", x + 5, y + 5, TEXT, false);
+            graphics.text(font, tr("north"), x + 5, y + 5, TEXT, false);
             if (isMouseOver(mouseX, mouseY)) {
                 String coordinates = "X " + (int) Math.floor(worldX(mouseX)) + "   Z " + (int) Math.floor(worldZ(mouseY));
                 graphics.fill(x + 3, y + getHeight() - 15, x + font.width(coordinates) + 9,
@@ -157,7 +158,7 @@ final class ManagementMap {
             if (area(point) > 1) {
                 span += "  →  X " + point.maxX() + "   Z " + point.maxZ();
             }
-            return Component.literal(point.label() + "\n" + span);
+            return point.label().copy().append("\n" + span);
         }
 
         private MapPoint under(double x, double y) {

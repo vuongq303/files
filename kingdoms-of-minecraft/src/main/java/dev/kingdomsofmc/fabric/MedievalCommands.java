@@ -77,8 +77,7 @@ final class MedievalCommands {
                         .then(literal("spawn_golem").executes(ctx -> command.run(ctx, (session, source) -> {
                             session.settlements.spawnGolem(source.getLevel(), BlockPos.containing(source.getPosition()));
                             say(source, "Assigned an Iron Golem to the settlement.");
-                        })))
-                        .then(literal("repair_golem").executes(ctx -> command.run(ctx, MedievalCommands::repair)));
+                        })));
         dispatcher.register(literal("kingdom").then(admin));
     }
 
@@ -175,22 +174,6 @@ final class MedievalCommands {
         if (golem != null) {
             say(source, GolemController.inspect(golem));
         }
-    }
-
-    static void capture(Session session, CommandSourceStack source) {
-        if (!Settings.current().capture()) {
-            throw new IllegalStateException("Territory capture is disabled.");
-        }
-        BlockPos point = session.settlements.startConquest(player(source), session.time());
-        say(source, "Hold the throne at " + point.toShortString() + " to take the settlement.");
-    }
-
-    private static void repair(Session session, CommandSourceStack source) {
-        var golem = nearest(source, IronGolem.class, 8);
-        if (!GolemController.repair(golem)) {
-            throw new IllegalStateException("Repair requires an assigned Iron Golem that is below full health.");
-        }
-        say(source, "Repair requested. " + GolemController.inspect(golem));
     }
 
     static void link(Session session, CommandSourceStack source, BlockPos block) {

@@ -15,6 +15,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.EntityTypes;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -61,19 +62,28 @@ public final class TerritorySmoke {
         territories.setNpcIdentity(actor -> actor == villager
                 ? Optional.of(new TerritoryService.NpcIdentity(foreign, Rank.COPPER)) : Optional.empty());
 
+        test.assertTrue(territories.access(owner, villager, territory.id()) == TerritoryService.AccessStatus.UNAUTHORIZED,
+                "An unaffiliated visitor has no approved entry.");
         territories.issuePermit(owner, villager.getUUID(), territory.id(), gate, zone, Set.of(Permission.ENTER), 60);
-        territories.issuePermit(owner, hostile.getUUID(), territory.id(), gate, zone, Set.of(Permission.ENTER), 60);
-        test.assertTrue(!territories.mayVisit(villager, territory, atGate), "An issued permit alone does not admit the villager");
-        test.assertTrue(!territories.admitAtGate(outsider, territory, gate, atGate)
-                && !territories.admitAtGate(hostile, territory, gate, atGate)
-                && !territories.admitAtGate(villager, territory, UUID.randomUUID(), atGate), "Wrong UUID, hostile mob and wrong gate are denied");
-        test.assertTrue(territories.admitAtGate(villager, territory, gate, atGate)
-                && territories.mayVisit(villager, territory, atGate)
-                && !territories.belongsTo(villager, territory)
-                && !territories.mayVisit(villager, territory, atGate.offset(3, 0, 0)), "NPC admission is confined to the issued visitor zone");
+        territories.grantAccess(owner, owner, territory.id(), List.of(hostile.getUUID()), 0);
+        test.assertTrue(territories.access(owner, outsider, territory.id()) == TerritoryService.AccessStatus.UNAUTHORIZED
+                        && territories.access(owner, hostile, territory.id()) == TerritoryService.AccessStatus.ENEMY,
+                "Another UUID and a hostile remain unapproved.");
+        test.assertTrue(territories.access(owner, villager, territory.id()) == TerritoryService.AccessStatus.TEMPORARY
+                        && territories.mayOpenGate(villager, territory)
+                        && !territories.belongsTo(villager, territory), "Legacy visitor recognition is immediate.");
+        territories.grantAccess(owner, owner, territory.id(), List.of(villager.getUUID()), 0);
+        test.assertTrue(territories.access(owner, villager, territory.id()) == TerritoryService.AccessStatus.APPROVED,
+                "An approved resident NPC has permanent recognition without membership.");
         kingdoms.war(owner, "foreign");
-        test.assertTrue(!territories.mayVisit(villager, territory, atGate)
-                && !territories.admitAtGate(villager, territory, gate, atGate), "War cancels a native NPC visit immediately");
+        test.assertTrue(territories.access(owner, villager, territory.id()) == TerritoryService.AccessStatus.ENEMY
+                        && !territories.mayOpenGate(villager, territory), "War supersedes native and legacy visitor access.");
+        test.succeed();
+    }
+
+    @GameTest
+    public void wholeRealmConquest(GameTestHelper test) {
+        TerritoryBackendChecks.wholeRealmTransfer();
         test.succeed();
     }
 

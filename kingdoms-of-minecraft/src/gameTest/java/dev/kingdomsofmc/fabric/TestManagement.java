@@ -21,7 +21,9 @@ public final class TestManagement {
     }
 
     public static void recruit(ServerPlayer player, Villager villager) {
-        session(player).actions.recruit(player, villager);
+        var session = session(player);
+        session.kingdoms.recruit(player.getUUID(), villager.getUUID());
+        session.roster.register(villager.getUUID(), null, !villager.isBaby());
     }
 
     public static void linkForge(ServerPlayer player, BlockPos position) {

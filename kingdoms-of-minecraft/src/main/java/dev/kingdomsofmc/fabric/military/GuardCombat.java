@@ -24,6 +24,7 @@ import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.UUID;
+import java.util.function.Predicate;
 
 final class GuardCombat {
     private static final double ARROW_GRAVITY = 0.05D;
@@ -40,6 +41,11 @@ final class GuardCombat {
 
     boolean attack(ServerLevel level, Villager guard, LivingEntity target, VillageDefense.Role role,
                    boolean holdRangedPost, long now, Runnable onHit) {
+        return attack(level, guard, target, role, holdRangedPost, now, onHit, null);
+    }
+
+    boolean attack(ServerLevel level, Villager guard, LivingEntity target, VillageDefense.Role role,
+                   boolean holdRangedPost, long now, Runnable onHit, Predicate<BlockPos> chaseArea) {
         if (!targets(target)) {
             stopUsing(guard);
             targetId = target.getUUID();
@@ -53,13 +59,12 @@ final class GuardCombat {
         boolean bow = weapon.is(Items.BOW);
         boolean crossbow = weapon.is(Items.CROSSBOW);
         if (bow || crossbow) {
-            return shoot(level, guard, target, weapon, crossbow, holdRangedPost, now);
+            return shoot(level, guard, target, weapon, crossbow, holdRangedPost, now, chaseArea);
         }
         double reach = role.weapon() == GuardEquipment.Weapon.SPEAR ? 4.5D : 3.25D;
         if (guard.distanceToSqr(target) > reach * reach || !guard.getSensing().hasLineOfSight(target)) {
             stopUsing(guard);
-            chase(level, guard, target, now);
-            return true;
+            return chase(level, guard, target, now, chaseArea);
         }
         stopMovement(guard);
         if (now < nextStrike) {
@@ -85,14 +90,11 @@ final class GuardCombat {
     }
 
     private boolean shoot(ServerLevel level, Villager guard, LivingEntity target, ItemStack weapon,
-                          boolean crossbow, boolean holdPost, long now) {
+                          boolean crossbow, boolean holdPost, long now, Predicate<BlockPos> chaseArea) {
         double range = holdPost ? 27D : 18D;
         if (guard.distanceToSqr(target) > range * range || !guard.getSensing().hasLineOfSight(target)) {
             stopUsing(guard);
-            if (!holdPost) {
-                chase(level, guard, target, now);
-            }
-            return !holdPost;
+            return !holdPost && chase(level, guard, target, now, chaseArea);
         }
         stopMovement(guard);
         if (now < nextStrike) {
@@ -151,11 +153,23 @@ final class GuardCombat {
         guard.setXRot(pitch);
     }
 
-    private void chase(ServerLevel level, Villager guard, LivingEntity target, long now) {
-        if (now >= nextPath && level.hasChunkAt(target.blockPosition())) {
-            goTo(guard, target.blockPosition(), 1.1F);
-            nextPath = now + 15;
+    private boolean chase(ServerLevel level, Villager guard, LivingEntity target, long now, Predicate<BlockPos> area) {
+        if (now < nextPath) return true;
+        BlockPos destination = target.blockPosition();
+        nextPath = now + 15;
+        if (level.getChunkSource().getChunkNow(destination.getX() >> 4, destination.getZ() >> 4) == null) return false;
+        if (area == null) {
+            goTo(guard, destination, 1.1F);
+            return true;
         }
+        var navigation = guard.getVehicle() instanceof Horse horse ? horse.getNavigation() : guard.getNavigation();
+        var route = navigation.createPath(destination, 1);
+        if (route == null || !route.canReach()) return false;
+        for (int step = 0; step < route.getNodeCount(); step++) {
+            if (!area.test(route.getNodePos(step))) return false;
+        }
+        guard.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
+        return navigation.moveTo(route, 1.1F);
     }
 
     void disengage(Villager guard) {
@@ -163,6 +177,7 @@ final class GuardCombat {
             targetId = null;
             guard.setAggressive(false);
             stopUsing(guard);
+            stopMovement(guard);
         }
     }
 

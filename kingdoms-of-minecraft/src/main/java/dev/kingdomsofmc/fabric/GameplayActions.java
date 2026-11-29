@@ -4,7 +4,6 @@ import dev.kingdomsofmc.core.Kingdoms.Realm;
 import dev.kingdomsofmc.core.Kingdoms.Resource;
 import dev.kingdomsofmc.fabric.military.VillageDefense;
 import dev.kingdomsofmc.fabric.territory.Permission;
-import dev.kingdomsofmc.fabric.wanderer.Wanderers;
 import dev.kingdomsofmc.simulation.NpcRoster.Role;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
@@ -17,7 +16,6 @@ import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -40,31 +38,6 @@ final class GameplayActions {
             throw new IllegalStateException("Your badge and assigned duties do not allow this action.");
         }
         return realm;
-    }
-
-    void recruit(ServerPlayer player, Villager npc) {
-        Realm realm = require(player, Permission.RECRUIT);
-        if (!Settings.current().recruitment()) throw new IllegalStateException("Recruitment is disabled.");
-        requireNearby(player, npc);
-        if (Wanderers.isWanderer(npc)) {
-            throw new IllegalStateException("Use the wanderer recruitment offer.");
-        }
-        if (session.kingdoms.citizenRealm(npc.getUUID()).isPresent() && !session.settlements.canRecruit(npc)) {
-            throw new IllegalStateException("This villager already serves a kingdom.");
-        }
-        if (count(player, Items.EMERALD) == 0) throw new IllegalStateException("Recruitment costs one emerald.");
-        session.roster.advance(session.time());
-        boolean transferred = player.getUUID().equals(realm.owner()) && session.settlements.recruitCivilian(player, npc);
-        if (!transferred) {
-            session.kingdoms.recruit(realm.owner(), npc.getUUID());
-            try {
-                session.roster.register(npc.getUUID(), null, !npc.isBaby());
-            } catch (IllegalArgumentException | IllegalStateException error) {
-                session.kingdoms.release(realm.owner(), npc.getUUID());
-                throw error;
-            }
-        }
-        take(player, Items.EMERALD, 1);
     }
 
     void release(ServerPlayer player, Villager npc) {
@@ -130,22 +103,6 @@ final class GameplayActions {
         barrel.setChanged();
     }
 
-    void train(ServerPlayer player, Villager npc, Role role) {
-        Realm realm = require(player, Permission.TRAIN);
-        requireCitizen(realm, npc);
-        if (!Settings.current().army() || !role.military() || npc.isBaby()) {
-            throw new IllegalStateException("Only adult citizens can train while military activity is enabled.");
-        }
-        Map<Resource, Integer> cost = Map.of(Resource.FOOD, 3, Resource.IRON, 1);
-        session.kingdoms.spend(realm.owner(), cost);
-        try {
-            session.roster.train(npc.getUUID(), role, session.time(), Wanderers.trainingTicks(npc, Settings.current().trainingTicks()));
-        } catch (IllegalArgumentException | IllegalStateException error) {
-            cost.forEach((resource, amount) -> session.kingdoms.add(realm.owner(), resource, amount));
-            throw error;
-        }
-    }
-
     void deposit(ServerPlayer player, Resource resource, int amount) {
         Realm realm = require(player, Permission.MANAGE_ECONOMY);
         if (amount < 1 || amount > 64) throw new IllegalArgumentException("Deposit between one and 64 items.");
@@ -159,6 +116,7 @@ final class GameplayActions {
         Realm realm = require(player, Permission.MANAGE_DIPLOMACY);
         if (!Settings.current().war()) throw new IllegalStateException("War declarations are disabled.");
         session.kingdoms.war(realm.owner(), rival);
+        session.campaigns.afterWarDeclared(realm.owner(), rival);
     }
 
     boolean peace(ServerPlayer player, String rival) {
@@ -172,6 +130,7 @@ final class GameplayActions {
         Realm realm = requireOwner(player, Permission.MANAGE_TERRITORY);
         session.territories.removeRealm(realm.owner());
         session.kingdoms.disband(realm.owner());
+        session.campaigns.removeRealm(realm.owner());
         session.army.remove(realm.owner());
         session.work.remove(realm.owner());
         realm.citizens().forEach(session.roster::remove);

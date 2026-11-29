@@ -10,10 +10,11 @@ import dev.kingdomsofmc.fabric.territory.Permission;
 import dev.kingdomsofmc.fabric.territory.Rank;
 import dev.kingdomsofmc.fabric.territory.TerritoryService;
 import dev.kingdomsofmc.fabric.territory.gate.GateService;
+import dev.kingdomsofmc.fabric.territory.defense.BorderDefense;
+import dev.kingdomsofmc.fabric.recruitment.RecruitmentService;
 import dev.kingdomsofmc.fabric.wanderer.Wanderers;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -44,13 +45,15 @@ final class Session {
     final SettlementService settlements;
     final TerritoryService territories;
     final GateService gates;
+    final BorderDefense defense;
     final Wanderers wanderers;
+    final RecruitmentService recruitment;
+    final Campaigns campaigns;
     final GameplayActions actions;
     final ManagementService management;
     private final LinkedHashMap<UUID, LivingEntity> badgeCandidates = new LinkedHashMap<>();
     private final Families families = new Families();
     private final Path storage;
-    private final Set<UUID> vietnamese = new HashSet<>();
     private final Set<LivingEntity> pendingDeaths = new HashSet<>();
     private final ExecutorService disk = Executors.newSingleThreadExecutor(Thread.ofPlatform()
             .daemon(true).name("kingdomsofmc-save").factory());
@@ -67,10 +70,17 @@ final class Session {
         settlements = new SettlementService(server, kingdoms, roster);
         territories = TerritoryService.load(storage.resolve("territory.dat"), kingdoms, roster);
         territories.configure(Settings.current().territoryLimits());
+        settlements.territories(territories);
         territories.setNpcIdentity(settlements::npcIdentity);
+        territories.setNativeArmy(settlements::militaryIds);
+        campaigns = new Campaigns(this);
+        territories.setAllies(campaigns::allied);
+        defense = new BorderDefense(server, territories, () -> Settings.current().defense());
         gates = new GateService(server, kingdoms, roster, territories, settlements, () -> Settings.current().gates());
         wanderers = new Wanderers(server, kingdoms, roster, () -> Settings.current().recruitment());
         actions = new GameplayActions(this);
+        recruitment = new RecruitmentService(server, kingdoms, roster, wanderers, territories, gates, work,
+                () -> Settings.current().recruiting());
         management = new ManagementService(this);
         wanderers.access(new Wanderers.Access() {
             @Override public UUID employer(ServerPlayer player) {
@@ -102,18 +112,6 @@ final class Session {
 
     static Land land(ServerLevel level, BlockPos position) {
         return new Land(level.dimension().identifier().toString(), position.getX() >> 4, position.getZ() >> 4);
-    }
-
-    void setVietnamese(UUID player, boolean value) {
-        if (value) {
-            vietnamese.add(player);
-        } else {
-            vietnamese.remove(player);
-        }
-    }
-
-    Component text(ServerPlayer player, String english, String vietnameseText) {
-        return Component.literal(vietnamese.contains(player.getUUID()) ? vietnameseText : english);
     }
 
     void loadBadge(LivingEntity entity) {
@@ -149,12 +147,14 @@ final class Session {
         management.tick(now);
         wanderers.tick(now);
         gates.tick(now);
+        defense.tick(now);
         if (now % 20 != 0) {
             return;
         }
         territories.tick();
         roster.advance(now);
         settlements.tick(now);
+        campaigns.tick(now);
         refreshBadges();
         if (Settings.current().families()) {
             families.tick(this, now);

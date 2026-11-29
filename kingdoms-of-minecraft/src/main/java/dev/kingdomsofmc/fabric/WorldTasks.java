@@ -11,6 +11,8 @@ import dev.kingdomsofmc.simulation.NpcRoster;
 import dev.kingdomsofmc.simulation.NpcRoster.Role;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.GlobalPos;
+import dev.kingdomsofmc.fabric.wanderer.Wanderers;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -109,6 +111,12 @@ public final class WorldTasks {
         projects.put(owner, project);
         dirty = true;
         return describe(project);
+    }
+
+    public boolean activeProjectAt(UUID realmOwner, GlobalPos site) {
+        var project = projects.get(realmOwner);
+        return project != null && !project.finished() && project.site().origin().equals(site.pos())
+                && project.site().dimension().equals(site.dimension().identifier().toString());
     }
 
     public String buildStatus(ServerPlayer player) {
@@ -266,7 +274,8 @@ public final class WorldTasks {
             if (roster.find(citizen).map(NpcRoster.Profile::role).orElse(null) != role) {
                 continue;
             }
-            if (level.getEntity(citizen) instanceof Villager villager && villager.isAlive() && !villager.isBaby() && !villager.isSleeping()) {
+            if (level.getEntity(citizen) instanceof Villager villager && villager.isAlive() && !villager.isBaby()
+                    && !villager.isSleeping() && Wanderers.profession(villager) == null) {
                 double distance = distanceSquared(villager, site);
                 if (distance < bestDistance) {
                     nearest = villager;

@@ -13,6 +13,8 @@ import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Row;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Section;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Snapshot;
 import dev.kingdomsofmc.fabric.medieval.golem.GolemController;
+import dev.kingdomsofmc.fabric.recruitment.RecruitmentService.Kind;
+import dev.kingdomsofmc.fabric.territory.defense.BorderDefense.PostKind;
 import dev.kingdomsofmc.fabric.territory.Permission;
 import dev.kingdomsofmc.fabric.territory.Rank;
 import dev.kingdomsofmc.fabric.territory.RealmStyle;
@@ -22,6 +24,9 @@ import dev.kingdomsofmc.fabric.territory.gate.GateService;
 import dev.kingdomsofmc.fabric.wanderer.Wanderers;
 import dev.kingdomsofmc.simulation.NpcRoster.Role;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.animal.golem.IronGolem;
@@ -36,27 +41,30 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
+import static dev.kingdomsofmc.fabric.management.net.ManagementPayloads.text;
+
 /** Builds a bounded view and an explicit set of actions for the current server session. */
 final class ManagementPages {
-    private static final Field NAME = new Field("Kingdom name", "Name", "", 24);
-    private static final Field SITE_NAME = new Field("Territory name", "Base or district", "", 48);
-    private static final Field HEIGHT = options("Vertical protection", "full", List.of(
-            choice("full", "Full build height"), choice("limited", "Between corner heights")));
-    private static final Field COLORS = options("Kingdom color", "51a3f1", List.of(new Choice("51a3f1", "Azure", "", 0x51a3f1),
-            new Choice("efac37", "Amber", "", 0xefac37), new Choice("4caf64", "Forest", "", 0x4caf64),
-            new Choice("dc5d61", "Crimson", "", 0xdc5d61), new Choice("a885ea", "Violet", "", 0xa885ea),
-            new Choice("e3e1d9", "Ivory", "", 0xe3e1d9)));
-    private static final Field SYMBOL = options("Emblem", "shield", RealmStyle.ICONS.stream().sorted()
-            .map(icon -> new Choice(icon, title(icon), "minecraft:" + switch (icon) {
+    private static final Field NAME = new Field(text("field.kingdom_name"), text("field.name"), "", 24);
+    private static final Field SITE_NAME = new Field(text("field.territory_name"), text("field.base_or_district"), "", 48);
+    private static final Field HEIGHT = options("field.vertical_protection", "full", List.of(
+            localizedChoice("full", text("choice.full_height")), localizedChoice("limited", text("choice.corner_heights"))));
+    private static final Field COLORS = options("field.kingdom_color", "51a3f1", List.of(
+            new Choice("51a3f1", text("choice.azure"), "", 0x51a3f1),
+            new Choice("efac37", text("choice.amber"), "", 0xefac37), new Choice("4caf64", text("choice.forest"), "", 0x4caf64),
+            new Choice("dc5d61", text("choice.crimson"), "", 0xdc5d61), new Choice("a885ea", text("choice.violet"), "", 0xa885ea),
+            new Choice("e3e1d9", text("choice.ivory"), "", 0xe3e1d9)));
+    private static final Field SYMBOL = options("field.emblem", "shield", RealmStyle.ICONS.stream().sorted()
+            .map(icon -> new Choice(icon, text("emblem." + icon), "minecraft:" + switch (icon) {
                 case "sword" -> "iron_sword"; case "tower" -> "stone_bricks"; case "tree" -> "oak_sapling";
                 case "horse" -> "saddle"; case "crown" -> "golden_helmet"; case "star" -> "nether_star";
                 case "sun" -> "sunflower"; case "moon" -> "clock"; default -> "shield";
             }, 0)).toList());
-    private static final Field RANK = enums("Badge rank", Rank.COPPER, Rank.COPPER, Rank.SILVER, Rank.GOLD, Rank.EMERALD, Rank.DIAMOND);
-    private static final Field AUTHORITY = enums("Permission", Permission.ENTER, Permission.values());
-    private static final Field BOOLEAN = options("Enabled", "true", List.of(choice("true", "Enable"), choice("false", "Disable")));
-    private static final Field ACCOUNT = new Field("Visitor UUID", "Player UUID", "", 36);
-    private static final String RISK = "This action changes saved kingdom data. Confirm to proceed.";
+    private static final Field RANK = enums("field.badge_rank", Rank.COPPER, Rank.COPPER, Rank.SILVER, Rank.GOLD, Rank.EMERALD, Rank.DIAMOND);
+    private static final Field AUTHORITY = enums("field.permission", Permission.ENTER, Permission.values());
+    private static final Field BOOLEAN = options("field.enabled", "true", List.of(
+            localizedChoice("true", text("choice.enable")), localizedChoice("false", text("choice.disable"))));
+    private static final Component RISK = text("panel.confirm");
 
     private final Session session;
     private final ServerPlayer player;
@@ -82,7 +90,8 @@ final class ManagementPages {
     Snapshot snapshot(long revision, Page initial) {
         List<Section> sections = List.of(overview(), founding(), territory(), map(), population(Page.POPULATION),
                 population(Page.WANDERERS), population(Page.PROFESSIONS), military(), ranks(), gates(), buildings(),
-                resources(), golems(), diplomacy(Page.DIPLOMACY), diplomacy(Page.WAR), journal(), settings(), context(), quick());
+                resources(), golems(), diplomacy(Page.DIPLOMACY), diplomacy(Page.WAR), journal(), settings(), context(),
+                quick(), defense(), AccessPages.section(session, player, view.accessPage), recruitment());
         var points = new ArrayList<MapPoint>();
         for (var area : territories) {
             var b = area.bounds();
@@ -96,76 +105,79 @@ final class ManagementPages {
         }
         if (view.first != null && view.second != null) {
             var b = view.bounds(false);
-            points.add(new MapPoint("selection", "Selection", "selection", view.dimension.toString(), b.minX(), b.minZ(),
+            points.add(new MapPoint("selection", text("map.selection"), "selection", view.dimension.toString(), b.minX(), b.minZ(),
                     b.maxX(), b.maxZ(), view.selectionError.isEmpty() ? ManagementService.GREEN : ManagementService.RED));
         }
         var pos = player.blockPosition();
-        points.add(new MapPoint("player", "You", "player", player.level().dimension().identifier().toString(),
+        points.add(new MapPoint("player", text("map.player"), "player", player.level().dimension().identifier().toString(),
                 pos.getX(), pos.getZ(), 0xf6f3e8));
         return new Snapshot(view.token, revision, view.quick, initial, view.mode != Mode.NONE,
-                realm == null ? "Independent" : realm.name(), session.territories.badge(player).map(b -> title(b.rank())).orElse("Visitor"),
-                ManagementService.vietnamese(player) ? "vi_vn" : "en_us", sections, points);
+                realm == null ? text("panel.independent") : Component.literal(realm.name()),
+                session.territories.badge(player).map(badge -> (Component) text("rank." + key(badge.rank())))
+                        .orElseGet(() -> text("panel.visitor")), sections, points);
     }
 
     private Section overview() {
-        List<Row> rows = realm == null ? List.of(row("realm", "Independent", "Found a kingdom or ask a ruler for a badge."))
-                : List.of(row("realm", realm.name(), realm.citizens().size() + " NPCs · " + territories.size() + " areas"));
-        return section(Page.OVERVIEW, "Use the navigation to manage your kingdom.", rows,
-                action("begin_found", "Found a kingdom", "golden_helmet", realm == null ? "" : "You already belong to a kingdom.", ""),
-                action("disband", "Dissolve kingdom", "barrier", ownerLock(Permission.MANAGE_TERRITORY),
-                        "Dissolve the kingdom and release all its claims and members?"));
+        List<Row> rows = realm == null ? List.of(translatedRow("realm", text("panel.independent"), text("hint.first_realm")))
+                : List.of(translatedRow("realm", Component.literal(realm.name()), text("panel.realm_summary", realm.citizens().size(), territories.size())));
+        return translatedSection(Page.OVERVIEW, text("hint.overview"), rows,
+                localizedAction("begin_found", "action.found_a_kingdom", "golden_helmet", realm == null ? Component.empty() : text("panel.existing_realm"), Component.empty()),
+                localizedAction("disband", "action.dissolve_kingdom", "barrier", ownerLockText(Permission.MANAGE_TERRITORY),
+                        text("panel.dissolve_confirmation")));
     }
 
     private Section founding() {
         var actions = new ArrayList<Action>();
-        actions.add(action("begin_found", "Choose two corners", "wooden_axe", realm == null ? "" : "Already in a kingdom.", ""));
+        actions.add(localizedAction("begin_found", "action.choose_two_corners", "wooden_axe", realm == null ? Component.empty() : text("panel.existing_realm"), Component.empty()));
         if (view.mode == Mode.FOUND && view.first != null && view.second != null) {
-            actions.add(action("found", "Confirm kingdom", "golden_helmet", realm != null ? "Already in a kingdom." : "", RISK,
+            actions.add(localizedAction("found", "action.confirm_kingdom", "golden_helmet", realm != null ? text("panel.existing_realm") : Component.empty(), RISK,
                     NAME, COLORS, SYMBOL, HEIGHT));
         }
-        return new Section(Page.FOUNDING, "Left-click corner one, then right-click the diagonally opposite corner with the stick.",
+        return new Section(Page.FOUNDING, text("hint.founding"),
                 selectionRows(), actions);
     }
 
     private Section territory() {
         var rows = new ArrayList<Row>(selectionRows());
         var actions = new ArrayList<Action>();
-        actions.add(action("begin_claim", "Add a territory", "map", lock(Permission.MANAGE_TERRITORY), ""));
-        if (view.second != null && view.mode == Mode.CLAIM) actions.add(action("claim", "Confirm land", "filled_map", lock(Permission.MANAGE_TERRITORY), RISK, SITE_NAME, HEIGHT));
-        if (view.second != null && view.mode == Mode.RESIZE) actions.add(action("resize", "Confirm change", "filled_map", lock(Permission.MANAGE_TERRITORY), RISK, HEIGHT));
+        actions.add(localizedAction("begin_claim", "action.add_a_territory", "map", lockText(Permission.MANAGE_TERRITORY), Component.empty()));
+        if (view.second != null && view.mode == Mode.CLAIM) actions.add(localizedAction("claim", "action.confirm_land", "filled_map", lockText(Permission.MANAGE_TERRITORY), RISK, SITE_NAME, HEIGHT));
+        if (view.second != null && view.mode == Mode.RESIZE) actions.add(localizedAction("resize", "action.confirm_change", "filled_map", lockText(Permission.MANAGE_TERRITORY), RISK, HEIGHT));
         Field others = choicesOfRealms();
         for (var area : territories) {
-            String reason = area.legacy() ? "Original chunk claim. This area retains legacy capture rules." : lock(Permission.MANAGE_TERRITORY);
-            var buttons = new ArrayList<>(List.of(action("begin_resize", "Expand or shrink", "wooden_axe", reason, ""),
-                    action("capital", "Designate capital", "gold_block", lock(Permission.MANAGE_TERRITORY), RISK),
-                    action("status", "Border status", "shield", reason, RISK,
-                            enums("Status", TerritoryStatus.PEACE, TerritoryStatus.PEACE, TerritoryStatus.ALERT, TerritoryStatus.BLOCKADE)),
-                    action("abandon", "Abandon territory", "barrier", reason, "Release this territory and visitor access?")));
-            if (others != null) buttons.add(action("transfer", "Offer transfer", "paper", reason, RISK, others));
+            Component reason = area.legacy() ? text("panel.legacy_claim") : lockText(Permission.MANAGE_TERRITORY);
+            var buttons = new ArrayList<>(List.of(localizedAction("begin_resize", "action.expand_or_shrink", "wooden_axe", reason, Component.empty()),
+                    localizedAction("capital", "action.designate_capital", "gold_block", lockText(Permission.MANAGE_TERRITORY), RISK),
+                    localizedAction("status", "action.border_status", "shield", reason, RISK,
+                            enums("field.status", TerritoryStatus.PEACE, TerritoryStatus.PEACE, TerritoryStatus.ALERT, TerritoryStatus.BLOCKADE)),
+                    localizedAction("abandon", "action.abandon_territory", "barrier", reason, text("panel.release_confirmation"))));
+            if (others != null) buttons.add(localizedAction("transfer", "action.offer_transfer", "paper", reason, RISK, others));
             var b = area.bounds();
-            rows.add(new Row(area.id().toString(), area.name(), b.dimension().toString(),
-                    (area.capital() ? "Capital · " : "") + title(area.status()),
-                    List.of(b.minX() + ", " + b.minZ() + " to " + b.maxX() + ", " + b.maxZ(),
-                            b.width() + " × " + b.depth() + " blocks", b.minY() == null ? "All heights" : "Y " + b.minY() + "–" + b.maxY()), buttons));
+            var status = enumText(area.status());
+            rows.add(new Row(area.id().toString(), Component.literal(area.name()), Component.literal(b.dimension().toString()),
+                    area.capital() ? text("panel.capital_status", status) : status,
+                    List.of(text("panel.bounds", b.minX(), b.minZ(), b.maxX(), b.maxZ()), text("panel.size", b.width(), b.depth()),
+                            b.minY() == null ? text("panel.all_heights") : text("panel.range_y", b.minY(), b.maxY())), buttons));
         }
         if (owner != null) session.territories.transfers(owner).stream().filter(offer -> offer.nextRealm().equals(owner))
-                .limit(20).forEach(offer -> rows.add(withActions(offer.id().toString(), "Incoming transfer", "From " + offer.fromRealm(),
-                        action("accept_transfer", "Accept land", "filled_map", lock(Permission.MANAGE_TERRITORY), RISK))));
-        return new Section(Page.TERRITORY, "Original chunk claims remain valid. Rectangles can be expanded, narrowed or transferred.", rows, actions);
+                .limit(20).forEach(offer -> rows.add(translatedRow(offer.id().toString(), text("panel.incoming_transfer"), text("panel.from", offer.fromRealm().toString()),
+                        localizedAction("accept_transfer", "action.accept_land", "filled_map", lockText(Permission.MANAGE_TERRITORY), RISK))));
+        return new Section(Page.TERRITORY, text("hint.territory"), rows, actions);
     }
 
     private Section map() {
-        return section(Page.MAP, "Pan and zoom. Rectangles show the exact X/Z extent and gates are marked separately.", List.of());
+        return translatedSection(Page.MAP, text("hint.map"), List.of());
     }
 
     private List<Row> selectionRows() {
         if (view.first == null) return List.of();
-        if (view.second == null) return List.of(row("selection", "Corner one", view.first.toShortString()));
+        if (view.second == null) return List.of(translatedRow("selection", text("panel.first_corner_label"), Component.literal(view.first.toShortString())));
         var b = view.bounds(false);
-        return List.of(new Row("selection", "Selected area", view.dimension.toString(), view.selectionError.isEmpty() ? "Surveyed" : "Check selection",
-                List.of("Corner 1: " + view.first.toShortString(), "Corner 2: " + view.second.toShortString(),
-                        b.width() + " × " + b.depth() + " blocks · " + b.area() + " blocks²",
-                        view.selectionError.isEmpty() ? "Ownership is validated again at confirmation." : view.selectionError), List.of()));
+        return List.of(new Row("selection", text("panel.selected_area"), Component.literal(view.dimension.toString()),
+                text(view.selectionError.isEmpty() ? "panel.surveyed" : "panel.check_selection"),
+                List.of(text("panel.corner", 1, view.first.toShortString()), text("panel.corner", 2, view.second.toShortString()),
+                        text("panel.area", b.width(), b.depth(), b.area()),
+                        view.selectionError.isEmpty() ? text("panel.validate_ownership") : message(view.selectionError)), List.of()));
     }
 
     private Section population(Page page) {
@@ -180,13 +192,13 @@ final class ManagementPages {
         }
         if (page == Page.POPULATION && realm != null) {
             realm.citizens().stream().filter(id -> villagers.stream().noneMatch(villager -> villager.getUUID().equals(id)))
-                    .limit(76).forEach(id -> rows.add(row(id.toString(), "Citizen " + shortId(id), "Outside local management range")));
+                    .limit(76).forEach(id -> rows.add(translatedRow(id.toString(), text("panel.citizen", shortId(id)), text("panel.out_of_range"))));
         }
-        return section(page, switch (page) {
-            case WANDERERS -> "Approach a free Wanderer with your stick. Pick one real payment method.";
-            case PROFESSIONS -> "Assign existing jobs or select a physical workplace with the stick.";
-            default -> "Residents, recruits and their current duties.";
-        }, rows);
+        return translatedSection(page, text(switch (page) {
+            case WANDERERS -> "hint.wanderers";
+            case PROFESSIONS -> "hint.professions";
+            default -> "hint.population";
+        }), rows);
     }
 
     private Row villagerRow(Villager villager) {
@@ -195,54 +207,52 @@ final class ManagementPages {
         var wanderer = Wanderers.profile(villager);
         boolean own = owns(villager);
         boolean free = session.kingdoms.citizenOwner(villager.getUUID()).isEmpty();
-        var details = new ArrayList<String>();
-        details.add("Health " + Math.round(villager.getHealth()) + "/" + Math.round(villager.getMaxHealth()));
+        var details = new ArrayList<Component>();
+        details.add(text("panel.health", Math.round(villager.getHealth()), Math.round(villager.getMaxHealth())));
         if (profile != null) {
-            details.add(title(profile.sex()) + " · " + title(profile.stage()) + " · XP " + profile.experience());
-            if (profile.training() != null) details.add("Training: " + title(profile.training().role()) + " · " + profile.training().remainingTicks() + " ticks");
+            details.add(text("panel.profile", enumText(profile.sex()), enumText(profile.stage()), profile.experience()));
+            if (profile.training() != null) details.add(text("panel.training", enumText(profile.training().role()), profile.training().remainingTicks()));
         }
         var personalBadge = session.territories.badge(villager);
-        personalBadge.ifPresent(badge -> details.add(title(badge.rank()) + (badge.active() ? " badge" : " badge revoked")));
+        personalBadge.ifPresent(badge -> details.add(text(badge.active() ? "panel.badge_active" : "panel.badge_revoked", enumText(badge.rank()))));
         if (wanderer != null) {
-            details.add(title(Wanderers.sex(villager)) + " · Age " + wanderer.age() + " · Former job " + title(wanderer.pastJob()));
-            details.add("Work " + wanderer.workSkill() + " · Combat " + wanderer.combatSkill());
+            details.add(text("panel.former_job", enumText(Wanderers.sex(villager)), wanderer.age(), enumText(wanderer.pastJob())));
+            details.add(text("panel.skills", wanderer.workSkill(), wanderer.combatSkill()));
         }
         var buttons = new ArrayList<Action>();
         boolean serving = profile != null && ArmyOrders.isSoldier(profile);
         if (own) {
-            String civilianWork = serving ? "Return military equipment to an armory first." : lock(Permission.RECRUIT);
-            buttons.add(action("profession", "Assign civilian job", "iron_hoe", civilianWork, "",
-                    enums("Job", Role.CIVILIAN, Role.CIVILIAN, Role.FARMER, Role.BUILDER)));
-            buttons.add(action("begin_workplace", "Designate workplace", "smithing_table", civilianWork, "",
-                    enums("Job", Wanderers.PastJob.SMITH, Wanderers.PastJob.values())));
-            buttons.add(action("train", "Train soldier", "iron_sword", villager.isBaby() ? "Only adults can train." : lock(Permission.TRAIN), RISK,
-                    enums("Role", Role.GUARD, Role.GUARD, Role.INFANTRY, Role.ARCHER)));
-            buttons.add(action("release", "Release citizen", "barrier", lock(Permission.MANAGE_MEMBERS), RISK));
+            Component civilianWork = serving ? text("panel.need_armory") : lockText(Permission.RECRUIT);
+            buttons.add(localizedAction("profession", "action.assign_civilian_job", "iron_hoe", civilianWork, Component.empty(),
+                    enums("field.job", Role.CIVILIAN, Role.CIVILIAN, Role.FARMER, Role.BUILDER)));
+            buttons.add(localizedAction("begin_workplace", "action.designate_workplace", "smithing_table", civilianWork, Component.empty(),
+                    enums("field.job", Wanderers.PastJob.SMITH, Wanderers.PastJob.values())));
+            buttons.add(labelAction("train_target", "recruitment.train_existing", "minecraft:iron_sword",
+                    villager.isBaby() || serving || profile != null && profile.training() != null
+                            ? text("recruitment.eligible_civilian") : lockText(Permission.TRAIN),
+                    Component.empty(), kinds(Arrays.stream(Kind.values()).filter(Kind::military).toList())));
+            buttons.add(localizedAction("release", "action.release_citizen", "barrier", lockText(Permission.MANAGE_MEMBERS), RISK));
             if (wanderer != null) {
-                buttons.add(action("wanderer_follow", "Follow or stop", "lead", lock(Permission.RECRUIT), "", BOOLEAN));
+                buttons.add(localizedAction("wanderer_follow", "action.follow_or_stop", "lead", lockText(Permission.RECRUIT), Component.empty(), BOOLEAN));
                 Field bases = bases();
-                if (bases != null) buttons.add(action("wanderer_base", "Travel to a base", "map", lock(Permission.RECRUIT), "", bases));
+                if (bases != null) buttons.add(localizedAction("wanderer_base", "action.travel_to_a_base", "map", lockText(Permission.RECRUIT), Component.empty(), bases));
             }
-        } else if (free && wanderer != null) {
-            for (var offer : Wanderers.Offer.values()) {
-                String reason = session.wanderers.recruitmentIssue(player, villager, offer);
-                var item = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(offer.payment()).getPath();
-                buttons.add(action("wanderer_recruit:" + offer.name(), "Recruit for " + offer.amount() + " " + title(item), item,
-                        reason == null || reason.isEmpty() ? lock(Permission.RECRUIT) : reason, RISK, enums("Payment", offer, offer)));
-            }
-        } else if (free || session.settlements.canRecruit(villager)) {
-            buttons.add(action("recruit", "Recruit for one emerald", "emerald", lock(Permission.RECRUIT), RISK));
+        } else if (free && !villager.isBaby()) {
+            var kind = wanderer == null ? Kind.CIVILIAN : Kind.WANDERER;
+            buttons.add(labelAction("recruit_target", "recruitment.select_resident", "minecraft:emerald",
+                    lockText(Permission.RECRUIT), Component.empty(), kinds(List.of(kind))));
         }
         if (personalBadge.map(badge -> badge.rank() == Rank.RUBY).orElse(false)) {
             session.territories.realmOf(villager).flatMap(session.kingdoms::realm).filter(rival -> !rival.owner().equals(owner))
-                    .ifPresent(rival -> details.add("Diplomacy: " + rival.name() + ". Open the diplomacy panel."));
+                    .ifPresent(rival -> details.add(text("panel.ruler_of", Component.literal(rival.name()))));
         }
         if (own && profile != null && ArmyOrders.isSoldier(profile)) {
-            buttons.add(action("select_soldier", "Select this soldier", "shield", armyLock(villager.getUUID()), ""));
-            buttons.add(action("begin_armory", "Discharge at an armory barrel", "barrel", lock(Permission.TRAIN), RISK));
+            buttons.add(localizedAction("select_soldier", "action.select_this_soldier", "shield", armyLockText(villager.getUUID()), Component.empty()));
+            buttons.add(localizedAction("begin_armory", "action.discharge_at_an_armory_barrel", "barrel", lockText(Permission.TRAIN), RISK));
         }
-        return new Row(id, (wanderer != null && free ? "Wanderer " : "Resident ") + shortId(villager.getUUID()),
-                profile == null ? "Villager" : title(profile.role()), own ? "Citizen" : free ? "Independent" : "Foreign", details, buttons);
+        return new Row(id, text(wanderer != null && free ? "panel.wanderer" : "panel.resident", shortId(villager.getUUID())),
+                profile == null ? villager.getType().getDescription() : enumText(profile.role()),
+                text(own ? "status.citizen" : free ? "status.independent" : "status.foreign"), details, buttons);
     }
 
     private Section military() {
@@ -251,15 +261,15 @@ final class ManagementPages {
             if (owns(villager) && session.roster.find(villager.getUUID()).map(ArmyOrders::isSoldier).orElse(false)) rows.add(villagerRow(villager));
         }
         var orders = new ArrayList<Action>();
-        orders.add(action("select_soldier", "Select entire company", "white_banner", armyLock(null), ""));
+        orders.add(localizedAction("select_soldier", "action.select_entire_company", "white_banner", armyLockText(null), Component.empty()));
         orders.addAll(unitOrders());
-        return new Section(Page.MILITARY, (view.selectedSoldier == null ? "Entire nearby company" : "Selected soldier " + shortId(view.selectedSoldier))
-                + ". Attack a rival from the War panel. New soldiers train from a resident's card.", rows, orders);
+        return new Section(Page.MILITARY, text("hint.military", view.selectedSoldier == null
+                ? text("panel.nearby_company") : text("panel.soldier", shortId(view.selectedSoldier))), rows, orders);
     }
 
     private List<Action> unitOrders() {
         var list = new ArrayList<Action>();
-        String reason = armyLock(view.selectedSoldier);
+        Component reason = armyLockText(view.selectedSoldier);
         for (var order : List.of(ArmyOrders.Mode.FOLLOW, ArmyOrders.Mode.HOLD, ArmyOrders.Mode.DEFEND, ArmyOrders.Mode.RETREAT, ArmyOrders.Mode.BARRACKS)) {
             list.add(order("army_order", order, reason));
         }
@@ -270,54 +280,67 @@ final class ManagementPages {
     }
 
     private Section quick() {
-        return new Section(Page.QUICK, "Use a quick order for the current company or selected soldier.", List.of(), unitOrders());
+        return new Section(Page.QUICK, text("hint.quick"), List.of(), unitOrders());
     }
 
-    private Action order(String key, ArmyOrders.Mode mode, String reason) {
-        return action(key + ":" + mode.name(), title(mode), mode == ArmyOrders.Mode.FOLLOW ? "lead" : "shield", reason, "", enums("Order", mode, mode));
+    private Action order(String id, ArmyOrders.Mode mode, Component reason) {
+        return localizedAction(id + ":" + mode.name(), "order." + key(mode), mode == ArmyOrders.Mode.FOLLOW ? "lead" : "shield",
+                reason, Component.empty(), enums("field.order", mode, mode));
+    }
+
+    private Action order(String id, ArmyOrders.Mode mode, String reason) {
+        return order(id, mode, mode == ArmyOrders.Mode.CAPTURE && view.selectedSoldier != null
+                ? text("panel.need_company") : message(reason));
     }
 
     private Section ranks() {
         var rows = new ArrayList<Row>();
-        if (owner == null) return section(Page.RANKS, "A ruler may issue or revoke membership badges.", rows);
-        session.territories.badge(owner).ifPresent(badge -> rows.add(row(owner.toString(), "Ruler", "Ruby · Realm administration")));
+        if (owner == null) return translatedSection(Page.RANKS, text("hint.badge_ruler"), rows);
+        session.territories.badge(owner).ifPresent(badge -> rows.add(translatedRow(owner.toString(), text("panel.ruler"), text("panel.ruby_admin"))));
         var unitChoices = villagers.stream().filter(this::owns)
                 .filter(npc -> session.roster.find(npc.getUUID()).map(ArmyOrders::isSoldier).orElse(false))
-                .limit(24).map(npc -> choice(npc.getUUID().toString(), "Soldier " + shortId(npc.getUUID()))).toList();
-        Field unit = unitChoices.isEmpty() ? null : options("Soldier", unitChoices.getFirst().id(), unitChoices);
+                .limit(24).map(npc -> localizedChoice(npc.getUUID().toString(), text("panel.soldier", shortId(npc.getUUID())))).toList();
+        Field unit = unitChoices.isEmpty() ? null : options("field.soldier", unitChoices.getFirst().id(), unitChoices);
         for (var member : session.territories.members(owner).stream().limit(76).toList()) {
-            String label = player.level().getEntity(member.holder()) instanceof ServerPlayer online
-                    ? online.getGameProfile().name() : "Member " + shortId(member.holder());
+            Component label = player.level().getEntity(member.holder()) instanceof ServerPlayer online
+                    ? Component.literal(online.getGameProfile().name()) : text("panel.member", shortId(member.holder()));
             var actions = new ArrayList<>(List.of(
-                            action("badge_rank", "Promote or demote", "gold_ingot", lock(Permission.MANAGE_BADGES), RISK, RANK),
-                            action("badge_revoke", "Revoke badge", "barrier", lock(Permission.MANAGE_BADGES), RISK),
-                            action("badge_reissue", "Reissue badge", "paper", lock(Permission.MANAGE_BADGES), RISK),
-                            action("badge_grant", "Delegate permission", "writable_book", lock(Permission.MANAGE_MEMBERS), RISK, AUTHORITY),
-                            action("badge_ungrant", "Remove permission", "book", lock(Permission.MANAGE_MEMBERS), RISK, AUTHORITY),
-                            action("military_authority", "Military appointment", "iron_sword", lock(Permission.MANAGE_MEMBERS), RISK, BOOLEAN),
-                            action("expel", "Expel member", "barrier", lock(Permission.MANAGE_MEMBERS), RISK)));
+                            localizedAction("badge_rank", "action.promote_or_demote", "gold_ingot", lockText(Permission.MANAGE_BADGES), RISK, RANK),
+                            localizedAction("badge_revoke", "action.revoke_badge", "barrier", lockText(Permission.MANAGE_BADGES), RISK),
+                            localizedAction("badge_reissue", "action.reissue_badge", "paper", lockText(Permission.MANAGE_BADGES), RISK),
+                            localizedAction("badge_grant", "action.delegate_permission", "writable_book", lockText(Permission.MANAGE_MEMBERS), RISK, AUTHORITY),
+                            localizedAction("badge_ungrant", "action.remove_permission", "book", lockText(Permission.MANAGE_MEMBERS), RISK, AUTHORITY),
+                            localizedAction("military_authority", "action.military_appointment", "iron_sword", lockText(Permission.MANAGE_MEMBERS), RISK, BOOLEAN),
+                            localizedAction("expel", "action.expel_member", "barrier", lockText(Permission.MANAGE_MEMBERS), RISK)));
             if (unit != null) {
-                String reason = !member.military() || !member.rank().isAtLeast(Rank.GOLD)
-                        ? "Requires a military appointment at Gold or higher." : lock(Permission.MANAGE_BADGES);
-                actions.add(action("badge_unit", "Assign a soldier", "shield", reason, RISK, unit));
-                actions.add(action("badge_ununit", "Unassign soldier", "shears", reason, RISK, unit));
+                Component reason = !member.military() || !member.rank().isAtLeast(Rank.GOLD)
+                        ? text("panel.need_military_rank") : lockText(Permission.MANAGE_BADGES);
+                actions.add(localizedAction("badge_unit", "action.assign_a_soldier", "shield", reason, RISK, unit));
+                actions.add(localizedAction("badge_ununit", "action.unassign_soldier", "shears", reason, RISK, unit));
             }
-            rows.add(new Row(member.holder().toString(), label, title(member.rank()), member.badge().active() ? "Active" : "Revoked",
-                    List.of("Credential " + member.badge().id(), member.military() ? "Military appointment" : "Civilian appointment", trim(member.grants().toString())), actions));
+            var details = new ArrayList<Component>();
+            details.add(text("panel.credential", member.badge().id().toString()));
+            details.add(text(member.military() ? "action.military_appointment" : "panel.civilian_appointment"));
+            details.add(text("panel.grant_count", member.grants().size()));
+            member.grants().stream().limit(17).forEach(grant -> details.add(grant.scope() == null ? enumText(grant.permission())
+                    : text("panel.grant_scope", enumText(grant.permission()), session.territories.territory(grant.scope())
+                            .map(site -> Component.literal(site.name())).orElseGet(() -> Component.literal(grant.scope().toString())))));
+            rows.add(new Row(member.holder().toString(), label, enumText(member.rank()),
+                    text(member.badge().active() ? "status.active" : "status.revoked"), details, actions));
         }
         for (var guest : session.server.getPlayerList().getPlayers().stream().limit(35).toList()) {
             if (!guest.getUUID().equals(player.getUUID()) && session.territories.realmOf(guest.getUUID()).isEmpty()) {
-                rows.add(withActions(guest.getUUID().toString(), guest.getGameProfile().name(), "Independent player",
-                        action("badge_appoint", "Issue badge", "paper", lock(Permission.MANAGE_MEMBERS), RISK, RANK)));
+                rows.add(translatedRow(guest.getUUID().toString(), Component.literal(guest.getGameProfile().name()), text("panel.independent_player"),
+                        localizedAction("badge_appoint", "action.issue_badge", "paper", lockText(Permission.MANAGE_MEMBERS), RISK, RANK)));
             }
         }
         for (var villager : villagers) {
             if (owns(villager) && session.territories.member(villager.getUUID()).isEmpty()) {
-                rows.add(withActions(villager.getUUID().toString(), "Resident " + shortId(villager.getUUID()), "Automatic badge",
-                        action("badge_appoint", "Set individual badge", "paper", lock(Permission.MANAGE_MEMBERS), RISK, RANK)));
+                rows.add(translatedRow(villager.getUUID().toString(), text("panel.resident", shortId(villager.getUUID())), text("panel.automatic_badge"),
+                        localizedAction("badge_appoint", "action.set_individual_badge", "paper", lockText(Permission.MANAGE_MEMBERS), RISK, RANK)));
             }
         }
-        return section(Page.RANKS, "Badge rank and granted duties are separate. Manage only ranks below yours.", rows);
+        return translatedSection(Page.RANKS, text("hint.ranks"), rows);
     }
 
     private Section gates() {
@@ -327,62 +350,43 @@ final class ManagementPages {
         var rows = new ArrayList<Row>();
         for (var gate : indexed.values()) {
             boolean own = gate.realmId().equals(owner);
-            String reason = own ? lock(Permission.MANAGE_GATES) : "This gate belongs to another kingdom.";
+            Component reason = own ? lockText(Permission.MANAGE_GATES) : text("panel.foreign_gate");
             var buttons = new ArrayList<Action>();
-            var details = new ArrayList<>(List.of(gate.guards().size() + "/" + gate.requiredGuards() + " guards",
-                    "Width " + gate.shape().width() + " · Height " + gate.shape().height()));
+            var details = List.of(text("panel.guards", gate.guards().size(), gate.requiredGuards()),
+                    text("panel.gate_size", gate.shape().width(), gate.shape().height()));
             if (own) {
-                buttons.add(action("gate_open", "Open gate", "oak_fence_gate", reason, ""));
-                buttons.add(action("gate_close", "Close gate", "oak_fence_gate", reason, ""));
-                buttons.add(action("gate_lock", "Blockade", "iron_door", reason, RISK, BOOLEAN));
-                buttons.add(action("gate_guard", "Assign selected soldier", "shield", view.selectedSoldier == null
-                        ? "Select a soldier from the army panel first." : reason, ""));
-                buttons.add(action("permit", "Issue visitor pass", "paper", lock(Permission.ISSUE_PERMITS), RISK, ACCOUNT,
-                        new Field("Seconds", "1–604800", "300", 6), options("Access", "walk", List.of(choice("walk", "Entry only"),
-                                choice("trade", "Trade"), choice("trade_stock", "Trade and containers"), choice("work", "Construction"))),
-                        options("Zone", "gate_zone", List.of(choice("gate_zone", "Gate approach"), choice("territory", "Gate territory")))));
-                if (!gate.natural()) buttons.add(action("gate_remove", "Unregister gate", "barrier", reason, RISK));
-                if (!gate.guards().isEmpty()) buttons.add(action("gate_unassign", "Remove guard", "shears", reason, RISK,
-                        options("Assigned guard", gate.guards().getFirst().toString(), gate.guards().stream().limit(16)
-                                .map(guard -> choice(guard.toString(), "Guard " + shortId(guard))).toList())));
+                buttons.add(localizedAction("gate_open", "action.open_gate", "oak_fence_gate", reason, Component.empty()));
+                buttons.add(localizedAction("gate_close", "action.close_gate", "oak_fence_gate", reason, Component.empty()));
+                buttons.add(localizedAction("gate_lock", "action.blockade", "iron_door", reason, RISK, BOOLEAN));
+                buttons.add(localizedAction("gate_guard", "action.assign_selected_soldier", "shield", view.selectedSoldier == null
+                        ? text("panel.choose_soldier") : reason, Component.empty()));
+                if (!gate.natural()) buttons.add(localizedAction("gate_remove", "action.unregister_gate", "barrier", reason, RISK));
+                if (!gate.guards().isEmpty()) buttons.add(localizedAction("gate_unassign", "action.remove_guard", "shears", reason, RISK,
+                        options("field.assigned_guard", gate.guards().getFirst().toString(), gate.guards().stream().limit(16)
+                                .map(guard -> localizedChoice(guard.toString(), text("panel.guard", shortId(guard)))).toList())));
             } else {
                 var rival = session.kingdoms.realm(gate.realmId()).orElse(null);
-                String blocked = realm != null && rival != null && session.kingdoms.atWar(realm.id(), rival.id())
-                        ? "" : "Declare war on the gate owner before laying siege.";
-                buttons.add(action("gate_siege", "Capture gate", "iron_sword", blocked, RISK));
-                var objective = session.gates.annexationObjective(player, gate.id());
-                var progress = session.gates.annexationProgress(player, gate.id());
-                objective.ifPresent(point -> details.add("Hold the inner gate at " + point.toShortString()));
-                progress.ifPresent(hold -> details.add(hold.ready() ? "Ready to annex" : "Hold for " + hold.holdTicksRemaining() + " more ticks"));
-                if (objective.isPresent()) {
-                    buttons.add(action("gate_hold", "Hold inner gate", "shield", "", RISK));
-                    buttons.add(action("gate_annex", "Annex territory", "golden_helmet",
-                            progress.map(value -> value.ready() ? "" : "Hold the objective until the timer ends.")
-                                    .orElse("Begin holding the objective first."), RISK));
-                }
+                Component blocked = realm != null && rival != null && session.kingdoms.atWar(realm.id(), rival.id())
+                        ? Component.empty() : text("panel.need_war_for_gate");
+                buttons.add(localizedAction("gate_siege", "action.capture_gate", "iron_sword", blocked, RISK));
             }
-            rows.add(new Row(gate.id().toString(), gate.name(), gate.shape().center().toShortString(), title(gate.state()), details, buttons));
+            rows.add(new Row(gate.id().toString(), Component.literal(gate.name()), Component.literal(gate.shape().center().toShortString()), enumText(gate.state()), details, buttons));
         }
-        if (owner != null) session.territories.permits(owner).stream().limit(50).forEach(permit -> {
-            long seconds = Math.max(0, (permit.expiresAtMillis() - System.currentTimeMillis()) / 1_000);
-            rows.add(withActions(permit.id().toString(), "Pass " + shortId(permit.holder()), seconds + "s · " + permit.permissions(),
-                    action("revoke_permit", "Revoke visitor pass", "barrier", lock(Permission.ISSUE_PERMITS), RISK)));
-        });
         var actions = new ArrayList<Action>();
-        actions.add(action("begin_gate", "Select gate blocks", "oak_fence_gate", lock(Permission.MANAGE_GATES), ""));
-        if (view.mode == Mode.GATE && view.second != null) actions.add(action("gate_register", "Register gate", "oak_fence_gate", lock(Permission.MANAGE_GATES), RISK, SITE_NAME));
-        return new Section(Page.GATES, "Register a straight row of 3–11 aligned fence gates with clear headroom.", rows, actions);
+        actions.add(localizedAction("begin_gate", "action.select_gate_blocks", "oak_fence_gate", lockText(Permission.MANAGE_GATES), Component.empty()));
+        if (view.mode == Mode.GATE && view.second != null) actions.add(localizedAction("gate_register", "action.register_gate", "oak_fence_gate", lockText(Permission.MANAGE_GATES), RISK, SITE_NAME));
+        return new Section(Page.GATES, text("hint.gates"), rows, actions);
     }
 
     private Section buildings() {
-        String reason = ownerLock(Permission.BUILD);
-        if (!Settings.current().work()) reason = "Building and farm jobs are disabled.";
+        Component reason = ownerLockText(Permission.BUILD);
+        if (!Settings.current().work()) reason = text("panel.work_disabled");
         String active = session.work.buildStatus(player);
-        return section(Page.BUILDINGS, "Select a build site by standing on your land. Existing construction policies apply.",
-                List.of(row("building", "Construction", active.isEmpty() ? "No active project." : active)),
-                action("build", "Start a building", "bricks", reason, RISK, options("Blueprint", "hut", List.of(choice("hut", "Hut"), choice("watchtower", "Watchtower")))),
-                action("build_cancel", "Cancel project", "barrier", active.isEmpty() ? "No active project." : reason, RISK),
-                action("field_mark", "Mark farm here", "wheat", reason, ""), action("field_clear", "Clear farm", "shears", reason, RISK));
+        return translatedSection(Page.BUILDINGS, text("hint.buildings"),
+                List.of(translatedRow("building", text("menu.construction"), active.isEmpty() ? text("panel.no_active_project") : Component.literal(active))),
+                localizedAction("build", "action.start_a_building", "bricks", reason, RISK, options("field.blueprint", "hut", List.of(localizedChoice("hut", text("choice.hut")), localizedChoice("watchtower", text("choice.watchtower"))))),
+                localizedAction("build_cancel", "action.cancel_project", "barrier", active.isEmpty() ? text("panel.no_active_project") : reason, RISK),
+                localizedAction("field_mark", "action.mark_farm_here", "wheat", reason, Component.empty()), localizedAction("field_clear", "action.clear_farm", "shears", reason, RISK));
     }
 
     private Section resources() {
@@ -390,20 +394,22 @@ final class ManagementPages {
         if (realm != null) for (Resource resource : Resource.values()) {
             String item = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(GameplayActions.resourceItem(resource)).getPath();
             int count = GameplayActions.count(player, GameplayActions.resourceItem(resource));
-            rows.add(withActions(resource.name(), title(resource), realm.balance(resource) + " in store · " + count + " in inventory",
-                    action("deposit", "Deposit " + title(item), item, count == 0 ? "You do not have the required items." : lock(Permission.MANAGE_ECONOMY), "",
-                            new Field("Quantity", "1–64", "1", 2))));
+            rows.add(translatedRow(resource.name(), text("resource." + key(resource)), text("panel.inventory_balance", realm.balance(resource), count),
+                    new Action("deposit", text("panel.deposit_item", new ItemStack(GameplayActions.resourceItem(resource)).getHoverName()), "minecraft:" + item,
+                            count == 0 ? text("panel.missing_items") : lockText(Permission.MANAGE_ECONOMY),
+                            Component.empty(), List.of(new Field(text("field.quantity"), Component.literal("1–64"), "1", 2)))));
         }
-        return section(Page.RESOURCES, "Deposits take actual items from the player's inventory.", rows);
+        return translatedSection(Page.RESOURCES, text("hint.resources"), rows);
     }
 
     private Section golems() {
         var rows = player.level().getEntitiesOfClass(IronGolem.class, player.getBoundingBox().inflate(14), IronGolem::isAlive)
-                .stream().limit(20).map(golem -> withActions(golem.getUUID().toString(), "Iron Golem " + shortId(golem.getUUID()), GolemController.inspect(golem),
-                        action("golem_repair", "Request repair", "iron_ingot", lock(Permission.MANAGE_ANIMALS), ""),
-                        action("register_animal", "Register golem", "iron_block", lock(Permission.MANAGE_ANIMALS), RISK))).toList();
-        return section(Page.GOLEMS, "The smith needs iron, a linked golem and an owned forge.", rows,
-                action("begin_link_forge", "Select forge block", "smithing_table", ownerLock(Permission.MANAGE_ANIMALS), ""));
+                .stream().limit(20).map(golem -> translatedRow(golem.getUUID().toString(), text("panel.golem", shortId(golem.getUUID())),
+                        GolemController.describeForClient(golem),
+                        localizedAction("golem_repair", "action.request_repair", "iron_ingot", lockText(Permission.MANAGE_ANIMALS), Component.empty()),
+                        localizedAction("register_animal", "action.register_golem", "iron_block", lockText(Permission.MANAGE_ANIMALS), RISK))).toList();
+        return translatedSection(Page.GOLEMS, text("hint.golems"), rows,
+                localizedAction("begin_link_forge", "action.select_forge_block", "smithing_table", ownerLockText(Permission.MANAGE_ANIMALS), Component.empty()));
     }
 
     private Section diplomacy(Page page) {
@@ -411,44 +417,186 @@ final class ManagementPages {
         if (realm != null) for (var rival : session.kingdoms.all()) {
             if (realm.id().equals(rival.id())) continue;
             boolean war = session.kingdoms.atWar(realm.id(), rival.id());
-            rows.add(new Row(rival.id(), rival.name(), "Relationship", war ? "At war" : "Peace", List.of(), List.of(
-                    war ? action("peace", "Offer or accept peace", "paper", lock(Permission.MANAGE_DIPLOMACY), RISK)
-                            : action("war", "Declare war", "iron_sword", lock(Permission.MANAGE_DIPLOMACY), RISK),
-                    order("army_order", ArmyOrders.Mode.ATTACK, war ? armyLock(view.selectedSoldier) : "You are not at war."))));
+            boolean ally = session.campaigns.allied(owner, rival.owner());
+            boolean pending = session.campaigns.alliancePending(owner, rival.owner());
+            var commands = new ArrayList<Action>();
+            if (war) {
+                commands.add(labelAction("peace", "conquest.offer_peace", "minecraft:paper", lockText(Permission.MANAGE_DIPLOMACY), text("panel.confirm")));
+                commands.add(order("army_order", ArmyOrders.Mode.ATTACK, armyLock(view.selectedSoldier)));
+                if (page == Page.WAR) {
+                    commands.add(labelAction("siege_capital", "conquest.begin", "minecraft:golden_helmet",
+                            ownerLockText(Permission.COMMAND_ARMY), text("conquest.confirm"),
+                            localizedChoices("conquest.after_victory", Campaigns.Disposition.ANNEX.name(), List.of(
+                                    new Choice(Campaigns.Disposition.ANNEX.name(), text("conquest.annex"), "", 0),
+                                    new Choice(Campaigns.Disposition.BASE.name(), text("conquest.base"), "", 0)))));
+                }
+            } else {
+                commands.add(labelAction("war", "conquest.declare_war", "minecraft:iron_sword",
+                        lockText(Permission.MANAGE_DIPLOMACY), text("panel.confirm")));
+                if (!ally) commands.add(labelAction("alliance_offer", "conquest.offer_alliance", "minecraft:paper",
+                        lockText(Permission.MANAGE_DIPLOMACY), text("panel.confirm")));
+                if (ally || pending) commands.add(labelAction("alliance_end", "conquest.end_alliance", "minecraft:shears",
+                        lockText(Permission.MANAGE_DIPLOMACY), text("panel.confirm")));
+            }
+            var details = new ArrayList<Component>();
+            if (war && page == Page.WAR) session.campaigns.seat(rival.owner(), player.level())
+                    .ifPresent(at -> details.add(text("conquest.seat_at", at.pos().toShortString())));
+            rows.add(new Row(rival.id(), Component.literal(rival.name()), text("conquest.relationship"),
+                    text(war ? "conquest.war" : ally ? "conquest.allied" : pending ? "conquest.pending" : "conquest.peace"),
+                    details, commands));
         }
-        if (page == Page.DIPLOMACY) return section(page, "Select a kingdom and review its current relationship.", rows);
-        return section(page, "Capture a gate to gain a limited passage. Take an NPC kingdom from its throne.", rows,
-                action("siege_keep", "Claim contested throne", "golden_helmet", ownerLock(Permission.COMMAND_ARMY), RISK),
-                action("siege_undead", "Capture undead castle", "skeleton_skull", ownerLock(Permission.COMMAND_ARMY), RISK),
+        if (page == Page.DIPLOMACY) return new Section(page, text("conquest.relationship_hint"), rows, List.of());
+        return new Section(page, text("conquest.war_hint"), rows, List.of(
+                labelAction("capital_seat", "conquest.set_seat", "minecraft:bell", ownerLockText(Permission.MANAGE_TERRITORY), Component.empty()),
+                labelAction("siege_undead", "conquest.undead", "minecraft:skeleton_skull", ownerLockText(Permission.COMMAND_ARMY), text("panel.confirm")),
                 order("army_order", ArmyOrders.Mode.CAPTURE, view.selectedSoldier == null
-                        ? armyLock(null) : "Select the whole company to occupy a legacy claim."));
+                        ? armyLock(null) : "Select the whole company to occupy a legacy claim.")));
+    }
+
+    private Section defense() {
+        var actions = new ArrayList<Action>();
+        var rows = new ArrayList<Row>();
+        var permission = lockText(Permission.MANAGE_GATES);
+        var soldierLock = view.selectedSoldier == null ? text("defense.select_soldier") : permission;
+        actions.add(labelAction("defense_new", "defense.add_wall", "minecraft:stone_bricks", permission, Component.empty()));
+        actions.add(labelAction("defense_range", "defense.change_range", "minecraft:spyglass", permission, text("panel.confirm"),
+                new Field(text("defense.range"), Component.literal("2–32"),
+                        Integer.toString(session.defense.detectionRange(player)), 2)));
+        actions.add(labelAction("defense_post", "defense.assign_post", "minecraft:shield", soldierLock, Component.empty(),
+                localizedChoices("defense.post", PostKind.WALL.name(), Arrays.stream(PostKind.values()).filter(kind -> kind != PostKind.OUTER_PATROL)
+                        .map(kind -> new Choice(kind.name(), text("defense.post." + key(kind)), "", 0)).toList())));
+        actions.add(labelAction("defense_patrol", "defense.set_patrol", "minecraft:compass", soldierLock, Component.empty()));
+        actions.add(labelAction("defense_clear_post", "defense.clear_post", "minecraft:shears", soldierLock, text("panel.confirm")));
+        if (view.second != null && view.mode == Mode.DEFENSE_WALL) {
+            actions.add(labelAction("defense_save", "defense.save_wall", "minecraft:stone_bricks", permission, text("panel.confirm"),
+                    new Field(text("defense.wall_name"), Component.empty(), "", 48)));
+        }
+        if (view.second != null && view.mode == Mode.DEFENSE_PATROL) {
+            actions.add(labelAction("defense_save_patrol", "defense.save_patrol", "minecraft:map", soldierLock, text("panel.confirm")));
+        }
+        for (var wall : session.defense.walls(player).stream().limit(120).toList()) {
+            var lock = permission;
+            rows.add(new Row(wall.id().toString(), wall.natural() ? text("defense.natural_wall") : Component.literal(wall.name()),
+                    text("defense.wall_span", wall.first().toShortString(), wall.second().toShortString(), wall.height()),
+                    wall.natural() ? text("defense.generated") : Component.empty(), List.of(), List.of(
+                    labelAction("defense_edit", "defense.edit_wall", "minecraft:wooden_axe", lock, Component.empty()),
+                    labelAction("defense_remove", "defense.remove_wall", "minecraft:shears", lock, text("panel.confirm")))));
+        }
+        return new Section(Page.DEFENSE, text("defense.hint", session.defense.detectionRange(player)), rows, actions);
+    }
+
+    private Section recruitment() {
+        var entries = new ArrayList<Row>();
+        int emeralds = GameplayActions.count(player, Items.EMERALD);
+        for (Kind kind : Kind.values()) {
+            var reason = !Settings.current().recruitment() ? text("recruitment.disabled")
+                    : kind.military() && !Settings.current().army() ? text("recruitment.military_disabled")
+                    : lockText(Permission.RECRUIT);
+            int price = session.recruitment.price(kind);
+            entries.add(new Row(kind.name(), kindName(kind), text("recruitment.price", price),
+                    text(kind.military() ? "recruitment.military" : "recruitment.civilian"),
+                    List.of(text("recruitment.requirement." + kind.key()), text("recruitment.equipment." + kind.key()),
+                            text("recruitment.stats", kind.hp(), session.recruitment.trainingTicks(kind) / 20, kind.food(), kind.iron())),
+                    List.of(labelAction("recruit_select", "recruitment.select_site", kind.icon(), reason, Component.empty()))));
+        }
+        if (view.recruitSite == null || view.recruitKind == null) {
+            return new Section(Page.RECRUITMENT, text("recruitment.hint", emeralds), entries, List.of());
+        }
+        var kind = view.recruitKind;
+        var actions = new ArrayList<Action>();
+        var quote = view.trainCitizen
+                ? session.recruitment.quoteExistingTraining(player,
+                        player.level().getEntity(view.recruitCandidate) instanceof Villager citizen ? citizen : null,
+                        kind, view.recruitSite)
+                : session.recruitment.quote(player, kind, view.recruitSite, view.recruitQuantity, view.recruitCandidate);
+        Component blocked = quote.ready() ? Component.empty() : message(quote.issue());
+        List<Component> details = List.of(text("recruitment.summary", quote.quantity(), quote.totalPrice(), quote.emeralds(),
+                        quote.available(), quote.room()), text("recruitment.site", view.recruitSite.toShortString()),
+                text("recruitment.stats", kind.hp(), quote.trainingTicks() / 20, kind.food() * quote.quantity(), kind.iron() * quote.quantity()));
+        if (!view.trainCitizen) {
+            if (view.recruitCandidate == null) actions.add(labelAction("recruit_quantity", "recruitment.set_quantity",
+                    "minecraft:paper", Component.empty(), Component.empty(), new Field(text("recruitment.quantity"),
+                            Component.literal("1–" + Settings.current().recruiting().batchLimit()),
+                            Integer.toString(view.recruitQuantity), 1)));
+            actions.add(labelAction("recruit_escrow", "recruitment.payment_slots", "minecraft:emerald", blocked, Component.empty()));
+        }
+        if (quote.ready() && !quote.affordable()) blocked = text("recruitment.insufficient_emerald");
+        actions.add(labelAction("recruit_inventory", "recruitment.pay_inventory", "minecraft:emerald", blocked,
+                text("recruitment.confirm_inventory", session.recruitment.price(kind) * view.recruitQuantity)));
+        entries.addFirst(new Row("selected_recruitment", kindName(kind), text("recruitment.offer"), Component.empty(), details, List.of()));
+        return new Section(Page.RECRUITMENT, text("recruitment.hint", emeralds), entries, actions);
     }
 
     private Section journal() {
         var rows = new ArrayList<Row>();
         int index = 0;
-        for (String event : ManagementService.journal(player)) rows.add(row("activity-" + index++, "Action", event));
+        for (Component event : ManagementService.journal(player)) {
+            rows.add(translatedRow("activity-" + index++, text("panel.journal_action"), event));
+        }
         if (owner != null) for (var event : session.territories.history(owner).stream().limit(95).toList()) {
             rows.add(row("audit-" + index++, title(event.operation()), event.detail()));
         }
-        return section(Page.JOURNAL, "Recent actions and kingdom permission changes.", rows);
+        return translatedSection(Page.JOURNAL, text("hint.journal"), rows);
     }
 
     private Section settings() {
-        return section(Page.SETTINGS, "Display and language preferences for this player.", List.of(),
-                action("view_border", ManagementService.viewBorder(player) ? "Hide persistent boundaries" : "Show persistent boundaries", "map", "", ""),
-                action("language", "Choose language", "book", "", "", options("Language", ManagementService.vietnamese(player) ? "vi_vn" : "en_us",
-                        List.of(choice("en_us", "English"), choice("vi_vn", "Tiếng Việt")))));
+        return new Section(Page.SETTINGS, text("panel.settings_hint"), List.of(), List.of(
+                labelAction("view_border", ManagementService.viewBorder(player) ? "panel.hide_bounds" : "panel.show_bounds",
+                        "minecraft:map", Component.empty(), Component.empty())));
     }
 
     private Section context() {
-        if (target instanceof Villager villager) return section(Page.CONTEXT, "Inspect this resident, recruit or manage their work.", List.of(villagerRow(villager)));
+        if (target instanceof Villager villager) {
+            var row = villagerRow(villager);
+            var actions = new ArrayList<>(row.actions());
+            actions.addAll(AccessPages.targetActions(session, player, target));
+            return section(Page.CONTEXT, "Inspect this resident, recruit or manage their work.",
+                    List.of(new Row(row.id(), row.title(), row.subtitle(), row.status(), row.details(), actions)));
+        }
+        if (target instanceof ServerPlayer guest) {
+            return new Section(Page.CONTEXT, text("panel.context_player"),
+                    List.of(new Row(guest.getUUID().toString(), Component.literal(guest.getGameProfile().name()),
+                            text("panel.visitor"), Component.empty(), List.of(), AccessPages.targetActions(session, player, guest))), List.of());
+        }
         if (target instanceof Mob mob && !(mob instanceof Enemy)) {
-            return section(Page.CONTEXT, "Register an eligible non-hostile mob as a member's animal.",
-                    List.of(withActions(mob.getUUID().toString(), mob.getType().getDescription().getString(), "Entity " + shortId(mob.getUUID()),
-                            action("register_animal", "Register creature", "lead", lock(Permission.MANAGE_ANIMALS), RISK))));
+            var actions = new ArrayList<>(AccessPages.targetActions(session, player, target));
+            actions.add(action("register_animal", "Register creature", "lead", lock(Permission.MANAGE_ANIMALS), RISK));
+            return new Section(Page.CONTEXT, text("panel.context_creature"),
+                    List.of(new Row(mob.getUUID().toString(), mob.getType().getDescription(),
+                            Component.literal(shortId(mob.getUUID())), Component.empty(), List.of(), actions)), List.of());
         }
         return section(Page.CONTEXT, "Right-click a resident or eligible creature to inspect it.", List.of());
+    }
+
+    private Component lockText(Permission permission) {
+        if (realm == null) return text("panel.need_realm");
+        return session.territories.mayRealm(player.getUUID(), owner, permission)
+                ? Component.empty() : text("panel.need_permission");
+    }
+
+    private Component ownerLockText(Permission permission) {
+        var lock = lockText(permission);
+        return lock.getString().isEmpty() && !player.getUUID().equals(owner) ? text("panel.need_ruler") : lock;
+    }
+
+    private static Field kinds(List<Kind> kinds) {
+        return localizedChoices("recruitment.unit", kinds.getFirst().name(), kinds.stream()
+                .map(kind -> new Choice(kind.name(), kindName(kind), kind.icon(), 0)).toList());
+    }
+
+    private static Component kindName(Kind kind) { return text("recruitment.kind." + kind.key()); }
+    private static String key(Enum<?> value) { return value.name().toLowerCase(Locale.ROOT); }
+
+    private static Field localizedChoices(String key, String initial, List<Choice> choices) {
+        return new Field(text(key), Component.empty(), initial, 64, choices);
+    }
+
+    private static Action labelAction(String id, String key, String icon, Component lock, Component confirm, Field... fields) {
+        return new Action(id, text(key), icon, lock, confirm, List.of(fields));
+    }
+
+    private static Component message(String value) {
+        return value.startsWith("kingdomsofmc.") ? Component.translatable(value) : Component.literal(value);
     }
 
     private boolean owns(Villager npc) {
@@ -460,26 +608,25 @@ final class ManagementPages {
         return session.territories.mayRealm(player.getUUID(), owner, permission) ? "" : "Requires active badge and " + title(permission) + " permission.";
     }
 
-    private String armyLock(UUID soldier) {
-        if (owner != null && ArmyOrders.canCommand(session, player.getUUID(), owner, soldier)) return "";
-        return soldier == null ? "Company orders require delegated Diamond authority or Ruby." : "This soldier has not been assigned to you.";
+    private Component armyLockText(UUID soldier) {
+        return message(armyLock(soldier));
     }
 
-    private String ownerLock(Permission permission) {
-        String basic = lock(permission);
-        return basic.isEmpty() && !player.getUUID().equals(owner) ? "This action requires the ruler." : basic;
+    private String armyLock(UUID soldier) {
+        if (owner != null && ArmyOrders.canCommand(session, player.getUUID(), owner, soldier)) return "";
+        return soldier == null ? "kingdomsofmc.panel.need_commander" : "kingdomsofmc.panel.unassigned_soldier";
     }
 
     private Field choicesOfRealms() {
         var values = session.kingdoms.all().stream().filter(rival -> !rival.owner().equals(owner)).limit(24)
                 .map(rival -> choice(rival.owner().toString(), rival.name())).toList();
-        return values.isEmpty() ? null : options("Destination realm", values.getFirst().id(), values);
+        return values.isEmpty() ? null : options("field.destination_realm", values.getFirst().id(), values);
     }
 
     private Field bases() {
         var values = territories.stream().filter(area -> area.bounds().dimension().equals(view.dimension)).limit(24)
                 .map(area -> choice(area.id().toString(), area.name())).toList();
-        return values.isEmpty() ? null : options("Base", values.getFirst().id(), values);
+        return values.isEmpty() ? null : options("field.base", values.getFirst().id(), values);
     }
 
     private static Row row(String id, String label, String text) { return withActions(id, label, text); }
@@ -489,15 +636,42 @@ final class ManagementPages {
     private static Section section(Page page, String hint, List<Row> rows, Action... actions) {
         return new Section(page, hint, rows, List.of(actions));
     }
-    private static Action action(String id, String label, String icon, String lock, String confirmation, Field... fields) {
-        return new Action(id, label, "minecraft:" + icon, lock, confirmation, List.of(fields));
+    private static Action action(String id, String label, String icon, String lock, Component confirmation, Field... fields) {
+        return new Action(id, text("action." + keyLabel(label)), "minecraft:" + icon, message(lock), confirmation, List.of(fields));
     }
+
+    private static Action localizedAction(String id, String label, String icon, Component lock, Component confirmation, Field... fields) {
+        return labelAction(id, label, "minecraft:" + icon, lock, confirmation, fields);
+    }
+
+    private static Section translatedSection(Page page, Component hint, List<Row> rows, Action... actions) {
+        return new Section(page, hint, rows, List.of(actions));
+    }
+
+    private static Row translatedRow(String id, Component label, Component description, Action... actions) {
+        return new Row(id, label, description, Component.empty(), List.of(), List.of(actions));
+    }
+
     private static Choice choice(String id, String label) { return new Choice(id, label, "", 0); }
-    private static Field options(String label, String initial, List<Choice> choices) { return new Field(label, "", initial, 64, choices); }
+    private static Choice localizedChoice(String id, Component label) { return new Choice(id, label, "", 0); }
+    private static Field options(String label, String initial, List<Choice> choices) { return localizedChoices(label, initial, choices); }
     private static <T extends Enum<T>> Field enums(String label, T initial, T... values) {
-        return options(label, initial.name(), Arrays.stream(values).map(value -> choice(value.name(), title(value))).toList());
+        return options(label, initial.name(), Arrays.stream(values).map(value -> localizedChoice(value.name(), enumText(value))).toList());
     }
-    private static String trim(String text) { return text.substring(0, Math.min(360, text.length())); }
+
+    private static Component enumText(Enum<?> value) {
+        String prefix = switch (value) {
+            case Rank ignored -> "rank.";
+            case Permission ignored -> "permission.";
+            case Role ignored -> "role.";
+            case Wanderers.PastJob ignored -> "role.";
+            case ArmyOrders.Mode ignored -> "order.";
+            default -> "status.";
+        };
+        return text(prefix + key(value));
+    }
+
+    private static String keyLabel(String value) { return value.toLowerCase(Locale.ROOT).replace(' ', '_'); }
     private static String shortId(UUID id) { return id.toString().substring(0, 8); }
     private static String title(Object value) {
         String text = value.toString().toLowerCase(Locale.ROOT).replace('_', ' ');

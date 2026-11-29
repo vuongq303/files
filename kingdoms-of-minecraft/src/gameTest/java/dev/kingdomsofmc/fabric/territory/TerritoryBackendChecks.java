@@ -1,17 +1,22 @@
 package dev.kingdomsofmc.fabric.territory;
 
+import com.google.gson.JsonParser;
 import dev.kingdomsofmc.core.Kingdoms;
 import dev.kingdomsofmc.simulation.NpcRoster;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.zip.CRC32;
 
 public final class TerritoryBackendChecks {
     private static final Identifier OVERWORLD = Identifier.parse("minecraft:overworld");
@@ -22,6 +27,7 @@ public final class TerritoryBackendChecks {
     public static void main(String[] args) throws IOException {
         geometryAndConquest();
         accessAndRanks();
+        wholeRealmTransfer();
         persistenceAndMigration();
         System.out.println("Territory backend passed geometry, ranks/permits, transfer and migration checks.");
     }
@@ -87,7 +93,6 @@ public final class TerritoryBackendChecks {
         UUID visitor = UUID.randomUUID();
         UUID impostor = UUID.randomUUID();
         UUID gate = UUID.randomUUID();
-        UUID otherGate = UUID.randomUUID();
         var territory = service.found(founder, "Home", "Market", bounds(0, 0, 31, 31), RealmStyle.DEFAULT);
         var inside = new BlockPos(4, 64, 4);
         var marshalBadge = service.appoint(founder, founder, marshal, Rank.DIAMOND).badge();
@@ -120,17 +125,13 @@ public final class TerritoryBackendChecks {
                 Set.of(Permission.TRADE), 90);
         reject(() -> service.issuePermit(founder, impostor, territory.id(), gate, bounds(0, 0, 7, 7),
                 Set.of(Permission.COMMAND_ARMY), 90));
-        check(!service.may(visitor, territory, Permission.ENTER, inside)
-                && !service.admitAtGate(impostor, territory, gate, inside)
-                && !service.admitAtGate(visitor, territory, otherGate, inside), "Permits require holder, gate and physical admission.");
-        check(service.admitAtGate(visitor, territory, gate, inside) && service.may(visitor, territory, Permission.TRADE, inside),
-                "Correct gate grants the scoped trading visit.");
+        check(service.may(visitor, territory, Permission.ENTER, inside)
+                && service.may(visitor, territory, Permission.TRADE, inside)
+                && !service.may(impostor, territory, Permission.TRADE, inside),
+                "Legacy permissions are immediately available only to the authenticated UUID.");
         check(!service.may(visitor, territory, Permission.ENTER, new BlockPos(8, 64, 4))
                 && !service.may(visitor, territory, Permission.BUILD, inside)
-                && service.realmOf(visitor).isEmpty(), "The permit cannot exceed its zone or turn into membership.");
-        service.endVisit(visitor, territory);
-        check(!service.may(visitor, territory, Permission.ENTER, inside), "Leaving clears the session admission.");
-        check(service.admitAtGate(visitor, territory, gate, inside), "Returning by the lawful gate works.");
+                && service.realmOf(visitor).isEmpty(), "The legacy permit cannot exceed its asset zone or turn into membership.");
         service.setStatus(founder, territory.id(), TerritoryStatus.BLOCKADE);
         check(!service.may(visitor, territory, Permission.ENTER, inside), "Blockade affects stale pending references as well.");
         service.setStatus(founder, territory.id(), TerritoryStatus.PEACE);
@@ -139,9 +140,72 @@ public final class TerritoryBackendChecks {
         service.tick();
         check(service.permits(founder).stream().noneMatch(entry -> entry.id().equals(permit.id())),
                 "Expired credentials are pruned.");
+        UUID officer = UUID.randomUUID();
+        UUID copper = UUID.randomUUID();
+        service.appoint(founder, founder, officer, Rank.EMERALD);
+        service.grant(founder, officer, Permission.ISSUE_PERMITS, territory.id());
+        service.appoint(founder, founder, copper, Rank.COPPER);
+        reject(() -> service.proposeAccess(copper, founder, null, List.of(visitor), 10));
+        reject(() -> service.grantAccess(helper, founder, null, List.of(visitor), 0));
+        reject(() -> service.grantAccess(officer, founder, territory.id(), List.of(visitor), 0));
+        reject(() -> service.grantAccess(officer, founder, null, List.of(visitor), 60));
+        reject(() -> service.grantAccess(founder, founder, null, List.of(founder), 0));
+        var proposal = service.proposeAccess(helper, founder, null, List.of(visitor), 0);
+        check(!service.may(visitor, territory, Permission.ENTER, inside), "Pending proposals confer no access.");
+        reject(() -> service.approveAccess(helper, proposal.id()));
+        reject(() -> service.approveAccess(marshal, proposal.id()));
+        service.grant(founder, marshal, Permission.MANAGE_ACCESS, null);
+        var permanent = service.approveAccess(marshal, proposal.id()).getFirst();
+        check(service.may(visitor, territory, Permission.ENTER, inside)
+                && !service.may(visitor, territory, Permission.CONTAINER, inside)
+                && !service.mayRealm(visitor, founder, Permission.COMMAND_ARMY), "Approved direct access confers entry recognition only.");
+        reject(() -> service.revokeAccess(officer, permanent.id()));
+        var group = service.grantAccess(officer, founder, territory.id(), List.of(impostor, UUID.randomUUID()), 60);
+        check(group.size() == 2 && service.may(impostor, territory, Permission.ENTER, inside), "Scoped temporary batch applies immediately.");
+        service.revokeAccess(officer, group.getFirst().id());
+        now.addAndGet(60_000L);
+        check(!service.may(impostor, territory, Permission.ENTER, inside), "Revoked and expired access is inactive immediately.");
+        service.tick();
+        service.revokeAccess(founder, permanent.id());
+        check(!service.may(visitor, territory, Permission.ENTER, inside)
+                        && service.accessHistory(founder).stream().anyMatch(event -> event.operation().equals("revoke access")),
+                "Permanent access is revoked and audited.");
         service.expel(founder, marshal);
         check(service.member(marshal).isEmpty() && !service.may(marshal, territory, Permission.ENTER, inside),
                 "Expulsion clears member identity and access.");
+    }
+
+    public static void wholeRealmTransfer() {
+        var kingdoms = new Kingdoms();
+        var service = new TerritoryService(kingdoms, new NpcRoster());
+        UUID winner = UUID.randomUUID();
+        UUID defeated = UUID.randomUUID();
+        UUID recruit = UUID.randomUUID();
+        UUID soldier = UUID.randomUUID();
+        service.found(winner, "West", "Keep", bounds(0, 0, 20, 20), RealmStyle.DEFAULT);
+        var city = service.found(defeated, "East", "City", bounds(100, 0, 145, 45), RealmStyle.DEFAULT);
+        var mine = service.claim(defeated, defeated, "Mine", bounds(180, 0, 202, 15));
+        kingdoms.claim(defeated, new Kingdoms.Land(OVERWORLD.toString(), 24, 24));
+        kingdoms.recruit(defeated, recruit);
+        kingdoms.recruit(defeated, soldier);
+        service.appoint(defeated, defeated, recruit, Rank.GOLD);
+        service.grantAccess(winner, winner, null, List.of(soldier), 0);
+        service.grantAccess(defeated, defeated, city.id(), List.of(UUID.randomUUID()), 0);
+        kingdoms.add(defeated, Kingdoms.Resource.IRON, 5);
+        kingdoms.war(winner, "east");
+        reject(() -> service.annexRealmVerified(winner, defeated, () -> { throw new IllegalStateException("Rejected by core"); }));
+        check(service.territory(city.id()).orElseThrow().realmId().equals(defeated), "A rejected core operation leaves sidecar ownership unchanged.");
+        service.configure(new TerritoryService.Limits(1, 16, 256));
+        var annexed = service.annexRealmVerified(winner, defeated, () -> kingdoms.annex(winner, defeated, Set.of(recruit)));
+        var realm = kingdoms.realm(winner).orElseThrow();
+        check(annexed.size() == 2 && annexed.stream().allMatch(site -> site.status() == TerritoryStatus.OCCUPATION
+                        && site.realmId().equals(winner)) && service.territory(mine.id()).isPresent()
+                        && kingdoms.territoryOwner(new Kingdoms.Land(OVERWORLD.toString(), 24, 24)).orElseThrow().equals(winner),
+                "Exact and legacy land changes controller, preserving exact parcel IDs above ordinary acquisition limits.");
+        check(realm.balance(Kingdoms.Resource.IRON) == 5 && realm.citizens().contains(recruit)
+                && !realm.citizens().contains(soldier) && service.member(recruit).isEmpty()
+                && service.accessGrants(defeated).isEmpty() && service.accessGrants(winner).isEmpty(),
+                "Only accepted civilians transfer. Old military access, permits, appointments and resource duplication are excluded.");
     }
 
     public static void persistenceAndMigration() throws IOException {
@@ -165,6 +229,20 @@ public final class TerritoryBackendChecks {
             var exact = service.claim(oldOwner, oldOwner, "Workshop", bounds(10, 10, 24, 25));
             var memberRecord = service.appoint(oldOwner, oldOwner, member, Rank.EMERALD);
             service.grant(oldOwner, member, Permission.BUILD, exact.id());
+            UUID guest = UUID.randomUUID();
+            UUID pending = UUID.randomUUID();
+            var previousPermit = service.issuePermit(oldOwner, guest, exact.id(), UUID.randomUUID(), exact.bounds(),
+                    Set.of(Permission.TRADE), 90);
+            service.snapshot().save(file);
+            Files.write(file, asLegacyTerritoryFile(Files.readAllBytes(file)));
+            byte[] legacyBytes = Files.readAllBytes(file);
+            service = TerritoryService.load(file, kingdoms, new NpcRoster());
+            check(java.util.Arrays.equals(legacyBytes, Files.readAllBytes(directory.resolve("territory.dat.pre-access.bak")))
+                            && service.permits(oldOwner).contains(previousPermit)
+                            && service.may(guest, exact, Permission.TRADE, new BlockPos(12, 64, 12)),
+                    "2.2 schema is preserved and its UUID permit works without recording a gate crossing.");
+            service.grantAccess(oldOwner, oldOwner, null, List.of(guest), 0);
+            service.proposeAccess(oldOwner, oldOwner, exact.id(), List.of(pending), 300);
             service.snapshot().save(file);
             service.revoke(oldOwner, member);
             service.snapshot().save(file);
@@ -173,6 +251,9 @@ public final class TerritoryBackendChecks {
             var restarted = TerritoryService.load(file, restartRealms, new NpcRoster());
             check(restarted.territory(exact.id()).isPresent() && !restarted.may(member, exact, Permission.BUILD),
                     "Exact territory and revoked badge survive reload.");
+            check(restarted.accessGrants(oldOwner).stream().anyMatch(grant -> grant.holder().equals(guest) && grant.permanent())
+                            && restarted.accessProposals(oldOwner).getFirst().holders().equals(List.of(pending)),
+                    "Direct grants and pending proposals survive reload.");
             check(restartRealms.realm(oldOwner).orElseThrow().balance(Kingdoms.Resource.IRON) == 11,
                     "The migration did not modify existing stock.");
             Files.write(file, new byte[] {1, 7, 2});
@@ -190,6 +271,22 @@ public final class TerritoryBackendChecks {
                 for (Path path : files.sorted(Comparator.reverseOrder()).toList()) Files.delete(path);
             }
         }
+    }
+
+    private static byte[] asLegacyTerritoryFile(byte[] versionTwo) {
+        ByteBuffer input = ByteBuffer.wrap(versionTwo);
+        int magic = input.getInt();
+        input.getInt();
+        byte[] payload = new byte[input.getInt()];
+        input.get(payload);
+        var old = JsonParser.parseString(new String(payload, StandardCharsets.UTF_8)).getAsJsonObject();
+        old.remove("accessGrants");
+        old.remove("accessProposals");
+        byte[] bytes = old.toString().getBytes(StandardCharsets.UTF_8);
+        CRC32 checksum = new CRC32();
+        checksum.update(bytes);
+        return ByteBuffer.allocate(3 * Integer.BYTES + bytes.length + Long.BYTES)
+                .putInt(magic).putInt(1).putInt(bytes.length).put(bytes).putLong(checksum.getValue()).array();
     }
 
     private static TerritoryBounds bounds(int minX, int minZ, int maxX, int maxZ) {

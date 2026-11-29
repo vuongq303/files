@@ -7,6 +7,7 @@ import dev.kingdomsofmc.fabric.territory.Permission;
 import dev.kingdomsofmc.fabric.territory.Rank;
 import dev.kingdomsofmc.simulation.NpcRoster.Profile;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
@@ -133,12 +134,11 @@ final class ArmyOrders {
                 boolean defended = hasDefender(session, level, current, order.rival());
                 try {
                     if (session.kingdoms.capture(owner, current, now, present && !defended)) {
-                        player.sendSystemMessage(session.text(player, "Territory captured.", "Đã chiếm lãnh thổ."));
+                        player.sendSystemMessage(Component.translatable("kingdomsofmc.conquest.chunk_taken"));
                         return true;
                     }
                 } catch (dev.kingdomsofmc.core.Kingdoms.Failure ex) {
-                    player.sendSystemMessage(session.text(player, "Capture stopped: " + ex.getMessage(),
-                            "Đã dừng chiếm đóng: " + ex.getMessage()));
+                    player.sendSystemMessage(Component.translatable("kingdomsofmc.conquest.failed", ex.getMessage()));
                     return true;
                 }
             }

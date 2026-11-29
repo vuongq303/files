@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'dev.kingdomsofmc'
-version = '2.2.0'
+version = '2.3.0'
 
 base {
     archivesName = 'kingdoms-of-minecraft-fabric-26.3'
@@ -130,6 +130,20 @@ tasks.register('verifyReleaseJar') {
             }
             ['items/command_stick.json', 'models/item/command_stick.json', 'lang/en_us.json', 'lang/vi_vn.json'].each {
                 requireEntry("assets/kingdomsofmc/${it}")
+            }
+            def requiredLocales = ['en_us', 'vi_vn', 'zh_cn', 'zh_tw', 'ja_jp', 'ko_kr', 'ru_ru',
+                                   'fr_fr', 'de_de', 'es_es', 'pt_br', 'th_th', 'id_id']
+            def essentialLocaleKeys = ['item.kingdomsofmc.command_stick', 'kingdomsofmc.recruitment.hint',
+                                       'kingdomsofmc.defense.hint', 'kingdomsofmc.access.hint']
+            ['army', 'construction', 'defense', 'diplomacy', 'kingdom', 'people', 'resources', 'settings', 'territory'].each {
+                essentialLocaleKeys.add("kingdomsofmc.menu.${it}".toString())
+            }
+            requiredLocales.each { locale ->
+                def values = readJson("assets/kingdomsofmc/lang/${locale}.json")
+                if (!values.keySet().containsAll(essentialLocaleKeys)
+                        || values.values().any { !(it instanceof String) || it.isBlank() }) {
+                    throw new GradleException("Missing core release translations for ${locale}")
+                }
             }
             requireEntry('data/kingdomsofmc/recipe/command_stick.json')
             ['copper', 'silver', 'gold', 'emerald', 'diamond', 'ruby'].each { rank ->

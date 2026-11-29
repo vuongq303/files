@@ -1,6 +1,10 @@
 {
-  "zombie": { "enabled": true },
-  "skeleton": { "enabled": true },
+  "zombie": {
+    "enabled": true
+  },
+  "skeleton": {
+    "enabled": true
+  },
   "undead": {
     "allowNetherite": true,
     "balanceLoot": true,
@@ -29,7 +33,7 @@
     "enableRecruitment": true,
     "enableMilitary": true,
     "trainingTicks": 600,
-    "activeSoldiersPerRealm": 8,
+    "activeSoldiersPerRealm": 16,
     "adultHeight": 1.85,
     "showName": false,
     "generatePersonalName": false
@@ -50,9 +54,29 @@
     "generateMilitaryDistrict": true,
     "biomeSpecificArchitecture": true,
     "scale": "MEDIUM",
-    "civilianCap": 96,
-    "guardCap": 26,
-    "golemCap": 6
+    "civilianCap": 200,
+    "guardCap": 100,
+    "golemCap": 15,
+    "profiles": {
+      "small": {
+        "width": 256,
+        "civilians": 30,
+        "guards": 18,
+        "golems": 3
+      },
+      "medium": {
+        "width": 384,
+        "civilians": 62,
+        "guards": 36,
+        "golems": 6
+      },
+      "large": {
+        "width": 512,
+        "civilians": 120,
+        "guards": 70,
+        "golems": 10
+      }
+    }
   },
   "military": {
     "minimumArmorTier": "DIAMOND",
@@ -83,7 +107,52 @@
     "allowSkillBlockDestruction": false,
     "friendlyFire": false
   },
-  "territory": { "maxTerritoriesPerRealm": 24, "maxSideLength": 256, "maxTotalArea": 262144 },
-  "gates": { "guardsPerGate": 2, "captureSeconds": 25, "accessSeconds": 90, "threatRadius": 12, "closeWhenThreatened": true },
-  "borderProtection": { "players": true, "hostileMobs": true, "neutralMobs": true, "unregisteredAnimals": true, "preventNaturalHostileSpawns": true, "protectAssets": true }
+  "territory": {
+    "maxTerritoriesPerRealm": 24,
+    "maxSideLength": 512,
+    "maxTotalArea": 1048576
+  },
+  "gates": {
+    "guardsPerGate": 2,
+    "captureSeconds": 25,
+    "accessSeconds": 90,
+    "threatRadius": 12,
+    "closeWhenThreatened": true
+  },
+  "borderProtection": {
+    "preventNaturalHostileSpawns": true,
+    "protectAssets": true
+  },
+  "borderDefense": {
+    "detectionRange": 10,
+    "chaseRange": 32
+  },
+  "recruitment": {
+    "populationCap": 512,
+    "batchLimit": 5,
+    "prices": {
+      "civilian": 5,
+      "wanderer": 5,
+      "farmer": 8,
+      "smith": 16,
+      "miner": 12,
+      "builder": 12,
+      "lumberjack": 10,
+      "carpenter": 12,
+      "hunter": 12,
+      "rancher": 12,
+      "trader": 16,
+      "cook": 12,
+      "porter": 10,
+      "storekeeper": 12,
+      "healer": 16,
+      "infantry": 24,
+      "guard": 24,
+      "archer": 28,
+      "crossbowman": 32,
+      "shield_guard": 32,
+      "cavalry": 48,
+      "elite": 64
+    }
+  }
 }

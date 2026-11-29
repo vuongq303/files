@@ -2,6 +2,8 @@ package dev.kingdomsofmc.fabric.medieval.settlement;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import dev.kingdomsofmc.fabric.medieval.KingdomOptions;
+import dev.kingdomsofmc.fabric.medieval.world.CityLayout;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.resources.Identifier;
@@ -11,6 +13,7 @@ import net.minecraft.world.level.saveddata.SavedDataType;
 
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -18,7 +21,7 @@ import java.util.UUID;
 final class SettlementData extends SavedData {
     static final int MAX_SETTLEMENTS = 128;
     static final int MAX_LINKS = 512;
-    static final int MAX_UNITS = 128;
+    static final int MAX_UNITS = 512;
 
     private static final Codec<SettlementData> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             Codec.intRange(1, 1).fieldOf("schema").forGetter(data -> 1),
@@ -54,7 +57,10 @@ final class SettlementData extends SavedData {
                 UUIDUtil.CODEC.optionalFieldOf("successor").forGetter(site -> Optional.ofNullable(site.successor)),
                 Codec.LONG.fieldOf("vacant_since").forGetter(site -> site.vacantSince),
                 Codec.INT.fieldOf("spawn_serial").forGetter(site -> site.serial),
-                Unit.CODEC.listOf(0, MAX_UNITS).fieldOf("units").forGetter(site -> List.copyOf(site.units.values()))
+                Unit.CODEC.listOf(0, MAX_UNITS).fieldOf("units").forGetter(site -> List.copyOf(site.units.values())),
+                Codec.intRange(CityLayout.LEGACY_WIDTH, KingdomOptions.MAX_CITY_WIDTH)
+                        .optionalFieldOf("city_width", CityLayout.LEGACY_WIDTH).forGetter(Site::width),
+                Codec.BOOL.optionalFieldOf("city_populated", false).forGetter(site -> site.populated)
         ).apply(instance, Site::new));
 
         final UUID id;
@@ -63,36 +69,49 @@ final class SettlementData extends SavedData {
         final String province;
         final String scale;
         final boolean adopted;
+        final CityLayout city;
         boolean initialized;
         boolean occupied;
+        boolean populated;
         UUID ruler;
         UUID successor;
         long vacantSince;
         int serial;
+        int workCursor;
         final Map<UUID, Unit> units = new LinkedHashMap<>();
 
         Site(UUID id, Identifier dimension, BlockPos center, String province, String scale, boolean adopted) {
+            this(id, dimension, center, province, scale, adopted, CityLayout.LEGACY_WIDTH);
+        }
+
+        Site(UUID id, Identifier dimension, BlockPos center, String province, String scale, boolean adopted, int width) {
             this(id, dimension, center, province, scale, adopted, false, false, Optional.empty(),
-                    Optional.empty(), -1L, 0, List.of());
+                    Optional.empty(), -1L, 0, List.of(), width, false);
         }
 
         private Site(UUID id, Identifier dimension, BlockPos center, String province, String scale, boolean adopted,
                      boolean initialized, boolean occupied, Optional<UUID> ruler, Optional<UUID> successor,
-                     long vacantSince, int serial, List<Unit> units) {
+                     long vacantSince, int serial, List<Unit> units, int width, boolean populated) {
             this.id = id;
             this.dimension = dimension;
             this.center = center.immutable();
             this.province = province;
             this.scale = scale;
             this.adopted = adopted;
+            city = width == CityLayout.LEGACY_WIDTH ? null : new CityLayout(center, width, cityScale());
             this.initialized = initialized;
             this.occupied = occupied;
+            this.populated = populated;
             this.ruler = ruler.orElse(null);
             this.successor = successor.orElse(null);
             this.vacantSince = vacantSince;
             this.serial = serial;
             units.forEach(unit -> this.units.put(unit.id(), unit));
         }
+
+        int width() { return city == null ? CityLayout.LEGACY_WIDTH : city.width(); }
+
+        KingdomOptions.Scale cityScale() { return KingdomOptions.Scale.valueOf(scale.toUpperCase(Locale.ROOT)); }
     }
 
     record Unit(UUID id, Duty duty, boolean dead, long changedAt) {

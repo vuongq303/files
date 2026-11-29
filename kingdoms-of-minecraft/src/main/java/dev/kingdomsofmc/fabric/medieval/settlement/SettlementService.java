@@ -7,8 +7,11 @@ import dev.kingdomsofmc.core.Kingdoms.Realm;
 import dev.kingdomsofmc.core.Kingdoms.Resource;
 import dev.kingdomsofmc.fabric.medieval.KingdomOptions;
 import dev.kingdomsofmc.fabric.medieval.golem.GolemSupport;
+import dev.kingdomsofmc.fabric.medieval.world.CityLayout;
 import dev.kingdomsofmc.fabric.military.VillageDefense;
 import dev.kingdomsofmc.fabric.territory.Rank;
+import dev.kingdomsofmc.fabric.territory.TerritoryBounds;
+import dev.kingdomsofmc.fabric.territory.TerritoryService;
 import dev.kingdomsofmc.fabric.territory.TerritoryService.NpcIdentity;
 import dev.kingdomsofmc.fabric.villager.VillagerPresentation;
 import dev.kingdomsofmc.simulation.NpcRoster;
@@ -80,7 +83,7 @@ public final class SettlementService implements GolemSupport {
     public record Summary(UUID id, String realmName, String province, String scale, BlockPos center, BlockPos throne,
                           UUID ruler, UUID successor, int population, int guards, int golems, boolean occupied) { }
 
-    private record Siege(UUID settlement, long started, long lastSample) { }
+    private record Siege(UUID settlement, boolean acceptCivilians, long started, long lastSample) { }
     private record Aggression(UUID settlement, UUID aggressor) { }
     private record Incidents(long began, long lastHit, int hits) { }
 
@@ -90,9 +93,11 @@ public final class SettlementService implements GolemSupport {
     private final SettlementData data;
     private final Map<UUID, Site> members = new HashMap<>();
     private final Map<UUID, Marker> pending = new LinkedHashMap<>();
+    private final Map<UUID, CityPopulation> cityPopulation = new HashMap<>();
     private final Map<UUID, Siege> sieges = new HashMap<>();
     private final Map<UUID, Long> nextIronNotice = new HashMap<>();
     private final Map<Aggression, Incidents> provocations = new HashMap<>();
+    private TerritoryService territories;
     private int cursor;
 
     public SettlementService(MinecraftServer server, Kingdoms kingdoms, NpcRoster roster) {
@@ -107,28 +112,45 @@ public final class SettlementService implements GolemSupport {
         }
     }
 
+    public void territories(TerritoryService service) {
+        territories = Objects.requireNonNull(service);
+    }
+
     public void discoverLoaded() {
         for (ServerLevel level : server.getAllLevels()) {
             var markers = new ArrayList<Marker>();
-            level.getEntities(EntityTypes.MARKER, marker -> marker.entityTags().contains(MARKER), markers, 64);
+            level.getEntities(EntityTypes.MARKER, SettlementService::settlementMarker, markers, 128);
             for (Marker marker : markers) onLoad(marker, level);
         }
     }
 
     public void onLoad(Entity entity, ServerLevel level) {
-        if (entity instanceof Marker marker && marker.entityTags().contains(MARKER)
+        if (entity instanceof Villager villager) {
+            Site site = members.get(villager.getUUID());
+            if (site != null && site.units.get(villager.getUUID()).duty() == Duty.DISCHARGED) {
+                discharge(site, villager);
+                return;
+            }
+        }
+        if (entity instanceof Marker marker && settlementMarker(marker)
                 && !marker.entityTags().contains("kingdomsofmc.medieval_existing_village") && pending.size() < 128) {
-            UUID id = siteId(level, marker.blockPosition());
+            BlockPos center = markerCenter(marker);
+            if (center == null) return;
+            UUID id = siteId(level, center);
             Site site = data.sites.get(id);
             if (site == null || !site.initialized || !site.occupied && kingdoms.realm(id).isEmpty()) {
-                pending.put(id, marker);
+                Marker previous = pending.get(id);
+                if (previous == null || !active(level, previous.blockPosition()) && active(level, marker.blockPosition())) {
+                    pending.put(id, marker);
+                }
             }
         }
     }
 
     public void onUnload(Entity entity, ServerLevel level) {
-        if (entity instanceof Marker marker && marker.entityTags().contains(MARKER)) {
-            pending.remove(siteId(level, marker.blockPosition()), marker);
+        if (entity instanceof Marker marker && settlementMarker(marker)) {
+            BlockPos center = markerCenter(marker);
+            if (center != null) pending.remove(siteId(level, center), marker);
         }
     }
 
@@ -143,7 +165,7 @@ public final class SettlementService implements GolemSupport {
         Unit old = site.units.get(unit);
         if (old == null || old.dead()) return;
         long now = server.overworld().getGameTime();
-        if (old.duty() == Duty.GOLEM || !site.initialized) {
+        if (old.duty() == Duty.GOLEM || !site.initialized || site.city != null && !site.populated) {
             site.units.put(unit, new Unit(unit, old.duty(), true, now));
         } else {
             site.units.remove(unit);
@@ -202,11 +224,13 @@ public final class SettlementService implements GolemSupport {
         for (int index = 0; index < count; index++) {
             Site site = sites.get(Math.floorMod(cursor + index, sites.size()));
             ServerLevel level = level(site.dimension);
-            if (level == null || !active(level, site.center)) continue;
+            if (level == null || !active(level, site)) continue;
             var owner = controller(site);
             if (owner.isEmpty()) continue;
+            if (site.city != null && !site.occupied && !site.populated && owner.orElseThrow().equals(site.id)) {
+                seedCity(level, site, now);
+            }
             if (owner.orElseThrow().equals(site.id)) considerSuccession(level, site, now);
-            defendAgainstHostilePlayers(level, site);
             SettlementWork.tick(level, site, owner.orElseThrow(), kingdoms, roster, now);
             replaceGolem(level, site, owner.orElseThrow(), now);
         }
@@ -218,7 +242,8 @@ public final class SettlementService implements GolemSupport {
     }
 
     public boolean isSovereignLand(ServerLevel level, BlockPos position) {
-        return isSovereignLand(land(level, position));
+        return territories != null && territories.at(level, position).map(territory -> data.sites.containsKey(territory.realmId())).orElse(false)
+                || isSovereignLand(land(level, position));
     }
 
     public boolean isSovereignLand(Land land) {
@@ -275,7 +300,7 @@ public final class SettlementService implements GolemSupport {
         UUID id = villager.getUUID();
         Site site = members.remove(id);
         if (site == null) return;
-        if (site.initialized) site.units.remove(id);
+        if (site.initialized && (site.city == null || site.populated)) site.units.remove(id);
         else {
             Unit unit = site.units.get(id);
             site.units.put(id, new Unit(id, unit.duty(), true, server.overworld().getGameTime()));
@@ -383,6 +408,41 @@ public final class SettlementService implements GolemSupport {
         return List.copyOf(guards);
     }
 
+    public List<UUID> ensureGateGuards(ServerLevel level, UUID siteId, BlockPos gate, int desired) {
+        Site site = data.sites.get(siteId);
+        if (site == null || site.city == null) return ensureGateGuards(level, siteId, desired);
+        if (!site.initialized || !site.dimension.equals(level.dimension().identifier()) || controller(site).isEmpty()) return List.of();
+        int limit = Math.clamp(desired, 0, 8);
+        var guards = new ArrayList<UUID>(limit);
+        for (Unit unit : site.units.values()) {
+            if (guards.size() >= limit) break;
+            if (unit.dead() || unit.duty() != Duty.GATE_GUARD
+                    || !(level.getEntity(unit.id()) instanceof Villager villager)) continue;
+            var assignment = VillageDefense.assignment(villager);
+            if (assignment != null && assignment.station().distSqr(gate) <= 16 * 16) guards.add(unit.id());
+        }
+        var options = KingdomOptions.current();
+        if (guards.size() < limit && site.populated && !site.occupied && options.generateMilitaryDistrict()
+                && active(level, gate) && count(site, Duty::military) < options.guardCap()) {
+            site.city.gates().stream().filter(candidate -> candidate.x() == gate.getX() && candidate.z() == gate.getZ()).findFirst()
+                    .ifPresent(candidate -> {
+                        try {
+                            guards.add(spawnExtra(level, site, Duty.GATE_GUARD, server.overworld().getGameTime(),
+                                    candidate.post(gate.getY())).getUUID());
+                        } catch (IllegalStateException failure) {
+                            LOGGER.debug("Gate staffing postponed at {}", gate, failure);
+                        }
+                    });
+        }
+        return List.copyOf(guards);
+    }
+
+    public List<UUID> militaryIds(UUID sovereignRealm) {
+        Site site = data.sites.get(sovereignRealm);
+        if (site == null || site.occupied || controller(site).filter(sovereignRealm::equals).isEmpty()) return List.of();
+        return site.units.values().stream().filter(unit -> !unit.dead() && unit.duty().military()).map(Unit::id).toList();
+    }
+
     public Optional<NpcIdentity> npcIdentity(Entity entity) {
         if (!(entity instanceof Villager) && !(entity instanceof IronGolem)) return Optional.empty();
         UUID id = entity.getUUID();
@@ -392,7 +452,7 @@ public final class SettlementService implements GolemSupport {
             return link == null ? Optional.empty() : Optional.of(new NpcIdentity(link.owner(), Rank.SILVER));
         }
         Unit unit = site.units.get(id);
-        if (unit == null || unit.dead()) return Optional.empty();
+        if (unit == null || unit.dead() || unit.duty() == Duty.DISCHARGED) return Optional.empty();
         return controller(site).map(realm -> new NpcIdentity(realm, switch (unit.duty()) {
             case KING -> !site.occupied && realm.equals(site.id) && id.equals(site.ruler) ? Rank.RUBY : Rank.COPPER;
             case GENERAL -> Rank.DIAMOND;
@@ -403,10 +463,11 @@ public final class SettlementService implements GolemSupport {
         }));
     }
 
-    /** Match the exact preserved legacy footprint of this generated settlement. */
+    /** Match the actual city extent or the preserved chunk claims of a compact settlement. */
     public boolean isSettlementLand(UUID siteId, ServerLevel level, BlockPos position) {
         Site site = data.sites.get(siteId);
         if (site == null || !site.dimension.equals(level.dimension().identifier())) return false;
+        if (site.city != null) return site.city.contains(position.getX(), position.getZ(), 0);
         int x = position.getX() >> 4;
         int z = position.getZ() >> 4;
         int radius = site.adopted ? 0 : 30;
@@ -465,13 +526,30 @@ public final class SettlementService implements GolemSupport {
         data.setDirty();
     }
 
+    public boolean isSovereignRealm(UUID owner) {
+        var site = data.sites.get(owner);
+        return site != null && !site.occupied && kingdoms.hasRealm(owner);
+    }
+
     public BlockPos startConquest(ServerPlayer player, long now) {
-        Site site = requireNearby(player.level(), player.blockPosition());
+        return startConquest(player, now, true);
+    }
+
+    public BlockPos startConquest(ServerPlayer player, long now, boolean acceptCivilians) {
+        return startConquest(player, requireNearby(player.level(), player.blockPosition()).id, now, acceptCivilians);
+    }
+
+    public BlockPos startConquest(ServerPlayer player, UUID defender, long now, boolean acceptCivilians) {
+        var site = data.sites.get(defender);
+        if (site == null) throw new IllegalStateException("The selected kingdom has no recorded throne.");
         String blocked = conquestBlocker(player, site);
         if (blocked != null) throw new IllegalStateException(blocked);
         var active = sieges.get(player.getUUID());
         if (active == null || !active.settlement().equals(site.id)) {
-            sieges.put(player.getUUID(), new Siege(site.id, now, now));
+            if (sieges.values().stream().anyMatch(siege -> siege.settlement().equals(site.id))) {
+                throw new IllegalStateException("A force is already contesting this throne.");
+            }
+            sieges.put(player.getUUID(), new Siege(site.id, acceptCivilians, now, now));
         }
         return throne(site);
     }
@@ -495,6 +573,17 @@ public final class SettlementService implements GolemSupport {
         Site site = members.get(golem.getUUID());
         if (site == null || site.adopted || !site.dimension.equals(level.dimension().identifier())
                 || !KingdomOptions.current().generateBlacksmith() || controller(site).isEmpty()) return Optional.empty();
+        if (site.city != null) {
+            for (Unit unit : site.units.values()) {
+                if (unit.dead() || unit.duty() != Duty.SMITH
+                        || !(level.getEntity(unit.id()) instanceof Villager smith) || !GolemSupport.isRepairSmith(smith)) continue;
+                BlockPos work = CityPopulation.surface(level, CityPopulation.forge(site.city, smith.blockPosition()));
+                if (close(smith, work, 20) && close(golem, work, 56) && clear(level, work, 3) && nearForgeBlock(level, work)) {
+                    return Optional.of(new RepairSite(site.id, work, unit.id()));
+                }
+            }
+            return Optional.empty();
+        }
         BlockPos station = station(site, Duty.SMITH);
         if (!clear(level, station, 3) || !nearForgeBlock(level, station)) return Optional.empty();
         return site.units.values().stream().filter(unit -> unit.duty() == Duty.SMITH && !unit.dead())
@@ -576,13 +665,6 @@ public final class SettlementService implements GolemSupport {
         return kingdoms.citizenOwner(entity.getUUID());
     }
 
-    private void defendAgainstHostilePlayers(ServerLevel level, Site site) {
-        level.players().stream().filter(player -> player.isAlive() && !player.isCreative() && !player.isSpectator()
-                        && close(player, site.center, 38) && isEnemy(site.id, player))
-                .min(Comparator.comparingDouble(player -> player.distanceToSqr(Vec3.atBottomCenterOf(site.center))))
-                .ifPresent(player -> VillageDefense.raiseAlarm(level, site.id, player));
-    }
-
     private void seedLoaded(long now) {
         for (var entry : List.copyOf(pending.entrySet()).stream().limit(MAX_UPDATES).toList()) {
             Marker marker = entry.getValue();
@@ -590,8 +672,12 @@ public final class SettlementService implements GolemSupport {
                 pending.remove(entry.getKey(), marker);
                 continue;
             }
-            BlockPos center = marker.blockPosition();
-            if (!active(level, center)) {
+            BlockPos center = markerCenter(marker);
+            if (center == null) {
+                pending.remove(entry.getKey(), marker);
+                continue;
+            }
+            if (!active(level, marker.blockPosition())) {
                 pending.remove(entry.getKey(), marker);
                 pending.put(entry.getKey(), marker);
                 continue;
@@ -602,7 +688,8 @@ public final class SettlementService implements GolemSupport {
                     checkVacant(level, center, false);
                     String biome = province(tag(marker, PROVINCE_TAG, "plains"));
                     String scale = tag(marker, SCALE_TAG, KingdomOptions.current().scale().name().toLowerCase(Locale.ROOT));
-                    site = new Site(entry.getKey(), level.dimension().identifier(), center, biome, scale, false);
+                    int width = Integer.parseInt(tag(marker, CityLayout.WIDTH_TAG, Integer.toString(CityLayout.LEGACY_WIDTH)));
+                    site = new Site(entry.getKey(), level.dimension().identifier(), center, biome, scale, false, width);
                     establishRealm(level, site);
                 }
                 if (site.occupied || controller(site).filter(owner -> !owner.equals(entry.getKey())).isPresent()) {
@@ -612,13 +699,13 @@ public final class SettlementService implements GolemSupport {
                     continue;
                 }
                 if (kingdoms.realm(site.id).isEmpty()) establishRealm(level, site);
-                if (!site.initialized && seedPopulation(level, site, now)) {
+                if (!site.initialized && (site.city != null || seedPopulation(level, site, now))) {
                     site.initialized = true;
                     site.units.values().removeIf(unit -> unit.dead() && unit.duty() != Duty.GOLEM);
                     data.setDirty();
                 }
                 if (site.initialized) pending.remove(entry.getKey());
-            } catch (IllegalStateException failure) {
+            } catch (IllegalArgumentException | IllegalStateException failure) {
                 LOGGER.debug("Medieval settlement at {} could not initialize", center, failure);
                 pending.remove(entry.getKey());
             }
@@ -626,30 +713,7 @@ public final class SettlementService implements GolemSupport {
     }
 
     private boolean seedPopulation(ServerLevel level, Site site, long now) {
-        KingdomOptions options = KingdomOptions.current();
-        KingdomOptions.Scale scale = switch (site.scale) {
-            case "large" -> KingdomOptions.Scale.LARGE;
-            case "medium" -> KingdomOptions.Scale.MEDIUM;
-            default -> KingdomOptions.Scale.SMALL;
-        };
-        List<Duty> plan = new ArrayList<>();
-        if (options.generateKing()) plan.add(Duty.KING);
-        int civilians = Math.min(options.civilianCap(), scale.civilians());
-        for (int index = 0; index < civilians; index++) {
-            Duty worker = WORKERS.get(index % WORKERS.size());
-            if (worker == Duty.SMITH && !options.generateBlacksmith()) worker = Duty.CIVILIAN;
-            if (!options.generateProfessionBuildings() && worker != Duty.FARMER && worker != Duty.SMITH) worker = Duty.CIVILIAN;
-            plan.add(worker);
-        }
-        if (options.generateMilitaryDistrict()) {
-            int guards = Math.min(options.guardCap(), scale.guards());
-            for (int index = 0; index < guards; index++) {
-                Duty guard = GUARDS.get(index % GUARDS.size());
-                if (guard == Duty.ROYAL_GUARD && !VillageDefense.royalGuardEnabled()) guard = Duty.INFANTRY;
-                plan.add(guard);
-            }
-            for (int index = 0; index < Math.min(options.golemCap(), scale.golems()); index++) plan.add(Duty.GOLEM);
-        }
+        List<Duty> plan = populationPlan(site);
         boolean complete = true;
         int spawned = 0;
         for (int index = 0; index < plan.size(); index++) {
@@ -665,11 +729,79 @@ public final class SettlementService implements GolemSupport {
         return complete;
     }
 
+    private void seedCity(ServerLevel level, Site site, long now) {
+        var orders = cityPopulation.computeIfAbsent(site.id,
+                ignored -> new CityPopulation(site.city, populationPlan(site))).orders();
+        int attempts = Math.min(48, orders.size());
+        int spawned = 0;
+        while (attempts-- > 0 && spawned < SPAWNS_PER_SITE_UPDATE && !orders.isEmpty()) {
+            var order = orders.removeFirst();
+            UUID id = deterministic(site.id + ":city_founder:" + order.index());
+            if (site.units.containsKey(id)) continue;
+            BlockPos post = order.followTerrain() ? CityPopulation.surface(level, order.station()) : order.station();
+            if (active(level, post) && spawn(level, site, order.duty(), id, order.index(), now, post, order.followTerrain()) != null) {
+                spawned++;
+            } else orders.addLast(order);
+        }
+        if (orders.isEmpty()) {
+            site.populated = true;
+            site.units.values().removeIf(unit -> unit.dead() && unit.duty() != Duty.GOLEM);
+            cityPopulation.remove(site.id);
+            data.setDirty();
+        }
+    }
+
+    private static List<Duty> populationPlan(Site site) {
+        var options = KingdomOptions.current();
+        var scale = site.cityScale();
+        var profile = options.profile(scale);
+        int civilians = site.city != null ? profile.civilians() : switch (scale) {
+            case SMALL -> 18;
+            case MEDIUM -> 32;
+            case LARGE -> 64;
+        };
+        int guards = site.city != null ? profile.guards() : switch (scale) {
+            case SMALL -> 6;
+            case MEDIUM -> 12;
+            case LARGE -> 20;
+        };
+        int golems = site.city != null ? profile.golems() : switch (scale) {
+            case SMALL -> 1;
+            case MEDIUM -> 2;
+            case LARGE -> 4;
+        };
+        var result = new ArrayList<Duty>();
+        if (options.generateKing()) result.add(Duty.KING);
+        for (int index = 0; index < Math.min(options.civilianCap(), civilians); index++) {
+            Duty job = WORKERS.get(index % WORKERS.size());
+            if (job == Duty.SMITH && !options.generateBlacksmith()
+                    || !options.generateProfessionBuildings() && job != Duty.SMITH && (site.city != null || job != Duty.FARMER)) {
+                job = Duty.CIVILIAN;
+            }
+            result.add(job);
+        }
+        if (!options.generateMilitaryDistrict()) return result;
+        guards = Math.min(options.guardCap(), guards);
+        int gateStaff = site.city != null && options.generateCityWalls() ? Math.min(guards, site.city.gates().size() * 2) : 0;
+        for (int index = 0; index < guards; index++) {
+            Duty duty = index < gateStaff ? Duty.GATE_GUARD : site.city == null ? GUARDS.get(index % GUARDS.size())
+                    : GUARDS.get(1 + (index - gateStaff) % (GUARDS.size() - 1));
+            if (duty == Duty.ROYAL_GUARD && !VillageDefense.royalGuardEnabled()) duty = Duty.INFANTRY;
+            result.add(duty);
+        }
+        for (int index = 0; index < Math.min(options.golemCap(), golems); index++) result.add(Duty.GOLEM);
+        return result;
+    }
+
     private Mob spawnExtra(ServerLevel level, Site site, Duty duty, long now) {
+        return spawnExtra(level, site, duty, now, station(site, duty));
+    }
+
+    private Mob spawnExtra(ServerLevel level, Site site, Duty duty, long now, BlockPos post) {
         if (site.units.size() >= SettlementData.MAX_UNITS) throw new IllegalStateException("Settlement unit storage is full.");
         int serial = Math.addExact(site.serial, 1);
         UUID id = deterministic(site.id + ":reinforcement:" + serial);
-        Mob result = spawn(level, site, duty, id, serial, now);
+        Mob result = spawn(level, site, duty, id, serial, now, post, site.city != null && !CityPopulation.palaceDuty(duty));
         if (result == null) throw new IllegalStateException("No loaded, walkable spawn point is available.");
         site.serial = serial;
         data.setDirty();
@@ -677,7 +809,10 @@ public final class SettlementService implements GolemSupport {
     }
 
     private Mob spawn(ServerLevel level, Site site, Duty duty, UUID id, int offset, long now) {
-        BlockPos post = station(site, duty);
+        return spawn(level, site, duty, id, offset, now, station(site, duty), false);
+    }
+
+    private Mob spawn(ServerLevel level, Site site, Duty duty, UUID id, int offset, long now, BlockPos post, boolean terrain) {
         if (!loaded(level, post)) return null;
         if (level.getEntity(id) instanceof Mob existing) {
             associate(site, existing, duty, now, true);
@@ -690,11 +825,12 @@ public final class SettlementService implements GolemSupport {
         actor.setPersistenceRequired();
         if (actor instanceof Villager villager) villager.setAge(0);
         int height = duty == Duty.GOLEM ? 3 : 2;
-        boolean positioned = spawnPosition(level, actor, post, height, offset)
-                || !post.equals(site.center) && spawnPosition(level, actor, site.center, height, offset);
+        boolean positioned = spawnPosition(level, actor, post, height, offset, terrain)
+                || site.city == null && !post.equals(site.center) && spawnPosition(level, actor, site.center, height, offset, false);
         if (!positioned) return null;
         if (!loaded(level, actor.blockPosition())
-                || actor.distanceToSqr(Vec3.atBottomCenterOf(site.center)) > 44 * 44) return null;
+                || (site.city == null ? actor.distanceToSqr(Vec3.atBottomCenterOf(site.center)) > 44 * 44
+                : !site.city.contains(actor.blockPosition().getX(), actor.blockPosition().getZ(), 0))) return null;
         if (!level.addFreshEntity(actor)) return null;
         try {
             associate(site, actor, duty, now, true);
@@ -705,10 +841,11 @@ public final class SettlementService implements GolemSupport {
         }
     }
 
-    private static boolean spawnPosition(ServerLevel level, Mob actor, BlockPos post, int height, int offset) {
+    private static boolean spawnPosition(ServerLevel level, Mob actor, BlockPos post, int height, int offset, boolean terrain) {
         for (int index = 0; index < 25; index++) {
             int candidate = Math.floorMod(index + offset, 25);
             BlockPos trial = post.offset(candidate % 5 - 2, 0, candidate / 5 - 2);
+            if (terrain) trial = CityPopulation.surface(level, trial);
             if (!clear(level, trial, height)) continue;
             actor.snapTo(Vec3.atBottomCenterOf(trial));
             if (level.noCollision(actor) && level.getEntitiesOfClass(LivingEntity.class, actor.getBoundingBox(),
@@ -740,7 +877,9 @@ public final class SettlementService implements GolemSupport {
 
     private void configureVillager(Site site, Villager villager, Duty duty, boolean generated) {
         SettlementWork.profession(villager, site, duty, generated);
-        BlockPos shelter = site.adopted ? site.center : site.center.offset(-16, 0, 14);
+        BlockPos shelter = site.city != null ? CityPopulation.surface((ServerLevel) villager.level(),
+                CityPopulation.closest(site.city, CityLayout.District.RESIDENTIAL, villager.blockPosition()))
+                : site.adopted ? site.center : site.center.offset(-16, 0, 14);
         VillageDefense.Role guard = switch (duty) {
             case GATE_GUARD -> VillageDefense.Role.GATE_GUARD;
             case ROYAL_GUARD -> VillageDefense.Role.ROYAL_GUARD;
@@ -757,10 +896,19 @@ public final class SettlementService implements GolemSupport {
             default -> null;
         };
         if (guard != null) {
-            List<BlockPos> patrol = (duty == Duty.PATROL || duty == Duty.CAVALRY) && VillageDefense.patrolEnabled()
-                    ? List.of(site.center.offset(0, 0, 23), site.center.offset(21, 0, 17), site.center.offset(21, 0, -15),
-                            site.center.offset(-19, 0, -15), site.center.offset(-19, 0, 19))
-                    : List.of();
+            List<BlockPos> patrol = List.of();
+            if ((duty == Duty.PATROL || duty == Duty.CAVALRY) && VillageDefense.patrolEnabled()) {
+                if (site.city == null) {
+                    patrol = List.of(site.center.offset(0, 0, 23), site.center.offset(21, 0, 17), site.center.offset(21, 0, -15),
+                            site.center.offset(-19, 0, -15), site.center.offset(-19, 0, 19));
+                } else {
+                    BlockPos anchor = villager.blockPosition();
+                    ServerLevel level = (ServerLevel) villager.level();
+                    patrol = List.of(anchor, anchor.offset(0, 0, 8), anchor.offset(8, 0, 8), anchor.offset(8, 0, 0)).stream()
+                            .filter(post -> site.city.contains(post.getX(), post.getZ(), 0) && loaded(level, post))
+                            .map(post -> CityPopulation.surface(level, post)).filter(post -> clear(level, post, 2)).toList();
+                }
+            }
             VillageDefense.assignGuard(villager, site.id, guard, villager.blockPosition(), patrol);
             roster.commission(villager.getUUID(), switch (duty) {
                 case ARCHER, CROSSBOWMAN -> NpcRoster.Role.ARCHER;
@@ -842,18 +990,60 @@ public final class SettlementService implements GolemSupport {
             } else if (now - siege.started() >= Kingdoms.CAPTURE_TICKS) {
                 iterator.remove();
                 try {
-                    kingdoms.annex(entry.getKey(), site.id);
-                    site.occupied = true;
-                    site.successor = null;
-                    data.setDirty();
-                    player.sendSystemMessage(Component.literal("The medieval settlement has joined your realm."));
-                } catch (Kingdoms.Failure rejected) {
-                    player.sendSystemMessage(Component.literal("Cannot annex settlement: " + rejected.getMessage()));
+                    occupy(player, site, siege.acceptCivilians(), now);
+                } catch (IllegalArgumentException | IllegalStateException rejected) {
+                    player.sendSystemMessage(Component.translatable("kingdomsofmc.conquest.failed", rejected.getMessage()));
                 }
             } else {
-                entry.setValue(new Siege(siege.settlement(), siege.started(), now));
+                entry.setValue(new Siege(siege.settlement(), siege.acceptCivilians(), siege.started(), now));
             }
         }
+    }
+
+    private void occupy(ServerPlayer player, Site site, boolean acceptCivilians, long now) {
+        Realm former = kingdoms.realm(site.id).orElseThrow();
+        // The residents who already have civilian posts retain their work and family records.
+        Set<UUID> accepted = new HashSet<>();
+        if (acceptCivilians) {
+            for (Unit unit : site.units.values()) {
+                if (!unit.dead() && !unit.duty().military() && unit.duty() != Duty.GOLEM
+                        && unit.duty() != Duty.KING && former.citizens().contains(unit.id())) accepted.add(unit.id());
+            }
+        }
+        UUID winner = player.getUUID();
+        if (territories == null) {
+            kingdoms.annex(winner, site.id, accepted);
+        } else {
+            territories.annexRealmVerified(winner, site.id, () -> kingdoms.annex(winner, site.id, accepted));
+        }
+        for (var unit : List.copyOf(site.units.values())) {
+            if (unit.dead() || accepted.contains(unit.id())) continue;
+            UUID id = unit.id();
+            if (unit.duty() == Duty.GOLEM) {
+                data.links.remove(id);
+                site.units.remove(id);
+                members.remove(id, site);
+                continue;
+            }
+            roster.standDown(id);
+            site.units.put(id, new Unit(id, Duty.DISCHARGED, false, now));
+            if (player.level().getEntity(id) instanceof Villager villager) discharge(site, villager);
+        }
+        site.occupied = true;
+        site.successor = null;
+        data.setDirty();
+        player.sendSystemMessage(Component.translatable("kingdomsofmc.conquest.complete", former.name(), accepted.size()));
+    }
+
+    private void discharge(Site site, Villager villager) {
+        UUID id = villager.getUUID();
+        SettlementWork.removeMilitaryEquipment(villager);
+        VillageDefense.clearOrderedAttack(villager);
+        VillageDefense.clearAssignment(villager);
+        VillagerPresentation.setOutfit(villager, VillagerPresentation.Outfit.CIVILIAN);
+        members.remove(id, site);
+        site.units.remove(id);
+        data.setDirty();
     }
 
     private String conquestBlocker(ServerPlayer player, Site site) {
@@ -904,12 +1094,18 @@ public final class SettlementService implements GolemSupport {
             if (kingdoms.find(name).isPresent()) name = "Realm-" + owner.toString().substring(9, 23);
             kingdoms.create(owner, name);
             try {
-                kingdoms.claimAll(owner, footprint(level, site.center, site.adopted));
+                if (site.city == null) {
+                    kingdoms.claimAll(owner, footprint(level, site.center, site.adopted));
+                } else {
+                    if (territories == null) throw new IllegalStateException("Generated city territory is unavailable.");
+                    territories.claimGenerated(level, owner, name, new TerritoryBounds(site.dimension, site.city.minX(),
+                            site.city.minZ(), site.city.maxX(), site.city.maxZ(), null, null));
+                }
                 kingdoms.add(owner, Resource.FOOD, 24);
                 kingdoms.add(owner, Resource.IRON, 54);
                 kingdoms.add(owner, Resource.WOOD, 20);
                 kingdoms.add(owner, Resource.STONE, 20);
-            } catch (Kingdoms.Failure failure) {
+            } catch (RuntimeException failure) {
                 kingdoms.disband(owner);
                 throw failure;
             }
@@ -931,7 +1127,8 @@ public final class SettlementService implements GolemSupport {
 
     private Optional<Site> nearest(ServerLevel level, BlockPos position) {
         return data.sites.values().stream().filter(site -> site.dimension.equals(level.dimension().identifier()))
-                .filter(site -> site.center.distSqr(position) <= 44.0 * 44.0)
+                .filter(site -> site.city != null ? site.city.contains(position.getX(), position.getZ(), 0)
+                        : site.center.distSqr(position) <= 44.0 * 44.0)
                 .min(Comparator.comparingDouble(site -> site.center.distSqr(position)));
     }
 
@@ -940,6 +1137,8 @@ public final class SettlementService implements GolemSupport {
     }
 
     private Optional<UUID> controller(Site site) {
+        if (site.city != null && territories != null) return territories.at(site.dimension, site.center)
+                .map(territory -> territory.realmId());
         String dimension = site.dimension.toString();
         return kingdoms.territory(new Land(dimension, site.center.getX() >> 4, site.center.getZ() >> 4)).map(Realm::owner);
     }
@@ -948,7 +1147,7 @@ public final class SettlementService implements GolemSupport {
         var realm = controller(site).flatMap(kingdoms::realm);
         return new Summary(site.id, realm.map(Realm::name).orElse("Unclaimed"), site.province, site.scale,
                 site.center, throne(site), site.ruler, site.successor,
-                count(site, duty -> duty != Duty.GOLEM), count(site, Duty::military),
+                count(site, duty -> duty != Duty.GOLEM && duty != Duty.DISCHARGED), count(site, Duty::military),
                 count(site, duty -> duty == Duty.GOLEM), site.occupied);
     }
 
@@ -958,6 +1157,12 @@ public final class SettlementService implements GolemSupport {
 
     static BlockPos station(Site site, Duty duty) {
         if (site.adopted) return site.center;
+        if (site.city != null) return switch (duty) {
+            case KING, GENERAL, ROYAL_GUARD -> throne(site);
+            case SMITH, GOLEM -> CityPopulation.closest(site.city, CityLayout.District.REPAIR, site.center);
+            case GATE_GUARD -> site.city.gates().getFirst().post(site.center.getY());
+            default -> site.center;
+        };
         return switch (duty) {
             case KING -> throne(site);
             case FARMER -> site.center.offset(17, 0, 16);
@@ -967,7 +1172,7 @@ public final class SettlementService implements GolemSupport {
             case BUILDER -> site.center.offset(-5, 0, 13);
             case CARPENTER -> site.center.offset(-15, 0, -12);
             case MINER -> site.center.offset(15, 0, -11);
-            case CIVILIAN -> site.center.offset(-16, 0, 14);
+            case CIVILIAN, DISCHARGED -> site.center.offset(-16, 0, 14);
             case GATE_GUARD -> site.center.offset(0, 0, 26);
             case ROYAL_GUARD -> throne(site).offset(3, 0, 2);
             case WALL_GUARD -> site.center.offset(27, 5, 0);
@@ -985,7 +1190,13 @@ public final class SettlementService implements GolemSupport {
     }
 
     private static BlockPos throne(Site site) {
-        return site.adopted ? site.center : site.center.offset(0, 0, -14);
+        return site.city != null ? site.city.throne() : site.adopted ? site.center : site.center.offset(0, 0, -14);
+    }
+
+    private static boolean active(ServerLevel level, Site site) {
+        if (site.city == null) return active(level, site.center);
+        return level.players().stream().anyMatch(player -> player.isAlive() && !player.isSpectator()
+                && site.city.contains(player.getBlockX(), player.getBlockZ(), 48));
     }
 
     private static boolean active(ServerLevel level, BlockPos center) {
@@ -995,6 +1206,18 @@ public final class SettlementService implements GolemSupport {
 
     private static UUID siteId(ServerLevel level, BlockPos center) {
         return deterministic(level.dimension().identifier() + ":" + center.getX() + ":" + center.getY() + ":" + center.getZ());
+    }
+
+    private static boolean settlementMarker(Marker marker) {
+        return marker.entityTags().contains(MARKER) || marker.entityTags().contains(CityLayout.SECTION_TAG);
+    }
+
+    private static BlockPos markerCenter(Marker marker) {
+        if (!marker.entityTags().contains(CityLayout.SECTION_TAG)) return marker.blockPosition();
+        for (String tag : marker.entityTags()) {
+            if (tag.startsWith(CityLayout.SITE_TAG)) return CityLayout.readSiteTag(tag);
+        }
+        return null;
     }
 
     private static UUID deterministic(String key) {

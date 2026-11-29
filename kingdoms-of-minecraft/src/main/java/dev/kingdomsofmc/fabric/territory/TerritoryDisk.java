@@ -18,6 +18,9 @@ import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import java.util.zip.CRC32;
 
 import static java.nio.file.StandardCopyOption.ATOMIC_MOVE;
@@ -26,7 +29,7 @@ import static java.nio.file.StandardOpenOption.WRITE;
 
 final class TerritoryDisk {
     private static final int MAGIC = 0x4B4F4D54;
-    private static final int VERSION = 1;
+    private static final int VERSION = 2;
     private static final int HEADER_SIZE = 3 * Integer.BYTES;
     private static final int FOOTER_SIZE = Long.BYTES;
     private static final int MAX_FILE_SIZE = 8 * 1024 * 1024;
@@ -45,9 +48,25 @@ final class TerritoryDisk {
 
     private TerritoryDisk() { }
 
+    private record LegacySnapshot(List<Territory> territories, List<TerritoryMember> members, List<VisitorPermit> permits,
+                                  Map<UUID, RealmStyle> styles, Map<UUID, UUID> capitals, Map<UUID, UUID> animals,
+                                  List<TerritoryService.AuditEvent> history) {
+        TerritoryService.Snapshot upgrade() {
+            return new TerritoryService.Snapshot(territories, members, permits, styles, capitals, animals, history,
+                    List.of(), List.of());
+        }
+    }
+
     static TerritoryService.Snapshot load(Path file) throws IOException {
         try {
-            return decode(read(file));
+            byte[] bytes = read(file);
+            TerritoryService.Snapshot snapshot = decode(bytes);
+            Path original = file.toAbsolutePath().normalize();
+            Path migrationBackup = original.resolveSibling(original.getFileName() + ".pre-access.bak");
+            if (ByteBuffer.wrap(bytes).getInt(Integer.BYTES) == 1 && Files.notExists(migrationBackup)) {
+                replace(migrationBackup, bytes);
+            }
+            return snapshot;
         } catch (NoSuchFileException missing) {
             if (!Files.notExists(backupOf(file))) {
                 throw new IOException("Territorial data is missing. A previous generation exists at " + backupOf(file), missing);
@@ -129,7 +148,7 @@ final class TerritoryDisk {
         ByteBuffer input = ByteBuffer.wrap(bytes);
         if (input.getInt() != MAGIC) throw new InvalidFormatException("Unrecognized territory file.");
         int version = input.getInt();
-        if (version != VERSION) throw new IOException("Unsupported territory schema " + version + ".");
+        if (version != 1 && version != VERSION) throw new IOException("Unsupported territory schema " + version + ".");
         int length = input.getInt();
         if (length < 1 || length != bytes.length - HEADER_SIZE - FOOTER_SIZE) {
             throw new InvalidFormatException("Bad territory payload length.");
@@ -138,7 +157,9 @@ final class TerritoryDisk {
         input.get(payload);
         if (checksum(payload) != input.getLong()) throw new InvalidFormatException("Territory checksum mismatch.");
         try {
-            var snapshot = JSON.fromJson(new String(payload, StandardCharsets.UTF_8), TerritoryService.Snapshot.class);
+            String document = new String(payload, StandardCharsets.UTF_8);
+            var snapshot = version == 1 ? JSON.fromJson(document, LegacySnapshot.class).upgrade()
+                    : JSON.fromJson(document, TerritoryService.Snapshot.class);
             if (snapshot == null) throw new IllegalArgumentException("Empty territorial snapshot.");
             return snapshot;
         } catch (RuntimeException malformed) {

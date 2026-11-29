@@ -20,7 +20,7 @@ import java.util.regex.Pattern;
 /** World-scoped kingdom state, owned by the server thread. */
 public final class Kingdoms {
     public static final int MAX_REALMS = 64;
-    public static final int MAX_CITIZENS = 128;
+    public static final int MAX_CITIZENS = 512;
     public static final int MAX_CLAIMS = 64;
     public static final int MAX_RESOURCE = 1_000_000;
     public static final long CAPTURE_TICKS = 600;
@@ -346,20 +346,32 @@ public final class Kingdoms {
 
     /** Merge a defeated realm after the world adapter verifies control of its seat. */
     public Realm annex(UUID conqueror, UUID defeated) {
+        return annex(conqueror, defeated, requireRealm(defeated).citizens);
+    }
+
+    /** Validate ownership, capacity and the accepted population before any settlement side effects. */
+    public void validateAnnexation(UUID conqueror, UUID defeated, Set<UUID> acceptedCitizens) {
         RealmState winner = requireRealm(conqueror);
         RealmState loser = requireRealm(defeated);
         if (winner == loser) throw new Failure(Reason.SAME_REALM);
         if (!atWar(winner.id, loser.id)) throw new Failure(Reason.NOT_AT_WAR);
+        if (!loser.citizens.containsAll(acceptedCitizens)) throw new Failure(Reason.NPC_NOT_IN_REALM);
         if (loser.claims.size() > MAX_CLAIMS - winner.claims.size()) throw new Failure(Reason.CLAIM_LIMIT);
-        if (loser.citizens.size() > MAX_CITIZENS - winner.citizens.size()) throw new Failure(Reason.CITIZEN_LIMIT);
+        if (acceptedCitizens.size() > MAX_CITIZENS - winner.citizens.size()) throw new Failure(Reason.CITIZEN_LIMIT);
         loser.resources.forEach((resource, amount) -> {
             if (amount > MAX_RESOURCE - winner.resources.getOrDefault(resource, 0)) {
                 throw new Failure(Reason.RESOURCE_LIMIT);
             }
         });
+    }
 
+    /** Transfer land and stock once. The world adapter chooses which residents accept citizenship. */
+    public Realm annex(UUID conqueror, UUID defeated, Set<UUID> acceptedCitizens) {
+        Set<UUID> acquiredCitizens = Set.copyOf(acceptedCitizens);
+        validateAnnexation(conqueror, defeated, acquiredCitizens);
+        RealmState winner = requireRealm(conqueror);
+        RealmState loser = requireRealm(defeated);
         Set<Land> acquiredLand = Set.copyOf(loser.claims);
-        Set<UUID> acquiredCitizens = Set.copyOf(loser.citizens);
         Map<Resource, Integer> acquiredResources = Map.copyOf(loser.resources);
         disband(defeated);
         winner.claims.addAll(acquiredLand);

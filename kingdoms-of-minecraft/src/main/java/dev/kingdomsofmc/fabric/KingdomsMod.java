@@ -6,6 +6,8 @@ import dev.kingdomsofmc.fabric.badge.BadgePresentation;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads;
 import dev.kingdomsofmc.fabric.territory.TerritoryService;
 import dev.kingdomsofmc.fabric.territory.gate.GateService;
+import dev.kingdomsofmc.fabric.territory.defense.BorderDefense;
+import dev.kingdomsofmc.fabric.recruitment.RecruitmentService;
 import dev.kingdomsofmc.fabric.territory.protection.TerritoryProtection;
 import dev.kingdomsofmc.fabric.wanderer.Wanderers;
 import dev.kingdomsofmc.fabric.items.ItemRules;
@@ -52,14 +54,11 @@ public final class KingdomsMod implements ModInitializer {
         BadgePresentation.initialize();
         Wanderers.register();
         GateService.install(server -> active(server) == null ? null : active(server).gates);
-        TerritoryProtection.register(KingdomsMod::territories,
-                (level, entity, from, to, territory) -> {
-                    var gates = GateService.active(level);
-                    return gates != null && gates.gateTransit(level, entity, from, to, territory);
-                }, (level, entity, pos, territory) -> {
-                    var gates = GateService.active(level);
-                    return gates != null && gates.gateCombat(level, entity, pos, territory);
-                }, () -> Settings.current().protection());
+        BorderDefense.install(server -> active(server) == null ? null : active(server).defense);
+        TerritoryProtection.register(KingdomsMod::territories, (level, attacker, victim) -> {
+            var running = active(level.getServer());
+            if (running != null) running.defense.onAttackAttempt(level, attacker, victim);
+        }, () -> Settings.current().protection());
         Castles.registerWorldgen(() -> Settings.current().castles());
         MedievalVillageWorld.register();
         VillageDefense.register(this::trainedRole);
@@ -93,7 +92,11 @@ public final class KingdomsMod implements ModInitializer {
             if (session != null && session.server == level.getServer()) {
                 session.settlements.onLoad(entity, level);
                 session.gates.onLoad(entity, level);
-                if (entity instanceof Villager villager) session.wanderers.onLoad(villager);
+                session.defense.onLoad(entity, level);
+                if (entity instanceof Villager villager) {
+                    session.wanderers.onLoad(villager);
+                    session.campaigns.onLoad(villager);
+                }
                 if (entity instanceof LivingEntity living) session.loadBadge(living);
             }
         });
@@ -102,21 +105,24 @@ public final class KingdomsMod implements ModInitializer {
             if (session != null && session.server == level.getServer()) {
                 session.settlements.onUnload(entity, level);
                 session.gates.onUnload(entity, level);
+                session.defense.onUnload(entity, level);
                 if (entity instanceof Villager villager) session.wanderers.onUnload(villager);
                 if (entity instanceof LivingEntity living) session.unloadBadge(living);
             }
         });
         ServerEntityEvents.EQUIPMENT_CHANGE.register(UndeadEquipment::onEquipmentChange);
         ServerLivingEntityEvents.AFTER_DAMAGE.register((entity, source, baseDamage, damageTaken, blocked) -> {
-            if (!blocked && damageTaken > 0 && Settings.current().war() && session != null
+            if (!blocked && damageTaken > 0 && session != null
                     && entity.level() instanceof ServerLevel level && session.server == level.getServer()) {
-                session.settlements.onDamage(entity, source);
+                session.defense.onDamage(entity, source);
+                if (Settings.current().war()) session.settlements.onDamage(entity, source);
             }
         });
         ServerLivingEntityEvents.AFTER_DEATH.register((entity, damageSource) -> {
             if (session != null && entity.level() instanceof ServerLevel level && session.server == level.getServer()) {
                 session.settlements.onDeath(entity);
                 session.gates.onDeath(entity);
+                session.campaigns.onDeath(entity);
                 if (entity instanceof Villager villager) session.wanderers.onDeath(villager);
                 session.queueDeath(entity);
             }
@@ -128,10 +134,12 @@ public final class KingdomsMod implements ModInitializer {
             session = new Session(server);
             session.settlements.discoverLoaded();
             session.gates.discoverLoaded();
+            session.defense.discoverLoaded();
             session.wanderers.discoverLoaded();
             for (var level : server.getAllLevels()) {
                 for (var entity : level.getAllEntities()) {
                     if (entity instanceof LivingEntity living) session.loadBadge(living);
+                    if (entity instanceof Villager npc) session.campaigns.onLoad(npc);
                 }
             }
             LOGGER.info("Kingdoms of Minecraft world data loaded");
@@ -146,12 +154,7 @@ public final class KingdomsMod implements ModInitializer {
                 || villager.isBaby() || !Settings.current().army()) {
             return null;
         }
-        return session.roster.find(villager.getUUID()).map(profile -> switch (profile.role()) {
-            case GUARD -> VillageDefense.Role.GATE_GUARD;
-            case INFANTRY -> VillageDefense.Role.INFANTRY;
-            case ARCHER -> VillageDefense.Role.ARCHER;
-            default -> null;
-        }).orElse(null);
+        return session.roster.find(villager.getUUID()).map(profile -> RecruitmentService.combatRole(profile.role())).orElse(null);
     }
 
     private void stop(MinecraftServer server) {

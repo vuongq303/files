@@ -41,12 +41,15 @@ public final class MedievalVillageWorld {
 
     static final StructureType<MedievalVillageStructure> STRUCTURE_TYPE = () -> MedievalVillageStructure.CODEC;
     static final StructurePieceType PIECE_TYPE = MedievalVillagePiece::new;
+    static final StructurePieceType CITY_PIECE_TYPE = MedievalCityPiece::new;
 
     private MedievalVillageWorld() {}
 
     public static void register() {
         Registry.register(BuiltInRegistries.STRUCTURE_TYPE, id("medieval_village"), STRUCTURE_TYPE);
         Registry.register(BuiltInRegistries.STRUCTURE_PIECE, id("medieval_district"), PIECE_TYPE);
+        Registry.register(BuiltInRegistries.STRUCTURE_PIECE, id("medieval_city_section"), CITY_PIECE_TYPE);
+        Registry.register(BuiltInRegistries.STRUCTURE_PLACEMENT, id("medieval_city"), MedievalCityPlacement.CODEC);
     }
 
     public static Set<String> provinces() {

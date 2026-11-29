@@ -22,17 +22,13 @@ import net.minecraft.util.StringRepresentable;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
-import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.memory.WalkTarget;
-import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.npc.villager.VillagerProfession;
 import net.minecraft.world.entity.npc.villager.VillagerType;
 import net.minecraft.world.entity.schedule.Activity;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.SwingAnimation;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
@@ -173,21 +169,6 @@ public final class Wanderers {
         }
     }
 
-    public enum Offer {
-        FOOD(Items.BREAD, 8), EMERALD(Items.EMERALD, 2), GOLD(Items.GOLD_INGOT, 4);
-
-        private final Item payment;
-        private final int amount;
-
-        Offer(Item payment, int amount) {
-            this.payment = payment;
-            this.amount = amount;
-        }
-
-        public Item payment() { return payment; }
-        public int amount() { return amount; }
-    }
-
     public record Order(Optional<UUID> follower, Optional<GlobalPos> base) {
         private static final Codec<Order> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 UUIDUtil.CODEC.optionalFieldOf("follow_player").forGetter(Order::follower),
@@ -276,45 +257,26 @@ public final class Wanderers {
         }
     }
 
-    /** Returns an actionable validation message, or an empty string when this payment can hire. */
-    public String recruitmentIssue(ServerPlayer player, Villager villager, Offer offer) {
-        if (!enabled.getAsBoolean()) return "Wanderer recruitment is disabled.";
-        if (!reachable(player, villager) || !isWanderer(villager) || villager.isBaby()) {
-            return "Approach a living adult wanderer to offer recruitment.";
-        }
-        if (kingdoms.citizenOwner(villager.getUUID()).isPresent()) return "This wanderer already joined a kingdom.";
-        UUID owner = access.employer(player);
-        var realm = owner == null ? null : kingdoms.realm(owner).orElse(null);
-        if (realm == null) return "An authorized kingdom recruiter is required.";
-        if (realm.citizens().size() >= Kingdoms.MAX_CITIZENS) return "The kingdom population is full.";
-        if (villager.getHealth() < villager.getMaxHealth() * 0.35F || !safe(villager)) {
-            return "Heal the wanderer and move away from nearby monsters first.";
-        }
-        return inventoryCount(player, offer) < offer.amount() ? "Carry the required payment in your inventory." : "";
+    public static boolean isWorkplace(ServerLevel level, PastJob job, GlobalPos station) {
+        return station.dimension().equals(level.dimension()) && loaded(level, station.pos())
+                && WandererWork.suitable(level, new WorkAssignment(job, station, Optional.empty()));
     }
 
-    public void recruit(ServerPlayer player, Villager villager, Offer offer) {
-        String issue = recruitmentIssue(player, villager, offer);
-        if (!issue.isEmpty()) throw new IllegalStateException(issue);
-        UUID owner = access.employer(player);
-        UUID npc = villager.getUUID();
-        boolean newProfile = roster.find(npc).isEmpty();
-        roster.advance(server.overworld().getGameTime());
-        kingdoms.recruit(owner, npc);
-        try {
-            roster.register(npc, null, true);
-        } catch (IllegalArgumentException | IllegalStateException failure) {
-            if (newProfile) roster.remove(npc);
-            kingdoms.release(owner, npc);
-            throw failure;
+    /** Called after an authorized recruitment transaction has enrolled this exact entity UUID. */
+    public void receiveRecruit(Villager villager, GlobalPos arrival, PastJob job, GlobalPos station, GlobalPos destination) {
+        clearOrder(villager);
+        clearProfession(villager);
+        if (isWanderer(villager)) {
+            VillagerPresentation.setOutfit(villager, VillagerPresentation.Outfit.CIVILIAN);
+            if (villager.getVillagerData().profession().is(VillagerProfession.NITWIT)) {
+                villager.setVillagerData(villager.getVillagerData().withProfession(villager.level().registryAccess(), VillagerProfession.NONE));
+            }
         }
-        pay(player, offer);
+        if (job != null) {
+            attachments(villager).setAttached(JOB, new WorkAssignment(job, station, Optional.ofNullable(destination)));
+        }
+        attachments(villager).setAttached(ORDER, new Order(Optional.empty(), Optional.of(arrival)));
         track(villager);
-        VillagerPresentation.setOutfit(villager, VillagerPresentation.Outfit.CIVILIAN);
-        if (villager.getVillagerData().profession().is(VillagerProfession.NITWIT)) {
-            villager.setVillagerData(villager.getVillagerData().withProfession(villager.level().registryAccess(), VillagerProfession.NONE));
-        }
-        attachments(villager).setAttached(ORDER, new Order(Optional.of(player.getUUID()), Optional.empty()));
     }
 
     public void setFollowing(ServerPlayer player, Villager villager, boolean following) {
@@ -475,7 +437,8 @@ public final class Wanderers {
             return;
         }
         var profile = roster.find(villager.getUUID()).orElse(null);
-        if (profile == null || profile.role().military() || profile.training() != null) {
+        if (profile == null || profile.role().military()
+                || profile.training() != null && (order == null || order.base().isEmpty())) {
             clearOrder(villager);
             clearProfession(villager);
             untrackIdle(villager);
@@ -502,7 +465,7 @@ public final class Wanderers {
         } else if (order.base().isPresent()) {
             GlobalPos base = order.base().orElseThrow();
             if (!base.dimension().equals(level.dimension())
-                    || !(access.registeredBase(owner, base) || ownsChunk(owner, level, base.pos()))) {
+                    || !(access.registeredBase(owner, base) || ownsWorksite(owner, level, base.pos()))) {
                 clearOrder(villager);
             } else if (villager.distanceToSqr(Vec3.atBottomCenterOf(base.pos())) <= 9) {
                 clearOrder(villager);
@@ -617,11 +580,6 @@ public final class Wanderers {
                 && villager.distanceToSqr(player) <= HIRE_RANGE * HIRE_RANGE && player.hasLineOfSight(villager);
     }
 
-    private static boolean safe(Villager villager) {
-        return villager.level().getEntitiesOfClass(Mob.class,
-                villager.getBoundingBox().inflate(8), hostile -> hostile.isAlive() && hostile instanceof Enemy).isEmpty();
-    }
-
     private boolean ownsChunk(UUID owner, ServerLevel level, BlockPos pos) {
         return kingdoms.territory(land(level, pos)).filter(realm -> owner.equals(realm.owner())).isPresent();
     }
@@ -632,26 +590,6 @@ public final class Wanderers {
 
     private static boolean loaded(ServerLevel level, BlockPos pos) {
         return level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4) != null;
-    }
-
-    private static int inventoryCount(ServerPlayer player, Offer offer) {
-        var inventory = player.getInventory();
-        int count = 0;
-        for (int slot = 0; slot < inventory.getContainerSize() && count < offer.amount(); slot++) {
-            var stack = inventory.getItem(slot);
-            if (stack.is(offer.payment())) count += stack.getCount();
-        }
-        return count;
-    }
-
-    private static void pay(ServerPlayer player, Offer offer) {
-        var inventory = player.getInventory();
-        int remaining = offer.amount();
-        for (int slot = 0; slot < inventory.getContainerSize() && remaining > 0; slot++) {
-            var stack = inventory.getItem(slot);
-            if (stack.is(offer.payment())) remaining -= inventory.removeItem(slot, remaining).getCount();
-        }
-        inventory.setChanged();
     }
 
     private static Identifier id(String path) {

@@ -1,0 +1,15 @@
+SHA-256 77f100ab9031a6676c57148226bfd9882b700ef58fa5eaffe89116b530d0f3f4
+
+Run 1 · exit 0
+[12:14:26] [main/INFO]: Loading Minecraft 26.3 with Fabric Loader 0.20.1
+	- kingdomsofmc 2.3.0
+[12:15:57] [Server thread/INFO]: Done (13.217s)! For help, type "help"
+[12:16:00] [Server thread/INFO]: Kingdoms of Minecraft world data loaded
+[12:16:01] [Server thread/INFO]: System chat: Saved the game
+
+Run 2 · exit 0
+[12:16:24] [main/INFO]: Loading Minecraft 26.3 with Fabric Loader 0.20.1
+	- kingdomsofmc 2.3.0
+[12:17:59] [Server thread/INFO]: Done (1.870s)! For help, type "help"
+[12:17:59] [Server thread/INFO]: Kingdoms of Minecraft world data loaded
+[12:17:59] [Server thread/INFO]: System chat: Saved the game

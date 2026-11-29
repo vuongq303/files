@@ -64,10 +64,10 @@ public record GateShape(BlockPos base, boolean alongX, int width, int height) {
         return AABB.encapsulatingFullBlocks(base, end());
     }
 
-    boolean inLane(BlockPos pos, Direction outward, int approach) {
+    boolean onApproach(BlockPos pos, Direction outward, int distance) {
         int offset = signedOffset(pos, outward);
         return floorContains(pos) && pos.getY() >= base.getY() && pos.getY() < base.getY() + height
-                && offset >= -2 && offset <= approach;
+                && offset >= 1 && offset <= distance;
     }
 
     int signedOffset(BlockPos pos, Direction outward) {

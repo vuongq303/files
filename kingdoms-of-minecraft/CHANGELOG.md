@@ -1,5 +1,15 @@
 # Nhật ký thay đổi
 
+## 2.3.0 cho Fabric 26.3
+
+- Thành phố tự sinh có ba hồ sơ quy mô từ 256 đến 512 block. Khu cư trú, nghề, nông nghiệp, quân sự và cổng được chia theo khu và sinh theo chunk.
+- Bỏ toàn bộ cơ chế chặn hay đẩy lùi qua ranh giới. Đoạn tường, vị trí canh gác và cổng vật lý làm điểm tham chiếu cho AI phòng thủ.
+- Thêm danh mục quản lý quyền ra vào với thời hạn, ủy quyền và lưu lịch sử. Giấy phép cũ được dùng để nhận diện trực tiếp.
+- Thêm tuyển mộ và huấn luyện dùng Emerald tại điểm tiếp nhận thật. Khay thanh toán hoàn lại Emerald chưa dùng.
+- Tổ chức lại Que Chỉ Huy thành chín nhóm và tải bản dịch theo ngôn ngữ Minecraft của từng client.
+- Chiếm đóng dựa trên điểm kiểm soát, trạng thái quân phòng thủ và thời gian giữ. Thêm liên minh hai phía, tiếp nhận dân thường và giải ngũ quân bại trận.
+- Giữ nguyên các thành đã lưu. Thêm sao lưu chuyển đổi dữ liệu quyền và chứng thực dữ liệu nâng cấp.
+
 ## 2.2.0 cho Fabric 26.3
 
 - Thêm Que Chỉ Huy, bảng quản lý, giao diện theo đối tượng và vòng lệnh nhanh. Các thao tác chơi được chuyển sang giao diện. Bộ lệnh `/kingdom` còn các thao tác quản trị và chẩn đoán.

@@ -1,6 +1,8 @@
 package dev.kingdomsofmc.fabric.client.management;
 
+import dev.kingdomsofmc.fabric.management.net.ManagementPayloads;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Page;
+import java.util.Locale;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
@@ -22,30 +24,12 @@ final class ManagementTheme {
 
     private ManagementTheme() {}
 
-    static String pageName(Page page, boolean vi) {
-        return switch (page) {
-            case OVERVIEW -> language(vi, "Overview", "Tổng quan");
-            case FOUNDING -> language(vi, "Founding", "Thành lập");
-            case TERRITORY -> language(vi, "Territory", "Lãnh thổ");
-            case MAP -> language(vi, "Map", "Bản đồ");
-            case POPULATION -> language(vi, "Population", "Dân số");
-            case WANDERERS -> language(vi, "Wanderers", "Dân lang thang");
-            case PROFESSIONS -> language(vi, "Professions", "Nghề nghiệp");
-            case MILITARY -> language(vi, "Army", "Quân đội");
-            case GUARDS -> language(vi, "Guards", "Lính gác");
-            case RANKS -> language(vi, "Ranks and badges", "Cấp bậc, huy hiệu");
-            case GATES -> language(vi, "Gates", "Cổng thành");
-            case BUILDINGS -> language(vi, "Buildings", "Công trình");
-            case ECONOMY -> language(vi, "Economy", "Kinh tế");
-            case RESOURCES -> language(vi, "Resources", "Tài nguyên");
-            case GOLEMS -> language(vi, "Iron Golems", "Golem sắt");
-            case DIPLOMACY -> language(vi, "Diplomacy", "Ngoại giao");
-            case WAR -> language(vi, "War", "Chiến tranh");
-            case JOURNAL -> language(vi, "Activity journal", "Nhật ký hoạt động");
-            case SETTINGS -> language(vi, "Settings", "Cài đặt");
-            case CONTEXT -> language(vi, "Inspect", "Kiểm tra");
-            case QUICK -> language(vi, "Quick orders", "Lệnh nhanh");
-        };
+    static Component pageName(Page page) {
+        return ManagementPayloads.text("page." + page.name().toLowerCase(Locale.ROOT));
+    }
+
+    static String tr(String key, Object... values) {
+        return ManagementPayloads.text("ui." + key, values).getString();
     }
 
     static String pageIcon(Page page) {
@@ -55,12 +39,12 @@ final class ManagementTheme {
             case TERRITORY -> "minecraft:oak_fence";
             case MAP -> "minecraft:filled_map";
             case POPULATION, CONTEXT -> "minecraft:name_tag";
-            case WANDERERS -> "minecraft:leather_boots";
+            case WANDERERS, RECRUITMENT -> "minecraft:leather_boots";
             case PROFESSIONS -> "minecraft:smithing_table";
             case MILITARY, WAR -> "minecraft:iron_sword";
-            case GUARDS, DIPLOMACY -> "minecraft:shield";
+            case GUARDS, DIPLOMACY, DEFENSE -> "minecraft:shield";
             case RANKS -> "minecraft:diamond";
-            case GATES -> "minecraft:iron_door";
+            case GATES, ACCESS -> "minecraft:iron_door";
             case BUILDINGS -> "minecraft:stone_bricks";
             case ECONOMY -> "minecraft:emerald";
             case RESOURCES -> "minecraft:chest";
@@ -68,10 +52,6 @@ final class ManagementTheme {
             case JOURNAL -> "minecraft:writable_book";
             case SETTINGS -> "minecraft:comparator";
         };
-    }
-
-    static String language(boolean vi, String english, String vietnamese) {
-        return vi ? vietnamese : english;
     }
 
     static ItemStack icon(String id) {

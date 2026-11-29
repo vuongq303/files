@@ -4,7 +4,6 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.kingdomsofmc.fabric.military.VillageDefense;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.StringRepresentable;
@@ -36,30 +35,20 @@ final class GateData extends SavedData {
         for (Entry gate : gates) this.gates.put(gate.id, gate);
     }
 
-    record Lane(UUID attacker, UUID defender, UUID territory, Direction outward, int approach, long expires) {
-        private static final Codec<Lane> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-                UUIDUtil.CODEC.fieldOf("attacker").forGetter(Lane::attacker),
-                UUIDUtil.CODEC.fieldOf("defender").forGetter(Lane::defender),
-                UUIDUtil.CODEC.fieldOf("territory").forGetter(Lane::territory),
-                Direction.CODEC.fieldOf("outward").forGetter(Lane::outward),
-                Codec.intRange(1, GateShape.MAX_APPROACH).fieldOf("approach").forGetter(Lane::approach),
-                Codec.LONG.fieldOf("expires").forGetter(Lane::expires)
-        ).apply(instance, Lane::new));
+    record Breach(UUID attacker, UUID defender, UUID territory, long expires) {
+        private static final Codec<Breach> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                UUIDUtil.CODEC.fieldOf("attacker").forGetter(Breach::attacker),
+                UUIDUtil.CODEC.fieldOf("defender").forGetter(Breach::defender),
+                UUIDUtil.CODEC.fieldOf("territory").forGetter(Breach::territory),
+                Codec.LONG.fieldOf("expires").forGetter(Breach::expires)
+        ).apply(instance, Breach::new));
     }
 
     record Staff(UUID id, BlockPos post, Optional<VillageDefense.Assignment> previous) {
-        private static final Codec<VillageDefense.Assignment> PRIOR_DUTY = RecordCodecBuilder.create(instance -> instance.group(
-                UUIDUtil.CODEC.fieldOf("settlement").forGetter(VillageDefense.Assignment::settlement),
-                StringRepresentable.fromEnum(VillageDefense.Role::values).fieldOf("role")
-                        .forGetter(VillageDefense.Assignment::role),
-                BlockPos.CODEC.fieldOf("station").forGetter(VillageDefense.Assignment::station),
-                BlockPos.CODEC.listOf(0, 12).fieldOf("patrol").forGetter(VillageDefense.Assignment::patrol)
-        ).apply(instance, VillageDefense.Assignment::new));
-
         private static final Codec<Staff> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 UUIDUtil.CODEC.fieldOf("id").forGetter(Staff::id),
                 BlockPos.CODEC.fieldOf("post").forGetter(Staff::post),
-                PRIOR_DUTY.optionalFieldOf("previous_duty").forGetter(Staff::previous)
+                VillageDefense.Assignment.CODEC.optionalFieldOf("previous_duty").forGetter(Staff::previous)
         ).apply(instance, Staff::new));
     }
 
@@ -73,7 +62,8 @@ final class GateData extends SavedData {
                 StringRepresentable.fromEnum(GateService.Mode::values).fieldOf("mode").forGetter(gate -> gate.mode),
                 Staff.CODEC.listOf(0, 8).fieldOf("staff").forGetter(gate -> List.copyOf(gate.staff)),
                 Codec.intRange(0, 8).optionalFieldOf("initial_staff", 0).forGetter(gate -> gate.initialStaff),
-                Lane.CODEC.optionalFieldOf("siege_lane").forGetter(gate -> Optional.ofNullable(gate.lane))
+                // Prior saves include approach coordinates, which are no longer needed once the row is open.
+                Breach.CODEC.optionalFieldOf("siege_lane").forGetter(gate -> Optional.ofNullable(gate.breach))
         ).apply(instance, Entry::new));
 
         final UUID id;
@@ -84,14 +74,14 @@ final class GateData extends SavedData {
         final List<Staff> staff;
         GateService.Mode mode;
         int initialStaff;
-        Lane lane;
+        Breach breach;
 
         Entry(UUID id, String name, Identifier dimension, GateShape shape, Optional<UUID> naturalSite) {
             this(id, name, dimension, shape, naturalSite, GateService.Mode.CLOSED, List.of(), 0, Optional.empty());
         }
 
         private Entry(UUID id, String name, Identifier dimension, GateShape shape, Optional<UUID> naturalSite,
-                      GateService.Mode mode, List<Staff> staff, int initialStaff, Optional<Lane> lane) {
+                      GateService.Mode mode, List<Staff> staff, int initialStaff, Optional<Breach> breach) {
             this.id = id;
             this.name = name;
             this.dimension = dimension;
@@ -100,7 +90,7 @@ final class GateData extends SavedData {
             this.mode = mode;
             this.staff = new ArrayList<>(staff);
             this.initialStaff = initialStaff;
-            this.lane = lane.orElse(null);
+            this.breach = breach.orElse(null);
         }
     }
 }

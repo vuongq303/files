@@ -1,5 +1,35 @@
 # Báo cáo kiểm thử
 
+
+## Fabric 2.3.0 cho Minecraft Java 26.3
+
+**39/39 GameTest đạt** trên Minecraft Java 26.3 và Fabric Loader 0.20.0, chạy bằng launcher Fabric độc lập. Đối chiếu đúng SHA-256 `77f100ab9031a6676c57148226bfd9882b700ef58fa5eaffe89116b530d0f3f4`. Mã kiểm thử được nạp riêng bên cạnh JAR phát hành. [XML GameTest](docs/test-reports/2.3.0/packaged-gametest.xml)
+
+Dedicated Server 0.20.1 báo `Done` ở cả lượt tạo thế giới và lượt mở lại. Hai tiến trình nhận diện mod 2.3.0, tải dữ liệu, lưu thế giới và thoát mã 0. [Log Dedicated Server](docs/test-reports/2.3.0/dedicated-runtime.txt)
+
+Hai Fabric Client cùng dùng đúng JAR, kết nối đồng thời một Dedicated Server thử qua localhost. Một client chọn `en_us`, một client chọn `vi_vn`. Cùng dữ liệu khách hiển thị `Independent · Visitor` và `Độc lập · Khách` theo từng client, kể cả lý do khóa do server gửi. Đã mở trang Tuyển mộ và kiểm tra 22 loại NPC, bốn trang, giá và số Emerald hiện có. Trang chi tiết Nông dân hiển thị giá 8 Emerald, nơi làm việc cần thiết và lý do khóa. Trang phòng thủ hiển thị tầm 10 block và điều kiện để chỉ định lính. Phép thử bằng Minecraft API xác nhận `ja_jp`, dự phòng tiếng Anh và giữ nguyên tên người chơi nhập khi đi qua gói tin. [Client tiếng Anh](docs/test-reports/2.3.0/en-overview.png) · [Client tiếng Việt](docs/test-reports/2.3.0/vi-overview.png) · [Tuyển mộ](docs/test-reports/2.3.0/vi-recruitment.png) · [Nông dân](docs/test-reports/2.3.0/vi-farmer.png) · [Phòng thủ](docs/test-reports/2.3.0/en-defense.png) · [Bản địa hóa](docs/test-reports/2.3.0/locale-and-wire.txt)
+
+Đã thành lập TestRealm qua kết nối này bằng hai lần chọn khối. Màn hình xác nhận ghi diện tích 56 block². Sau khi server xử lý, người sáng lập có Ruby và vương quốc có một khu lãnh thổ. Trong cùng vùng, người sáng lập chọn hai đầu dãy gạch đá `(41,-60,41)` và `(46,-60,41)`, xem lại và đăng ký `TestWall`. Trang phòng thủ tải lại có đoạn tường vừa tạo. Tệp `border_defense.dat` vẫn chứa đoạn tường sau khi server dừng sạch. Nhân vật khách ở Survival đi bộ qua ranh giới chưa có tường tại X 40. Server ghi vị trí X đổi từ 38,50 lên 43,89 với Z giữ ở 44,50. [Xem lại lãnh thổ](docs/test-reports/2.3.0/en-founding-review.png) · [Sau khi thành lập](docs/test-reports/2.3.0/en-founded.png) · [Xem lại tường](docs/test-reports/2.3.0/en-wall-review.png) · [Tường đã đăng ký](docs/test-reports/2.3.0/en-wall-registered.png) · [Log hai client](docs/test-reports/2.3.0/dual-client-loopback.txt)
+
+Nâng cấp bản sao save 2.2.0 và mở lại bằng tiến trình Fabric mới đều đạt, mỗi lượt 1/1 ca. Đã đối chiếu UUID, kho, lãnh thổ, cư dân, huy hiệu và bản sao nguyên byte của file lãnh thổ trước chuyển đổi. [Báo cáo nâng cấp dữ liệu](MIGRATION_REPORT.md)
+
+| Hạng mục | Phạm vi |
+|---|---|
+| Biên giới và tài sản | Đi bộ, bay, qua hầm, cưỡi, dịch chuyển và dùng ngọc Ender. Thu hồi quyền giữ nguyên vị trí. Đá và đất tự nhiên sâu có thể đào. Kho và khối công trình vẫn được kiểm tra quyền, đạn bay qua ranh giới và chỉ bị kiểm tra khi va chạm. |
+| Phòng thủ | Đăng ký tường và khoảng cách cả hai bên. Một lính truy đuổi người xâm nhập qua cổng thật, ngừng đánh sau khi cấp quyền, tiếp tục khi thu hồi. Ca thử kiểm tra cả Zombie và Skeleton, không đánh đồng minh, động vật vô hại hoặc NPC trung lập. |
+| Quyền và cổng | Cấp và thu hồi từ hành động Quản lý quyền ra vào, quyền cũ có hiệu lực trực tiếp. Cổng đóng dùng va chạm Minecraft. Chiếm cổng mở vật lý cho mọi thực thể, hòa giải và hết hạn đóng lại. |
+| Chiến tranh và chủ quyền | Liên minh cần hai phía. Một lần nhấp chưa thể chiếm thủ đô và thiếu lính không thể bắt đầu. Giữ điểm đủ thời gian chuyển vùng có cùng UUID, sắt được chuyển một lần, dân thường đủ điều kiện gia nhập và quân đối phương được giải ngũ. |
+| Tuyển mộ | Khay Emerald, thiếu tiền, hoàn tiền khi hủy, lấy đúng giá, giữ UUID và chặn yêu cầu lặp. Ca thử xét giới hạn dân số, điểm nhận quân, trừ tài nguyên huấn luyện, lính nỏ và công dân được huấn luyện. |
+| Thành tự sinh | Kiểm tra sơ đồ các khu, khoảng cách điểm sinh, ghép khoảnh và giới hạn tham chiếu chunk ở bề rộng 192 đến 640 block. Chạy terrain thật cho hồ sơ Large trên seed 42. [Báo cáo hiệu năng](PERFORMANCE_REPORT.md) · [Tường và cổng tự sinh đã lưu](docs/test-reports/2.3.0/native-city-border.txt) |
+| Hồi quy | Que Chỉ Huy và xác thực yêu cầu, mô hình dân làng và tên cũ, vũ khí và giáp xác sống, enchantment, Mending, ba kỹ năng Iron Golem, kho sắt sửa golem, chiếm lâu đài và kế vị khu định cư. |
+
+### Phần còn lại
+
+- Chưa có lựa chọn lập vương quốc phụ thuộc, bổ nhiệm người cai trị mới sau chiếm đóng hoặc quản lý tù binh. Hai chế độ hiện có là tiếp nhận vùng cùng dân thường đủ điều kiện và tiếp nhận vùng dưới dạng căn cứ. Quân bại trận được giải ngũ.
+- Cả 13 tệp ngôn ngữ có 604 khóa. Tiếng Anh và tiếng Việt phủ bộ khóa này. Mỗi ngôn ngữ còn lại có 413 bản dịch và 191 giá trị dự phòng tiếng Anh, chủ yếu ở chỉ dẫn và thông báo mở rộng. Thông báo gốc của một số thao tác cũ vẫn trả nguyên văn. Tên người chơi và tên vương quốc do người chơi đặt được giữ nguyên.
+- Chưa chơi thử bằng chuột từng nút và từng nghề. Thử đồ họa, thử server và ca GameTest bao phủ các luồng được ghi trong báo cáo này.
+- Chưa đo TPS khi toàn bộ quân và dân của một thành lớn đều hoạt động. Chưa thử xác thực Microsoft qua Internet, Windows hoặc tương thích cùng các mod khác.
+
 ## Fabric 2.2.0 cho Minecraft Java 26.3
 
 Các lượt kiểm thử sản phẩm đối chiếu SHA-256 `192d1288aff796e786f13d6dcf25b6beb994d45b8030835177bc3a8897242575`. Môi trường dùng Java 25 và Fabric API 0.167.0+26.3. [Báo cáo build](BUILD_REPORT.md)

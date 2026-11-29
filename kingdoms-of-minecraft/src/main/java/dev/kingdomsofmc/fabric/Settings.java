@@ -10,6 +10,8 @@ import dev.kingdomsofmc.fabric.military.VillageDefense;
 import dev.kingdomsofmc.fabric.undead.UndeadEquipment;
 import dev.kingdomsofmc.fabric.villager.VillagerPresentation;
 import dev.kingdomsofmc.fabric.territory.TerritoryService;
+import dev.kingdomsofmc.fabric.territory.defense.BorderDefense;
+import dev.kingdomsofmc.fabric.recruitment.RecruitmentService;
 import dev.kingdomsofmc.fabric.territory.gate.GateOptions;
 import dev.kingdomsofmc.fabric.territory.protection.TerritoryProtection;
 
@@ -17,13 +19,14 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.EnumMap;
 import java.util.Locale;
 
 record Settings(boolean work, boolean families, boolean army, boolean recruitment,
                 boolean castles, boolean capture, boolean diplomacy, boolean war,
                 int trainingTicks, int activeSoldiers, GolemOptions golems,
                 TerritoryService.Limits territoryLimits, GateOptions gates, TerritoryProtection.Options protection,
-                JsonObject values) {
+                BorderDefense.Options defense, RecruitmentService.Options recruiting, JsonObject values) {
     private static Settings current = parse(new JsonObject());
 
     static Settings current() {
@@ -55,22 +58,28 @@ record Settings(boolean work, boolean families, boolean army, boolean recruitmen
         var area = group(root, "territory");
         var gates = group(root, "gates");
         var protection = group(root, "borderProtection");
+        var defense = group(root, "borderDefense");
+        int training = integer(villagers, "trainingTicks", 600, 20, 72_000);
         return new Settings(
                 bool(kingdom, "enableAutomaticConstruction", true), bool(villagers, "enableFamily", true),
                 bool(villagers, "enableMilitary", true), bool(villagers, "enableRecruitment", true),
                 bool(kingdom, "enableCastles", true), bool(kingdom, "enableTerritoryCapture", true),
                 bool(kingdom, "enableDiplomacy", true), bool(kingdom, "enableWar", true),
-                integer(villagers, "trainingTicks", 600, 20, 72_000),
-                integer(villagers, "activeSoldiersPerRealm", 8, 1, 24),
+                training,
+                integer(villagers, "activeSoldiersPerRealm", 16, 1, 64),
                 GolemOptions.fromJson(group(root, "ironGolem")),
                 new TerritoryService.Limits(integer(area, "maxTerritoriesPerRealm", 24, 1, 64),
-                        integer(area, "maxSideLength", 256, 16, 512), integer(area, "maxTotalArea", 262_144, 256, 1_048_576)),
+                        integer(area, "maxSideLength", 512, 16, 1024), integer(area, "maxTotalArea", 1_048_576, 256, 4_194_304)),
                 new GateOptions(integer(gates, "guardsPerGate", 2, 2, 8), integer(gates, "captureSeconds", 25, 5, 300),
                         integer(gates, "accessSeconds", 90, 10, 600), integer(gates, "threatRadius", 12, 4, 24),
                         bool(gates, "closeWhenThreatened", true)),
-                new TerritoryProtection.Options(bool(protection, "players", true), bool(protection, "hostileMobs", true),
-                        bool(protection, "neutralMobs", true), bool(protection, "unregisteredAnimals", true),
-                        bool(protection, "preventNaturalHostileSpawns", true), bool(protection, "protectAssets", true)), root);
+                new TerritoryProtection.Options(bool(protection, "preventNaturalHostileSpawns", true),
+                        bool(protection, "protectAssets", true)),
+                new BorderDefense.Options(integer(defense, "detectionRange", 10, 2, 32),
+                        integer(defense, "chaseRange", 32, 12, 64)),
+                RecruitmentService.Options.fromJson(group(root, "recruitment"),
+                        bool(villagers, "enableRecruitment", true), bool(villagers, "enableMilitary", true),
+                        bool(kingdom, "enableAutomaticConstruction", true), training), root);
     }
 
     void configureGameplay() {
@@ -86,9 +95,9 @@ record Settings(boolean work, boolean families, boolean army, boolean recruitmen
                 bool(world, "generateBlacksmith", true), bool(world, "generateMilitaryDistrict", true),
                 bool(world, "biomeSpecificArchitecture", true),
                 choice(world, "scale", defaultsWorld.scale()),
-                integer(world, "civilianCap", defaultsWorld.civilianCap(), 0, 96),
-                integer(world, "guardCap", defaultsWorld.guardCap(), 0, 26),
-                integer(world, "golemCap", defaultsWorld.golemCap(), 0, 6)));
+                integer(world, "civilianCap", defaultsWorld.civilianCap(), 0, 200),
+                integer(world, "guardCap", defaultsWorld.guardCap(), 0, 100),
+                integer(world, "golemCap", defaultsWorld.golemCap(), 0, 15), profiles(world)));
         var military = group(values, "military");
         VillageDefense.configure(new VillageDefense.Options(
                 choice(military, "minimumArmorTier", VillageDefense.ArmorTier.DIAMOND),
@@ -151,6 +160,17 @@ record Settings(boolean work, boolean families, boolean army, boolean recruitmen
         world.addProperty("civilianCap", options.civilianCap());
         world.addProperty("guardCap", options.guardCap());
         world.addProperty("golemCap", options.golemCap());
+        var populations = new JsonObject();
+        for (var scale : KingdomOptions.Scale.values()) {
+            var profile = scale.defaults();
+            var values = new JsonObject();
+            values.addProperty("width", profile.width());
+            values.addProperty("civilians", profile.civilians());
+            values.addProperty("guards", profile.guards());
+            values.addProperty("golems", profile.golems());
+            populations.add(scale.name().toLowerCase(Locale.ROOT), values);
+        }
+        world.add("profiles", populations);
         root.add("kingdom", world);
         var military = flags("forceFullArmor", true, "forceMaxEnchantments", true, "civilianArmor", false,
                 "royalGuardEnabled", true, "patrolEnabled", true);
@@ -159,8 +179,8 @@ record Settings(boolean work, boolean families, boolean army, boolean recruitmen
         root.add("ironGolem", GolemOptions.defaultsJson());
         var area = new JsonObject();
         area.addProperty("maxTerritoriesPerRealm", 24);
-        area.addProperty("maxSideLength", 256);
-        area.addProperty("maxTotalArea", 262_144);
+        area.addProperty("maxSideLength", 512);
+        area.addProperty("maxTotalArea", 1_048_576);
         root.add("territory", area);
         var gates = flags("closeWhenThreatened", true);
         gates.addProperty("guardsPerGate", 2);
@@ -168,9 +188,27 @@ record Settings(boolean work, boolean families, boolean army, boolean recruitmen
         gates.addProperty("accessSeconds", 90);
         gates.addProperty("threatRadius", 12);
         root.add("gates", gates);
-        root.add("borderProtection", flags("players", true, "hostileMobs", true, "neutralMobs", true,
-                "unregisteredAnimals", true, "preventNaturalHostileSpawns", true, "protectAssets", true));
+        root.add("borderProtection", flags("preventNaturalHostileSpawns", true, "protectAssets", true));
+        var defense = new JsonObject();
+        defense.addProperty("detectionRange", 10);
+        defense.addProperty("chaseRange", 32);
+        root.add("borderDefense", defense);
+        root.add("recruitment", RecruitmentService.Options.defaultsJson());
         return root;
+    }
+
+    private static EnumMap<KingdomOptions.Scale, KingdomOptions.Profile> profiles(JsonObject world) {
+        var profiles = new EnumMap<KingdomOptions.Scale, KingdomOptions.Profile>(KingdomOptions.Scale.class);
+        var profilesJson = group(world, "profiles");
+        for (var scale : KingdomOptions.Scale.values()) {
+            var fallback = scale.defaults();
+            var configured = group(profilesJson, scale.name().toLowerCase(Locale.ROOT));
+            profiles.put(scale, new KingdomOptions.Profile(integer(configured, "width", fallback.width(), 192, 640),
+                    integer(configured, "civilians", fallback.civilians(), 0, 200),
+                    integer(configured, "guards", fallback.guards(), 0, 100),
+                    integer(configured, "golems", fallback.golems(), 0, 15)));
+        }
+        return profiles;
     }
 
     private static <T extends Enum<T>> T choice(JsonObject group, String key, T fallback) {

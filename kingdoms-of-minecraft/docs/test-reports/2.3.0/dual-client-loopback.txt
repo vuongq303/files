@@ -1,0 +1,56 @@
+Minecraft Java 26.3 native GUI QA for Kingdoms of Minecraft 2.3.0
+Disposable, local-only Fabric dedicated fixture with two synthetic profiles.
+All three applications exited with code 0.
+
+Binary hashes
+77f100ab9031a6676c57148226bfd9882b700ef58fa5eaffe89116b530d0f3f4  /tmp/kingdom-230-locale-loopback.N9ZoFM/server/mods/kingdoms-release.jar
+77f100ab9031a6676c57148226bfd9882b700ef58fa5eaffe89116b530d0f3f4  /tmp/kingdom-230-locale-loopback.N9ZoFM/client-en/mods/kingdoms-release.jar
+77f100ab9031a6676c57148226bfd9882b700ef58fa5eaffe89116b530d0f3f4  /tmp/kingdom-230-locale-loopback.N9ZoFM/client-vi/mods/kingdoms-release.jar
+
+Network scope and real client language
+online-mode=false
+server-ip=127.0.0.1
+server-port=25723
+white-list=true
+Client en
+lang:en_us
+[12:14:42] [main/INFO]: Loading Minecraft 26.3 with Fabric Loader 0.20.0
+[12:17:20] [Render thread/INFO]: Connecting to 127.0.0.1, 25723
+[12:22:10] [Render thread/INFO]: Stopping!
+Client vi
+lang:vi_vn
+[12:14:40] [main/INFO]: Loading Minecraft 26.3 with Fabric Loader 0.20.0
+[12:17:07] [Render thread/INFO]: Connecting to 127.0.0.1, 25723
+[12:22:10] [Render thread/INFO]: Stopping!
+
+Dedicated start, simultaneous joins, unguarded Survival walking and shutdown
+[12:14:44] [main/INFO]: Loading Minecraft 26.3 with Fabric Loader 0.20.1
+[12:15:54] [Server thread/INFO]: Starting minecraft server version 26.3
+[12:15:56] [Server thread/INFO]: Starting Minecraft server on 127.0.0.1:25723
+[12:16:29] [Server thread/INFO]: Done (29.103s)! For help, type "help"
+[12:16:29] [Server thread/INFO]: Saving chunks for level 'ServerLevel[locale-loopback-final]'/minecraft:overworld
+[12:16:30] [Server thread/INFO]: Saving chunks for level 'ServerLevel[locale-loopback-final]'/minecraft:the_nether
+[12:16:30] [Server thread/INFO]: Saving chunks for level 'ServerLevel[locale-loopback-final]'/minecraft:the_end
+[12:17:24] [Server thread/INFO]: KingdomsVI[/127.0.0.1:33672] logged in with entity id 1 at (-5.5, -60.0, 10.5)
+[12:17:24] [Server thread/INFO]: System chat: KingdomsVI joined the game
+[12:17:28] [Server thread/INFO]: KingdomsQA[/127.0.0.1:50866] logged in with entity id 2 at (-3.5, -60.0, 3.5)
+[12:17:28] [Server thread/INFO]: System chat: KingdomsQA joined the game
+[12:20:51] [Server thread/INFO]: System chat: Set KingdomsVI's game mode to Survival Mode
+[12:20:51] [Server thread/INFO]: System chat: Teleported KingdomsVI to 38.500000, -60.000000, 44.500000
+[12:20:53] [Server thread/INFO]: System chat: KingdomsVI has the following entity data: [38.5d, -60.0d, 44.5d]
+[12:20:55] [Server thread/INFO]: System chat: KingdomsVI has the following entity data: [43.89272131251569d, -60.0d, 44.5d]
+[12:22:00] [Server thread/INFO]: System chat: Saved the game
+[12:22:00] [Server thread/INFO]: Stopping server
+[12:22:00] [Server thread/INFO]: Saving worlds
+[12:22:00] [Server thread/INFO]: Saving chunks for level 'ServerLevel[locale-loopback-final]'/minecraft:overworld
+[12:22:03] [Server thread/INFO]: Saving chunks for level 'ServerLevel[locale-loopback-final]'/minecraft:the_nether
+[12:22:03] [Server thread/INFO]: Saving chunks for level 'ServerLevel[locale-loopback-final]'/minecraft:the_end
+
+English Command Stick founded TestRealm with corners (40,-61,40) and (47,-61,46); native screenshots show the 56-block review and saved kingdom.
+
+The owner registered TestWall through the same client, by selecting native stone-brick blocks at (41,-60,41) and (46,-60,41), then confirming the two-block-high wall.
+
+The guest walked across the unguarded X=40 boundary in Survival using movement input after the recorded staging teleport.
+
+Related screenshots: 2.3.0-en-founding-review.png, 2.3.0-en-founded.png, 2.3.0-en-wall-review.png, 2.3.0-en-wall-registered.png.
+After normal save and shutdown, native border_defense.dat includes the TestWall entry.

@@ -4,6 +4,7 @@ import dev.kingdomsofmc.core.Kingdoms;
 import dev.kingdomsofmc.core.Kingdoms.Resource;
 import dev.kingdomsofmc.fabric.SettlementBlockEvents;
 import dev.kingdomsofmc.fabric.medieval.KingdomOptions;
+import dev.kingdomsofmc.fabric.medieval.world.CityLayout.District;
 import dev.kingdomsofmc.simulation.NpcRoster;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
@@ -30,6 +31,7 @@ import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.phys.AABB;
 
 import java.util.Map;
+import java.util.List;
 import java.util.UUID;
 
 /** Work schedules are sampled only for active, loaded settlements. */
@@ -46,22 +48,25 @@ final class SettlementWork {
         if (site.adopted) return;
         boolean daytime = Math.floorMod(level.getDefaultClockTime(), 24_000L) < 12_000;
         boolean workStep = Math.floorMod(now + site.center.getX() * 20L, 200) == 0;
-        for (var unit : site.units.values()) {
+        var units = List.copyOf(site.units.values());
+        int sample = site.city == null ? units.size() : Math.min(24, units.size());
+        for (int index = 0; index < sample; index++) {
+            var unit = units.get(Math.floorMod(site.workCursor + index, units.size()));
             Duty duty = unit.duty();
-            if (unit.dead() || duty == Duty.GOLEM || duty.military()
+            if (unit.dead() || duty == Duty.GOLEM || duty == Duty.DISCHARGED || duty.military()
                     || !(level.getEntity(unit.id()) instanceof Villager villager) || !villager.isAlive()
                     || villager.isBaby() || villager.isSleeping() || villager.getBrain().isActive(Activity.PANIC)
-                    || !SettlementService.close(villager, site.center, 48)
+                    || (site.city == null ? !SettlementService.close(villager, site.center, 48) : !nearCityWorker(level, villager))
                     || kingdoms.citizenRealm(unit.id()).map(Kingdoms.Realm::owner).filter(owner::equals).isEmpty()
                     || roster.find(unit.id()).map(profile -> profile.role().military()).orElse(false)) continue;
-            BlockPos station = SettlementService.station(site, duty);
-            if (!daytime && duty != Duty.KING) station = site.center.offset(-16, 0, 14);
+            BlockPos station = site.city != null ? cityStation(level, site, villager, duty, daytime)
+                    : !daytime && duty != Duty.KING ? site.center.offset(-16, 0, 14) : SettlementService.station(site, duty);
             if (!SettlementService.loaded(level, station)) continue;
             if (daytime && duty == Duty.FARMER) {
                 farm(level, villager, station, owner, kingdoms, roster);
                 continue;
             }
-            if (daytime && duty == Duty.BUILDER && repairWall(level, site, villager, owner, kingdoms, workStep)) {
+            if (site.city == null && daytime && duty == Duty.BUILDER && repairWall(level, site, villager, owner, kingdoms, workStep)) {
                 continue;
             }
             if (!SettlementService.close(villager, station, 3)) {
@@ -69,15 +74,39 @@ final class SettlementWork {
             } else if (daytime && workStep && KingdomOptions.current().generateProfessionBuildings()) {
                 switch (duty) {
                     case MERCHANT -> trade(owner, kingdoms);
-                    case MINER -> gather(level, villager, site.center.offset(14, 0, -12),
-                            site.center.offset(14, 0, -10), owner, kingdoms, false);
-                    case CARPENTER -> gather(level, villager, site.center.offset(-16, 0, -13),
-                            site.center.offset(-16, 1, -11), owner, kingdoms, true);
-                    case PORTER -> storeDelivery(level, site, villager, owner, kingdoms);
+                    case MINER -> {
+                        BlockPos start = site.city == null ? site.center.offset(14, 0, -12) : station.offset(3, 0, -1);
+                        gather(level, villager, start, site.city == null ? start.south(2) : start, owner, kingdoms, false);
+                    }
+                    case CARPENTER -> {
+                        BlockPos start = site.city == null ? site.center.offset(-16, 0, -13) : station.offset(-3, 0, -1);
+                        gather(level, villager, start, site.city == null ? start.offset(0, 1, 2) : start, owner, kingdoms, true);
+                    }
+                    case PORTER -> storeDelivery(level, site, villager, owner, kingdoms, station);
                     default -> { }
                 }
             }
         }
+        if (site.city != null && !units.isEmpty()) site.workCursor = (site.workCursor + sample) % units.size();
+    }
+
+    private static boolean nearCityWorker(ServerLevel level, Villager villager) {
+        return level.players().stream().anyMatch(player -> player.isAlive() && !player.isSpectator()
+                && villager.distanceToSqr(player) < 64 * 64);
+    }
+
+    private static BlockPos cityStation(ServerLevel level, SettlementData.Site site, Villager villager, Duty duty, boolean day) {
+        BlockPos position = villager.blockPosition();
+        if (duty == Duty.KING) return site.city.throne();
+        if (day && duty == Duty.SMITH) return CityPopulation.surface(level, CityPopulation.forge(site.city, position));
+        District district = !day ? District.RESIDENTIAL : switch (duty) {
+            case FARMER -> District.FARM;
+            case MERCHANT -> District.MARKET;
+            case PORTER -> District.WAREHOUSE;
+            case BUILDER, MINER, CARPENTER -> District.CRAFT;
+            default -> District.RESIDENTIAL;
+        };
+        return CityPopulation.surface(level, CityPopulation.closest(site.city, district, position));
     }
 
     static void profession(Villager villager, SettlementData.Site site, Duty duty, boolean generated) {
@@ -257,8 +286,10 @@ final class SettlementWork {
     }
 
     private static void storeDelivery(ServerLevel level, SettlementData.Site site, Villager worker, UUID owner,
-                                      Kingdoms kingdoms) {
-        for (BlockPos pos : new BlockPos[] {site.center.offset(5, 0, 19), site.center.offset(9, 0, 22)}) {
+                                      Kingdoms kingdoms, BlockPos station) {
+        BlockPos[] barrels = site.city == null ? new BlockPos[] {site.center.offset(5, 0, 19), site.center.offset(9, 0, 22)}
+                : new BlockPos[] {station.offset(-3, 0, -1), station.offset(3, 0, -1)};
+        for (BlockPos pos : barrels) {
             if (!SettlementService.loaded(level, pos) || !SettlementService.close(worker, pos, 4)
                     || !(level.getBlockEntity(pos) instanceof BarrelBlockEntity barrel)) continue;
             for (int slot = 0; slot < barrel.getContainerSize(); slot++) {

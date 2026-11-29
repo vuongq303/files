@@ -1,0 +1,11 @@
+Official Minecraft 26.3 dedicated server, Fabric Loader 0.20.1, seed 42
+Candidate SHA-256 0bfc954f81387154fc3280a605897c873009b7b06da1f8b0c141e317602a15a0
+Actual generated settlement center: [1536, 76, -1120]
+Configured city width: 512
+Natural wall segments registered: 58 ; East wall segments: 58
+East gate: five-wide fence gate, three clear blocks high, aligned along Z
+Gate record: {'along_x': 0, 'width': 5, 'base': [1791, 63, -1122], 'height': 3} closed
+Living native gate guards matched by persisted identity: 2
+Separate assigned interior posts: [[1789, 63, -1122], [1789, 63, -1118]]
+SavedData source: /tmp/kingdom-230-official-audit.B7W2w4/dedicated.rZreFa/world/dimensions/minecraft/overworld/data/kingdomsofmc
+Dedicated server log: /tmp/kingdom-230-official-audit.B7W2w4/dedicated.rZreFa/server.log
