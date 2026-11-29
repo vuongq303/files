@@ -11,7 +11,7 @@ import com.google.gson.JsonParser;
 import org.slf4j.LoggerFactory;
 
 record VillagerClientOptions(boolean replaceVanillaModel, boolean independentArms, boolean enableGender,
-                             boolean enableBiomeVariants, boolean enableProfessionVariants, boolean enableMilitary) {
+                             boolean biomeAppearance, boolean enableProfessionVariants, boolean enableMilitary) {
     private static final VillagerClientOptions DEFAULTS = new VillagerClientOptions(true, true, true, true, true, true);
 
     static VillagerClientOptions load(Path path) {
@@ -25,7 +25,7 @@ record VillagerClientOptions(boolean replaceVanillaModel, boolean independentArm
             try (var reader = Files.newBufferedReader(path)) {
                 var json = JsonParser.parseReader(reader).getAsJsonObject();
                 return new VillagerClientOptions(enabled(json, "replaceVanillaModel"), enabled(json, "independentArms"),
-                        enabled(json, "enableGender"), enabled(json, "enableBiomeVariants"),
+                        enabled(json, "enableGender"), enabled(json, json.has("biomeAppearance") ? "biomeAppearance" : "enableBiomeVariants"),
                         enabled(json, "enableProfessionVariants"), enabled(json, "enableMilitary"));
             }
         } catch (IOException | RuntimeException exception) {

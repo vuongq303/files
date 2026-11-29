@@ -20,8 +20,9 @@ public final class NpcRosterTest {
         exerciseTraining();
         exerciseFamily();
         exercisePersistence();
+        exerciseLegacyNameMigration();
         exerciseLimits();
-        System.out.println("NpcRosterTest passed: maturation, training, family, persistence, and capacity");
+        System.out.println("NpcRosterTest passed: maturation, training, family, persistence, name migration, and capacity");
     }
 
     private static void exerciseMaturation() throws Exception {
@@ -114,6 +115,35 @@ public final class NpcRosterTest {
             expect(IOException.class, () -> reloaded.save(path));
         } finally {
             try (var files = Files.walk(temp)) {
+                for (Path file : files.sorted(Comparator.reverseOrder()).toList()) {
+                    Files.delete(file);
+                }
+            }
+        }
+    }
+
+    private static void exerciseLegacyNameMigration() throws Exception {
+        Path folder = Files.createTempDirectory("kingdoms-unnamed-villagers-");
+        try {
+            Path path = folder.resolve("roster.dat");
+            NpcRoster roster = new NpcRoster();
+            roster.register(MALE, NpcRoster.legacyGeneratedName(MALE), true);
+            roster.register(FEMALE, "Player-assigned", true);
+            roster.linkPartners(MALE, FEMALE);
+            require(roster.registerChild(CHILD, null, MALE, FEMALE).name().isEmpty(),
+                    "New villagers are unnamed");
+            roster.save(path);
+
+            NpcRoster loaded = NpcRoster.load(path);
+            require(profile(loaded, MALE).name().isEmpty(), "Legacy generated names are removed");
+            require(profile(loaded, FEMALE).name().equals("Player-assigned"),
+                    "Legacy custom data is preserved without generating a personal name");
+            require(profile(loaded, MALE).partner().equals(FEMALE)
+                            && profile(loaded, CHILD).mother().equals(FEMALE)
+                            && profile(loaded, CHILD).father().equals(MALE),
+                    "Migration preserves family identities");
+        } finally {
+            try (var files = Files.walk(folder)) {
                 for (Path file : files.sorted(Comparator.reverseOrder()).toList()) {
                     Files.delete(file);
                 }

@@ -1,5 +1,32 @@
 # Báo cáo kiểm thử
 
+## Fabric 2.1.0 cho Minecraft Java 26.3
+
+JAR có SHA-256 `c4371d4224e7c8df3321213449cc227a1adf9d49fa2a6f01a7a8c13859d41e9f`. Build sạch, kiểm tra đóng gói và các bộ kiểm thử lõi đã đỗ trên Java 25. [Báo cáo build](BUILD_REPORT.md)
+
+| Hạng mục | Kết quả kiểm thử |
+|---|---|
+| GameTest với đúng JAR phát hành | 18/18 đạt trên Fabric độc lập, Loader 0.20.0 và Fabric API 0.167.0+26.3. Các bài kiểm tra bao gồm lệnh và quyền quản trị, chiều cao 1,85 block và tầm mắt 1,62 block, gỡ tên cũ, registry sinh làng, quân sự, Golem, kế vị và chiếm đóng. [XML của bộ kiểm thử](docs/test-reports/2.1.0/kingdoms-2.1.0-packaged.xml) |
+| Hồi quy quân đội và xác sống | Đã kiểm tra trang bị hợp lệ và enchant tối đa của 12 vai trò, giới hạn dân thường và trẻ em, giáp theo biome, lính cưỡi ngựa, đi tuần và sát thương thật từ cung, nỏ. Các bài thử Zombie, Skeleton, độ bền, Mending và chiếm lâu đài xác sống tiếp tục đạt. |
+| Iron Golem trên máy chủ | Năm GameTest đạt. Xác nhận chỉ số, cập nhật golem cũ, ba kỹ năng, bảo vệ đồng minh, hồi chiêu, trạng thái được lưu, rút lui dưới ngưỡng, chờ thợ rèn và sắt, tiêu thụ tài nguyên và quay lại phòng thủ. |
+| Chính quyền khu định cư | GameTest xác nhận ba đòn đánh hợp lệ của một vương quốc khác kích hoạt tuyên chiến, ngai trống có thời gian chờ trước khi bổ nhiệm người kế vị và giữ ngai đủ 600 tick chuyển cư dân, lãnh thổ và kho. |
+| Dedicated Server độc lập | JAR phát hành khởi động bằng launcher Fabric chính thức với Loader 0.20.1 và Fabric API 0.167.0+26.3. Máy chủ báo `Done`, nạp lại đủ 45 dân làng và 2 golem ở Swamp, ghi thế giới ra đĩa và thoát với mã 0. |
+| Sinh vương quốc | Trên seed 42, bản tích hợp sinh Plains và Swamp trong chunk mới. Dữ liệu chunk xác nhận mỗi điểm có một khóa structure, năm cổng đóng, tường có lối đi, nền đỡ, quảng trường và lò rèn. JAR cuối nạp lại cả hai và tìm được bằng `/locate`. |
+| Tài nguyên công trình | Minecraft 26.3 đọc 91 mẫu NBT cho cả bảy biome. GameTest bố trí công trình kiểm tra mẫu có thành, cổng, ngai, tầng hai, lò rèn, vị trí quặng và gỗ, thùng kho cùng các marker. [Kết quả GameTest công trình](docs/test-reports/2.1.0/kingdoms-2.1.0-structures.xml) |
+| Java Client và Multiplayer | Client đồ họa dùng Loader 0.20.0 và Java 25 đã nạp thế giới Singleplayer và kết nối Dedicated Server Loader 0.20.1 qua loopback. Khu Swamp có 45 dân làng, gồm vua và quân đồn trú, cùng 2 Iron Golem. [Sân thành](docs/test-reports/2.1.0/kingdoms-2.1.0-swamp-gate.png) · [Toàn cảnh](docs/test-reports/2.1.0/kingdoms-2.1.0-swamp-castle.png) |
+| Đồ họa dân làng | Quan sát người chơi và dân làng đứng cùng mặt đất. Hộp va chạm, tầm mắt và mô hình trẻ em khớp khi bật hiển thị hitbox. Dân làng thử có tên tùy chỉnh và chế độ hiện tên, mặc định tên vẫn ẩn. Vua thử hiển thị vương miện, trang phục và áo choàng. [Chiều cao](docs/test-reports/2.1.0/kingdoms-2.1.0-villager-player-height.png) · [Hitbox](docs/test-reports/2.1.0/kingdoms-2.1.0-villager-hitboxes.png) · [Vương miện](docs/test-reports/2.1.0/kingdoms-2.1.0-royal-front.png) · [Áo choàng](docs/test-reports/2.1.0/kingdoms-2.1.0-royal-cape.png) |
+| Nâng cấp làng và lưu dữ liệu | Lượt khảo sát giữ nguyên khối. Xác nhận bị chặn bởi obsidian mới đặt. Lượt xác nhận hợp lệ tạo thành trì và lưu đúng tám UUID dân làng, chọn vua từ chính nhóm đó. Tiến trình server mới nạp lại tám cư dân, cấu trúc gốc 95 mảnh, hai marker, dân làng đã gỡ tên và golem cũ 300 HP. [Nâng cấp](docs/test-reports/2.1.0/kingdoms-2.1.0-legacy-upgrade.xml) · [Khởi động lại](docs/test-reports/2.1.0/kingdoms-2.1.0-legacy-restart.xml) |
+| Hiệu ứng và sửa chữa Iron Golem | Trong Singleplayer đồ họa, đã quan sát bụi va chạm của Địa Chấn, ánh vàng Hộ Vệ và tư thế đánh khi Xung Phong. Golem liên kết với thợ rèn hồi từ 60 lên 300 HP, trở lại tuần tra và dùng hết 10 sắt đã nộp. [Ba kỹ năng](docs/test-reports/2.1.0/kingdoms-2.1.0-golem-abilities.jpg) · [Video sửa chữa](docs/test-reports/2.1.0/kingdoms-2.1.0-forge-repair.mp4) · [Máu và kho sắt](docs/test-reports/2.1.0/kingdoms-2.1.0-forge-stock.jpg) |
+
+Các ảnh client, phiên loopback và lượt nâng cấp làng cũ dùng bản dựng 2.1.0 có SHA-256 bắt đầu bằng `2d6e4884`. Ảnh và video Golem dùng bản dựng tích hợp `93ef0861`. Các lượt quan sát đó diễn ra trước lần siết điều kiện liên kết đúng nghề và hiệu chỉnh đường tên của lính cung.
+
+### Phạm vi và giới hạn còn lại
+
+- Ba quy mô dùng chu vi 61 × 61 block. Quy mô thay đổi khối lâu đài và giới hạn dân số. Bộ sinh có thể bỏ qua địa hình quá dốc hoặc ngập sâu. Thế giới thực đã thử sinh tự nhiên trên Plains và Swamp. Năm vùng còn lại đã qua kiểm tra registry và tài nguyên.
+- Cổng chính mở thủ công. Quân phòng thủ giữ chốt, tuần tra, báo động và truy đuổi trong giới hạn. Chiến dịch tiến công nhiều vương quốc NPC, đầu hàng tự động và quản lý tù binh chưa hoàn thiện. Lâu đài xác sống, quân đồn trú và chiếm đóng của bản trước vẫn có kiểm thử hồi quy.
+- Lệnh nâng cấp làng cũ cần quản trị viên, đất trống và các chunk đang tải. Nó thêm thành trì cạnh làng và tiếp nhận dân cư hiện có. Việc nâng cấp toàn bộ đường sá và nhà cũ thành bố cục thành mới chưa được hỗ trợ.
+- Chưa đo TPS khi nhiều vương quốc cùng hoạt động trong thời gian dài. Chưa thử Windows, nhiều người chơi đồng thời, server công khai hoặc modpack của người dùng.
+
 ## Fabric 2.0.1 cho Minecraft 26.3
 
 | Hạng mục | Kết quả |

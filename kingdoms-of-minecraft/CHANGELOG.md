@@ -1,5 +1,14 @@
 # Nhật ký thay đổi
 
+## 2.1.0 cho Fabric 26.3
+
+- Thêm vương quốc trung cổ theo biome với lâu đài, các khu dân cư, nghề nghiệp, quân sự và vua có trang phục riêng.
+- Dân làng trưởng thành cao 1,85 block theo mặc định, tính cả hình dáng, hitbox và tầm mắt. Giấu bảng tên theo mặc định và gỡ tên do mod cũ sinh khi tải vào thế giới. Các lệnh quản lý nhận diện công dân bằng UUID.
+- Bổ sung quân đồn trú và cơ chế chiếm ngai vàng khi vương quốc mất vua.
+- Nâng cấp Iron Golem với ba kỹ năng, rút lui, sửa chữa tại lò rèn và quay lại phòng thủ. Chi phí sửa và thay thế dùng tài nguyên vương quốc theo cấu hình.
+- Thêm lệnh quản trị khảo sát và xác nhận trước khi đặt khu định cư hoặc nâng cấp làng cũ. Luồng nâng cấp giữ nhà và UUID dân làng hiện có.
+- Giữ Minecraft Java 26.3, JDK 25, Fabric Loader từ 0.20.0 và Fabric API 0.167.0+26.3.
+
 ## 2.0.1 cho Fabric 26.3
 
 - Phân phối mod cho Minecraft Java Edition chạy Fabric.

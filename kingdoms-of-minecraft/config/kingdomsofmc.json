@@ -29,13 +29,58 @@
     "enableRecruitment": true,
     "enableMilitary": true,
     "trainingTicks": 600,
-    "activeSoldiersPerRealm": 8
+    "activeSoldiersPerRealm": 8,
+    "adultHeight": 1.85,
+    "showName": false,
+    "generatePersonalName": false
   },
   "kingdom": {
     "enableCastles": true,
     "enableTerritoryCapture": true,
     "enableAutomaticConstruction": true,
     "enableDiplomacy": true,
-    "enableWar": true
+    "enableWar": true,
+    "replaceVanillaVillages": true,
+    "generateCastles": true,
+    "generateKing": true,
+    "generateCityWalls": true,
+    "generateResidentialArea": true,
+    "generateProfessionBuildings": true,
+    "generateBlacksmith": true,
+    "generateMilitaryDistrict": true,
+    "biomeSpecificArchitecture": true,
+    "scale": "MEDIUM",
+    "civilianCap": 96,
+    "guardCap": 26,
+    "golemCap": 6
+  },
+  "military": {
+    "minimumArmorTier": "DIAMOND",
+    "forceFullArmor": true,
+    "forceMaxEnchantments": true,
+    "civilianArmor": false,
+    "royalGuardEnabled": true,
+    "patrolEnabled": true
+  },
+  "ironGolem": {
+    "enabled": true,
+    "maxHealth": 300,
+    "armor": 20,
+    "armorToughness": 8,
+    "attackDamage": 26,
+    "knockbackResistance": 1.0,
+    "detectionRange": 40,
+    "movementSpeed": 0.29,
+    "earthquakeEnabled": true,
+    "ironChargeEnabled": true,
+    "guardianModeEnabled": true,
+    "retreatHealthPercent": 25,
+    "autoRepairEnabled": true,
+    "repairHealthPerIronIngot": 25,
+    "repairIntervalSeconds": 2,
+    "returnToCombatHealthPercent": 90,
+    "repairRequiresResources": true,
+    "allowSkillBlockDestruction": false,
+    "friendlyFire": false
   }
 }

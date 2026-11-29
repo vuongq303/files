@@ -1,4 +1,14 @@
-# Báo cáo build và khởi động 2.0.1
+# Báo cáo build và khởi động
+
+## Fabric 2.1.0 cho Minecraft Java 26.3
+
+Đã build sạch bằng Gradle Wrapper 9.8.2 với Loom 1.19.6 và Eclipse Temurin 25.0.5.1+2 trên Linux. Lệnh `./gradlew --offline clean build --stacktrace` hoàn tất 18 tác vụ. Bản đích giữ Minecraft Java 26.3, Fabric Loader tối thiểu 0.20.0 và Fabric API 0.167.0+26.3. Loader đi kèm MixinExtras 0.5.5. Các cảnh báo Gradle và API cũ xuất hiện trong log, build và các bài kiểm thử lõi đều hoàn thành.
+
+JAR phát hành dùng mapping `official`. Kiểm tra ZIP và `verifyReleaseJar` xác nhận hai entrypoint, bốn cấu hình Mixin, 131 lớp, 108 texture và 91 mẫu NBT trung cổ. Mã kiểm thử được đóng gói riêng cho lượt chạy độc lập. SHA-256 `c4371d4224e7c8df3321213449cc227a1adf9d49fa2a6f01a7a8c13859d41e9f`. [JAR 2.1.0](releases/kingdoms-of-minecraft-fabric-26.3-2.1.0.jar)
+
+[Báo cáo kiểm thử 2.1.0](TEST_REPORT.md) ghi kết quả chạy JAR, di chuyển dữ liệu từ bản cũ và các giới hạn của bản phát hành. [Cài đặt và nâng cấp](INSTALL.md)
+
+## Lịch sử Fabric 2.0.1
 
 ## Điều tra lỗi 2.0.0
 
@@ -41,7 +51,7 @@ Cấu hình đích là Minecraft Java 26.3, Fabric Loader 0.20.0 hoặc 0.20.1, 
 
 Đã chạy `./gradlew --stop` rồi `./gradlew clean build --stacktrace` trên Linux. Cả 18 tác vụ hoàn thành, gồm `verifyReleaseJar` và ba bộ kiểm thử phần lõi. Gradle báo cảnh báo API đã lỗi thời trong mã hiện tại. Có thể dùng `gradlew.bat clean build --stacktrace` hoặc `build.bat` để build trên Windows.
 
-Gradle tạo JAR trong `build/libs/`. Kiểm tra toàn vẹn ZIP đã đỗ. SHA-256 của bản build này là `f669f08b1b251e384139a6e9a20d65906b44fbf0fdb1d67528b049d5702d167f`. [JAR Fabric 2.0.1](releases/kingdoms-of-minecraft-fabric-26.3-2.0.1.jar)
+Gradle tạo JAR trong `build/libs/`. Kiểm tra toàn vẹn ZIP đã đỗ. SHA-256 của bản build này là `f669f08b1b251e384139a6e9a20d65906b44fbf0fdb1d67528b049d5702d167f`. [JAR Fabric 2.0.1](https://github.com/vuongq303/files/blob/a8c56824557d7a4f5ff22142d0cde71dbaca0b29/kingdoms-of-minecraft/releases/kingdoms-of-minecraft-fabric-26.3-2.0.1.jar)
 
 Lần build sạch sau khi thu gọn dự án cho Java Edition tạo lại JAR có cùng SHA-256 và đỗ lại 5/5 GameTest của mod trên trình khởi chạy Dedicated Server chính thức với Loader 0.20.0.
 

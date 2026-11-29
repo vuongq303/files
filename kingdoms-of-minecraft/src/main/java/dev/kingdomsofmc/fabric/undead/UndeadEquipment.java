@@ -1,15 +1,13 @@
 package dev.kingdomsofmc.fabric.undead;
 
+import dev.kingdomsofmc.fabric.items.MaximumEnchantments;
 import dev.kingdomsofmc.fabric.undead.mixin.MobGoalsAccess;
-import net.minecraft.core.Holder;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.core.Registry;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.tags.EnchantmentTags;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.DropChances;
 import net.minecraft.world.entity.Entity;
@@ -34,11 +32,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
-import net.minecraft.world.item.enchantment.ItemEnchantments;
 
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -210,10 +204,7 @@ public final class UndeadEquipment {
             if (!isLegal(slot, current) || standardSkeletonBow) {
                 replacement = new ItemStack(slot == EquipmentSlot.MAINHAND ? loadout(mob).item(netherite) : armor(slot, netherite));
             }
-            var required = state.enchantments(level, replacement);
-            if (!EnchantmentHelper.getEnchantmentsForCrafting(replacement).equals(required)) {
-                EnchantmentHelper.setEnchantments(replacement, required);
-            }
+            state.enchantments.apply(level, replacement);
             if (replacement != current) {
                 mob.setItemSlot(slot, replacement);
             }
@@ -241,10 +232,7 @@ public final class UndeadEquipment {
             }
             if (mob.getOffhandItem().is(Items.SHIELD)) {
                 ItemStack shield = mob.getOffhandItem();
-                var required = state.enchantments(level, shield);
-                if (!EnchantmentHelper.getEnchantmentsForCrafting(shield).equals(required)) {
-                    EnchantmentHelper.setEnchantments(shield, required);
-                }
+                state.enchantments.apply(level, shield);
                 mob.setDropChance(EquipmentSlot.OFFHAND, 0.0F);
             }
         }
@@ -383,48 +371,9 @@ public final class UndeadEquipment {
         return Math.min(chance, 1.0);
     }
 
-    private static ItemEnchantments fullEnchantments(HolderLookup.RegistryLookup<Enchantment> registry, ItemStack stack) {
-        var compatible = registry.listElements()
-                .filter(holder -> !holder.is(Enchantments.MENDING) && !holder.is(Enchantments.BINDING_CURSE)
-                        && !holder.is(Enchantments.VANISHING_CURSE) && !holder.is(EnchantmentTags.CURSE)
-                        && holder.value().isSupportedItem(stack))
-                .sorted(Comparator.comparingInt((Holder.Reference<Enchantment> holder) -> preference(holder))
-                        .thenComparing(holder -> holder.key().identifier()))
-                .toList();
-        List<Holder<Enchantment>> selected = new ArrayList<>();
-        var result = new ItemEnchantments.Mutable(ItemEnchantments.EMPTY);
-        for (var contender : compatible) {
-            if (selected.stream().allMatch(previous -> Enchantment.areCompatible(previous, contender))) {
-                result.set(contender, contender.value().getMaxLevel());
-                selected.add(contender);
-            }
-        }
-        return result.toImmutable();
-    }
-
-    private static int preference(Holder<Enchantment> enchantment) {
-        if (enchantment.is(Enchantments.PROTECTION) || enchantment.is(Enchantments.SHARPNESS)
-                || enchantment.is(Enchantments.INFINITY) || enchantment.is(Enchantments.PIERCING)
-                || enchantment.is(Enchantments.DEPTH_STRIDER) || enchantment.is(Enchantments.LOYALTY)
-                || enchantment.is(Enchantments.DENSITY)) {
-            return 0;
-        }
-        return 1;
-    }
-
     private static final class EquipmentState {
         private final LinkedHashMap<Mob, Long> nextReview = new LinkedHashMap<>();
-        private final Map<Item, ItemEnchantments> templates = new HashMap<>();
-        private Registry<Enchantment> registry;
+        private final MaximumEnchantments enchantments = new MaximumEnchantments();
         private long clock;
-
-        private ItemEnchantments enchantments(ServerLevel level, ItemStack stack) {
-            var activeRegistry = level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
-            if (registry != activeRegistry) {
-                templates.clear();
-                registry = activeRegistry;
-            }
-            return templates.computeIfAbsent(stack.getItem(), ignored -> fullEnchantments(activeRegistry, stack));
-        }
     }
 }

@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 public final class KingdomsTest {
@@ -23,8 +24,9 @@ public final class KingdomsTest {
         membershipAndOwnership();
         resourceAccounting();
         warAndCapture();
+        settlementAnnexation();
         snapshotsAndRecovery();
-        System.out.println("Kingdoms tests passed (4 scenarios)");
+        System.out.println("Kingdoms tests passed (5 scenarios)");
     }
 
     private static void membershipAndOwnership() {
@@ -134,6 +136,32 @@ public final class KingdomsTest {
                 for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.delete(path);
             }
         }
+    }
+
+    private static void settlementAnnexation() {
+        Kingdoms kingdoms = realms();
+        Land plaza = new Land("minecraft:overworld", 5, 0);
+        Land farms = new Land("minecraft:overworld", 6, 0);
+        kingdoms.claim(FIRST, plaza);
+        rejects(Reason.LAND_ALREADY_CLAIMED, () -> kingdoms.claimAll(SECOND, Set.of(plaza, farms)));
+        require(kingdoms.territory(farms).isEmpty(), "An overlapping footprint does not take any chunk");
+
+        kingdoms.claimAll(SECOND, Set.of(farms, FIELD));
+        kingdoms.recruit(SECOND, NPC);
+        kingdoms.add(SECOND, Resource.IRON, 54);
+        rejects(Reason.NOT_AT_WAR, () -> kingdoms.annex(FIRST, SECOND));
+        kingdoms.war(FIRST, "north");
+        kingdoms.add(FIRST, Resource.IRON, Kingdoms.MAX_RESOURCE);
+        Kingdoms.Snapshot before = kingdoms.snapshot();
+        rejects(Reason.RESOURCE_LIMIT, () -> kingdoms.annex(FIRST, SECOND));
+        require(kingdoms.snapshot().equals(before), "A failed annexation preserves claims, residents and stock");
+        kingdoms.spend(FIRST, Resource.IRON, Kingdoms.MAX_RESOURCE);
+
+        var annexed = kingdoms.annex(FIRST, SECOND);
+        require(annexed.claims().equals(Set.of(plaza, farms, FIELD)), "Annexation transfers the whole footprint");
+        require(annexed.balance(Resource.IRON) == 54, "Annexation transfers the settlement stock");
+        require(kingdoms.citizenOwner(NPC).orElseThrow().equals(FIRST), "Annexation transfers citizens");
+        require(kingdoms.find("north").isEmpty() && !kingdoms.atWar("south", "north"), "The defeated realm is dissolved");
     }
 
     private static Kingdoms realms() {

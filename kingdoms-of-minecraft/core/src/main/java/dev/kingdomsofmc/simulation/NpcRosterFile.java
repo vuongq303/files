@@ -26,6 +26,8 @@ import java.util.zip.CRC32;
 final class NpcRosterFile {
     private static final int MAGIC = 0x4b4f4e50;
     private static final int VERSION = 1;
+    // Preserve the version-one field and its nonempty value requirement for older readers.
+    private static final String UNNAMED_LEGACY_FIELD = "Villager";
     private static final int MAX_BYTES = 512 * NpcRoster.MAX_PROFILES + 24;
 
     private NpcRosterFile() {}
@@ -81,7 +83,7 @@ final class NpcRosterFile {
             output.writeInt(profiles.size());
             for (Profile profile : profiles) {
                 writeUuid(output, profile.id());
-                output.writeUTF(profile.name());
+                output.writeUTF(profile.name().isEmpty() ? UNNAMED_LEGACY_FIELD : profile.name());
                 output.writeUTF(profile.sex().name());
                 output.writeLong(profile.ageTicks());
                 output.writeUTF(profile.role().name());
@@ -139,6 +141,9 @@ final class NpcRosterFile {
     private static Profile readProfile(DataInputStream input) throws IOException {
         UUID id = readUuid(input);
         String name = input.readUTF();
+        if (name.equals(UNNAMED_LEGACY_FIELD) || name.equals(NpcRoster.legacyGeneratedName(id))) {
+            name = "";
+        }
         Sex sex = Sex.valueOf(input.readUTF());
         long age = input.readLong();
         Role role = Role.valueOf(input.readUTF());

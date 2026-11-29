@@ -1,5 +1,7 @@
 package dev.kingdomsofmc.fabric.client;
 
+import dev.kingdomsofmc.fabric.villager.VillagerPresentation.Outfit;
+
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
@@ -15,6 +17,8 @@ import net.minecraft.world.item.Items;
 
 final class VillagerAppearance {
     private static final String DIRECTORY = "textures/entity/villager/";
+    private static final Identifier ROYAL_ROBES = texture("royal/robes");
+    private static final Identifier GUARD_TABARD = texture("royal/guard");
     private static final int VARIANTS = 3;
     private static final Map<ResourceKey<VillagerType>, Biome> BIOMES = Map.of(
             VillagerType.PLAINS, Biome.PLAINS, VillagerType.DESERT, Biome.DESERT,
@@ -40,7 +44,7 @@ final class VillagerAppearance {
     }
 
     static Identifier skin(UUID id, VillagerData data, boolean child, VillagerClientOptions options) {
-        Biome biome = biome(data, options.enableBiomeVariants());
+        Biome biome = biome(data, options.biomeAppearance());
         int seed = id.hashCode();
         // The roster assigns a villager's persistent sex using the low bit of the same UUID hash.
         int sex = options.enableGender() ? seed & 1 : 0;
@@ -49,9 +53,15 @@ final class VillagerAppearance {
         return biome.skins[style][variant];
     }
 
-    static Identifier outfit(Villager villager, VillagerData data, VillagerClientOptions options) {
-        if (options.enableMilitary() && isArmed(villager)) {
-            return biome(data, options.enableBiomeVariants()).military;
+    static Identifier outfit(Villager villager, VillagerData data, VillagerClientOptions options, Outfit outfit) {
+        if (outfit == Outfit.KING) {
+            return ROYAL_ROBES;
+        }
+        if (options.enableMilitary() && outfit == Outfit.ROYAL_GUARD) {
+            return GUARD_TABARD;
+        }
+        if (options.enableMilitary() && (outfit.military() || isArmed(villager))) {
+            return biome(data, options.biomeAppearance()).military;
         }
         return options.enableProfessionVariants() ? data.profession().unwrapKey().map(OUTFITS::get).orElse(null) : null;
     }

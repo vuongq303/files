@@ -4,16 +4,21 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.kingdomsofmc.fabric.items.ItemRules;
+import dev.kingdomsofmc.fabric.medieval.KingdomOptions;
+import dev.kingdomsofmc.fabric.medieval.golem.GolemOptions;
+import dev.kingdomsofmc.fabric.military.VillageDefense;
 import dev.kingdomsofmc.fabric.undead.UndeadEquipment;
+import dev.kingdomsofmc.fabric.villager.VillagerPresentation;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.Locale;
 
 record Settings(boolean work, boolean families, boolean army, boolean recruitment,
                 boolean castles, boolean capture, boolean diplomacy, boolean war,
-                int trainingTicks, int activeSoldiers, JsonObject values) {
+                int trainingTicks, int activeSoldiers, GolemOptions golems, JsonObject values) {
     private static Settings current = parse(new JsonObject());
 
     static Settings current() {
@@ -48,10 +53,32 @@ record Settings(boolean work, boolean families, boolean army, boolean recruitmen
                 bool(kingdom, "enableCastles", true), bool(kingdom, "enableTerritoryCapture", true),
                 bool(kingdom, "enableDiplomacy", true), bool(kingdom, "enableWar", true),
                 integer(villagers, "trainingTicks", 600, 20, 72_000),
-                integer(villagers, "activeSoldiersPerRealm", 8, 1, 24), root);
+                integer(villagers, "activeSoldiersPerRealm", 8, 1, 24),
+                GolemOptions.fromJson(group(root, "ironGolem")), root);
     }
 
     void configureGameplay() {
+        var villagers = group(values, "villager");
+        VillagerPresentation.configure(number(villagers, "adultHeight", 1.85, 1.80, 1.90),
+                bool(villagers, "showName", false), bool(villagers, "generatePersonalName", false));
+        var world = group(values, "kingdom");
+        var defaultsWorld = KingdomOptions.defaults();
+        KingdomOptions.configure(new KingdomOptions(
+                bool(world, "replaceVanillaVillages", true), bool(world, "generateCastles", true),
+                bool(world, "generateKing", true), bool(world, "generateCityWalls", true),
+                bool(world, "generateResidentialArea", true), bool(world, "generateProfessionBuildings", true),
+                bool(world, "generateBlacksmith", true), bool(world, "generateMilitaryDistrict", true),
+                bool(world, "biomeSpecificArchitecture", true),
+                choice(world, "scale", defaultsWorld.scale()),
+                integer(world, "civilianCap", defaultsWorld.civilianCap(), 0, 96),
+                integer(world, "guardCap", defaultsWorld.guardCap(), 0, 26),
+                integer(world, "golemCap", defaultsWorld.golemCap(), 0, 6)));
+        var military = group(values, "military");
+        VillageDefense.configure(new VillageDefense.Options(
+                choice(military, "minimumArmorTier", VillageDefense.ArmorTier.DIAMOND),
+                bool(military, "forceFullArmor", true), bool(military, "forceMaxEnchantments", true),
+                bool(military, "civilianArmor", false), bool(military, "royalGuardEnabled", true),
+                bool(military, "patrolEnabled", true)));
         JsonObject undead = group(values, "undead");
         var defaults = UndeadEquipment.Options.defaults();
         UndeadEquipment.configure(new UndeadEquipment.Options(
@@ -92,13 +119,40 @@ record Settings(boolean work, boolean families, boolean army, boolean recruitmen
                 "unbreakableArmor", false, "unbreakableNonWeaponTools", false));
         root.add("enchantments", flags("disableMending", true, "removeExistingMending", true,
                 "disableMendingTrades", true, "disableMendingLoot", true));
-        var villagers = flags("enableFamily", true, "enableRecruitment", true, "enableMilitary", true);
+        var villagers = flags("enableFamily", true, "enableRecruitment", true, "enableMilitary", true,
+                "showName", false, "generatePersonalName", false);
         villagers.addProperty("trainingTicks", 600);
         villagers.addProperty("activeSoldiersPerRealm", 8);
+        villagers.addProperty("adultHeight", 1.85);
         root.add("villager", villagers);
-        root.add("kingdom", flags("enableCastles", true, "enableTerritoryCapture", true, "enableAutomaticConstruction", true,
-                "enableDiplomacy", true, "enableWar", true));
+        var world = flags("enableCastles", true, "enableTerritoryCapture", true, "enableAutomaticConstruction", true,
+                "enableDiplomacy", true, "enableWar", true, "replaceVanillaVillages", true, "generateCastles", true,
+                "generateKing", true, "generateCityWalls", true, "generateResidentialArea", true,
+                "generateProfessionBuildings", true, "generateBlacksmith", true, "generateMilitaryDistrict", true,
+                "biomeSpecificArchitecture", true);
+        var options = KingdomOptions.defaults();
+        world.addProperty("scale", options.scale().name());
+        world.addProperty("civilianCap", options.civilianCap());
+        world.addProperty("guardCap", options.guardCap());
+        world.addProperty("golemCap", options.golemCap());
+        root.add("kingdom", world);
+        var military = flags("forceFullArmor", true, "forceMaxEnchantments", true, "civilianArmor", false,
+                "royalGuardEnabled", true, "patrolEnabled", true);
+        military.addProperty("minimumArmorTier", VillageDefense.ArmorTier.DIAMOND.name());
+        root.add("military", military);
+        root.add("ironGolem", GolemOptions.defaultsJson());
         return root;
+    }
+
+    private static <T extends Enum<T>> T choice(JsonObject group, String key, T fallback) {
+        if (!group.has(key)) {
+            return fallback;
+        }
+        var property = group.getAsJsonPrimitive(key);
+        if (!property.isString()) {
+            throw new IllegalArgumentException(key + " must be a string");
+        }
+        return Enum.valueOf(fallback.getDeclaringClass(), property.getAsString().toUpperCase(Locale.ROOT));
     }
 
     private static JsonObject flags(Object... pairs) {

@@ -12,7 +12,9 @@
   },
   "mixins": [
     "kingdomsofmc.items.mixins.json",
-    "kingdomsofmc.undead.mixins.json"
+    "kingdomsofmc.undead.mixins.json",
+    "kingdomsofmc.villager.mixins.json",
+    "kingdomsofmc.golem.mixins.json"
   ],
   "depends": {
     "fabricloader": ">=0.20.0",

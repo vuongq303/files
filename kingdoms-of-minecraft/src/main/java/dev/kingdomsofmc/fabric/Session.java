@@ -3,6 +3,7 @@ package dev.kingdomsofmc.fabric;
 import dev.kingdomsofmc.core.Kingdoms;
 import dev.kingdomsofmc.core.Kingdoms.Land;
 import dev.kingdomsofmc.fabric.castle.Castles;
+import dev.kingdomsofmc.fabric.medieval.settlement.SettlementService;
 import dev.kingdomsofmc.simulation.NpcRoster;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -31,6 +32,7 @@ final class Session {
     final WorldTasks work;
     final ArmyOrders army = new ArmyOrders();
     final Castles castles = new Castles();
+    final SettlementService settlements;
     private final Families families = new Families();
     private final Path storage;
     private final Set<UUID> vietnamese = new HashSet<>();
@@ -46,6 +48,7 @@ final class Session {
         kingdoms = Kingdoms.load(storage.resolve("realms.dat"));
         roster = NpcRoster.load(storage.resolve("citizens.dat"));
         work = WorldTasks.load(storage.resolve("work.dat"));
+        settlements = new SettlementService(server, kingdoms, roster);
         savedRevision = kingdoms.revision();
     }
 
@@ -82,6 +85,7 @@ final class Session {
             return;
         }
         roster.advance(now);
+        settlements.tick(now);
         if (Settings.current().families()) {
             families.tick(this, now);
         }

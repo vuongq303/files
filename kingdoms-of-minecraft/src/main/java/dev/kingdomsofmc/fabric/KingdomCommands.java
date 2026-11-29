@@ -158,10 +158,11 @@ final class KingdomCommands {
                         npc -> npc.isAlive() && npc.distanceToSqr(caller.player) <= 25
                                 && caller.player.hasLineOfSight(npc)
                                 && caller.session.kingdoms.citizenRealm(npc.getUUID())
-                                .map(realm -> own && realm.owner().equals(caller.id())).orElse(!own))
+                                .map(realm -> own ? realm.owner().equals(caller.id())
+                                        : caller.session.settlements.canRecruit(npc)).orElse(!own))
                 .stream().min(Comparator.comparingDouble(caller.player::distanceToSqr))
                 .orElseThrow(() -> new IllegalArgumentException(own
-                        ? "No visible citizen within 5 blocks." : "No visible unclaimed villager within 5 blocks."));
+                        ? "No visible citizen within 5 blocks." : "No recruitable villager within 5 blocks."));
     }
 
     private void recruit(Caller caller) {
@@ -176,22 +177,24 @@ final class KingdomCommands {
         }
         UUID id = npc.getUUID();
         caller.session.roster.advance(caller.session.time());
-        caller.session.kingdoms.recruit(caller.id(), id);
-        Profile profile;
-        try {
-            String name = npc.hasCustomName() ? npc.getName().getString() : null;
-            profile = caller.session.roster.register(id, name, !npc.isBaby());
-        } catch (IllegalArgumentException | IllegalStateException ex) {
-            caller.session.kingdoms.release(caller.id(), id);
-            throw ex;
+        if (!caller.session.settlements.recruitCivilian(caller.player, npc)) {
+            caller.session.kingdoms.recruit(caller.id(), id);
+            try {
+                caller.session.roster.register(id, null, !npc.isBaby());
+            } catch (IllegalArgumentException | IllegalStateException ex) {
+                caller.session.kingdoms.release(caller.id(), id);
+                throw ex;
+            }
         }
         payment.shrink(1);
-        caller.reply("Recruited " + profile.name(), "Đã chiêu mộ " + profile.name());
+        caller.reply("Villager recruited.", "Đã chiêu mộ dân làng.");
     }
 
     private void release(Caller caller) {
-        UUID id = nearby(caller, true).getUUID();
+        Villager npc = nearby(caller, true);
+        UUID id = npc.getUUID();
         caller.session.kingdoms.release(caller.id(), id);
+        caller.session.settlements.onReleased(npc);
         caller.session.roster.remove(id);
         caller.reply("Citizen released.", "Đã cho người dân rời vương quốc.");
     }
@@ -199,7 +202,7 @@ final class KingdomCommands {
     private void citizen(Caller caller) {
         Villager villager = nearby(caller, true);
         Profile profile = profile(caller, villager);
-        String shared = profile.name() + " · " + profile.role() + " · XP " + profile.experience();
+        String shared = label(profile.id()) + " · " + profile.role() + " · XP " + profile.experience();
         String health = Math.round(villager.getHealth()) + "/" + Math.round(villager.getMaxHealth());
         String en = shared + " · " + profile.sex() + " · " + profile.stage()
                 + " · health " + health + " · morale " + profile.morale() + " · loyalty " + profile.loyalty();
@@ -219,16 +222,20 @@ final class KingdomCommands {
         }
         caller.reply(en, vi);
         if (profile.partner() != null || profile.mother() != null || profile.father() != null) {
-            String partner = relative(caller, profile.partner());
-            String mother = relative(caller, profile.mother());
-            String father = relative(caller, profile.father());
+            String partner = relative(profile.partner());
+            String mother = relative(profile.mother());
+            String father = relative(profile.father());
             caller.reply("Partner " + partner + " · mother " + mother + " · father " + father,
                     "Bạn đời " + partner + " · mẹ " + mother + " · cha " + father);
         }
     }
 
-    private static String relative(Caller caller, UUID id) {
-        return id == null ? "—" : caller.session.roster.find(id).map(Profile::name).orElse("—");
+    private static String relative(UUID id) {
+        return id == null ? "—" : label(id);
+    }
+
+    private static String label(UUID id) {
+        return "#" + id.toString().substring(0, 8);
     }
 
     private static Profile profile(Caller caller, Villager npc) {
@@ -238,10 +245,9 @@ final class KingdomCommands {
 
     private void population(Caller caller) {
         Realm realm = caller.realm();
-        var names = realm.citizens().stream().map(caller.session.roster::find).flatMap(java.util.Optional::stream)
-                .map(Profile::name).sorted().limit(20).toList();
-        String listed = String.join(", ", names);
-        if (realm.citizens().size() > names.size()) {
+        var citizens = realm.citizens().stream().sorted().limit(20).map(KingdomCommands::label).toList();
+        String listed = String.join(", ", citizens);
+        if (realm.citizens().size() > citizens.size()) {
             listed += " …";
         }
         caller.reply("Citizens (" + realm.citizens().size() + "): " + listed,
@@ -351,9 +357,10 @@ final class KingdomCommands {
 
     private LiteralArgumentBuilder<CommandSourceStack> army() {
         var root = literal("army").then(literal("list").executes(ctx -> call(ctx, (caller, unused) -> {
-            var names = caller.realm().citizens().stream().map(caller.session.roster::find)
-                    .flatMap(java.util.Optional::stream).filter(ArmyOrders::isSoldier).map(Profile::name).sorted().toList();
-            String list = names.size() + " · " + String.join(", ", names.stream().limit(20).toList());
+            var soldiers = caller.realm().citizens().stream().map(caller.session.roster::find)
+                    .flatMap(java.util.Optional::stream).filter(ArmyOrders::isSoldier).map(Profile::id).sorted().toList();
+            String list = soldiers.size() + " · " + String.join(", ",
+                    soldiers.stream().limit(20).map(KingdomCommands::label).toList());
             caller.reply("Company: " + list, "Quân đội: " + list);
         })));
         var train = literal("train");
@@ -425,7 +432,8 @@ final class KingdomCommands {
         if (!Settings.current().diplomacy()) {
             throw new IllegalStateException("Diplomacy is disabled.");
         }
-        boolean accepted = caller.session.kingdoms.offerPeace(caller.id(), rival);
+        boolean accepted = caller.session.kingdoms.offerPeace(caller.id(), rival)
+                || caller.session.settlements.respondToPeaceOffer(caller.id(), rival);
         caller.reply(accepted ? "Ceasefire agreed." : "Peace offer sent.",
                 accepted ? "Hai bên đã đình chiến." : "Đã gửi đề nghị hòa bình.");
     }

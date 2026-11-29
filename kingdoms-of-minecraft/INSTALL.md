@@ -1,4 +1,4 @@
-# Cài đặt Kingdoms of Minecraft 2.0.1
+# Cài đặt Kingdoms of Minecraft 2.1.0
 
 Bản mod dành riêng cho Minecraft Java Edition 26.3 chạy Fabric. Cài cùng JAR mod trên client Java và Dedicated Server.
 
@@ -16,11 +16,11 @@ Bản mod dành riêng cho Minecraft Java Edition 26.3 chạy Fabric. Cài cùng
 
 Dự án dùng mẫu chính thức của Fabric cho Minecraft 26.3 với Loom và tên lớp Minecraft đã được phát hành ở dạng rõ. Cài Fabric API cùng JAR Kingdoms trên server và trên client dùng mô hình dân làng của mod. [Cấu hình mẫu Fabric 26.3](https://github.com/FabricMC/fabric-example-mod/blob/26.3/gradle.properties) · [Build mẫu Fabric 26.3](https://github.com/FabricMC/fabric-example-mod/blob/26.3/build.gradle) · [Fabric API 0.167.0+26.3](https://github.com/FabricMC/fabric-api/releases/tag/0.167.0%2B26.3)
 
-## Cài mới hoặc thay bản 2.0.0
+## Cài mới hoặc cập nhật từ bản trước
 
 Bộ cài khuyến nghị gồm Minecraft Java 26.3, Fabric Loader 0.20.1, Java 25 64 bit và hai JAR trong thư mục `mods` của profile hoặc máy chủ:
 
-- `kingdoms-of-minecraft-fabric-26.3-2.0.1.jar`
+- `kingdoms-of-minecraft-fabric-26.3-2.1.0.jar`
 - `fabric-api-0.167.0+26.3.jar`
 
 Fabric Loader 0.20.0 cũng được hỗ trợ. Fabric Loader 0.20.0 và 0.20.1 đã đi kèm MixinExtras 0.5.5.
@@ -36,7 +36,7 @@ Thoát client hoặc dừng server trước khi thay bản. Chuyển JAR Kingdom
    gradlew.bat clean build
    ```
 
-3. Khi build thành công, lấy `build\libs\kingdoms-of-minecraft-fabric-26.3-2.0.1.jar`. Trên Linux dùng `./gradlew clean build`. JAR của module `core` dùng cho phát triển. Tác vụ `verifyReleaseJar` trong build kiểm tra metadata, entrypoint, Mixin và tài nguyên của JAR phân phối.
+3. Khi build thành công, lấy `build\libs\kingdoms-of-minecraft-fabric-26.3-2.1.0.jar`. Trên Linux dùng `./gradlew clean build`. JAR của module `core` dùng cho phát triển. Tác vụ `verifyReleaseJar` trong build kiểm tra metadata, entrypoint, Mixin và tài nguyên của JAR phân phối.
 4. Dùng `gradlew.bat -PcoreOnly :core:check` để chỉ chạy bộ kiểm thử Java độc lập. Sau khi có dependency, chạy `gradlew.bat runGameTest` để thử các kịch bản trong Minecraft. Xem [TEST_REPORT.md](TEST_REPORT.md) để phân biệt kết quả kiểm thử mô hình với kết quả chạy mod thật.
 
 ## Fabric Dedicated Server
@@ -76,11 +76,30 @@ Thoát client hoặc dừng server trước khi thay bản. Chuyển JAR Kingdom
 4. Khởi động bản thử nghiệm. Đi đến từng khu vực có dân làng, zombie, skeleton, thương nhân và kho đồ cần kiểm tra. Việc cập nhật mob, ngoại hình và vật phẩm diễn ra dần khi các đối tượng được tải hoặc xử lý. Với kho cũ, kiểm tra khi tải chunk và mở kho. Mở túi đồ và Ender Chest của tài khoản thử. Kiểm tra lại giao dịch, nghề nghiệp, cấp độ, XP, vương quốc, tài nguyên, quan hệ gia đình, End và Nether. Nếu thế giới cũ từng lấy UUID người chơi qua chế độ xác thực hoặc proxy khác, đối chiếu tài khoản với UUID chủ vương quốc trước khi xác nhận quyền sở hữu.
 5. Dùng `stop` và khởi động lại bản thử để kiểm tra dữ liệu đã ghi. Chỉ thay bản đang sử dụng sau khi đối chiếu với bản sao lưu. Để quay lại phiên bản cũ, phục hồi bản sao lưu trước chuyển đổi.
 
+## Quản trị khu định cư
+
+Sao lưu thế giới trước khi đặt hoặc nâng cấp khu định cư. Vào game với quyền quản trị. Hai lệnh đặt công trình trước tiên khảo sát và in tọa độ vùng sẽ sử dụng. Kiểm tra kết quả rồi dùng `/kingdom admin confirm` trong 60 giây theo thời gian máy chủ.
+
+| Lệnh | Công dụng |
+|---|---|
+| `/kingdom admin spawn_castle <x> <y> <z> <province>` | Khảo sát vị trí một khu định cư đầy đủ, mặt bằng 61 × 61 block. |
+| `/kingdom admin upgrade_village <x> <y> <z> <province>` | Đứng trong làng Vanilla cũ đang tải để khảo sát. Đặt thành lũy nhỏ 25 × 19 block, cao tối đa 18 block, ở địa điểm trống. Dân làng cũ được nhận vào vương quốc với UUID hiện có và nhà cũ được giữ lại. |
+| `/kingdom admin inspect` | Xem tình trạng khu định cư và Iron Golem ở gần. |
+| `/kingdom admin spawn_guard` | Thêm lính canh cho khu định cư ở gần, trong giới hạn quân số. |
+| `/kingdom admin spawn_king` | Bổ nhiệm vị vua đầu tiên cho khu định cư chưa từng có vua. |
+| `/kingdom admin appoint_heir` | Chọn dân làng ở gần làm người kế vị khi ngai vàng trống và đủ điều kiện. |
+| `/kingdom admin spawn_golem` | Bổ sung Iron Golem cho khu định cư có chủ và đủ 36 đơn vị sắt trong kho. |
+| `/kingdom admin repair_golem` | Yêu cầu golem hư hỏng ở gần vào chu kỳ sửa chữa. Điều kiện trạm rèn, thợ rèn và nguyên liệu vẫn áp dụng. |
+
+`<province>` nhận `plains`, `desert`, `taiga`, `snow`, `savanna`, `swamp` hoặc `jungle`. Tọa độ cách người quản trị tối đa 128 block. Các chunk trong vùng phải đang tải, nằm trong giới hạn thế giới và chưa thuộc vương quốc nào. Khoảng không xây dựng phải trống cả block lẫn thực thể. Lớp ngay dưới sàn mới phải phẳng, đặc và khô. Tọa độ Y của lệnh nằm một block trên cao độ sàn mới. Đọc giới hạn tuyệt đối của vùng từ bản khảo sát trước khi xác nhận.
+
+Khi nâng cấp làng cũ, vẫn đứng trong làng đó lúc xác nhận. Nếu danh sách UUID dân làng hoặc tình trạng địa điểm đã đổi, sửa điều kiện và khảo sát lại. Với vương quốc tự sinh, hãy khám phá các chunk mới. Làng trong các chunk cũ vẫn còn.
+
 ## Cấu hình
 
 Đường dẫn mặc định là `config/kingdomsofmc.json` trong thư mục game của profile hoặc thư mục máy chủ. Tệp mặc định được ghi ở lần khởi động đầu tiên. Bản đi kèm dự án ở [config/kingdomsofmc.json](config/kingdomsofmc.json). Dừng Minecraft hoặc máy chủ trước khi sửa tệp rồi khởi động lại.
 
-Client đọc `config/kingdomsofmc-client.json`. Các công tắc mặc định bật gồm `replaceVanillaModel`, `independentArms`, `enableGender`, `enableBiomeVariants`, `enableProfessionVariants` và `enableMilitary`. Khởi động lại client sau khi chỉnh.
+Client đọc `config/kingdomsofmc-client.json`. Các công tắc mặc định bật gồm `replaceVanillaModel`, `independentArms`, `enableGender`, `biomeAppearance`, `enableProfessionVariants` và `enableMilitary`. Tệp cũ dùng `enableBiomeVariants` vẫn được đọc khi thiếu `biomeAppearance`. Khởi động lại client sau khi chỉnh.
 
 | Nhóm | Các khóa điều chỉnh |
 |---|---|
@@ -88,8 +107,10 @@ Client đọc `config/kingdomsofmc-client.json`. Các công tắc mặc định 
 | `undead` | `allowNetherite` thêm lựa chọn Netherite. `balanceLoot` bật cơ chế rơi do mod quản lý. `weaponDropChance`, `armorDropChance`, các hệ số `diamondDropMultiplier`, `netheriteDropMultiplier`, `enchantedDropMultiplier` và `lootingBonusPerLevel` điều chỉnh từng xác suất. Tất cả dùng số từ 0 đến 1. |
 | `weapons` | `unbreakable` và `restoreExistingDurability` mặc định bật. `includeModdedWeapons` áp dụng cho vũ khí mod khác có tag phù hợp, gồm `#kingdomsofmc:weapons` và `#c:weapons`. `unbreakableArmor` và `unbreakableNonWeaponTools` mặc định tắt. |
 | `enchantments` | `disableMending`, `removeExistingMending`, `disableMendingTrades`, `disableMendingLoot` đều mặc định bật. Khóa registry của Mending được giữ để dữ liệu thế giới cũ vẫn đọc được. Khi lọc, các enchant hợp lệ khác được giữ. Ưu đãi sách chỉ có Mending có thể được đổi sang Protection. |
-| `villager` | `enableFamily`, `enableRecruitment`, `enableMilitary`, `trainingTicks` và `activeSoldiersPerRealm`. |
-| `kingdom` | `enableCastles`, `enableTerritoryCapture`, `enableAutomaticConstruction`, `enableDiplomacy` và `enableWar`. |
+| `villager` | `adultHeight` mặc định 1,85 block, nhận 1,80–1,90. `showName` và `generatePersonalName` mặc định tắt. Các khóa `enableFamily`, `enableRecruitment`, `enableMilitary`, `trainingTicks` và `activeSoldiersPerRealm` tiếp tục áp dụng. |
+| `kingdom` | `replaceVanillaVillages` điều khiển thay làng ở chunk mới. `generateCastles`, `generateKing`, `generateCityWalls`, `generateResidentialArea`, `generateProfessionBuildings`, `generateBlacksmith`, `generateMilitaryDistrict` và `biomeSpecificArchitecture` điều khiển khu định cư. `scale`, `civilianCap`, `guardCap` và `golemCap` điều chỉnh quy mô. Các khóa `enableCastles`, `enableTerritoryCapture`, `enableAutomaticConstruction`, `enableDiplomacy` và `enableWar` tiếp tục áp dụng. |
+| `military` | `minimumArmorTier`, `forceFullArmor`, `forceMaxEnchantments`, `civilianArmor`, `royalGuardEnabled` và `patrolEnabled` điều chỉnh trang bị và phòng thủ. |
+| `ironGolem` | `enabled` cùng các khóa về máu, giáp, sát thương, tốc độ và tầm phát hiện. Ba công tắc kỹ năng là `earthquakeEnabled`, `ironChargeEnabled` và `guardianModeEnabled`. `retreatHealthPercent`, `returnToCombatHealthPercent`, `autoRepairEnabled`, `repairHealthPerIronIngot`, `repairIntervalSeconds` và `repairRequiresResources` điều chỉnh chu kỳ sửa. `friendlyFire` và `allowSkillBlockDestruction` mặc định tắt. |
 
 ## Xử lý lỗi
 

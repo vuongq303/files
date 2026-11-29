@@ -5,15 +5,22 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import io.netty.channel.embedded.EmbeddedChannel;
 import dev.kingdomsofmc.core.Kingdoms;
 import dev.kingdomsofmc.fabric.castle.Castles;
+import dev.kingdomsofmc.simulation.NpcRoster;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.server.permissions.PermissionSet;
+import net.minecraft.server.permissions.Permissions;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -69,6 +76,65 @@ public final class KingdomSmoke {
             helper.assertValueEqual(dispatcher.execute("kingdom info", source), 0, "The kingdom was removed");
         } catch (CommandSyntaxException failure) {
             throw helper.assertionException("Kingdom command syntax: %s", failure.toString());
+        }
+        helper.succeed();
+    }
+
+    @GameTest
+    public void upgradeGuards(GameTestHelper helper) {
+        var player = helper.makeMockServerPlayerInLevel();
+        var source = player.createCommandSourceStack().withSuppressedOutput();
+        var dispatcher = helper.getLevel().getServer().getCommands().getDispatcher();
+        var admin = dispatcher.getRoot().getChild("kingdom").getChild("admin");
+        helper.assertTrue(!admin.canUse(source.withPermission(Permissions.COMMANDS_GAMEMASTER::equals)),
+                "Gamemasters cannot modify a settlement through an admin command");
+        var privileged = source.withPermission(PermissionSet.ALL_PERMISSIONS);
+        helper.assertTrue(admin.canUse(privileged), "Administrators can use the migration commands");
+        try {
+            helper.assertValueEqual(dispatcher.execute("kingdom admin confirm", privileged), 0,
+                    "An administrator cannot build without a successful preview");
+        } catch (CommandSyntaxException failure) {
+            throw helper.assertionException("Admin command syntax: %s", failure.toString());
+        }
+        helper.succeed();
+    }
+
+    @GameTest
+    public void playerSizedVillagerAndLegacyName(GameTestHelper helper) {
+        var villager = EntityTypes.VILLAGER.create(helper.getLevel(), EntitySpawnReason.COMMAND);
+        if (villager == null) {
+            throw helper.assertionException("Villager creation failed");
+        }
+        villager.setCustomName(Component.literal(NpcRoster.legacyGeneratedName(villager.getUUID())));
+        villager.setCustomNameVisible(true);
+        villager.snapTo(at(helper, 0, 0));
+        helper.assertTrue(helper.getLevel().addFreshEntity(villager), "Villager joined the server world");
+        helper.assertTrue(!villager.hasCustomName() && !villager.isCustomNameVisible(),
+                "The previous generated name is removed at load");
+        helper.assertTrue(Math.abs(villager.getBbHeight() - 1.85F) < 0.001F,
+                "Adult server collision height is 1.85 blocks");
+        float adultEyes = villager.getEyeHeight();
+        helper.assertTrue(Math.abs(adultEyes - 1.62F) < 0.001F, "Adult eyes are at player height");
+        villager.setBaby(true);
+        helper.assertTrue(villager.getBbHeight() < 1.1F && villager.getEyeHeight() < adultEyes,
+                "A baby has its own smaller hitbox and eye height");
+        villager.setBaby(false);
+        helper.assertTrue(Math.abs(villager.getBbHeight() - 1.85F) < 0.001F,
+                "Maturation restores the adult height");
+        villager.discard();
+        helper.succeed();
+    }
+
+    @GameTest
+    public void medievalVillageRegistry(GameTestHelper helper) {
+        var structures = helper.getLevel().registryAccess().lookupOrThrow(Registries.STRUCTURE);
+        for (String path : List.of("minecraft:village_plains", "minecraft:village_desert", "minecraft:village_taiga",
+                "minecraft:village_snowy", "minecraft:village_savanna", "kingdomsofmc:medieval_swamp", "kingdomsofmc:medieval_jungle")) {
+            var key = ResourceKey.create(Registries.STRUCTURE, Identifier.parse(path));
+            var structure = structures.getOrThrow(key).value();
+            var type = BuiltInRegistries.STRUCTURE_TYPE.getKey(structure.type());
+            helper.assertTrue(type != null && type.getNamespace().equals("kingdomsofmc"),
+                    "The village slot uses the medieval structure type: " + path);
         }
         helper.succeed();
     }

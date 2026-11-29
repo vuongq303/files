@@ -2,18 +2,15 @@ package dev.kingdomsofmc.fabric;
 
 import dev.kingdomsofmc.core.Kingdoms.Land;
 import dev.kingdomsofmc.core.Kingdoms.Realm;
+import dev.kingdomsofmc.fabric.military.VillageDefense;
 import dev.kingdomsofmc.simulation.NpcRoster.Profile;
 import dev.kingdomsofmc.simulation.NpcRoster.Role;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.monster.zombie.Zombie;
+import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.npc.villager.Villager;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
@@ -43,6 +40,9 @@ final class ArmyOrders {
             }
         }
         if (mode == Mode.CAPTURE) {
+            if (session.settlements.isSovereignLand(player.level(), point)) {
+                throw new IllegalArgumentException("The sovereign settlement must surrender before its land can be taken.");
+            }
             Realm defender = session.kingdoms.territory(land)
                     .orElseThrow(() -> new IllegalArgumentException("Stand inside a rival claim."));
             if (!session.kingdoms.atWar(realm.id(), defender.id())) {
@@ -86,7 +86,8 @@ final class ArmyOrders {
 
             List<Villager> soldiers = nearbySoldiers(session, player, realm);
             if (order.mode() == Mode.CAPTURE) {
-                if (!current.equals(order.land()) || !session.kingdoms.territory(current)
+                if (session.settlements.isSovereignLand(level, player.blockPosition())
+                        || !current.equals(order.land()) || !session.kingdoms.territory(current)
                         .map(defender -> defender.id().equals(order.rival())).orElse(false)
                         || !session.kingdoms.atWar(realm.id(), order.rival())) {
                     session.kingdoms.cancelCapture(owner);
@@ -112,22 +113,12 @@ final class ArmyOrders {
 
             for (int i = 0; i < soldiers.size(); i++) {
                 Villager npc = soldiers.get(i);
-                if (npc.getMainHandItem().isEmpty() || WorldTasks.hasIssuedWorkTool(npc)) {
-                    npc.removeTag("kingdomsofmc.work_tool");
-                    npc.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_SWORD));
-                    npc.setDropChance(EquipmentSlot.MAINHAND, 0.0F);
-                }
                 LivingEntity target = selectTarget(session, level, npc, order);
                 if (target == null) {
+                    VillageDefense.clearOrderedAttack(npc);
                     rally(player, npc, order, i);
-                } else if (npc.distanceToSqr(target) <= 6.25 && npc.hasLineOfSight(target)) {
-                    npc.getNavigation().stop();
-                    npc.swingForAttack(InteractionHand.MAIN_HAND);
-                    if (target.hurtServer(level, npc.damageSources().mobAttack(npc), 4.0F)) {
-                        session.roster.addExperience(npc.getUUID(), 1);
-                    }
                 } else {
-                    npc.getNavigation().moveTo(target, 1.1);
+                    VillageDefense.attackOrdered(npc, target, () -> session.roster.addExperience(npc.getUUID(), 1));
                 }
             }
             return false;
@@ -164,8 +155,8 @@ final class ArmyOrders {
             if (order.point().distSqr(npc.blockPosition()) > 14 * 14) {
                 return null;
             }
-            return level.getEntitiesOfClass(Zombie.class, npc.getBoundingBox().inflate(8), zombie ->
-                    zombie.isAlive() && order.point().distSqr(zombie.blockPosition()) <= 14 * 14)
+            return level.getEntitiesOfClass(LivingEntity.class, npc.getBoundingBox().inflate(10), hostile ->
+                    hostile instanceof Enemy && hostile.isAlive() && order.point().distSqr(hostile.blockPosition()) <= 14 * 14)
                     .stream().min(Comparator.comparingDouble(npc::distanceToSqr)).orElse(null);
         }
         if (order.mode() != Mode.ATTACK && order.mode() != Mode.CAPTURE) {

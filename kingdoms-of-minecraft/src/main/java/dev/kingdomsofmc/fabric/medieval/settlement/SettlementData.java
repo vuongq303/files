@@ -1,0 +1,116 @@
+package dev.kingdomsofmc.fabric.medieval.settlement;
+
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.datafix.DataFixTypes;
+import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+final class SettlementData extends SavedData {
+    static final int MAX_SETTLEMENTS = 128;
+    static final int MAX_LINKS = 512;
+    static final int MAX_UNITS = 128;
+
+    private static final Codec<SettlementData> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+            Codec.intRange(1, 1).fieldOf("schema").forGetter(data -> 1),
+            Site.CODEC.listOf(0, MAX_SETTLEMENTS).fieldOf("settlements")
+                    .forGetter(data -> List.copyOf(data.sites.values())),
+            Link.CODEC.listOf(0, MAX_LINKS).fieldOf("linked_golems")
+                    .forGetter(data -> List.copyOf(data.links.values()))
+    ).apply(instance, (version, sites, links) -> new SettlementData(sites, links)));
+
+    static final SavedDataType<SettlementData> TYPE = new SavedDataType<>(
+            Identifier.fromNamespaceAndPath("kingdomsofmc", "medieval_settlements"),
+            () -> new SettlementData(List.of(), List.of()), CODEC, DataFixTypes.SAVED_DATA_COMMAND_STORAGE);
+
+    final Map<UUID, Site> sites = new LinkedHashMap<>();
+    final Map<UUID, Link> links = new LinkedHashMap<>();
+
+    private SettlementData(List<Site> sites, List<Link> links) {
+        sites.forEach(site -> this.sites.put(site.id, site));
+        links.forEach(link -> this.links.put(link.golem(), link));
+    }
+
+    static final class Site {
+        private static final Codec<Site> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                UUIDUtil.CODEC.fieldOf("id").forGetter(site -> site.id),
+                Identifier.CODEC.fieldOf("dimension").forGetter(site -> site.dimension),
+                BlockPos.CODEC.fieldOf("center").forGetter(site -> site.center),
+                Codec.STRING.fieldOf("province").forGetter(site -> site.province),
+                Codec.STRING.fieldOf("scale").forGetter(site -> site.scale),
+                Codec.BOOL.fieldOf("adopted").forGetter(site -> site.adopted),
+                Codec.BOOL.fieldOf("initialized").forGetter(site -> site.initialized),
+                Codec.BOOL.fieldOf("occupied").forGetter(site -> site.occupied),
+                UUIDUtil.CODEC.optionalFieldOf("ruler").forGetter(site -> Optional.ofNullable(site.ruler)),
+                UUIDUtil.CODEC.optionalFieldOf("successor").forGetter(site -> Optional.ofNullable(site.successor)),
+                Codec.LONG.fieldOf("vacant_since").forGetter(site -> site.vacantSince),
+                Codec.INT.fieldOf("spawn_serial").forGetter(site -> site.serial),
+                Unit.CODEC.listOf(0, MAX_UNITS).fieldOf("units").forGetter(site -> List.copyOf(site.units.values()))
+        ).apply(instance, Site::new));
+
+        final UUID id;
+        final Identifier dimension;
+        final BlockPos center;
+        final String province;
+        final String scale;
+        final boolean adopted;
+        boolean initialized;
+        boolean occupied;
+        UUID ruler;
+        UUID successor;
+        long vacantSince;
+        int serial;
+        final Map<UUID, Unit> units = new LinkedHashMap<>();
+
+        Site(UUID id, Identifier dimension, BlockPos center, String province, String scale, boolean adopted) {
+            this(id, dimension, center, province, scale, adopted, false, false, Optional.empty(),
+                    Optional.empty(), -1L, 0, List.of());
+        }
+
+        private Site(UUID id, Identifier dimension, BlockPos center, String province, String scale, boolean adopted,
+                     boolean initialized, boolean occupied, Optional<UUID> ruler, Optional<UUID> successor,
+                     long vacantSince, int serial, List<Unit> units) {
+            this.id = id;
+            this.dimension = dimension;
+            this.center = center.immutable();
+            this.province = province;
+            this.scale = scale;
+            this.adopted = adopted;
+            this.initialized = initialized;
+            this.occupied = occupied;
+            this.ruler = ruler.orElse(null);
+            this.successor = successor.orElse(null);
+            this.vacantSince = vacantSince;
+            this.serial = serial;
+            units.forEach(unit -> this.units.put(unit.id(), unit));
+        }
+    }
+
+    record Unit(UUID id, Duty duty, boolean dead, long changedAt) {
+        private static final Codec<Unit> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                UUIDUtil.CODEC.fieldOf("id").forGetter(Unit::id),
+                Duty.CODEC.fieldOf("duty").forGetter(Unit::duty),
+                Codec.BOOL.fieldOf("dead").forGetter(Unit::dead),
+                Codec.LONG.fieldOf("changed_at").forGetter(Unit::changedAt)
+        ).apply(instance, Unit::new));
+    }
+
+    record Link(UUID golem, UUID owner, UUID smith, Identifier dimension, BlockPos forge) {
+        private static final Codec<Link> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                UUIDUtil.CODEC.fieldOf("golem").forGetter(Link::golem),
+                UUIDUtil.CODEC.fieldOf("owner").forGetter(Link::owner),
+                UUIDUtil.CODEC.fieldOf("smith").forGetter(Link::smith),
+                Identifier.CODEC.fieldOf("dimension").forGetter(Link::dimension),
+                BlockPos.CODEC.fieldOf("forge").forGetter(Link::forge)
+        ).apply(instance, Link::new));
+    }
+}

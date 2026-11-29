@@ -213,6 +213,22 @@ public final class Kingdoms {
         return viewOf(citizenship.get(npc));
     }
 
+    public Optional<UUID> citizenOwner(UUID npc) {
+        return Optional.ofNullable(citizenship.get(npc)).map(realm -> realm.owner);
+    }
+
+    public void transferCitizen(UUID previousOwner, UUID nextOwner, UUID npc) {
+        RealmState source = requireRealm(previousOwner);
+        RealmState target = requireRealm(nextOwner);
+        if (source == target) throw new Failure(Reason.SAME_REALM);
+        if (!source.citizens.contains(npc)) throw new Failure(Reason.NPC_NOT_IN_REALM);
+        if (target.citizens.size() >= MAX_CITIZENS) throw new Failure(Reason.CITIZEN_LIMIT);
+        source.citizens.remove(npc);
+        target.citizens.add(npc);
+        citizenship.put(npc, target);
+        revision++;
+    }
+
     public void add(UUID owner, Resource resource, int amount) {
         RealmState realm = requireRealm(owner);
         requirePositive(amount);
@@ -249,6 +265,20 @@ public final class Kingdoms {
         checkClaimCapacity(realm);
         realm.claims.add(land);
         territory.put(land, realm);
+        revision++;
+    }
+
+    /** Reserve an entire settlement footprint without partial ownership when a claim overlaps. */
+    public void claimAll(UUID owner, Set<Land> lands) {
+        RealmState realm = requireRealm(owner);
+        Set<Land> requested = Set.copyOf(lands);
+        for (Land land : requested) {
+            if (territory.containsKey(land)) throw new Failure(Reason.LAND_ALREADY_CLAIMED);
+        }
+        if (requested.size() > MAX_CLAIMS - realm.claims.size()) throw new Failure(Reason.CLAIM_LIMIT);
+        if (requested.isEmpty()) return;
+        for (Land land : requested) territory.put(land, realm);
+        realm.claims.addAll(requested);
         revision++;
     }
 
@@ -292,6 +322,32 @@ public final class Kingdoms {
 
     public boolean atWar(String first, String second) {
         return wars.containsKey(Conflict.between(normalize(first), normalize(second)));
+    }
+
+    /** Merge a defeated realm after the world adapter verifies control of its seat. */
+    public Realm annex(UUID conqueror, UUID defeated) {
+        RealmState winner = requireRealm(conqueror);
+        RealmState loser = requireRealm(defeated);
+        if (winner == loser) throw new Failure(Reason.SAME_REALM);
+        if (!atWar(winner.id, loser.id)) throw new Failure(Reason.NOT_AT_WAR);
+        if (loser.claims.size() > MAX_CLAIMS - winner.claims.size()) throw new Failure(Reason.CLAIM_LIMIT);
+        if (loser.citizens.size() > MAX_CITIZENS - winner.citizens.size()) throw new Failure(Reason.CITIZEN_LIMIT);
+        loser.resources.forEach((resource, amount) -> {
+            if (amount > MAX_RESOURCE - winner.resources.getOrDefault(resource, 0)) {
+                throw new Failure(Reason.RESOURCE_LIMIT);
+            }
+        });
+
+        Set<Land> acquiredLand = Set.copyOf(loser.claims);
+        Set<UUID> acquiredCitizens = Set.copyOf(loser.citizens);
+        Map<Resource, Integer> acquiredResources = Map.copyOf(loser.resources);
+        disband(defeated);
+        winner.claims.addAll(acquiredLand);
+        acquiredLand.forEach(land -> territory.put(land, winner));
+        winner.citizens.addAll(acquiredCitizens);
+        acquiredCitizens.forEach(npc -> citizenship.put(npc, winner));
+        acquiredResources.forEach((resource, amount) -> winner.resources.merge(resource, amount, Integer::sum));
+        return winner.view();
     }
 
     /**

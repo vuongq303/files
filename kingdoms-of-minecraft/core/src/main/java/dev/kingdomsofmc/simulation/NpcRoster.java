@@ -198,6 +198,14 @@ public final class NpcRoster {
         return update(profile.withRole(profile.role(), training, profile.experience(), profile.morale()));
     }
 
+    /** Adopt an already trained adult from a generated garrison. */
+    public Profile commission(UUID id, Role role) {
+        if (!role.military()) throw new IllegalArgumentException("A garrison requires a military role");
+        Profile profile = requireAdult(id);
+        if (profile.role() == role && profile.training() == null) return profile;
+        return update(profile.withRole(role, null, profile.experience(), profile.morale()));
+    }
+
     public Profile addExperience(UUID id, int amount) {
         if (amount <= 0) {
             throw new IllegalArgumentException("Experience awarded must be positive");
@@ -334,10 +342,8 @@ public final class NpcRoster {
 
     private static Profile newProfile(UUID id, String name, long age, UUID mother, UUID father) {
         Sex sex = defaultSex(id);
-        if (name == null || name.isBlank()) {
-            name = defaultName(id);
-        }
-        return new Profile(id, name.strip(), sex, age, Role.CIVILIAN, null, 0, 70, 70,
+        String storedName = name == null ? "" : name.strip();
+        return new Profile(id, storedName, sex, age, Role.CIVILIAN, null, 0, 70, 70,
                 null, mother, father, 0);
     }
 
@@ -345,7 +351,7 @@ public final class NpcRoster {
         return (id.hashCode() & 1) == 0 ? Sex.FEMALE : Sex.MALE;
     }
 
-    public static String defaultName(UUID id) {
+    public static String legacyGeneratedName(UUID id) {
         int seed = id.hashCode();
         List<String> names = defaultSex(id) == Sex.FEMALE ? FEMALE_NAMES : MALE_NAMES;
         return names.get(Math.floorMod(seed >> 1, names.size())) + " "
@@ -361,8 +367,8 @@ public final class NpcRoster {
     }
 
     private static void validateName(String name) {
-        if (name == null || name.isBlank() || name.length() > 64 || name.codePoints().anyMatch(Character::isISOControl)) {
-            throw new IllegalArgumentException("NPC name must contain 1–64 characters without control characters");
+        if (name == null || name.length() > 64 || name.codePoints().anyMatch(Character::isISOControl)) {
+            throw new IllegalArgumentException("NPC name field must contain at most 64 characters without control characters");
         }
     }
 }
