@@ -8,7 +8,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.entity.npc.villager.Villager;
@@ -111,7 +111,7 @@ final class Session {
         recentlyChecked.clear();
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             for (Zombie zombie : player.level().getEntitiesOfClass(Zombie.class,
-                    player.getBoundingBox().inflate(32), entity -> entity.getType() == EntityType.ZOMBIE)) {
+                    player.getBoundingBox().inflate(32), entity -> entity.getType() == EntityTypes.ZOMBIE)) {
                 if (recentlyChecked.add(zombie)) {
                     ArmedZombies.ensureWeapon(zombie);
                 }

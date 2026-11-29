@@ -8,6 +8,7 @@
 - Thêm lệnh quản lý kho và vùng đất, ra lệnh cho lính gác hoặc bộ binh, đánh chiếm theo thời gian và đình chiến hai chiều.
 - Thêm hai bản thiết kế, nhiệm vụ thu hoạch lúa mì và lựa chọn trang bị cho zombie thường.
 - Tạo gói tài nguyên Bedrock với biểu tượng nguyên bản và chuỗi tiếng Việt, tiếng Anh.
+- Dùng `EntityTypes.ZOMBIE` cho registry của Minecraft 26.2. Thêm metadata pack cho Minecraft 26.2. Xác nhận Gradle build JAR Forge và hai bài kiểm tra trên GameTest Server.
 - Tài liệu hóa quy trình cài Windows, Dedicated Server và cách đánh giá nối cầu Geyser Standalone.
 
 [Báo cáo kiểm thử](TEST_REPORT.md) ghi riêng tình trạng xác nhận JAR Forge, chạy server và từng hệ thống trong game.

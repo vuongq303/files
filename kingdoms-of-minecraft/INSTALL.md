@@ -12,7 +12,7 @@ Phiên bản đích của dự án là Minecraft Java 26.2 và Forge 65.1.5. Dù
    ```
 
 3. Khi build thành công, lấy `kingdoms-of-minecraft-1.0.0.jar` trong `build\libs`. JAR của module `core` là thư viện mô hình dữ liệu. Forge cần JAR ở `build\libs` của dự án chính.
-4. Trong môi trường giới hạn Internet, Gradle cần truy cập Maven Forge và máy chủ phân phối Minecraft của Mojang. Kiểm tra lỗi tải dependency đầu tiên trong log và cấp quyền cho máy chủ chính thức xuất hiện trong lỗi. Dùng `gradlew.bat -PcoreOnly :core:check` để chạy riêng bộ kiểm thử mô hình miền khi cần.
+4. Trong môi trường giới hạn Internet, Gradle cần truy cập Maven Forge và máy chủ phân phối Minecraft của Mojang, gồm `launchermeta.mojang.com` cho manifest trình khởi chạy. Ở lần build đầu, Mavenizer 0.4.54 cũng dùng JDK 8 cho một công cụ nội bộ. Nếu tự động tải qua Foojay bị chặn, cài thêm JDK 8 và khai báo đường dẫn cài đặt bằng thuộc tính JVM `org.gradle.java.installations.paths` cho Mavenizer. Giữ `JAVA_HOME` trỏ về JDK 25. Dùng `gradlew.bat -PcoreOnly :core:check` để chạy riêng bộ kiểm thử mô hình miền.
 
 ## Dedicated Server
 

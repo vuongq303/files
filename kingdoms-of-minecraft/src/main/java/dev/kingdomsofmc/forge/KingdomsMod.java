@@ -2,7 +2,7 @@ package dev.kingdomsofmc.forge;
 
 import com.mojang.logging.LogUtils;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.TickEvent;
@@ -43,7 +43,7 @@ public final class KingdomsMod {
         EntityJoinLevelEvent.BUS.addListener(event -> {
             if (event.getLevel() instanceof ServerLevel && Settings.SPEC.isLoaded()
                     && Settings.ARMED_ZOMBIES.get()
-                    && event.getEntity() instanceof Zombie zombie && zombie.getType() == EntityType.ZOMBIE) {
+                    && event.getEntity() instanceof Zombie zombie && zombie.getType() == EntityTypes.ZOMBIE) {
                 ArmedZombies.ensureWeapon(zombie);
             }
             return false;

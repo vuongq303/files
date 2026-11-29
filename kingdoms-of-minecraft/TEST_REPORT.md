@@ -3,14 +3,15 @@
 | Hạng mục | Kết quả xác nhận |
 |---|---|
 | Forge MDK 26.2 | Mã nguồn công khai xác nhận JDK 25 và Gradle 9.5.0. Theo cách đánh phiên bản của Forge, commit `d389a62` nằm 5 commit sau tag `65.1`, tương ứng với 26.2–65.1.5. [MDK Forge](https://github.com/MinecraftForge/MinecraftForge/blob/26.2/mdk/build.gradle) · [Lịch sử phiên bản](https://github.com/MinecraftForge/MinecraftForge/compare/65.1...d389a628a1ff105987fcf60ebab2b3f3bd8815d2) |
-| Tải dependency Minecraft/Forge | Proxy môi trường từ chối các máy chủ Mojang và Forge bằng HTTP 403 trong lần kiểm tra kết nối. |
+| Tải dependency Minecraft/Forge | Đỗ với Maven Forge và endpoint manifest chính thức `piston-meta.mojang.com`. Trong môi trường đám mây, dùng manifest từ endpoint này trong cache Mavenizer và truyền proxy cùng CA hệ thống cho các tiến trình Java con. |
 | Kiểm tra gói Bedrock | Đỗ. Trình đóng gói kiểm tra manifest, UUID, chuỗi dịch và asset. `unzip -t` kiểm tra đủ 12 tệp. Cả 8 PNG đều được giải mã bằng Pillow. Hai lần build cho nội dung giống nhau từng byte. |
 | Gradle cho module `core` | Đỗ với Gradle Wrapper 9.5.0 và Temurin 25.0.5.1+2 bằng `./gradlew --offline --no-daemon -PcoreOnly :core:check`. |
 | Kiểm thử mô hình vương quốc | Đỗ 4 kịch bản tự động trên Java 21 với bytecode đích 21. Bao gồm tên Unicode và quyền sở hữu, tài nguyên và độc quyền chunk, ngoại giao và chiếm đóng 600 tick, vòng lưu–nạp và kiểm tra sao lưu/dữ liệu lỗi. |
 | Kiểm thử hồ sơ NPC | Đỗ 5 kịch bản tự động về trưởng thành, huấn luyện, quan hệ gia đình, sức chứa và lưu–nạp dữ liệu với bytecode đích 21. Kiểm tra mã kiểm toàn vẹn, sao lưu bản lưu trước và đồng hồ huấn luyện sau khi nạp lại. |
 | Kiểm thử hai bản thiết kế | Đỗ kiểm tra định mức gỗ và đá, vị trí từng block trong vùng, lối vào và mái của nhà, gối đỡ trước thang và khoảng trống lên sàn của tháp. Chạy độc lập ngoài Minecraft. |
-| JAR Forge | Build đầy đủ dừng tại bước cấu hình ForgeGradle. HTTP 403 chặn tải `net.minecraftforge:minecraft-mavenizer:0.4.54` từ Maven Forge, trước khi biên dịch mã mod. Chưa có JAR Forge đã được xác minh. |
-| Chạy Dedicated Server, GameTest | Chưa chạy. |
+| JAR Forge | Đỗ với `./gradlew clean build` trên Linux, Gradle Wrapper 9.5.0, Temurin 25.0.5.1+2 và Forge 26.2–65.1.5. Xác minh tính toàn vẹn của `build/libs/kingdoms-of-minecraft-1.0.0.jar`, metadata Forge và 39 lớp đã biên dịch. Ba bộ kiểm thử core chạy trong cùng bản build. |
+| Forge GameTest Server | Đỗ 2/2 với bộ kiểm thử tạm thời trên Forge 26.2–65.1.5. Máy chủ nạp mod và dữ liệu thế giới. Kịch bản lệnh kiểm tra tạo, đọc, nhận chunk và từ chối tạo vương quốc thứ hai. Kịch bản Zombie kiểm tra trang bị khi vào thế giới, tỉ lệ rơi của vũ khí cấp phát và kiếm dự phòng. |
+| Dedicated Server phát hành | Forge nhận diện JAR và phiên bản mod. Chạy thế giới trên máy chủ phát hành còn cần người vận hành chấp thuận EULA. |
 | Windows, Java Client hoặc Singleplayer | Chưa chạy. |
 | Multiplayer Java–Java, Java–Bedrock | Chưa chạy. |
 | Benchmark TPS/NPC | Chưa chạy. |

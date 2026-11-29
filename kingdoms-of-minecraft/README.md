@@ -8,7 +8,7 @@ Kingdoms of Minecraft là dự án mod quản lý vương quốc cho Minecraft J
 - Tình trạng build và chạy thử trong [TEST_REPORT.md](TEST_REPORT.md)
 - Thay đổi của phiên bản trong [CHANGELOG.md](CHANGELOG.md)
 
-Mô hình Java và gói Bedrock đã được kiểm thử độc lập. Lần build Forge trong môi trường đám mây dừng ở bước tải dependency do HTTP 403, vì vậy việc nạp mod và chơi trong Minecraft vẫn cần được xác nhận.
+Đã build JAR Forge trên Linux bằng Gradle Wrapper 9.5.0 và JDK 25. Bản build chạy cả ba bộ kiểm thử phần lõi và tạo `build/libs/kingdoms-of-minecraft-1.0.0.jar`. Xem báo cáo kiểm thử để biết phạm vi kiểm tra trong game.
 
 ## Chơi thử
 
