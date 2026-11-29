@@ -1,0 +1,41 @@
+{
+  "zombie": { "enabled": true },
+  "skeleton": { "enabled": true },
+  "undead": {
+    "allowNetherite": true,
+    "balanceLoot": true,
+    "weaponDropChance": 0.01,
+    "armorDropChance": 0.005,
+    "diamondDropMultiplier": 1.0,
+    "netheriteDropMultiplier": 0.2,
+    "enchantedDropMultiplier": 0.5,
+    "lootingBonusPerLevel": 0.0005
+  },
+  "weapons": {
+    "unbreakable": true,
+    "restoreExistingDurability": true,
+    "includeModdedWeapons": true,
+    "unbreakableArmor": false,
+    "unbreakableNonWeaponTools": false
+  },
+  "enchantments": {
+    "disableMending": true,
+    "removeExistingMending": true,
+    "disableMendingTrades": true,
+    "disableMendingLoot": true
+  },
+  "villager": {
+    "enableFamily": true,
+    "enableRecruitment": true,
+    "enableMilitary": true,
+    "trainingTicks": 600,
+    "activeSoldiersPerRealm": 8
+  },
+  "kingdom": {
+    "enableCastles": true,
+    "enableTerritoryCapture": true,
+    "enableAutomaticConstruction": true,
+    "enableDiplomacy": true,
+    "enableWar": true
+  }
+}

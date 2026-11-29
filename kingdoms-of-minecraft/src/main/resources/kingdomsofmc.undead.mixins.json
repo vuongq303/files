@@ -1,0 +1,6 @@
+{
+  "required": true,
+  "package": "dev.kingdomsofmc.fabric.undead.mixin",
+  "mixins": ["MobGoalsAccess", "UndeadMobMixin", "UndeadProjectileMixin"],
+  "injectors": {"defaultRequire": 1}
+}

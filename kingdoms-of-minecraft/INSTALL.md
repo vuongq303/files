@@ -1,28 +1,43 @@
-# Cài đặt Kingdoms of Minecraft trên Youer 26.3
+# Cài đặt Kingdoms of Minecraft 2.0.0
 
-Đích triển khai là Youer chạy Minecraft Java 26.3, NeoForge 26.3.0.102 và JDK 25. Youer kết hợp API mod NeoForge với API plugin Paper/Purpur. Commit Youer `6fa4b23e` ghim đúng phiên bản NeoForge trong `gradle.properties`. Kiểm tra chính phiên bản trong log của JAR Youer bạn định chạy. [Mã nguồn Youer 26.3](https://github.com/MohistMC/Youer/tree/6fa4b23e3856934923f2b095eb10d2819768469b) · [Phiên bản Youer ghim](https://github.com/MohistMC/Youer/blob/6fa4b23e3856934923f2b095eb10d2819768469b/gradle.properties)
+## Phiên bản và dependency
 
-## Build mod trên Windows
+| Thành phần | Phiên bản |
+|---|---|
+| Minecraft Java Edition | 26.3 |
+| Fabric Loader | 0.20.1 |
+| Fabric API | 0.167.0+26.3 |
+| JDK | 25, 64 bit |
+| Gradle Wrapper | 9.8.2 |
+| Fabric Loom | 1.19-SNAPSHOT |
 
-1. Cài JDK 25 64 bit. Trỏ `JAVA_HOME` về thư mục JDK và thêm `%JAVA_HOME%\bin` vào `PATH`. Từ cửa sổ Command Prompt mới, kiểm tra `where java` và `java -version`.
-2. Mở thư mục dự án và chạy `build.bat`. Bạn cũng có thể gọi `gradlew.bat clean build` khi chỉ cần build mod bằng Gradle.
-3. Khi build thành công, lấy `build\libs\kingdoms-of-minecraft-neoforge-26.3-1.0.0.jar`. Xem [báo cáo kiểm thử](TEST_REPORT.md) để biết đầu ra đã xác nhận. JAR của module `core` là thư viện nội bộ.
-4. Sau khi tải được dependency, chạy `gradlew.bat runGameTestServer` để thử lệnh vương quốc và trang bị Zombie trên NeoForge. Để chỉ kiểm thử mô hình Java, dùng `gradlew.bat -PcoreOnly :core:check`.
+Dự án dùng mẫu chính thức của Fabric cho Minecraft 26.3 với Loom và tên lớp Minecraft đã được phát hành ở dạng rõ. Cài Fabric API cùng JAR Kingdoms trên server và trên client dùng mô hình dân làng của mod. [Cấu hình mẫu Fabric 26.3](https://github.com/FabricMC/fabric-example-mod/blob/26.3/gradle.properties) · [Build mẫu Fabric 26.3](https://github.com/FabricMC/fabric-example-mod/blob/26.3/build.gradle) · [Fabric API 0.167.0+26.3](https://github.com/FabricMC/fabric-api/releases/tag/0.167.0%2B26.3)
 
-## Cài Youer Dedicated Server
+## Build trên Windows
 
-1. Lấy Youer 26.3 build #994 từ kênh MohistMC chính thức. Metadata xác nhận build này dùng NeoForge 26.3.0.102. SHA-256 do MohistMC công bố là `4c53f14e85f47d3dcc8a1eccb360d2d7c527d2c721360cf3692f54ba4c3bf0a8`. Để tự build từ mã nguồn, Youer chạy lần lượt `gradlew.bat setup` và `gradlew.bat youerJar`. [Tải build #994](https://api.mohistmc.com/project/youer/26.3/builds/994/download) · [Metadata các bản build](https://api.mohistmc.com/project/youer/26.3/builds) · [Tác vụ xuất JAR](https://github.com/MohistMC/Youer/blob/6fa4b23e3856934923f2b095eb10d2819768469b/projects/youer/build.gradle)
-2. Tạo thư mục server riêng như `C:\Minecraft\KingdomsServer`, đặt JAR launcher Youer vào đó và đổi tên bản sao thành `youer.jar`. Tạo `run.bat` trong cùng thư mục.
+1. Cài JDK 25. Đặt `JAVA_HOME` trỏ vào thư mục JDK, thêm `%JAVA_HOME%\bin` vào `PATH`, mở Command Prompt mới rồi chạy `java -version`.
+2. Từ thư mục có `gradlew.bat`, chạy `build.bat` hoặc chạy trực tiếp lệnh dưới đây.
+
+   ```bat
+   gradlew.bat clean build
+   ```
+
+3. Khi build thành công, lấy `build\libs\kingdoms-of-minecraft-fabric-26.3-2.0.0.jar`. Trên Linux dùng `./gradlew clean build`. JAR của module `core` dùng cho phát triển.
+4. Dùng `gradlew.bat -PcoreOnly :core:check` để chỉ chạy bộ kiểm thử Java độc lập. Sau khi có dependency, chạy `gradlew.bat runGameTest` để thử các kịch bản trong Minecraft. Xem [TEST_REPORT.md](TEST_REPORT.md) để phân biệt kết quả kiểm thử mô hình với kết quả chạy mod thật.
+
+## Fabric Dedicated Server
+
+1. Tạo thư mục riêng, ví dụ `C:\Minecraft\KingdomsFabric26.3`. Trên trang Fabric, chọn **Minecraft Version 26.3** và **Fabric Loader Version 0.20.1**, tải executable server launcher vào thư mục đó và đổi tên bản sao thành `fabric-server-launcher.jar`. [Trang tải Dedicated Server của Fabric](https://fabricmc.net/use/server/) · [Launcher Fabric 1.1.2 cho 26.3](https://meta.fabricmc.net/v2/versions/loader/26.3/0.20.1/1.1.2/server/jar)
+2. Chép Fabric API 0.167.0+26.3 và JAR Kingdoms Fabric vào `mods`. Dùng bản ghi dành riêng cho 26.3 khi tải Fabric API. Tạo `run.bat` cạnh launcher.
 
    ```bat
    @echo off
    cd /d "%~dp0"
-   java -Xms2G -Xmx4G -jar youer.jar
+   java -Xms2G -Xmx4G -jar fabric-server-launcher.jar nogui
    ```
 
-3. Chạy `run.bat` để launcher chuẩn bị thư viện. Đọc Minecraft EULA và nhập `true` khi Youer hỏi nếu bạn chấp thuận. Nếu thiết lập qua tệp thay cho lời nhắc tương tác, Youer đọc `eula=true` trong `eula.txt`. [Trình khởi động Youer](https://github.com/MohistMC/Youer/blob/6fa4b23e3856934923f2b095eb10d2819768469b/youerlauncher/src/main/java/com/mohistmc/launcher/youer/action/Action.java)
-4. Tạo thư mục `mods` trong thư mục server và chép JAR mod Kingdoms of Minecraft bản NeoForge vào đó. Gỡ JAR 26.2 khỏi thư mục `mods` khi chuyển phiên bản. Plugin Paper/Purpur nằm trong `plugins`.
-5. Để thử chỉ trên máy chủ, đặt các giá trị sau trong `server.properties`.
+3. Chạy `run.bat` để Fabric chuẩn bị thư viện. Đọc Minecraft EULA. Đặt `eula=true` trong `eula.txt` nếu bạn chấp thuận.
+4. Để thử localhost, đặt các giá trị sau trong `server.properties`.
 
    ```properties
    server-ip=127.0.0.1
@@ -30,92 +45,45 @@
    online-mode=true
    ```
 
-6. Chạy lại `run.bat`. Kiểm tra log ghi Minecraft 26.3, NeoForge 26.3.0.102, mod `kingdomsofmc` và dòng `Done`. Dùng `stop` trong console để dừng server và ghi dữ liệu.
-7. Để mở cho LAN hoặc Internet, đặt `server-ip=` và khởi động lại. Cho phép TCP 25565 qua tường lửa theo phạm vi cần thiết. Cấu hình chuyển tiếp TCP trên router nếu người chơi ngoài mạng LAN cần kết nối trực tiếp. Giữ `online-mode=true` và dùng whitelist cho server riêng.
+5. Khởi động lại và kiểm tra dòng `Done`, phiên bản Minecraft, Fabric Loader và mod ID `kingdomsofmc` trong `logs\latest.log`. Từ console, dùng `stop` để dừng sạch và lưu dữ liệu.
+6. Đối với LAN hoặc Internet, để trống `server-ip` và khởi động lại. Mở TCP 25565 trong phạm vi cần thiết, cấu hình chuyển tiếp cổng nếu hạ tầng yêu cầu, và để `online-mode=true`. Bật whitelist cho server riêng.
 
-## Java Edition và resource pack
+## Fabric Client và Singleplayer
 
-Dùng Java Edition 26.3. Trong Minecraft Launcher, chọn profile 26.3 rồi chọn **Multiplayer → Direct Connection** và nhập `localhost:25565`, địa chỉ LAN hoặc địa chỉ công khai của server. Mod cơ sở dùng thực thể Vanilla và lệnh chat để người chơi có thể thử bằng client Vanilla. Xem [báo cáo](TEST_REPORT.md) để biết trạng thái kiểm thử handshake trên Youer.
+1. Cài Fabric Loader 0.20.1 cho Minecraft Java 26.3 bằng installer chính thức. Chọn profile Fabric 26.3 trong Minecraft Launcher. Nếu profile dùng Java tùy chọn, chọn runtime JDK 25. [Cài Fabric bằng Minecraft Launcher](https://docs.fabricmc.net/players/installing-fabric/windows)
+2. Chép Fabric API và cùng phiên bản JAR Kingdoms vào thư mục `mods` của profile. Đường dẫn mặc định trên Windows là `%APPDATA%\.minecraft\mods`. Mod chứa texture và model của dân làng.
+3. Với Singleplayer, tạo thế giới thử hoặc mở một bản sao an toàn của thế giới cũ. Với Multiplayer, chọn **Multiplayer → Direct Connection**, nhập `localhost:25565`, IP LAN hoặc tên máy chủ công khai. Cài bản mod tương ứng trên client để xem mô hình dân làng và trạng thái đã đồng bộ.
 
-Resource pack Java là tùy chọn. Chạy `python java-pack\package_pack.py`, chép `java-pack\build\kingdoms-java-resourcepack-26.3.zip` vào `%APPDATA%\.minecraft\resourcepacks` và bật trong **Options → Resource Packs**. Mod gốc vẫn dùng lệnh chat, vật phẩm, khối và thực thể Vanilla. Gói Java chỉ thay đổi cách hiển thị mẫu huy hiệu tùy chọn. Xem [mã và cách đóng gói](java-pack/README.md).
+## Nâng cấp một thế giới đã tồn tại
 
-## Bedrock Edition qua Geyser
+1. Dùng `stop` để máy chủ cũ ghi mọi thay đổi. Sao lưu toàn bộ thư mục máy chủ, gồm thư mục theo giá trị `level-name` trong `server.properties`, cấu hình và các tệp mod. Với Singleplayer, thoát thế giới rồi sao lưu cả thư mục save.
+2. Tạo một thư mục Fabric thử nghiệm, chép thế giới từ bản sao sang thư mục đó và đặt `level-name` đúng tên thư mục. Giữ cả thư mục dữ liệu vương quốc `kingdomsofmc` bên trong thế giới gồm `realms.dat`, `citizens.dat` và `work.dat` nếu có. Nếu server cũ lưu các dimension ở thư mục riêng, xác định cả ba dữ liệu Overworld, Nether và End trước khi ghép vào bố cục của save Minecraft Java. Giữ nguyên bản sao nguồn cho tới khi đã kiểm tra đủ các dimension.
+3. Dùng các JAR dành cho Fabric 26.3 trong thư mục `mods` của bản thử nghiệm. Chuyển các thiết lập cũ sang cấu hình Fabric theo khóa tương ứng sau khi tệp JSON được tạo. Soát các mod khác từng đăng ký block, item hoặc thực thể tùy chỉnh trong save trước lần mở đầu tiên. Cần có bản Fabric tương thích hoặc kế hoạch chuyển dữ liệu riêng cho những mod đó.
+4. Khởi động bản thử nghiệm. Đi đến từng khu vực có dân làng, zombie, skeleton, thương nhân và kho đồ cần kiểm tra. Việc cập nhật mob, ngoại hình và vật phẩm diễn ra dần khi các đối tượng được tải hoặc xử lý. Với kho cũ, kiểm tra khi tải chunk và mở kho. Mở túi đồ và Ender Chest của tài khoản thử. Kiểm tra lại giao dịch, nghề nghiệp, cấp độ, XP, vương quốc, tài nguyên, quan hệ gia đình, End và Nether. Nếu thế giới cũ từng lấy UUID người chơi qua chế độ xác thực hoặc proxy khác, đối chiếu tài khoản với UUID chủ vương quốc trước khi xác nhận quyền sở hữu.
+5. Dùng `stop` và khởi động lại bản thử để kiểm tra dữ liệu đã ghi. Chỉ thay bản đang sử dụng sau khi đối chiếu với bản sao lưu. Để quay lại phiên bản cũ, phục hồi bản sao lưu trước chuyển đổi.
 
-Dùng Geyser-NeoForge cho tuyến mod trên Youer. Chọn bản Geyser hỗ trợ Java 26.3 và phiên bản Bedrock của thiết bị thử nghiệm. Cần xác nhận bản Geyser này khởi động được với NeoForge 26.3.0.102 và Youer. [Phiên bản hỗ trợ](https://github.com/GeyserMC/Geyser#supported-versions) · [Geyser cho NeoForge](https://github.com/GeyserMC/GeyserWiki/blob/master/_includes/setup/instructions/geyser/selfhost/mod.md)
+## Cấu hình
 
-1. Đặt `Geyser-NeoForge.jar` chính thức vào `mods` của Youer. Khởi động server để tạo `config\Geyser-NeoForge\config.yml`, sau đó dừng server để cấu hình. Bắt đầu với xác thực Java online. Tài khoản dùng tuyến này cần quyền chơi Java Edition.
+Đường dẫn mặc định là `config/kingdomsofmc.json` trong thư mục game của profile hoặc thư mục máy chủ. Tệp mặc định được ghi ở lần khởi động đầu tiên. Bản đi kèm dự án ở [config/kingdomsofmc.json](config/kingdomsofmc.json). Dừng Minecraft hoặc máy chủ trước khi sửa tệp rồi khởi động lại.
 
-   ```yaml
-   bedrock:
-     port: 19132
-     clone-remote-port: false
-   java:
-     auth-type: online
-   gameplay:
-     force-resource-packs: false
-     enable-integrated-pack: false
-   ```
+Client đọc `config/kingdomsofmc-client.json`. Các công tắc mặc định bật gồm `replaceVanillaModel`, `independentArms`, `enableGender`, `enableBiomeVariants`, `enableProfessionVariants` và `enableMilitary`. Khởi động lại client sau khi chỉnh.
 
-   Với bộ cấu hình Geyser cũ, phần `remote` tương ứng với `java` và `force-resource-packs` nằm ở gốc. Chỉnh các khóa có trong cấu hình do bản Geyser của bạn sinh ra. [Cách Geyser chuyển cấu hình cũ](https://github.com/GeyserMC/Geyser/blob/1db6e739cbd958285ab96d0f35782de767c2612e/core/src/main/java/org/geysermc/geyser/configuration/ConfigMigrations.java)
-
-2. Chỉ chuyển `java.auth-type` sang `floodgate` khi có bản Floodgate cho NeoForge tương thích với đúng môi trường và log cho thấy Geyser phát hiện mod `floodgate`. Mã Geyser-NeoForge kiểm tra NeoForge ModList và dùng khóa trong `config/floodgate`. Chưa xác minh được bản Floodgate-NeoForge cho tổ hợp Youer này. Giữ `online-mode=true` và giữ khóa Floodgate ở phía máy chủ. [Mã phát hiện Floodgate của Geyser-NeoForge](https://github.com/GeyserMC/Geyser/blob/master/bootstrap/mod/neoforge/src/main/java/org/geysermc/geyser/platform/neoforge/GeyserNeoForgePlatform.java)
-3. Java 26.3 khớp với giao thức đích của Geyser hiện tại. Chỉ xem xét plugin ViaVersion nếu bản Geyser và backend bạn chọn cần chuyển đổi giao thức. Thử lại đăng nhập và khả năng tương thích trên Youer sau khi bổ sung. [ViaVersion](https://github.com/ViaVersion/ViaVersion#readme)
-4. Chép `bedrock\build\kingdoms-bedrock-resourcepack.mcpack` vào thư mục `packs` cạnh `config.yml` của Geyser rồi khởi động lại server. Tạo lại gói từ thư mục gốc dự án bằng `python bedrock\package_pack.py`. Để thử client không nhận pack, tắt cả `gameplay.force-resource-packs` và `gameplay.enable-integrated-pack` nếu bản Geyser có khóa này. Pack tích hợp của Geyser có thể khiến việc chấp nhận pack trở thành bắt buộc. Thực thể Vanilla dùng ánh xạ có sẵn trong Geyser. [Geyser FAQ](https://geysermc.org/wiki/geyser/faq/) · [Trình tải pack](https://github.com/GeyserMC/Geyser/blob/1db6e739cbd958285ab96d0f35782de767c2612e/core/src/main/java/org/geysermc/geyser/registry/loader/ResourcePackLoader.java)
-5. Trên Bedrock có hỗ trợ thêm server tùy chỉnh, chọn **Play → Servers → Add Server**, nhập IP của Youer và cổng UDP 19132. Khi mở qua Internet, cấu hình tường lửa và chuyển tiếp **UDP**. Khi chơi trên chính máy Windows đang chạy server, xem hướng dẫn loopback của Geyser nếu không kết nối được. [Khắc phục kết nối Geyser](https://geysermc.org/wiki/geyser/fixing-unable-to-connect-to-world/)
-6. Kiểm tra bằng một Java Client và một Bedrock Client kết nối đồng thời. Đối chiếu lệnh, danh tính, NPC, vật phẩm, trang bị, trạng thái chiến đấu và dữ liệu sau khi kết nối lại. Đồng thời thử Bedrock từ chối pack để xác nhận lệnh chat và thực thể Vanilla vẫn hoạt động.
-
-Nếu dùng tuyến plugin trên Youer cho một thử nghiệm riêng, ghép Geyser-Spigot với Floodgate-Spigot trong `plugins` và cấu hình tại `plugins/Geyser-Spigot`. Chạy một Geyser duy nhất cho mỗi cổng UDP. Tuyến plugin cũng cần kiểm thử khởi động và xác thực trên Youer. [Geyser cho Spigot](https://github.com/GeyserMC/GeyserWiki/blob/master/_includes/setup/instructions/geyser/selfhost/spigot.md) · [Floodgate cho Spigot](https://github.com/GeyserMC/GeyserWiki/blob/master/_includes/setup/instructions/floodgate/spigot.md)
-
-### Bật huy hiệu tùy chọn
-
-Chép [kingdomsofmc-geyser-mappings.json](bedrock/kingdomsofmc-geyser-mappings.json) vào `custom_mappings` cạnh cấu hình Geyser và bật `gameplay.enable-custom-content: true` (khóa cũ: `add-non-bedrock-items`). Khởi động lại Geyser và kiểm tra log tải mapping. Mapping chỉ khớp giấy có `minecraft:item_model=kingdomsofmc:realm_emblem`. [Geyser Custom Items](https://geysermc.org/wiki/geyser/custom-items/)
-
-Khi các client của nhóm thử nghiệm đã bật pack, quản trị viên có thể tự nhận huy hiệu mẫu bằng lệnh sau.
-
-```mcfunction
-/give @s minecraft:paper[minecraft:item_model="kingdomsofmc:realm_emblem",minecraft:custom_name={translate:"item.kingdomsofmc.realm_emblem",fallback:"Kingdom Emblem",italic:false}]
-```
-
-Nếu một người dùng chơi không pack, ưu tiên giấy Vanilla có tên thay vì phát bản huy hiệu có mô hình riêng.
-
-```mcfunction
-/give @s minecraft:paper[minecraft:custom_name={text:"Kingdom Emblem",italic:false}]
-```
-
-## Plugin Youer
-
-| Plugin | Kiểm tra trên server thử nghiệm |
+| Nhóm | Các khóa điều chỉnh |
 |---|---|
-| ViaVersion, ViaBackwards, ViaRewind | Cài phiên bản plugin ghi rõ hỗ trợ backend 26.3 theo tài liệu của từng dự án. ViaBackwards dùng cùng ViaVersion cho client cũ. Chỉ bật ViaRewind nếu cần phiên bản mà nó hỗ trợ. Thử đăng nhập và lệnh với client 26.3 trước, sau đó thử từng phiên bản cũ. |
-| LuckPerms | Thử lệnh `/kingdom debug` với người chơi thường và người có quyền quản trị. Quyền chủ vương quốc được kiểm tra riêng trên server. |
-| WorldEdit | Thử dùng WorldEdit bên cạnh khu được nhận và kiểm tra nhiệm vụ xây dựng khi có block do người chơi đặt. Mod kiểm tra chiều không gian, chunk và các sự kiện NeoForge khi đặt block. Cần kiểm thử khả năng chuyển sự kiện sang plugin Bukkit trên Youer. |
-| EssentialsX | Kiểm tra log đăng ký lệnh và dùng lệnh sau khi dịch chuyển giữa thế giới. |
-| Geyser và Floodgate | Kiểm tra kết nối cả hai client cùng lúc, UUID người chơi, lệnh và tương tác với cùng NPC. |
-
-## Cấu hình và dữ liệu thế giới
-
-Mod đăng ký cấu hình NeoForge loại LOCAL. Dùng `config/kingdomsofmc-server.toml` tại thư mục gốc của server. Có bản mẫu trong [config/kingdomsofmc-server.toml](config/kingdomsofmc-server.toml).
-
-| Khóa | Mặc định | Công dụng |
-|---|---:|---|
-| `work` | `true` | Cho phép làm ruộng và xây dựng do người chơi giao. |
-| `families` | `true` | Cho phép công dân lập gia đình và sinh con trong khu định cư. |
-| `army` | `true` | Cho phép huấn luyện, mệnh lệnh quân sự và chiếm đóng. |
-| `armedZombies` | `true` | Thêm trang bị cận chiến cho zombie thường. |
-| `trainingTicks` | `600` | Thời gian huấn luyện, khoảng 30 giây tại 20 TPS. |
-| `activeSoldiersPerRealm` | `8` | Giới hạn lính được xử lý cho mỗi vương quốc. |
-| `ironZombieWeaponPercent` | `2` | Tỉ lệ kiếm sắt khi zombie được trang bị lần đầu, giới hạn 0–10%. |
-
-Dùng một thế giới riêng để xác nhận bản 26.3. Dừng server trước khi sao lưu hoặc khôi phục. Thư mục `kingdomsofmc` trong thư mục thế giới chứa dữ liệu vương quốc, công dân và nhiệm vụ xây dựng. Quy trình chuyển thế giới thực từ 26.2 sang Youer 26.3 cần được kiểm tra trên bản sao trước.
+| `zombie`, `skeleton` | `enabled` bật trang bị theo từng họ mob. |
+| `undead` | `allowNetherite` thêm lựa chọn Netherite. `balanceLoot` bật cơ chế rơi do mod quản lý. `weaponDropChance`, `armorDropChance`, các hệ số `diamondDropMultiplier`, `netheriteDropMultiplier`, `enchantedDropMultiplier` và `lootingBonusPerLevel` điều chỉnh từng xác suất. Tất cả dùng số từ 0 đến 1. |
+| `weapons` | `unbreakable` và `restoreExistingDurability` mặc định bật. `includeModdedWeapons` áp dụng cho vũ khí mod khác có tag phù hợp, gồm `#kingdomsofmc:weapons` và `#c:weapons`. `unbreakableArmor` và `unbreakableNonWeaponTools` mặc định tắt. |
+| `enchantments` | `disableMending`, `removeExistingMending`, `disableMendingTrades`, `disableMendingLoot` đều mặc định bật. Khóa registry của Mending được giữ để dữ liệu thế giới cũ vẫn đọc được. Khi lọc, các enchant hợp lệ khác được giữ. Ưu đãi sách chỉ có Mending có thể được đổi sang Protection. |
+| `villager` | `enableFamily`, `enableRecruitment`, `enableMilitary`, `trainingTicks` và `activeSoldiersPerRealm`. |
+| `kingdom` | `enableCastles`, `enableTerritoryCapture`, `enableAutomaticConstruction`, `enableDiplomacy` và `enableWar`. |
 
 ## Xử lý lỗi
 
 | Triệu chứng | Kiểm tra |
 |---|---|
-| `UnsupportedClassVersionError` | Chạy `where java` và `java -version` từ chính cửa sổ chạy server. Sửa đường dẫn để dùng JDK 25. |
-| Mod không xuất hiện trong log | Kiểm tra `logs\latest.log`, hai phiên bản Minecraft/NeoForge và thư mục `mods` cạnh launcher Youer. |
-| Gradle không tải được NeoForge | Kiểm tra máy chủ tải xuống và mã HTTP đầu tiên trong log. Thử lại sau khi quyền truy cập Maven NeoForge và thư viện Minecraft có hiệu lực. |
-| Java không kết nối | Kiểm tra dòng `Done`, địa chỉ server, TCP 25565, whitelist và phiên bản client. |
-| Geyser không nạp | Kiểm tra bản plugin tại `plugins`, lỗi startup của nền tảng hybrid và phiên bản giao thức trước khi thử tuyến Standalone. |
-| Bedrock thấy server nhưng không đăng nhập | Xem lỗi xác thực ở cả Geyser và Youer. Kiểm tra biến thể đúng của Floodgate, phiên bản client và kết quả handshake. |
-| Pack Bedrock không xuất hiện | Kiểm tra pack trong thư mục `packs` bên cạnh cấu hình Geyser. Khởi động lại và đọc log tải pack. Có thể mở `.mcpack` trực tiếp trong Bedrock để thử nhập gói. |
+| `UnsupportedClassVersionError` | Chạy `where java` và `java -version` trong cửa sổ chạy server hoặc build. Kiểm tra JDK 25. |
+| Loader báo thiếu dependency | Kiểm tra Minecraft 26.3, Fabric Loader 0.20.1 và Fabric API 0.167.0+26.3 trên chính profile hoặc thư mục server đó. |
+| Gradle lỗi tải dependency | Đọc mã HTTP và máy chủ đầu tiên trong log. Build cần truy cập các nguồn chính thức của Fabric và Minecraft. |
+| Client không thấy ngoại hình mới | Chọn đúng profile Fabric, kiểm tra mod ID `kingdomsofmc` ở client và thử với cùng phiên bản JAR trên server. |
+| Không kết nối được localhost | Kiểm tra server đã khởi động, đang lắng nghe tại TCP 25565, đúng profile client và danh sách whitelist. |
+| Log báo dữ liệu mod không đọc được | Dừng server thử nghiệm, lưu lại log và đối chiếu dữ liệu `kingdomsofmc` với bản sao lưu. |

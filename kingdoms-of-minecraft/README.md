@@ -1,20 +1,20 @@
 # Kingdoms of Minecraft
 
-Kingdoms of Minecraft là dự án mod quản lý vương quốc cho Minecraft Java. Phiên bản 1.0.0 tập trung vào việc tạo vương quốc, chiêu mộ dân làng, quản lý kho và tranh chấp lãnh thổ. Máy chủ xử lý quyền và trạng thái trò chơi. Lệnh trong chat là giao diện quản lý.
+Kingdoms of Minecraft là dự án mod quản lý vương quốc cho Minecraft Java. Phiên bản 2.0.0 chuyển nền tảng sang Fabric, mở rộng trang bị xác sống và đưa ngoại hình dân làng vào mod Java. Máy chủ xử lý quyền và trạng thái trò chơi. Lệnh trong chat là giao diện quản lý.
 
 - Mod ID `kingdomsofmc`
-- Đích triển khai Youer 26.3 · NeoForge 26.3.0.102 · JDK 25
-- Hướng dẫn build, cài Youer trên Windows và thử nghiệm Geyser trong [INSTALL.md](INSTALL.md)
+- Minecraft Java 26.3 · Fabric Loader 0.20.1 · Fabric API 0.167.0+26.3 · JDK 25
+- Hướng dẫn build, cài Fabric Client và Dedicated Server trên Windows, chuyển đổi save trong [INSTALL.md](INSTALL.md)
 - Tình trạng build và chạy thử trong [TEST_REPORT.md](TEST_REPORT.md)
 - Thay đổi của phiên bản trong [CHANGELOG.md](CHANGELOG.md)
 
-Dùng `build.bat` trên Windows hoặc `./gradlew clean build` trên Linux để tạo `build/libs/kingdoms-of-minecraft-neoforge-26.3-1.0.0.jar`. Xem [báo cáo kiểm thử](TEST_REPORT.md) để biết kết quả biên dịch, trạng thái kiểm thử Youer và thiết bị Bedrock. Bản JAR 26.2 có trong lịch sử Git. [Commit phát hành cũ](https://github.com/vuongq303/files/blob/3786105d7200730830b8a797ea64c86f25549706/kingdoms-of-minecraft/releases/kingdoms-of-minecraft-1.0.0.jar)
+Dùng `build.bat` trên Windows hoặc `./gradlew clean build` trên Linux để tạo `build/libs/kingdoms-of-minecraft-fabric-26.3-2.0.0.jar`. Xem [báo cáo kiểm thử](TEST_REPORT.md) để biết kết quả biên dịch và kiểm thử trong game.
 
-Mod cơ sở chạy logic trên máy chủ và dùng thực thể Vanilla. Gói tài nguyên Java và Bedrock là thành phần tùy chọn; người chơi vẫn dùng lệnh chat và tương tác Vanilla. Với Bedrock, bố trí Geyser theo hướng dẫn cài đặt và kiểm tra tương thích trên chính bản Youer đang chạy.
+Cài cùng bản Kingdoms và Fabric API trên client và server. Model, texture và logic hiển thị dân làng nằm trong JAR chính. Các cơ chế vương quốc, chiến đấu và lưu dữ liệu chạy ở phía server hoặc integrated server của Singleplayer.
 
 ## Chơi thử
 
-Thực hiện các lệnh này trên một máy chủ Youer đã xác nhận nạp được mod. Tạo hai tài khoản thử nghiệm để kiểm tra hành vi nhiều người chơi và quyền chủ vương quốc.
+Thực hiện các lệnh này trên Fabric Singleplayer hoặc máy chủ Fabric đã xác nhận nạp được mod. Tạo hai tài khoản thử nghiệm để kiểm tra hành vi nhiều người chơi và quyền chủ vương quốc.
 
 ### Thành lập và chiêu mộ
 
@@ -64,22 +64,31 @@ Dùng `/kingdom resources deposit <loại> <số>` với số từ 1 đến 64. 
 3. Dùng `/kingdom war declare <đối-thủ>` để tuyên chiến với một vương quốc. `/kingdom army attack <đối-thủ>` lệnh cho lính ở gần giao chiến với lính vương quốc đó.
 4. Đưa quân đến chunk của đối thủ và chạy `/kingdom army capture`. Chủ vương quốc tấn công và ít nhất một lính phải hiện diện trong chunk. Chiếm đóng yêu cầu 600 tick kiểm soát đủ điều kiện, trong khi chủ và lính phía phòng thủ vắng mặt. Để kết thúc chiến tranh bằng thương lượng, cả hai chủ vương quốc dùng `/kingdom peace <đối-thủ>` với tên phía còn lại.
 
-Các thao tác cần chủ vương quốc được kiểm tra theo UUID người chơi. Lệnh quản trị spawn và reload chưa triển khai.
+Các thao tác cần chủ vương quốc được kiểm tra theo UUID người chơi. Lệnh quản trị `/kingdom castle place` đặt mẫu lâu đài. Lệnh spawn chung và reload chưa triển khai.
 
 ### Phát triển dân số
 
 Tạo khu định cư trong chunk vương quốc, chuẩn bị giường trống có thể tiếp cận và giữ ít nhất sáu đơn vị lương thực trong kho. Khi chủ vương quốc ở gần hai công dân trưởng thành khỏe mạnh, cùng phe và tương thích, hệ thống có thể lập gia đình và sinh một dân làng con nếu xung quanh an toàn. Em bé được đưa vào dân số và lưu liên kết cha mẹ sau khi xuất hiện thành công. Chức năng này có thể tắt trong cấu hình server.
 
+### Ngoại hình dân làng
+
+Client Fabric hiển thị dân làng bằng model humanoid hai tay độc lập. Bảy vùng có texture riêng cho nam, nữ, bé trai và bé gái. Ngoại hình gắn với UUID và loại dân làng đã lưu. Lớp trang phục nghề hoặc quân sự phủ lên texture cơ sở. Các tùy chọn hiển thị nằm trong `config/kingdomsofmc-client.json`.
+
+### Xác sống và lâu đài
+
+- Zombie và Skeleton dạng người được kiểm tra trang bị khi vào thế giới. Bộ giáp có bốn món Diamond hoặc Netherite với enchantment tương thích. Vũ khí được chọn theo họ mob và vai trò. Giữ khoảng cách với các đơn vị dùng cung, nỏ hoặc đinh ba.
+- Độ bền vô hạn mặc định áp dụng cho kiếm, rìu, giáo, cung, nỏ, đinh ba và chùy. Các tag vũ khí hỗ trợ tích hợp với mod khác. Mending được lọc khỏi vật phẩm, sách, loot và giao dịch theo cấu hình.
+- Dùng `/locate structure kingdomsofmc:undead_castle` để tìm lâu đài ở vùng đồng bằng, đồng bằng hoa hướng dương, đồng bằng tuyết, savanna hoặc meadow. Lâu đài tự sinh ở chunk mới. Quản trị viên có thể thử `/kingdom castle place` ở nơi có nền phẳng 15 × 15, thể tích trống 15 × 15 × 8 và các chunk xung quanh đã tải.
+- Đánh bại hoặc đẩy lùi quân đồn trú. Trong Survival hoặc Adventure, đứng ở điểm kiểm soát vàng trong sân, chạy `/kingdom castle capture` và giữ vị trí trong 600 tick. Khi giữ thành công, chunk của điểm kiểm soát thuộc vương quốc. Một đối thủ hoặc quân đồn trú vào phạm vi sẽ ngắt tiến độ.
+
 ## Các phần của dự án
 
 | Đường dẫn | Nội dung |
 |---|---|
-| `src/main` | Lớp tích hợp NeoForge, đăng ký lệnh và kết nối dữ liệu mod với thế giới. |
-| `src/gameTest` | Hai bài kiểm tra chạy trên máy chủ NeoForge; JAR phát hành chỉ lấy lớp và tài nguyên của mod chính. |
+| `src/main` | Lớp tích hợp Fabric, lệnh, cập nhật thực thể và xử lý thế giới ở phía server. |
+| `src/client` | Model, render và hoạt ảnh chạy trên client. |
 | `core` | Mô hình vương quốc, tài nguyên, lãnh thổ, ngoại giao và hồ sơ NPC. Chạy được bộ kiểm thử riêng bằng Gradle. |
-| `java-pack` | Gói tài nguyên tùy chọn cho Java 26.3. Xem [java-pack/README.md](java-pack/README.md). |
-| `bedrock` | Gói tài nguyên tùy chọn cho Bedrock và mapping huy hiệu Geyser. Xem [bedrock/README.md](bedrock/README.md). |
 
 ## English overview
 
-Kingdoms of Minecraft is a kingdom-management mod project targeting Youer for Minecraft Java 26.3 and NeoForge 26.3.0.102. The server mod uses Vanilla actors and chat commands, with optional visual resource packs. The independent Java core supports automated tests without a Minecraft runtime. See [INSTALL.md](INSTALL.md) for build and server setup, and [TEST_REPORT.md](TEST_REPORT.md) for verified outcomes and feature status.
+Kingdoms of Minecraft 2.0.0 targets Fabric for Minecraft Java 26.3. It includes server-side kingdom management, upgraded undead and client-side humanoid villager rendering in one mod JAR. Install Fabric API alongside it. The independent Java core supports automated tests without a Minecraft runtime. See [INSTALL.md](INSTALL.md) for build and server setup, and [TEST_REPORT.md](TEST_REPORT.md) for verified outcomes and feature status.

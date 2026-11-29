@@ -1,13 +1,12 @@
 plugins {
-    id 'java'
-    id 'net.neoforged.moddev' version '2.0.148'
+    id 'net.fabricmc.fabric-loom' version '1.19-SNAPSHOT'
 }
 
 group = 'dev.kingdomsofmc'
-version = '1.0.0'
+version = '2.0.0'
 
 base {
-    archivesName = 'kingdoms-of-minecraft-neoforge-26.3'
+    archivesName = 'kingdoms-of-minecraft-fabric-26.3'
 }
 
 java {
@@ -17,44 +16,60 @@ java {
 evaluationDependsOn(':core')
 def coreSources = project(':core').sourceSets.main
 
-sourceSets {
-    gameTest
+loom {
+    splitEnvironmentSourceSets()
 }
 
-neoForge {
-    version = '26.3.0.102'
-    addModdingDependenciesTo(sourceSets.gameTest)
+sourceSets {
+    gameTest {
+        compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
+        runtimeClasspath += sourceSets.main.runtimeClasspath
+    }
+}
+
+loom {
     mods {
         kingdomsofmc {
-            sourceSet(sourceSets.main)
-            sourceSet(coreSources)
+            sourceSet sourceSets.main
+            sourceSet sourceSets.client
+            sourceSet coreSources
         }
         kingdoms_game_test {
-            sourceSet(sourceSets.gameTest)
+            sourceSet sourceSets.gameTest
         }
     }
     runs {
-        server {
+        gameTest {
             server()
-            programArgument '--nogui'
-            loadedMods.set([neoForge.mods.kingdomsofmc])
-        }
-        gameTestServer {
-            type = 'gameTestServer'
-            gameDirectory.set(layout.projectDirectory.dir('run-gametest'))
-            sourceSet.set(sourceSets.gameTest)
-            loadedMods.set([neoForge.mods.kingdomsofmc, neoForge.mods.kingdoms_game_test])
-            programArguments.addAll '--tests', 'kingdoms_game_test:smoke_*', '--report', 'kingdoms-game-tests.xml'
+            name 'Kingdoms GameTest'
+            source sourceSets.gameTest
+            runDir 'run-gametest'
+            vmArg '-Dfabric-api.gametest'
+            vmArg '-Dfabric-api.gametest.filter=kingdoms_game_test:*'
+            vmArg '-Dfabric-api.gametest.report-file=reports/kingdoms-game-tests.xml'
+            programArg '--nogui'
         }
     }
 }
 
 dependencies {
-    compileOnly project(':core')
+    minecraft 'com.mojang:minecraft:26.3'
+    implementation 'net.fabricmc:fabric-loader:0.20.1'
+    implementation 'net.fabricmc.fabric-api:fabric-api:0.167.0+26.3'
+    gameTestImplementation fabricApi.module('fabric-gametest-api-v1', '0.167.0+26.3')
+    implementation project(':core')
 }
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
+    options.release = 25
+}
+
+tasks.named('processResources') {
+    inputs.property('modVersion', project.version)
+    filesMatching('fabric.mod.json') {
+        expand(version: project.version)
+    }
 }
 
 tasks.named('jar') {

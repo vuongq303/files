@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "kingdoms_game_test",
+  "version": "2.0.0",
+  "name": "Kingdoms of Minecraft GameTests",
+  "environment": "*",
+  "entrypoints": {
+    "fabric-gametest": ["dev.kingdomsofmc.gametest.KingdomSmoke"]
+  },
+  "depends": {
+    "kingdomsofmc": "*",
+    "fabric-gametest-api-v1": "*"
+  }
+}

@@ -1,7 +1,0 @@
-{
-  "type": "minecraft:function",
-  "environment": "minecraft:default",
-  "function": "kingdoms_game_test:smoke_zombie",
-  "max_ticks": 100,
-  "structure": "kingdoms_game_test:platform"
-}

@@ -333,15 +333,23 @@ public final class NpcRoster {
     }
 
     private static Profile newProfile(UUID id, String name, long age, UUID mother, UUID father) {
-        int seed = id.hashCode();
-        Sex sex = (seed & 1) == 0 ? Sex.FEMALE : Sex.MALE;
+        Sex sex = defaultSex(id);
         if (name == null || name.isBlank()) {
-            List<String> givenNames = sex == Sex.FEMALE ? FEMALE_NAMES : MALE_NAMES;
-            name = givenNames.get(Math.floorMod(seed >> 1, givenNames.size())) + " "
-                    + SURNAMES.get(Math.floorMod(seed >> 5, SURNAMES.size()));
+            name = defaultName(id);
         }
         return new Profile(id, name.strip(), sex, age, Role.CIVILIAN, null, 0, 70, 70,
                 null, mother, father, 0);
+    }
+
+    public static Sex defaultSex(UUID id) {
+        return (id.hashCode() & 1) == 0 ? Sex.FEMALE : Sex.MALE;
+    }
+
+    public static String defaultName(UUID id) {
+        int seed = id.hashCode();
+        List<String> names = defaultSex(id) == Sex.FEMALE ? FEMALE_NAMES : MALE_NAMES;
+        return names.get(Math.floorMod(seed >> 1, names.size())) + " "
+                + SURNAMES.get(Math.floorMod(seed >> 5, SURNAMES.size()));
     }
 
     private static boolean related(Profile one, Profile two) {

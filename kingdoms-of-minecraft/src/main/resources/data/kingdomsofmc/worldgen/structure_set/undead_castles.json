@@ -1,0 +1,15 @@
+{
+  "fabric:load_conditions": [
+    {"condition": "kingdomsofmc:castle_generation_enabled"}
+  ],
+  "structures": [
+    {"structure": "kingdomsofmc:undead_castle", "weight": 1}
+  ],
+  "placement": {
+    "type": "minecraft:random_spread",
+    "salt": 812307061,
+    "spacing": 42,
+    "separation": 16,
+    "exclusion_zone": {"other_set": "minecraft:villages", "chunk_count": 6}
+  }
+}

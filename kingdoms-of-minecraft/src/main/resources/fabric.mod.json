@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "kingdomsofmc",
+  "version": "${version}",
+  "name": "Kingdoms of Minecraft",
+  "description": "Build kingdoms, lead armies, and defend settlements against heavily armed undead.",
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["dev.kingdomsofmc.fabric.KingdomsMod"],
+    "client": ["dev.kingdomsofmc.fabric.client.KingdomsClient"]
+  },
+  "mixins": [
+    "kingdomsofmc.items.mixins.json",
+    "kingdomsofmc.undead.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "fabric-api": ">=0.167.0+26.3",
+    "minecraft": "26.3",
+    "java": ">=25"
+  }
+}
