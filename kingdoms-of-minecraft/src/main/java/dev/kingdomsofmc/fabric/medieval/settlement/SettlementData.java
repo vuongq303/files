@@ -60,7 +60,8 @@ final class SettlementData extends SavedData {
                 Unit.CODEC.listOf(0, MAX_UNITS).fieldOf("units").forGetter(site -> List.copyOf(site.units.values())),
                 Codec.intRange(CityLayout.LEGACY_WIDTH, KingdomOptions.MAX_CITY_WIDTH)
                         .optionalFieldOf("city_width", CityLayout.LEGACY_WIDTH).forGetter(Site::width),
-                Codec.BOOL.optionalFieldOf("city_populated", false).forGetter(site -> site.populated)
+                Codec.BOOL.optionalFieldOf("city_populated", false).forGetter(site -> site.populated),
+                Formation.CODEC.optionalFieldOf("modern_population").forGetter(site -> site.formation)
         ).apply(instance, Site::new));
 
         final UUID id;
@@ -70,6 +71,7 @@ final class SettlementData extends SavedData {
         final String scale;
         final boolean adopted;
         final CityLayout city;
+        final Optional<Formation> formation;
         boolean initialized;
         boolean occupied;
         boolean populated;
@@ -85,20 +87,28 @@ final class SettlementData extends SavedData {
         }
 
         Site(UUID id, Identifier dimension, BlockPos center, String province, String scale, boolean adopted, int width) {
+            this(id, dimension, center, province, scale, adopted, width, false);
+        }
+
+        Site(UUID id, Identifier dimension, BlockPos center, String province, String scale,
+             boolean adopted, int width, boolean modern) {
             this(id, dimension, center, province, scale, adopted, false, false, Optional.empty(),
-                    Optional.empty(), -1L, 0, List.of(), width, false);
+                    Optional.empty(), -1L, 0, List.of(), width, false,
+                    modern ? Optional.of(Formation.configured(KingdomOptions.Scale.valueOf(scale.toUpperCase(Locale.ROOT)))) : Optional.empty());
         }
 
         private Site(UUID id, Identifier dimension, BlockPos center, String province, String scale, boolean adopted,
                      boolean initialized, boolean occupied, Optional<UUID> ruler, Optional<UUID> successor,
-                     long vacantSince, int serial, List<Unit> units, int width, boolean populated) {
+                     long vacantSince, int serial, List<Unit> units, int width, boolean populated,
+                     Optional<Formation> formation) {
             this.id = id;
             this.dimension = dimension;
             this.center = center.immutable();
             this.province = province;
             this.scale = scale;
             this.adopted = adopted;
-            city = width == CityLayout.LEGACY_WIDTH ? null : new CityLayout(center, width, cityScale());
+            this.formation = formation;
+            city = width == CityLayout.LEGACY_WIDTH ? null : new CityLayout(center, width, cityScale(), formation.isPresent());
             this.initialized = initialized;
             this.occupied = occupied;
             this.populated = populated;
@@ -114,12 +124,37 @@ final class SettlementData extends SavedData {
         KingdomOptions.Scale cityScale() { return KingdomOptions.Scale.valueOf(scale.toUpperCase(Locale.ROOT)); }
     }
 
-    record Unit(UUID id, Duty duty, boolean dead, long changedAt) {
+    /** Freeze new founder targets when a city is first discovered. */
+    record Formation(int civilians, int guards, int golems) {
+        private static final Codec<Formation> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                Codec.intRange(0, 200).fieldOf("civilians").forGetter(Formation::civilians),
+                Codec.intRange(0, 100).fieldOf("guards").forGetter(Formation::guards),
+                Codec.intRange(0, 15).fieldOf("golems").forGetter(Formation::golems)
+        ).apply(instance, Formation::new));
+
+        static Formation configured(KingdomOptions.Scale scale) {
+            var options = KingdomOptions.current();
+            int civilians = Math.min(options.civilianCap(), options.profile(scale).civilians());
+            return new Formation(civilians, options.modernGuardTarget(scale), options.modernGolemTarget(scale));
+        }
+    }
+
+    record Unit(UUID id, Duty duty, boolean dead, long changedAt, Optional<BlockPos> post, boolean mobile) {
+        Unit(UUID id, Duty duty, boolean dead, long changedAt) {
+            this(id, duty, dead, changedAt, Optional.empty(), false);
+        }
+
+        Unit died(long now) {
+            return new Unit(id, duty, true, now, post, mobile);
+        }
+
         private static final Codec<Unit> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 UUIDUtil.CODEC.fieldOf("id").forGetter(Unit::id),
                 Duty.CODEC.fieldOf("duty").forGetter(Unit::duty),
                 Codec.BOOL.fieldOf("dead").forGetter(Unit::dead),
-                Codec.LONG.fieldOf("changed_at").forGetter(Unit::changedAt)
+                Codec.LONG.fieldOf("changed_at").forGetter(Unit::changedAt),
+                BlockPos.CODEC.optionalFieldOf("duty_post").forGetter(Unit::post),
+                Codec.BOOL.optionalFieldOf("mobile_patrol", false).forGetter(Unit::mobile)
         ).apply(instance, Unit::new));
     }
 

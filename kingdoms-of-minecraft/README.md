@@ -1,11 +1,11 @@
 # Kingdoms of Minecraft
 
-Kingdoms of Minecraft 2.3.0 là mod quản lý vương quốc cho Minecraft Java Edition 26.3 chạy Fabric. Cầm **Que Chỉ Huy** để quản lý lãnh thổ, dân cư, quân đội và kho trong game. Máy chủ kiểm tra quyền và lưu dữ liệu. JAR chứa cả giao diện, model dân làng và huy hiệu.
+Kingdoms of Minecraft 2.4.0 là mod quản lý vương quốc cho Minecraft Java Edition 26.3 chạy Fabric. Cầm **Que Chỉ Huy** để quản lý lãnh thổ, dân cư, quân đội và kho trong game. Máy chủ kiểm tra quyền và lưu dữ liệu. JAR chứa cả giao diện, model dân làng và huy hiệu.
 
 - Minecraft Java 26.3 · Java 25 · Fabric Loader từ 0.20.0, khuyến nghị 0.20.1 · Fabric API 0.167.0+26.3
-- Cài cùng bản trên client và Dedicated Server. [JAR 2.3.0](releases/kingdoms-of-minecraft-fabric-26.3-2.3.0.jar) · [Cài đặt, build và quản trị](INSTALL.md)
+- Cài cùng bản trên client và Dedicated Server. [JAR 2.4.0](releases/kingdoms-of-minecraft-fabric-26.3-2.4.0.jar) · [Cài đặt, build và quản trị](INSTALL.md)
 - [Nhật ký thay đổi](CHANGELOG.md) · [Báo cáo build](BUILD_REPORT.md) · [Báo cáo kiểm thử](TEST_REPORT.md) · [Hiệu năng](PERFORMANCE_REPORT.md) · [Báo cáo chuyển đổi dữ liệu](MIGRATION_REPORT.md)
-- [JAR 2.2.0 cho thế giới chưa nâng cấp](releases/kingdoms-of-minecraft-fabric-26.3-2.2.0.jar)
+- [JAR 2.3.0 cho thế giới chưa nâng cấp](releases/kingdoms-of-minecraft-fabric-26.3-2.3.0.jar)
 
 ## Que Chỉ Huy
 
@@ -59,9 +59,9 @@ Xem vị trí tương ứng cho từng nghề trong hướng dẫn cài đặt. 
 
 - **Resources** cho nộp vật phẩm vào kho vương quốc. Lúa mì, thân gỗ sồi, đá cuội, thỏi sắt, thỏi vàng và ngọc lục bảo lần lượt bổ sung lương thực, gỗ, đá, sắt, vàng và ngân khố.
 - **Buildings** có nhà nhỏ và tháp canh. Chọn nền phẳng 5 × 5 trong lãnh thổ và đứng ở góc tây bắc, ở cao độ block xây đầu tiên. Nhà cần 56 gỗ và 15 đá, tháp cần 39 gỗ và 16 đá. Thợ xây cần nền hợp lệ, không gian trống và chunk đang tải. Công việc thu hoạch có thể dùng **Mark farm here** cho ruộng lúa mì đã trồng.
-- Khi bật sinh làng trung cổ, thành phố theo biome xuất hiện trong chunk mới với ba hồ sơ mặc định rộng 256, 384 và 512 block. Các khu định cư đã lưu giữ nguyên quy mô. Xác sống vẫn có trang bị Diamond hoặc Netherite, và lâu đài xác sống có quân đồn trú. Các tùy chỉnh về độ bền, Mending và trang bị nằm trong cấu hình máy chủ.
+- Khi bật sinh làng trung cổ, thành theo biome xuất hiện trong chunk mới với bề rộng mặc định 256 block. Thành mới có lâu đài bốn tầng và kho báu tầng hầm, nhà dân nhỏ, khu nghề, đường tuần tra trên tường và cổng chính lớn. Đội hình hoàn chỉnh mặc định gồm 80 lính và 8 Iron Golem. Các khu định cư đã lưu giữ nguyên quy mô. Xác sống vẫn có trang bị Diamond hoặc Netherite, và lâu đài xác sống có quân đồn trú. Các tùy chỉnh về độ bền, Mending và trang bị nằm trong cấu hình máy chủ.
 - Người quản trị có thể khảo sát, đặt khu định cư và nâng cấp làng cũ với bộ lệnh riêng. [Danh sách lệnh quản trị](INSTALL.md#quản-trị-khu-định-cư)
 
 ## English overview
 
-Kingdoms of Minecraft 2.3.0 runs on Fabric for Minecraft Java 26.3. Use the Command Stick to manage server-authorized territories, residents, troops, gates, visitor permits, and badges. Install the same mod JAR and Fabric API on both client and server. [Installation and administration](INSTALL.md) · [Test coverage](TEST_REPORT.md)
+Kingdoms of Minecraft 2.4.0 runs on Fabric for Minecraft Java 26.3. Use the Command Stick to manage server-authorized territories, residents, troops, gates, visitor permits, and badges. Install the same mod JAR and Fabric API on both client and server. [Installation and administration](INSTALL.md) · [Test coverage](TEST_REPORT.md)

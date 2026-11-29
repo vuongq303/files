@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'dev.kingdomsofmc'
-version = '2.3.0'
+version = '2.4.0'
 
 base {
     archivesName = 'kingdoms-of-minecraft-fabric-26.3'
@@ -124,6 +124,16 @@ tasks.register('verifyReleaseJar') {
             requireEntry('dev/kingdomsofmc/core/Kingdoms.class')
             requireEntry('data/kingdomsofmc/structure/undead_castle.nbt')
             requireEntry('data/minecraft/worldgen/structure_set/villages.json')
+            ['RoyalCastle', 'CityBuildings', 'CityFortifications'].each { piece ->
+                requireEntry("dev/kingdomsofmc/fabric/medieval/world/${piece}.class")
+            }
+            ['royal_treasure', 'royal_treasure_supplies', 'royal_treasure_heirloom', 'city_home',
+             'city_farmer', 'city_forge', 'city_miner', 'city_barracks', 'gatehouse', 'watchtower'].each { table ->
+                def loot = readJson("data/kingdomsofmc/loot_table/chests/${table}.json")
+                if (loot.type != 'minecraft:chest' || !loot.pools) {
+                    throw new GradleException("Invalid chest loot table ${table}")
+                }
+            }
             ['plains', 'desert', 'taiga', 'snow', 'savanna', 'swamp', 'jungle'].each { province ->
                 requireEntry("data/kingdomsofmc/structure/medieval/${province}/keep_medium.nbt")
                 requireEntry("data/kingdomsofmc/structure/medieval/${province}/wall.nbt")

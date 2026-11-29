@@ -1,5 +1,10 @@
 # Báo cáo build và khởi động
 
+## Fabric 2.4.0 cho Minecraft Java 26.3
+
+Đã chạy `./gradlew --offline clean build --stacktrace` trên Linux bằng Eclipse Temurin 25.0.5.1+2, Gradle Wrapper 9.8.2 và Loom 1.19.6. Build thành công trong 29 giây với 18 tác vụ, gồm các bộ kiểm thử lõi và `verifyReleaseJar`. Gradle báo một số API kiểm thử cũ. [Cài đặt](INSTALL.md)
+
+JAR phát hành có SHA-256 `f848259ba5cb3ae93d4a0751d6d0de64e3c522d320aa71922f7c2c037bf49b40`. Kiểm tra ZIP và metadata xác nhận hai entrypoint, bảy cấu hình Mixin, 13 tệp ngôn ngữ và 37 bảng loot rương của mod. Trong 306 lớp, 281 lớp Fabric và client dùng Java 25 (phiên bản bytecode 69), còn 25 lớp lõi dùng Java 21 (phiên bản 65). Máy khách và máy chủ vẫn cần Java 25, Fabric Loader từ 0.20.0 và Fabric API 0.167.0+26.3. MixinExtras 0.5.5 do Loader cung cấp. [JAR 2.4.0](releases/kingdoms-of-minecraft-fabric-26.3-2.4.0.jar) · [Kết quả chạy Minecraft](TEST_REPORT.md)
 
 ## Fabric 2.3.0 cho Minecraft Java 26.3
 

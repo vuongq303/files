@@ -97,7 +97,10 @@ record Settings(boolean work, boolean families, boolean army, boolean recruitmen
                 choice(world, "scale", defaultsWorld.scale()),
                 integer(world, "civilianCap", defaultsWorld.civilianCap(), 0, 200),
                 integer(world, "guardCap", defaultsWorld.guardCap(), 0, 100),
-                integer(world, "golemCap", defaultsWorld.golemCap(), 0, 15), profiles(world)));
+                integer(world, "golemCap", defaultsWorld.golemCap(), 0, 15), profiles(world),
+                integer(world, "citySpacingChunks", defaultsWorld.citySpacingChunks(), 20, 160),
+                integer(world, "cityMaxTerrainRelief", defaultsWorld.cityMaxTerrainRelief(), 12, 32),
+                integer(world, "royalTreasureChests", defaultsWorld.royalTreasureChests(), 6, 12)));
         var military = group(values, "military");
         VillageDefense.configure(new VillageDefense.Options(
                 choice(military, "minimumArmorTier", VillageDefense.ArmorTier.DIAMOND),
@@ -160,9 +163,12 @@ record Settings(boolean work, boolean families, boolean army, boolean recruitmen
         world.addProperty("civilianCap", options.civilianCap());
         world.addProperty("guardCap", options.guardCap());
         world.addProperty("golemCap", options.golemCap());
+        world.addProperty("citySpacingChunks", options.citySpacingChunks());
+        world.addProperty("cityMaxTerrainRelief", options.cityMaxTerrainRelief());
+        world.addProperty("royalTreasureChests", options.royalTreasureChests());
         var populations = new JsonObject();
         for (var scale : KingdomOptions.Scale.values()) {
-            var profile = scale.defaults();
+            var profile = options.profile(scale);
             var values = new JsonObject();
             values.addProperty("width", profile.width());
             values.addProperty("civilians", profile.civilians());
@@ -200,11 +206,15 @@ record Settings(boolean work, boolean families, boolean army, boolean recruitmen
     private static EnumMap<KingdomOptions.Scale, KingdomOptions.Profile> profiles(JsonObject world) {
         var profiles = new EnumMap<KingdomOptions.Scale, KingdomOptions.Profile>(KingdomOptions.Scale.class);
         var profilesJson = group(world, "profiles");
+        boolean legacy = !world.has("citySpacingChunks");
         for (var scale : KingdomOptions.Scale.values()) {
-            var fallback = scale.defaults();
+            var fallback = KingdomOptions.defaultNewProfile(scale);
             var configured = group(profilesJson, scale.name().toLowerCase(Locale.ROOT));
-            profiles.put(scale, new KingdomOptions.Profile(integer(configured, "width", fallback.width(), 192, 640),
-                    integer(configured, "civilians", fallback.civilians(), 0, 200),
+            int width = integer(configured, "width", fallback.width(), 192, 640);
+            int civilians = integer(configured, "civilians", fallback.civilians(), 0, 200);
+            if (legacy && configured.has("width") && width == scale.defaults().width()) width = fallback.width();
+            if (legacy && configured.has("civilians") && civilians == scale.defaults().civilians()) civilians = fallback.civilians();
+            profiles.put(scale, new KingdomOptions.Profile(Math.clamp(width, 224, 288), civilians,
                     integer(configured, "guards", fallback.guards(), 0, 100),
                     integer(configured, "golems", fallback.golems(), 0, 15)));
         }

@@ -3,8 +3,12 @@ package dev.kingdomsofmc.fabric.medieval.world;
 import dev.kingdomsofmc.fabric.medieval.KingdomOptions;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.RandomizableContainer;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.item.DyeColor;
@@ -17,6 +21,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FarmlandBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.LadderBlock;
+import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkGenerator;
@@ -39,13 +44,14 @@ final class MedievalCityPiece extends StructurePiece {
     private static final int FORGE = 16;
     private static final int MILITARY = 32;
     private static final int WALL_SEGMENT = 8;
+    static final int GATE_APPROACH = 16;
     private static final String DEFENSE_WALL = "kingdomsofmc.border_wall";
     private static final BlockState AIR = Blocks.AIR.defaultBlockState();
 
-    private record Palette(BlockState brick, BlockState trim, BlockState road, BlockState wood,
-                           BlockState roof, BlockState cloth, Block gate) {
+    record Palette(BlockState brick, BlockState trim, BlockState road, BlockState wood,
+                   BlockState roof, BlockState cloth, Block gate, String province) {
         static Palette forProvince(String province) {
-            return switch (province) {
+            Palette materials = switch (province) {
                 case "desert" -> materials(Blocks.SANDSTONE, Blocks.CUT_SANDSTONE, Blocks.SMOOTH_SANDSTONE,
                         Blocks.BIRCH_PLANKS, Blocks.TERRACOTTA, DyeColor.ORANGE, Blocks.BIRCH_FENCE_GATE);
                 case "taiga" -> materials(Blocks.COBBLESTONE, Blocks.STONE_BRICKS, Blocks.COARSE_DIRT,
@@ -61,11 +67,13 @@ final class MedievalCityPiece extends StructurePiece {
                 default -> materials(Blocks.STONE_BRICKS, Blocks.COBBLESTONE, Blocks.COARSE_DIRT,
                         Blocks.OAK_PLANKS, Blocks.SPRUCE_PLANKS, DyeColor.BLUE, Blocks.OAK_FENCE_GATE);
             };
+            return new Palette(materials.brick, materials.trim, materials.road, materials.wood,
+                    materials.roof, materials.cloth, materials.gate, province);
         }
 
         private static Palette materials(Block brick, Block trim, Block road, Block wood, Block roof, DyeColor cloth, Block gate) {
             return new Palette(brick.defaultBlockState(), trim.defaultBlockState(), road.defaultBlockState(),
-                    wood.defaultBlockState(), roof.defaultBlockState(), Blocks.WOOL.pick(cloth).defaultBlockState(), gate);
+                    wood.defaultBlockState(), roof.defaultBlockState(), Blocks.WOOL.pick(cloth).defaultBlockState(), gate, "plains");
         }
     }
 
@@ -78,17 +86,17 @@ final class MedievalCityPiece extends StructurePiece {
     private final int gradeColumns;
     private final int gradeRows;
     private final Palette palette;
+    private final int treasureChests;
 
     MedievalCityPiece(GenerationContext context, MedievalCityPlacement.Section section, CityLayout layout,
                        String province, KingdomOptions options) {
-        super(MedievalVillageWorld.CITY_PIECE_TYPE, 0, new BoundingBox(section.x() * 16,
-                context.heightAccessor().getMinY(), section.z() * 16, (section.x() + section.width()) * 16 - 1,
-                context.heightAccessor().getMaxY(), (section.z() + section.depth()) * 16 - 1));
+        super(MedievalVillageWorld.CITY_PIECE_TYPE, 0, sectionBounds(context, section, layout, options.generateCityWalls()));
         this.layout = layout;
         scale = options.scale();
         this.province = province;
         materialProvince = options.biomeSpecificArchitecture() ? province : "plains";
         palette = Palette.forProvince(materialProvince);
+        treasureChests = options.royalTreasureChests();
         features = (options.generateCastles() ? CASTLES : 0) | (options.generateCityWalls() ? WALLS : 0)
                 | (options.generateResidentialArea() ? HOMES : 0) | (options.generateProfessionBuildings() ? PROFESSIONS : 0)
                 | (options.generateBlacksmith() ? FORGE : 0) | (options.generateMilitaryDistrict() ? MILITARY : 0);
@@ -111,8 +119,9 @@ final class MedievalCityPiece extends StructurePiece {
         materialProvince = MedievalVillageWorld.normalizeProvince(tag.getStringOr("Palette", province));
         palette = Palette.forProvince(materialProvince);
         features = tag.getIntOr("Features", 0);
+        treasureChests = tag.getIntOr("TreasureChests", KingdomOptions.DEFAULT_TREASURE_CHESTS);
         layout = new CityLayout(new BlockPos(tag.getIntOr("X", 0), tag.getIntOr("Y", 64), tag.getIntOr("Z", 0)),
-                tag.getIntOr("Width", scale.defaults().width()), scale);
+                tag.getIntOr("Width", scale.defaults().width()), scale, tag.getIntOr("LayoutVersion", 1) >= 2);
         gradeColumns = samples(getBoundingBox().getXSpan());
         gradeRows = samples(getBoundingBox().getZSpan());
         grades = tag.getIntArray("Grades").filter(values -> values.length == gradeColumns * gradeRows)
@@ -122,6 +131,19 @@ final class MedievalCityPiece extends StructurePiece {
     private static int height(GenerationContext context, int x, int z) {
         return context.chunkGenerator().getBaseHeight(x, z, Heightmap.Types.WORLD_SURFACE_WG,
                 context.heightAccessor(), context.randomState()) - 1;
+    }
+
+    private static BoundingBox sectionBounds(GenerationContext context, MedievalCityPlacement.Section section,
+                                             CityLayout layout, boolean walls) {
+        int minX = section.x() * 16;
+        int maxX = (section.x() + section.width()) * 16 - 1;
+        int maxZ = (section.z() + section.depth()) * 16 - 1;
+        int gateX = layout.center().getX();
+        if (layout.modern() && walls && maxZ == layout.maxZ() && minX <= gateX + 11 && maxX >= gateX - 11) {
+            maxZ += GATE_APPROACH;
+        }
+        return new BoundingBox(minX, context.heightAccessor().getMinY(), section.z() * 16,
+                maxX, context.heightAccessor().getMaxY(), maxZ);
     }
 
     private static int samples(int blocks) { return (blocks + CityLayout.PLOT_SIZE - 1) / CityLayout.PLOT_SIZE + 1; }
@@ -136,6 +158,10 @@ final class MedievalCityPiece extends StructurePiece {
         tag.putInt("Z", layout.center().getZ());
         tag.putInt("Width", layout.width());
         tag.putInt("Features", features);
+        if (layout.modern()) {
+            tag.putInt("LayoutVersion", 2);
+            tag.putInt("TreasureChests", treasureChests);
+        }
         tag.putIntArray("Grades", grades);
     }
 
@@ -143,18 +169,99 @@ final class MedievalCityPiece extends StructurePiece {
     public void postProcess(WorldGenLevel level, StructureManager structures, ChunkGenerator generator,
                             RandomSource random, BoundingBox clip, ChunkPos chunk, BlockPos pivot) {
         BoundingBox bounds = getBoundingBox();
-        var work = new Columns(level);
+        List<BoundingBox> reserved = layout.modern() ? reservedStructures(structures, chunk, clip) : List.of();
+        var work = new Columns(level, reserved);
         for (int z = Math.max(clip.minZ(), bounds.minZ()); z <= Math.min(clip.maxZ(), bounds.maxZ()); z++) {
             for (int x = Math.max(clip.minX(), bounds.minX()); x <= Math.min(clip.maxX(), bounds.maxX()); x++) {
                 work.x = x;
                 work.z = z;
-                if (!perimeter(work) && !central(work)) district(work);
+                if (layout.modern()) modernColumn(work);
+                else if (!perimeter(work) && !central(work)) district(work);
             }
         }
-        placeMarkers(level, clip);
+        placeMarkers(level, clip, reserved);
     }
 
-    private int grade(int x, int z) {
+    private List<BoundingBox> reservedStructures(StructureManager structures, ChunkPos chunk, BoundingBox clip) {
+        var reserved = new ArrayList<BoundingBox>();
+        for (var start : structures.startsForStructure(chunk.x(), chunk.z(), structure -> true)) {
+            for (var piece : start.getPieces()) {
+                if (piece instanceof MedievalCityPiece city && city.layout.modern()
+                        && city.layout.center().equals(layout.center())) continue;
+                BoundingBox bounds = piece.getBoundingBox();
+                if (bounds.intersects(clip)) reserved.add(bounds);
+            }
+        }
+        return reserved;
+    }
+
+    private void modernColumn(Columns c) {
+        if (c.z > layout.maxZ()) {
+            gateApproach(c);
+            return;
+        }
+        if (enabled(WALLS) && CityFortifications.place(c, layout, palette)) return;
+        if (enabled(CASTLES) && RoyalCastle.place(c, layout, palette, treasureChests)) return;
+        CityLayout.Plot plot = layout.plot(c.x, c.z);
+        int dx = c.x - plot.x();
+        int dz = c.z - plot.z();
+        int lot = grade(plot.x(), plot.z());
+        int fromGate = layout.maxZ() - c.z;
+        if (Math.abs(c.x - layout.center().getX()) <= 5 && c.z >= layout.center().getZ()) {
+            int natural = grade(c.x, c.z);
+            int court = layout.center().getY() - 1;
+            int rise = Math.clamp(fromGate - 16, 0, 32);
+            int y = court + (natural - court) * rise / 32;
+            c.pad(y, palette.road, 5);
+        } else if (Math.abs(dx) >= 13 || Math.abs(dz) >= 13) {
+            int y = grade(c.x, c.z);
+            if (Math.abs(dx) <= 3 && dz >= 13) y = lot + (y - lot) * (dz - 12) / 4;
+            c.pad(y, Math.abs(dx) >= 14 || Math.abs(dz) >= 14 ? palette.road : palette.trim, 4);
+            if (dx == -13 && (dz == -13 || dz == 7) || dx == 8 && dz == -13) {
+                c.put(y + 1, Blocks.STONE_BRICK_WALL.defaultBlockState());
+                c.put(y + 2, Blocks.LANTERN.defaultBlockState());
+            }
+        } else if (allows(plot.district())) {
+            CityBuildings.place(c, layout, plot, palette, lot);
+        } else if (plot.district() == CityLayout.District.PARK) {
+            park(c, dx, dz, lot);
+        }
+    }
+
+    private void gateApproach(Columns c) {
+        int offset = c.z - layout.maxZ();
+        int lateral = Math.abs(c.x - layout.center().getX());
+        if (lateral > (offset <= 4 ? 11 : 5)) return;
+        int gateFloor = layout.center().getY() - 1;
+        int ground = grade(layout.center().getX(), layout.maxZ() + GATE_APPROACH);
+        int y = approachFloor(offset, gateFloor, ground);
+        c.pad(y, palette.road, 5);
+        if (offset > 4 && offset < GATE_APPROACH) {
+            Direction rise = approachFloor(offset - 1, gateFloor, ground) > y ? Direction.NORTH
+                    : approachFloor(offset + 1, gateFloor, ground) > y ? Direction.SOUTH : null;
+            if (rise != null) c.put(y, Blocks.STONE_BRICK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, rise));
+        }
+        if (offset == 2 && lateral == 10) {
+            c.put(y + 1, Blocks.STONE_BRICK_WALL.defaultBlockState());
+            c.put(y + 2, Blocks.LANTERN.defaultBlockState());
+        }
+    }
+
+    private static int approachFloor(int offset, int gateFloor, int ground) {
+        return gateFloor + (ground - gateFloor) * Math.max(0, offset - 4) / (GATE_APPROACH - 4);
+    }
+
+    private void park(Columns c, int dx, int dz, int floor) {
+        if (Math.abs(dx) <= 1 || Math.abs(dz) <= 1) {
+            c.pad(floor, palette.road, 4);
+        } else if (Math.abs(dx) == 5 && Math.abs(dz) == 5) {
+            c.pad(floor, palette.trim, 3);
+            c.put(floor + 1, Blocks.STONE_BRICK_WALL.defaultBlockState());
+            c.put(floor + 2, Blocks.LANTERN.defaultBlockState());
+        }
+    }
+
+    int grade(int x, int z) {
         int offsetX = Math.clamp(x - getBoundingBox().minX(), 0, (gradeColumns - 1) * CityLayout.PLOT_SIZE);
         int offsetZ = Math.clamp(z - getBoundingBox().minZ(), 0, (gradeRows - 1) * CityLayout.PLOT_SIZE);
         int column = Math.min(gradeColumns - 2, offsetX / CityLayout.PLOT_SIZE);
@@ -377,32 +484,44 @@ final class MedievalCityPiece extends StructurePiece {
     private boolean hasGate(Direction side) { return side.getAxis() == Direction.Axis.Z || scale != KingdomOptions.Scale.SMALL; }
     private boolean enabled(int feature) { return (features & feature) != 0; }
 
-    private void placeMarkers(WorldGenLevel level, BoundingBox clip) {
+    private void placeMarkers(WorldGenLevel level, BoundingBox clip, List<BoundingBox> reserved) {
         BlockPos center = layout.center();
         if (clip.isInside(center)) {
-            marker(level, center, MedievalVillageWorld.CENTER_TAG, CityLayout.WIDTH_TAG + layout.width(),
-                    MedievalVillageWorld.BIOME_TAG + province, MedievalVillageWorld.SCALE_TAG + scale.name().toLowerCase(Locale.ROOT));
-            if (enabled(CASTLES) && clip.isInside(layout.throne())) marker(level, layout.throne(), MedievalVillageWorld.KEEP_TAG);
+            if (!preserved(reserved, center)) cityMarker(level, center, MedievalVillageWorld.CENTER_TAG,
+                    CityLayout.WIDTH_TAG + layout.width(), MedievalVillageWorld.BIOME_TAG + province,
+                    MedievalVillageWorld.SCALE_TAG + scale.name().toLowerCase(Locale.ROOT));
+            if (enabled(CASTLES) && clip.isInside(layout.throne()) && !preserved(reserved, layout.throne())) {
+                marker(level, layout.throne(), MedievalVillageWorld.KEEP_TAG);
+            }
         } else if (enabled(CASTLES) && getBoundingBox().isInside(layout.throne()) && clip.isInside(layout.throne())) {
-            marker(level, layout.throne(), MedievalVillageWorld.KEEP_TAG);
+            if (!preserved(reserved, layout.throne())) marker(level, layout.throne(), MedievalVillageWorld.KEEP_TAG);
         }
         BoundingBox bounds = getBoundingBox();
         int x = (bounds.minX() + bounds.maxX()) / 2;
         int z = (bounds.minZ() + bounds.maxZ()) / 2;
         var point = new BlockPos(x, grade(x, z) + 1, z);
-        if (clip.isInside(point)) marker(level, point, CityLayout.SECTION_TAG, layout.siteTag(),
+        if (clip.isInside(point) && !preserved(reserved, point)) cityMarker(level, point, CityLayout.SECTION_TAG, layout.siteTag(),
                 CityLayout.WIDTH_TAG + layout.width(), MedievalVillageWorld.BIOME_TAG + province,
                 MedievalVillageWorld.SCALE_TAG + scale.name().toLowerCase(Locale.ROOT));
         if (!enabled(WALLS)) return;
         for (var gate : layout.gates()) {
             int along = gate.outward().getAxis() == Direction.Axis.Z ? gate.x() : gate.z();
-            BlockPos feet = gate.outsideWall(wallFloor(gate.outward(), along) + 1);
-            if (!bounds.isInside(feet) || !clip.isInside(feet)) continue;
+            BlockPos feet = gate.outsideWall(layout.modern() ? center.getY() : wallFloor(gate.outward(), along) + 1);
+            if (!bounds.isInside(feet) || !clip.isInside(feet) || preserved(reserved, feet)) continue;
             var tags = new ArrayList<>(List.of("kingdomsofmc.medieval_station.gate", CityLayout.CITY_GATE_TAG,
                     CityLayout.SECTION_TAG, layout.siteTag(), CityLayout.WIDTH_TAG + layout.width(),
                     MedievalVillageWorld.BIOME_TAG + province, MedievalVillageWorld.SCALE_TAG + scale.name().toLowerCase(Locale.ROOT)));
             if (gate.outward().getAxis() == Direction.Axis.X) tags.add(CityLayout.GATE_ALONG_Z_TAG);
-            marker(level, feet, tags.toArray(String[]::new));
+            if (layout.modern()) tags.add(CityFortifications.GRAND_GATE_TAG);
+            cityMarker(level, feet, tags.toArray(String[]::new));
+        }
+        if (layout.modern()) {
+            for (Direction direction : Direction.Plane.HORIZONTAL) {
+                CityFortifications.wallMarkers(layout, direction, clip, (position, tags) -> {
+                    if (bounds.isInside(position) && !preserved(reserved, position)) marker(level, position, tags);
+                });
+            }
+            return;
         }
         wallMarkers(level, clip, Direction.NORTH);
         wallMarkers(level, clip, Direction.SOUTH);
@@ -459,16 +578,37 @@ final class MedievalCityPiece extends StructurePiece {
         level.addFreshEntity(marker);
     }
 
-    private final class Columns {
+    private void cityMarker(WorldGenLevel level, BlockPos point, String... tags) {
+        if (layout.modern()) {
+            var versioned = new ArrayList<>(List.of(tags));
+            versioned.add(CityLayout.MODERN_TAG);
+            marker(level, point, versioned.toArray(String[]::new));
+        } else marker(level, point, tags);
+    }
+
+    private static boolean preserved(List<BoundingBox> reserved, BlockPos at) {
+        for (BoundingBox box : reserved) if (box.isInside(at)) return true;
+        return false;
+    }
+
+    final class Columns {
         final WorldGenLevel level;
         private final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+        private final List<BoundingBox> reserved;
         int x;
         int z;
 
-        Columns(WorldGenLevel level) { this.level = level; }
+        Columns(WorldGenLevel level, List<BoundingBox> reserved) {
+            this.level = level;
+            this.reserved = reserved;
+        }
+
+        int grade(int x, int z) { return MedievalCityPiece.this.grade(x, z); }
 
         void put(int y, BlockState material) {
-            if (level.isInsideBuildHeight(y)) level.setBlock(cursor.set(x, y, z), material, Block.UPDATE_CLIENTS);
+            if (!level.isInsideBuildHeight(y)) return;
+            cursor.set(x, y, z);
+            if (!preserved(reserved, cursor)) level.setBlock(cursor, material, Block.UPDATE_CLIENTS);
         }
 
         void fill(int bottom, int top, BlockState material) {
@@ -477,7 +617,8 @@ final class MedievalCityPiece extends StructurePiece {
 
         void pad(int floor, BlockState surface, int clearance) {
             put(floor, surface);
-            for (int y = floor - 1; y >= Math.max(level.getMinY(), floor - 12); y--) {
+            int foundationLimit = layout.modern() ? 32 : 12;
+            for (int y = floor - 1; y >= Math.max(level.getMinY(), floor - foundationLimit); y--) {
                 cursor.set(x, y, z);
                 BlockState state = level.getBlockState(cursor);
                 if (state.getFluidState().isEmpty() && state.isCollisionShapeFullBlock(level, cursor)) break;
@@ -486,6 +627,16 @@ final class MedievalCityPiece extends StructurePiece {
             for (int y = floor + 1; y <= floor + clearance; y++) {
                 if (!level.getBlockState(cursor.set(x, y, z)).isAir()) put(y, AIR);
             }
+        }
+
+        void loot(int y, BlockState material, String table) {
+            if (!level.isInsideBuildHeight(y)) return;
+            cursor.set(x, y, z);
+            if (preserved(reserved, cursor) || level.getBlockState(cursor).is(material.getBlock())) return;
+            put(y, material);
+            var key = ResourceKey.create(Registries.LOOT_TABLE, Identifier.fromNamespaceAndPath("kingdomsofmc", "chests/" + table));
+            long seed = level.getSeed() ^ cursor.asLong();
+            RandomizableContainer.setBlockEntityLootTable(level, RandomSource.create(seed), cursor, key);
         }
     }
 }

@@ -4,9 +4,15 @@ import dev.kingdomsofmc.core.Kingdoms;
 import dev.kingdomsofmc.core.Kingdoms.Resource;
 import dev.kingdomsofmc.fabric.SettlementBlockEvents;
 import dev.kingdomsofmc.fabric.medieval.KingdomOptions;
+import dev.kingdomsofmc.fabric.medieval.world.CityLayout;
 import dev.kingdomsofmc.fabric.medieval.world.CityLayout.District;
+import dev.kingdomsofmc.fabric.wanderer.Wanderers;
+import dev.kingdomsofmc.fabric.wanderer.Wanderers.PastJob;
 import dev.kingdomsofmc.simulation.NpcRoster;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
@@ -15,6 +21,9 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.memory.WalkTarget;
+import net.minecraft.world.entity.ai.village.poi.PoiManager;
+import net.minecraft.world.entity.ai.village.poi.PoiRecord;
+import net.minecraft.world.entity.ai.village.poi.PoiType;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.npc.villager.VillagerProfession;
 import net.minecraft.world.entity.npc.villager.VillagerType;
@@ -23,6 +32,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.SwingAnimation;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
@@ -30,9 +40,11 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.phys.AABB;
 
-import java.util.Map;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 /** Work schedules are sampled only for active, loaded settlements. */
 final class SettlementWork {
@@ -48,6 +60,7 @@ final class SettlementWork {
         if (site.adopted) return;
         boolean daytime = Math.floorMod(level.getDefaultClockTime(), 24_000L) < 12_000;
         boolean workStep = Math.floorMod(now + site.center.getX() * 20L, 200) == 0;
+        if (workStep && site.formation.isPresent()) restoreWorkshops(level, site, owner, kingdoms);
         var units = List.copyOf(site.units.values());
         int sample = site.city == null ? units.size() : Math.min(24, units.size());
         for (int index = 0; index < sample; index++) {
@@ -59,6 +72,7 @@ final class SettlementWork {
                     || (site.city == null ? !SettlementService.close(villager, site.center, 48) : !nearCityWorker(level, villager))
                     || kingdoms.citizenRealm(unit.id()).map(Kingdoms.Realm::owner).filter(owner::equals).isEmpty()
                     || roster.find(unit.id()).map(profile -> profile.role().military()).orElse(false)) continue;
+            var workshop = site.formation.isPresent() ? CityPopulation.occupation(site.city, duty) : null;
             BlockPos station = site.city != null ? cityStation(level, site, villager, duty, daytime)
                     : !daytime && duty != Duty.KING ? site.center.offset(-16, 0, 14) : SettlementService.station(site, duty);
             if (!SettlementService.loaded(level, station)) continue;
@@ -73,6 +87,15 @@ final class SettlementWork {
                 walk(villager, station);
             } else if (daytime && workStep && KingdomOptions.current().generateProfessionBuildings()) {
                 switch (duty) {
+                    case HUNTER, RANCHER, COOK, STOREKEEPER, HEALER -> {
+                        if (workshop != null) {
+                            BlockPos work = CityPopulation.surface(level, workshop.workstation(site.center.getY())).below();
+                            if (SettlementService.loaded(level, work) && SettlementService.close(villager, work, 4)) {
+                                Wanderers.performSettlementWork(level, villager, PastJob.valueOf(duty.name()), work,
+                                        owner, kingdoms, pos -> site.city.contains(pos.getX(), pos.getZ(), 0));
+                            }
+                        }
+                    }
                     case MERCHANT -> trade(owner, kingdoms);
                     case MINER -> {
                         BlockPos start = site.city == null ? site.center.offset(14, 0, -12) : station.offset(3, 0, -1);
@@ -90,6 +113,18 @@ final class SettlementWork {
         if (site.city != null && !units.isEmpty()) site.workCursor = (site.workCursor + sample) % units.size();
     }
 
+    private static void restoreWorkshops(ServerLevel level, SettlementData.Site site, UUID owner, Kingdoms kingdoms) {
+        for (var unit : site.units.values()) {
+            Duty duty = unit.duty();
+            if (unit.dead() || profession(duty, true).equals(VillagerProfession.NONE)
+                    || !(level.getEntity(unit.id()) instanceof Villager villager) || !villager.isAlive()
+                    || villager.isBaby() || villager.getVillagerXp() != 0
+                    || kingdoms.citizenRealm(unit.id()).map(Kingdoms.Realm::owner).filter(owner::equals).isEmpty()) continue;
+            var plot = CityPopulation.occupation(site.city, duty);
+            if (plot != null) bindWorkshop(level, site, villager, duty, plot);
+        }
+    }
+
     private static boolean nearCityWorker(ServerLevel level, Villager villager) {
         return level.players().stream().anyMatch(player -> player.isAlive() && !player.isSpectator()
                 && villager.distanceToSqr(player) < 64 * 64);
@@ -98,6 +133,10 @@ final class SettlementWork {
     private static BlockPos cityStation(ServerLevel level, SettlementData.Site site, Villager villager, Duty duty, boolean day) {
         BlockPos position = villager.blockPosition();
         if (duty == Duty.KING) return site.city.throne();
+        if (day && site.formation.isPresent()) {
+            var plot = CityPopulation.occupation(site.city, duty);
+            if (plot != null) return CityPopulation.surface(level, plot.entrance(site.center.getY()));
+        }
         if (day && duty == Duty.SMITH) return CityPopulation.surface(level, CityPopulation.forge(site.city, position));
         District district = !day ? District.RESIDENTIAL : switch (duty) {
             case FARMER -> District.FARM;
@@ -113,7 +152,11 @@ final class SettlementWork {
         var level = (ServerLevel) villager.level();
         if (generated) villager.setVillagerData(villager.getVillagerData().withType(level.registryAccess(), type(site.province)));
         if (generated) {
-            villager.setVillagerData(villager.getVillagerData().withProfession(level.registryAccess(), profession(duty)));
+            villager.setVillagerData(villager.getVillagerData().withProfession(level.registryAccess(), profession(duty, site.formation.isPresent())));
+            if (site.formation.isPresent()) {
+                var plot = CityPopulation.occupation(site.city, duty);
+                if (plot != null) bindWorkshop(level, site, villager, duty, plot);
+            }
         }
         if (!generated || villager.isBaby() || duty.military() || duty == Duty.KING) return;
         ItemStack held = switch (duty) {
@@ -127,6 +170,65 @@ final class SettlementWork {
             villager.setItemSlot(EquipmentSlot.MAINHAND, held);
             villager.setDropChance(EquipmentSlot.MAINHAND, 0.0F);
         }
+    }
+
+    private static void bindWorkshop(ServerLevel level, SettlementData.Site site, Villager villager,
+                                     Duty duty, CityLayout.Plot plot) {
+        var profession = profession(duty, true);
+        if (profession.equals(VillagerProfession.NONE)) return;
+        BlockPos target = plot.workstation(site.center.getY());
+        if (!SettlementService.loaded(level, target)) return;
+        var brain = villager.getBrain();
+        if (villager.getVillagerData().profession().is(profession)
+                && brain.getMemory(MemoryModuleType.JOB_SITE).filter(job -> job.dimension().equals(level.dimension())
+                && sameColumn(job.pos(), target)).isPresent()) return;
+        var job = level.registryAccess().lookupOrThrow(Registries.VILLAGER_PROFESSION)
+                .getOrThrow(profession).value().heldJobSite();
+        var manager = level.getPoiManager();
+        BlockPos position = manager.getInChunk(job, ChunkPos.containing(target), PoiManager.Occupancy.ANY)
+                .map(PoiRecord::getPos).filter(pos -> sameColumn(pos, target))
+                .min(Comparator.comparingDouble(target::distSqr)).orElse(null);
+        if (position == null) return;
+        GlobalPos assigned = GlobalPos.of(level.dimension(), position);
+        if (brain.getMemory(MemoryModuleType.JOB_SITE).filter(assigned::equals).isEmpty()) {
+            boolean alreadyReserved = brain.getMemory(MemoryModuleType.POTENTIAL_JOB_SITE).filter(assigned::equals).isPresent();
+            if (!alreadyReserved && !reserveWorkshop(level, site, villager, assigned, job)) return;
+            if (!alreadyReserved) villager.releasePoi(MemoryModuleType.POTENTIAL_JOB_SITE);
+            brain.eraseMemory(MemoryModuleType.POTENTIAL_JOB_SITE);
+            villager.releasePoi(MemoryModuleType.JOB_SITE);
+            brain.setMemory(MemoryModuleType.JOB_SITE, assigned);
+        }
+        villager.setVillagerData(villager.getVillagerData().withProfession(level.registryAccess(), profession));
+        villager.refreshBrain(level);
+    }
+
+    private static boolean reserveWorkshop(ServerLevel level, SettlementData.Site site, Villager worker, GlobalPos assigned,
+                                           Predicate<Holder<PoiType>> type) {
+        var manager = level.getPoiManager();
+        BlockPos position = assigned.pos();
+        if (manager.take(type, (poi, pos) -> position.equals(pos), position, 1).isPresent()) return true;
+        for (var unit : site.units.values()) {
+            if (unit.dead() || unit.id().equals(worker.getUUID())
+                    || !(level.getEntity(unit.id()) instanceof Villager other) || !other.isAlive()
+                    || other.getVillagerXp() != 0) continue;
+            var brain = other.getBrain();
+            boolean current = brain.getMemory(MemoryModuleType.JOB_SITE).filter(assigned::equals).isPresent();
+            boolean pending = brain.getMemory(MemoryModuleType.POTENTIAL_JOB_SITE).filter(assigned::equals).isPresent();
+            if (!current && !pending) continue;
+            var ownPlot = CityPopulation.occupation(site.city, unit.duty());
+            if (ownPlot != null && sameColumn(ownPlot.workstation(site.center.getY()), position)) return false;
+            if (current) {
+                other.releasePoi(MemoryModuleType.JOB_SITE);
+                brain.eraseMemory(MemoryModuleType.JOB_SITE);
+            } else other.releasePoi(MemoryModuleType.POTENTIAL_JOB_SITE);
+            if (pending) brain.eraseMemory(MemoryModuleType.POTENTIAL_JOB_SITE);
+            return manager.take(type, (poi, pos) -> position.equals(pos), position, 1).isPresent();
+        }
+        return false;
+    }
+
+    private static boolean sameColumn(BlockPos first, BlockPos second) {
+        return first.getX() == second.getX() && first.getZ() == second.getZ();
     }
 
     static void removeMilitaryEquipment(Villager villager) {
@@ -150,14 +252,24 @@ final class SettlementWork {
         };
     }
 
-    private static ResourceKey<VillagerProfession> profession(Duty duty) {
+    private static ResourceKey<VillagerProfession> profession(Duty duty, boolean modern) {
         return switch (duty) {
             case FARMER -> VillagerProfession.FARMER;
-            case SMITH -> VillagerProfession.ARMORER;
-            case MINER -> VillagerProfession.TOOLSMITH;
-            case BUILDER -> VillagerProfession.MASON;
-            case CARPENTER -> VillagerProfession.FLETCHER;
-            case MERCHANT -> VillagerProfession.CLERIC;
+            case FISHERMAN -> VillagerProfession.FISHERMAN;
+            case SHEPHERD -> VillagerProfession.SHEPHERD;
+            case BUTCHER -> VillagerProfession.BUTCHER;
+            case LEATHERWORKER -> VillagerProfession.LEATHERWORKER;
+            case SMITH -> modern ? VillagerProfession.TOOLSMITH : VillagerProfession.ARMORER;
+            case MINER -> modern ? VillagerProfession.ARMORER : VillagerProfession.TOOLSMITH;
+            case ARMORER -> VillagerProfession.ARMORER;
+            case TOOLSMITH -> VillagerProfession.TOOLSMITH;
+            case WEAPONSMITH -> VillagerProfession.WEAPONSMITH;
+            case BUILDER, MASON -> VillagerProfession.MASON;
+            case CARTOGRAPHER -> VillagerProfession.CARTOGRAPHER;
+            case CLERIC -> VillagerProfession.CLERIC;
+            case MERCHANT -> modern ? VillagerProfession.CARTOGRAPHER : VillagerProfession.CLERIC;
+            case LIBRARIAN -> VillagerProfession.LIBRARIAN;
+            case CARPENTER, FLETCHER -> VillagerProfession.FLETCHER;
             default -> VillagerProfession.NONE;
         };
     }

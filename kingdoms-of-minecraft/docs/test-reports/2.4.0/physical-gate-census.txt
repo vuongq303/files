@@ -1,0 +1,10 @@
+Exact 2.4.0 official Mojang 26.3 and Fabric 0.20.0 native city gate audit
+Seed 42, center [496, 77, -752] width 256
+Saved gate aperture {'along_x': 1, 'width': 11, 'base': [491, 77, -625], 'height': 12} mode closed
+Registered natural defensive markers by height {14: 128, 23: 29}
+Eight gate identities and positions match between settlement and gate SavedData
+exterior [(488, 77, -623), (504, 77, -623)]
+interior [(485, 77, -635), (507, 77, -635)]
+above passage [(493, 90, -626), (499, 90, -626)]
+tower roofs [(483, 100, -630), (509, 100, -630)]
+Source /tmp/kingdom-240-native-census.3QL1nc/census.9qke1x/world/dimensions/minecraft/overworld/data/kingdomsofmc

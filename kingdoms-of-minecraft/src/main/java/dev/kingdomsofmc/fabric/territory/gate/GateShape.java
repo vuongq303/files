@@ -18,13 +18,13 @@ public record GateShape(BlockPos base, boolean alongX, int width, int height) {
             BlockPos.CODEC.fieldOf("base").forGetter(GateShape::base),
             Codec.BOOL.fieldOf("along_x").forGetter(GateShape::alongX),
             Codec.intRange(3, 11).fieldOf("width").forGetter(GateShape::width),
-            Codec.intRange(3, 6).fieldOf("height").forGetter(GateShape::height)
+            Codec.intRange(3, 16).fieldOf("height").forGetter(GateShape::height)
     ).apply(instance, GateShape::new));
 
     public GateShape {
         base = base.immutable();
-        if (width < 3 || width > 11 || height < 3 || height > 6) {
-            throw new IllegalArgumentException("A gate needs 3–11 adjacent fence gates and 3–6 blocks of height.");
+        if (width < 3 || width > 11 || height < 3 || height > 16) {
+            throw new IllegalArgumentException("The physical gate is outside supported dimensions.");
         }
     }
 
@@ -35,6 +35,7 @@ public record GateShape(BlockPos base, boolean alongX, int width, int height) {
         if ((dx == 0) == (dz == 0)) {
             throw new IllegalArgumentException("Select both ends of one straight row of fence gates.");
         }
+        if (dy > 5) throw new IllegalArgumentException("Select a registered height of three to six blocks.");
         var base = new BlockPos(Math.min(first.getX(), second.getX()), Math.min(first.getY(), second.getY()),
                 Math.min(first.getZ(), second.getZ()));
         return new GateShape(base, dx > 0, Math.max(dx, dz) + 1, dy == 0 ? 3 : dy + 1);
@@ -123,7 +124,8 @@ public record GateShape(BlockPos base, boolean alongX, int width, int height) {
             }
         }
         if (!changed) return true;
-        if (!open && !level.getEntities((Entity) null, opening().inflate(0.05),
+        var sill = AABB.encapsulatingFullBlocks(base, at(width - 1)).expandTowards(0.0, 0.5, 0.0);
+        if (!open && !level.getEntities((Entity) null, sill.inflate(0.05),
                 entity -> entity.isAlive() && !entity.noPhysics).isEmpty()) return false;
         for (int index = 0; index < width; index++) {
             BlockPos gate = at(index);

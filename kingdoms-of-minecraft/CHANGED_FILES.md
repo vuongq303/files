@@ -1,0 +1,104 @@
+# Danh sách tệp thay đổi trong 2.4.0
+
+Mốc đối chiếu là commit `eb05c9c` của bản 2.3.0. Đường dẫn tính từ thư mục dự án.
+
+## Tệp đã sửa
+
+- `BUILD_REPORT.md`
+- `CHANGELOG.md`
+- `INSTALL.md`
+- `MIGRATION_REPORT.md`
+- `PERFORMANCE_REPORT.md`
+- `README.md`
+- `TEST_REPORT.md`
+- `build.bat`
+- `build.gradle`
+- `config/kingdomsofmc.json`
+- `src/gameTest/java/dev/kingdomsofmc/fabric/medieval/world/CityFootprintSmoke.java`
+- `src/gameTest/resources/fabric.mod.json`
+- `src/main/java/dev/kingdomsofmc/fabric/Settings.java`
+- `src/main/java/dev/kingdomsofmc/fabric/medieval/KingdomOptions.java`
+- `src/main/java/dev/kingdomsofmc/fabric/medieval/golem/GolemRepair.java`
+- `src/main/java/dev/kingdomsofmc/fabric/medieval/golem/GolemSupport.java`
+- `src/main/java/dev/kingdomsofmc/fabric/medieval/settlement/CityPopulation.java`
+- `src/main/java/dev/kingdomsofmc/fabric/medieval/settlement/Duty.java`
+- `src/main/java/dev/kingdomsofmc/fabric/medieval/settlement/SettlementData.java`
+- `src/main/java/dev/kingdomsofmc/fabric/medieval/settlement/SettlementService.java`
+- `src/main/java/dev/kingdomsofmc/fabric/medieval/settlement/SettlementWork.java`
+- `src/main/java/dev/kingdomsofmc/fabric/medieval/world/CityLayout.java`
+- `src/main/java/dev/kingdomsofmc/fabric/medieval/world/MedievalCityPiece.java`
+- `src/main/java/dev/kingdomsofmc/fabric/medieval/world/MedievalCityPlacement.java`
+- `src/main/java/dev/kingdomsofmc/fabric/medieval/world/MedievalVillageStructure.java`
+- `src/main/java/dev/kingdomsofmc/fabric/territory/gate/GateService.java`
+- `src/main/java/dev/kingdomsofmc/fabric/territory/gate/GateShape.java`
+- `src/main/java/dev/kingdomsofmc/fabric/wanderer/Wanderers.java`
+
+## Tệp mới
+
+- `CHANGED_FILES.md`
+- `docs/test-reports/2.4.0/candidate-furnishings.xml`
+- `docs/test-reports/2.4.0/city-frequency.txt`
+- `docs/test-reports/2.4.0/city-frequency.xml`
+- `docs/test-reports/2.4.0/component-fortifications.xml`
+- `docs/test-reports/2.4.0/grand-gate-final.png`
+- `docs/test-reports/2.4.0/grand-gate-final.txt`
+- `docs/test-reports/2.4.0/grand-gate-reconnect.png`
+- `docs/test-reports/2.4.0/grand-gate-reconnect.txt`
+- `docs/test-reports/2.4.0/graphical-dedicated.txt`
+- `docs/test-reports/2.4.0/legacy-upgrade.md`
+- `docs/test-reports/2.4.0/native-population.txt`
+- `docs/test-reports/2.4.0/packaged-gametest.xml`
+- `docs/test-reports/2.4.0/performance.txt`
+- `docs/test-reports/2.4.0/physical-gate-census.txt`
+- `docs/test-reports/2.4.0/royal-keep.png`
+- `docs/test-reports/2.4.0/royal-throne-room.png`
+- `docs/test-reports/2.4.0/royal-vault.png`
+- `docs/test-reports/2.4.0/south-approach.png`
+- `docs/test-reports/2.4.0/wall-and-neighborhood.png`
+- `docs/test-reports/2.4.0/workshop-checkpoint.txt`
+- `releases/kingdoms-of-minecraft-fabric-26.3-2.4.0.jar`
+- `src/gameTest/java/dev/kingdomsofmc/fabric/medieval/settlement/CityFormationSmoke.java`
+- `src/gameTest/java/dev/kingdomsofmc/fabric/medieval/world/CityFortificationSmoke.java`
+- `src/gameTest/java/dev/kingdomsofmc/fabric/medieval/world/RoyalCastleSmoke.java`
+- `src/gameTest/java/dev/kingdomsofmc/fabric/medieval/world/RoyalCityLayoutSmoke.java`
+- `src/gameTest/resources/data/kingdoms_game_test/gametest/structure/royal_castle_arena.snbt`
+- `src/main/java/dev/kingdomsofmc/fabric/medieval/world/CityBuildings.java`
+- `src/main/java/dev/kingdomsofmc/fabric/medieval/world/CityFortifications.java`
+- `src/main/java/dev/kingdomsofmc/fabric/medieval/world/RoyalCastle.java`
+- `src/main/resources/data/kingdomsofmc/loot_table/chests/city_armorer.json`
+- `src/main/resources/data/kingdomsofmc/loot_table/chests/city_barracks.json`
+- `src/main/resources/data/kingdomsofmc/loot_table/chests/city_builder.json`
+- `src/main/resources/data/kingdomsofmc/loot_table/chests/city_butcher.json`
+- `src/main/resources/data/kingdomsofmc/loot_table/chests/city_carpenter.json`
+- `src/main/resources/data/kingdomsofmc/loot_table/chests/city_cartographer.json`
+- `src/main/resources/data/kingdomsofmc/loot_table/chests/city_cleric.json`
+- `src/main/resources/data/kingdomsofmc/loot_table/chests/city_cook.json`
+- `src/main/resources/data/kingdomsofmc/loot_table/chests/city_farm.json`
+- `src/main/resources/data/kingdomsofmc/loot_table/chests/city_farmer.json`
+- `src/main/resources/data/kingdomsofmc/loot_table/chests/city_fisherman.json`
+- `src/main/resources/data/kingdomsofmc/loot_table/chests/city_fletcher.json`
+- `src/main/resources/data/kingdomsofmc/loot_table/chests/city_forge.json`
+- `src/main/resources/data/kingdomsofmc/loot_table/chests/city_healer.json`
+- `src/main/resources/data/kingdomsofmc/loot_table/chests/city_home.json`
+- `src/main/resources/data/kingdomsofmc/loot_table/chests/city_hunter.json`
+- `src/main/resources/data/kingdomsofmc/loot_table/chests/city_leatherworker.json`
+- `src/main/resources/data/kingdomsofmc/loot_table/chests/city_librarian.json`
+- `src/main/resources/data/kingdomsofmc/loot_table/chests/city_market.json`
+- `src/main/resources/data/kingdomsofmc/loot_table/chests/city_mason.json`
+- `src/main/resources/data/kingdomsofmc/loot_table/chests/city_merchant.json`
+- `src/main/resources/data/kingdomsofmc/loot_table/chests/city_miner.json`
+- `src/main/resources/data/kingdomsofmc/loot_table/chests/city_porter.json`
+- `src/main/resources/data/kingdomsofmc/loot_table/chests/city_rancher.json`
+- `src/main/resources/data/kingdomsofmc/loot_table/chests/city_repair.json`
+- `src/main/resources/data/kingdomsofmc/loot_table/chests/city_shepherd.json`
+- `src/main/resources/data/kingdomsofmc/loot_table/chests/city_smith.json`
+- `src/main/resources/data/kingdomsofmc/loot_table/chests/city_storekeeper.json`
+- `src/main/resources/data/kingdomsofmc/loot_table/chests/city_toolsmith.json`
+- `src/main/resources/data/kingdomsofmc/loot_table/chests/city_warehouse.json`
+- `src/main/resources/data/kingdomsofmc/loot_table/chests/city_weaponsmith.json`
+- `src/main/resources/data/kingdomsofmc/loot_table/chests/city_workshop.json`
+- `src/main/resources/data/kingdomsofmc/loot_table/chests/gatehouse.json`
+- `src/main/resources/data/kingdomsofmc/loot_table/chests/royal_treasure.json`
+- `src/main/resources/data/kingdomsofmc/loot_table/chests/royal_treasure_heirloom.json`
+- `src/main/resources/data/kingdomsofmc/loot_table/chests/royal_treasure_supplies.json`
+- `src/main/resources/data/kingdomsofmc/loot_table/chests/watchtower.json`

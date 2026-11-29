@@ -1,0 +1,187 @@
+package dev.kingdomsofmc.fabric.medieval.world;
+
+import dev.kingdomsofmc.fabric.medieval.KingdomOptions;
+import net.fabricmc.fabric.api.gametest.v1.GameTest;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.RandomizableContainer;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.ai.memory.WalkTarget;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.level.block.WallBannerBlock;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceSerializationContext;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.shapes.CollisionContext;
+
+import java.util.HashSet;
+import java.util.List;
+
+public final class CityFortificationSmoke {
+    @GameTest(structure = "kingdoms_game_test:castle_arena", maxTicks = 150)
+    public void grandGateUsesRealElevenWideOpeningAndConnectedWallWalk(GameTestHelper test) {
+        BlockPos anchor = test.absolutePos(new BlockPos(8, 1, 12));
+        BlockPos target = (anchor.getX() & 1) == 0 ? anchor : anchor.east();
+        var layout = layout(target.north(127));
+        var columns = columns(test, layout);
+        var material = MedievalCityPiece.Palette.forProvince("plains");
+        for (int x = -7; x <= 7; x++) {
+            for (int inlet = 0; inlet <= 9; inlet++) paint(test, columns, layout, material, target.offset(x, 0, -inlet));
+        }
+        for (int slit : new int[]{-3, 3}) {
+            var firingPost = target.offset(slit, 0, -1).atY(CityFortifications.wallWalkY(layout));
+            var exterior = target.offset(slit, 0, 9);
+            var eye = Vec3.atBottomCenterOf(firingPost).add(0, 1.62, 0);
+            var aim = Vec3.atBottomCenterOf(exterior).add(0, 1.62, 0);
+            // Preserve the line toward the attacker, stopping past the wall and before the arena barrier.
+            var lineOfSight = new ClipContext(eye, eye.lerp(aim, 0.24), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE,
+                    CollisionContext.empty());
+            var shot = test.getLevel().clip(lineOfSight);
+            test.assertTrue(shot.getType() == HitResult.Type.MISS,
+                    "The railing has a clear downward firing line. Collision was "
+                            + test.getLevel().getBlockState(shot.getBlockPos()) + " at " + shot.getBlockPos());
+        }
+        for (int x = -5; x <= 5; x++) {
+            var at = target.offset(x, 0, 0);
+            var gate = test.getLevel().getBlockState(at);
+            test.assertTrue(gate.getBlock() instanceof FenceGateBlock
+                    && gate.getValue(FenceGateBlock.FACING) == Direction.SOUTH
+                    && !gate.getValue(FenceGateBlock.OPEN), "All eleven physical gate leaves start closed and face outward");
+            for (int height = 1; height < CityFortifications.GATE_CLEARANCE; height++) {
+                test.assertTrue(open(test, at.above(height)), "Twelve-block-high gate aperture at the exterior plane");
+                test.assertTrue(open(test, at.north(4).above(height)), "The inner gate passage has the same clear height");
+            }
+        }
+        for (int x = -7; x <= 7; x++) {
+            for (int lane = 1; lane <= 4; lane++) {
+                var walk = target.offset(x, 0, -lane).atY(CityFortifications.wallWalkY(layout));
+                walkable(test, walk, "Four connected three-block-clear lanes across both gatehouse towers");
+            }
+        }
+        var keystone = target.above(19);
+        test.assertTrue(test.getLevel().getBlockState(keystone).is(Blocks.CHISELED_STONE_BRICKS)
+                && open(test, keystone.below())
+                && !open(test, target.offset(5, 17, 0)) && !open(test, target.offset(6, 17, 0)),
+                "Raised masonry arch has connected shoulders and an open curve beneath its keystone");
+        var towerFront = target.east(11);
+        paint(test, columns, layout, material, towerFront.north());
+        paint(test, columns, layout, material, towerFront);
+        test.assertTrue(open(test, towerFront.above(17))
+                && test.getLevel().getBlockState(towerFront.north().above(17)).is(Blocks.IRON_BARS)
+                && test.getLevel().getBlockState(towerFront.above(8)).getBlock() instanceof WallBannerBlock,
+                "Tower window and banner sit within a recessed outer face");
+        test.assertValueEqual(new HashSet<>(CityFortifications.wallPosts(layout)).size(), 20, "Twenty distinct firing posts");
+        test.assertValueEqual(new HashSet<>(CityFortifications.gatePosts(layout)).size(), 8, "Eight distinct gatehouse posts");
+        test.assertValueEqual(CityFortifications.gatePosts(layout).stream().filter(post -> post.getZ() > layout.maxZ()).count(),
+                2L, "The entry guards watch from the approach apron");
+        for (var post : CityFortifications.gatePosts(layout)) {
+            if (post.getZ() > layout.maxZ()) continue;
+            paint(test, columns, layout, material, post);
+            walkable(test, post, "The claimed gate guard station is physically walkable");
+        }
+        var chest = target.offset(14, 0, -9);
+        paint(test, columns, layout, material, chest);
+        test.assertTrue(test.getLevel().getBlockEntity(chest) instanceof RandomizableContainer loot
+                && loot.getLootTable() != null
+                && loot.getLootTable().identifier().toString().equals("kingdomsofmc:chests/gatehouse"),
+                "The gatehouse chest receives its actual loot table");
+        test.succeed();
+    }
+
+    @GameTest(structure = "kingdoms_game_test:castle_arena", maxTicks = 180)
+    public void villagerTakesPhysicalStairsFromPatrolRoadToDeck(GameTestHelper test) {
+        BlockPos desired = test.absolutePos(new BlockPos(2, 1, 8));
+        var relative = layout(new BlockPos(0, desired.getY(), 0));
+        var offset = CityFortifications.wallStairWaypoint(relative, 0);
+        var layout = layout(new BlockPos(desired.getX() - offset.getX(), desired.getY(), desired.getZ() - offset.getZ()));
+        var stair = CityFortifications.wallStairRoute(layout, 0);
+        var landing = stair.getLast();
+        var columns = columns(test, layout);
+        var material = MedievalCityPiece.Palette.forProvince("plains");
+        for (int x = -1; x <= CityFortifications.WALL_HEIGHT + 3; x++) {
+            for (int z = -6; z <= 4; z++) paint(test, columns, layout, material, landing.offset(x, 0, z));
+        }
+        var from = stair.getFirst();
+        var midpoint = stair.get(1);
+        var deck = landing.north(3);
+        walkable(test, from, "Road reaches the foot of the stair");
+        walkable(test, midpoint, "The staircase has a full-height middle landing");
+        walkable(test, landing, "The staircase has a full-height top landing");
+        walkable(test, deck, "Wallwalk is accessible from the top landing");
+
+        var villager = EntityTypes.VILLAGER.create(test.getLevel(), EntitySpawnReason.COMMAND);
+        if (villager == null) throw test.assertionException("Could not create the pathfinding villager");
+        villager.snapTo(Vec3.atBottomCenterOf(from));
+        test.assertTrue(test.getLevel().addFreshEntity(villager), "Villager joins the fortification fixture");
+        var goal = new BlockPos[1];
+        test.onEachTick(() -> {
+            if (goal[0] != null && test.getTick() % 12 == 0 && villager.onGround()
+                    && villager.getNavigation().isDone() && villager.distanceToSqr(Vec3.atBottomCenterOf(goal[0])) > 2) {
+                walkTo(test, villager, goal[0]);
+            }
+        });
+        test.startSequence().thenWaitUntil(() -> test.assertTrue(villager.onGround(), "Villager settles on the patrol road"))
+                .thenExecute(() -> walkTo(test, villager, goal[0] = midpoint))
+                .thenWaitUntil(() -> test.assertTrue(villager.onGround()
+                        && villager.distanceToSqr(Vec3.atBottomCenterOf(midpoint)) <= 2,
+                        "Villager reaches the middle landing from " + villager.position() + " toward " + midpoint))
+                .thenExecute(() -> walkTo(test, villager, goal[0] = deck)).thenWaitUntil(() -> test.assertTrue(
+                villager.distanceToSqr(Vec3.atBottomCenterOf(deck)) <= 4,
+                            "Villager completes the actual stair path from " + villager.position() + " toward " + deck))
+                .thenExecute(villager::discard).thenSucceed();
+    }
+
+    private static void walkTo(GameTestHelper test, net.minecraft.world.entity.npc.villager.Villager villager,
+                               BlockPos target) {
+        var route = villager.getNavigation().createPath(target, 0);
+        test.assertTrue(route != null && route.canReach(), "Vanilla villager can find the next landing " + target
+                + ". Closest point: " + (route == null ? "none" : route.getEndNode().asBlockPos()));
+        villager.getBrain().setMemory(MemoryModuleType.WALK_TARGET, new WalkTarget(target, 1.0F, 1));
+        test.assertTrue(villager.getNavigation().moveTo(route, 1.0), "Actual villager follows the planned route");
+    }
+
+    private static CityLayout layout(BlockPos center) {
+        return new CityLayout(center, 256, KingdomOptions.Scale.SMALL, true);
+    }
+
+    private static MedievalCityPiece.Columns columns(GameTestHelper test, CityLayout layout) {
+        var section = new CompoundTag();
+        var box = new BoundingBox(layout.minX(), test.getLevel().getMinY(), layout.minZ(),
+                layout.minX() + 15, test.getLevel().getMaxY() - 1, layout.minZ() + 15);
+        section.store("BB", BoundingBox.CODEC, box);
+        section.putInt("O", -1);
+        section.putString("Scale", "SMALL");
+        section.putInt("LayoutVersion", 2);
+        section.putInt("Width", layout.width());
+        section.putInt("X", layout.center().getX());
+        section.putInt("Y", layout.center().getY());
+        section.putInt("Z", layout.center().getZ());
+        section.putIntArray("Grades", new int[]{layout.center().getY() - 1, layout.center().getY() - 1,
+                layout.center().getY() - 1, layout.center().getY() - 1});
+        var piece = new MedievalCityPiece(StructurePieceSerializationContext.fromLevel(test.getLevel()), section);
+        return piece.new Columns(test.getLevel(), List.of());
+    }
+
+    private static void paint(GameTestHelper test, MedievalCityPiece.Columns column, CityLayout layout,
+                              MedievalCityPiece.Palette material, BlockPos point) {
+        column.x = point.getX();
+        column.z = point.getZ();
+        test.assertTrue(CityFortifications.place(column, layout, material), "The real fortification builder owns this column");
+    }
+
+    private static boolean open(GameTestHelper test, BlockPos at) {
+        return test.getLevel().getBlockState(at).getCollisionShape(test.getLevel(), at).isEmpty();
+    }
+
+    private static void walkable(GameTestHelper test, BlockPos at, String message) {
+        test.assertTrue(test.getLevel().getBlockState(at.below()).isFaceSturdy(test.getLevel(), at.below(), Direction.UP)
+                && open(test, at) && open(test, at.above()) && open(test, at.above(2)), message);
+    }
+}

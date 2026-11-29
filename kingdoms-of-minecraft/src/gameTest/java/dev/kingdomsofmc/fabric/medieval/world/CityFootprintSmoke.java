@@ -5,6 +5,8 @@ import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement;
+import net.minecraft.world.level.levelgen.structure.placement.RandomSpreadType;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -13,9 +15,11 @@ public final class CityFootprintSmoke {
     @GameTest(structure = "kingdoms_game_test:castle_arena")
     public void nativeSectionsCoverEveryCityChunkExactlyOnce(GameTestHelper helper) {
         long seed = 617303L;
+        var options = KingdomOptions.current();
         var placement = MedievalCityPlacement.INSTANCE;
-        ChunkPos center = placement.getPotentialStructureChunk(seed, -191, 253);
         for (int width : new int[] {192, 256, 384, 512, 640}) {
+            var grid = MedievalCityPlacement.grid(options.citySpacingChunks(), width);
+            ChunkPos center = grid.getPotentialStructureChunk(seed, -191, 253);
             int diameter = width / 16;
             int minX = center.x() - diameter / 2;
             int minZ = center.z() - diameter / 2;
@@ -23,7 +27,7 @@ public final class CityFootprintSmoke {
             int sections = 0;
             for (int x = minX; x < minX + diameter; x++) {
                 for (int z = minZ; z < minZ + diameter; z++) {
-                    var section = placement.section(seed, x, z, width);
+                    var section = placement.section(seed, x, z, options, width);
                     if (section == null) continue;
                     sections++;
                     helper.assertTrue(section.city().equals(center), "The section is located from the canonical city anchor");
@@ -41,6 +45,31 @@ public final class CityFootprintSmoke {
             }
             helper.assertTrue(covered.size() == diameter * diameter, "All chunks inside the city are covered");
             helper.assertTrue(sections <= 25, "The number of native starts is bounded at every supported width");
+            int regionX = Math.floorDiv(center.x(), grid.spacing());
+            int regionZ = Math.floorDiv(center.z(), grid.spacing());
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    if (dx == 0 && dz == 0) continue;
+                    ChunkPos nearby = grid.getPotentialStructureChunk(seed, (regionX + dx) * grid.spacing(),
+                            (regionZ + dz) * grid.spacing());
+                    helper.assertTrue(Math.abs(nearby.x() - center.x()) >= diameter + 3
+                                    || Math.abs(nearby.z() - center.z()) >= diameter + 3,
+                            "Neighboring cities leave a two-chunk gap beyond the gate approach");
+                }
+            }
+        }
+        helper.assertTrue(MedievalCityPlacement.grid(KingdomOptions.DEFAULT_CITY_SPACING, 256).spacing() == 28,
+                "The default supports a denser candidate grid for full-size sites that pass terrain checks");
+        helper.assertTrue(MedievalCityPlacement.grid(50, 256).spacing() == 50,
+                "A custom candidate spacing changes the grid");
+        var fallback = new KingdomOptions(false, true, true, true, true, true, true, true, true,
+                KingdomOptions.Scale.MEDIUM, 30, 18, 3);
+        var vanilla = new RandomSpreadStructurePlacement(34, 8, RandomSpreadType.LINEAR, 10387312);
+        for (int x : new int[]{-67, 0, 512}) {
+            var former = MedievalCityPlacement.activeGrid(fallback);
+            helper.assertTrue(former.getPotentialStructureChunk(seed, x, -251)
+                            .equals(vanilla.getPotentialStructureChunk(seed, x, -251)),
+                    "Disabling the city override retains the exact Vanilla seed placement");
         }
         helper.succeed();
     }

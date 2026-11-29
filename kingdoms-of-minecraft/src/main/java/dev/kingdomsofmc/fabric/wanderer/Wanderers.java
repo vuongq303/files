@@ -257,6 +257,16 @@ public final class Wanderers {
         }
     }
 
+    /** Run a native worker's existing job at a settlement-owned, loaded workplace. */
+    public static boolean performSettlementWork(ServerLevel level, Villager worker, PastJob job, BlockPos station,
+                                                UUID owner, Kingdoms kingdoms,
+                                                java.util.function.Predicate<BlockPos> inRealm) {
+        if (!loaded(level, station) || !inRealm.test(station)) return false;
+        var assignment = new WorkAssignment(job, GlobalPos.of(level.dimension(), station), Optional.empty());
+        return WandererWork.suitable(level, assignment)
+                && WandererWork.perform(level, worker, assignment, owner, kingdoms, inRealm);
+    }
+
     public static boolean isWorkplace(ServerLevel level, PastJob job, GlobalPos station) {
         return station.dimension().equals(level.dimension()) && loaded(level, station.pos())
                 && WandererWork.suitable(level, new WorkAssignment(job, station, Optional.empty()));

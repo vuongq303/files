@@ -10,6 +10,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.animal.golem.IronGolem;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.component.SwingAnimation;
+import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.HashMap;
@@ -74,7 +75,7 @@ final class GolemRepair {
             GolemController.change(watch, GolemController.State.RETREATING, support);
             if (now >= watch.nextPath) {
                 watch.nextPath = now + 35;
-                if (!walkSafely(golem, site.station(), nearby)) {
+                if (!walkSafely(golem, support.repairPath(golem, site.station()), nearby)) {
                     release(watch);
                     watch.stationRetry = now + RETRY_STATION;
                     fallback(watch, support, nearby, now);
@@ -238,7 +239,10 @@ final class GolemRepair {
         if (!loaded((ServerLevel) golem.level(), post)) {
             return false;
         }
-        var path = golem.getNavigation().createPath(post, 1);
+        return walkSafely(golem, golem.getNavigation().createPath(post, 1), threats);
+    }
+
+    private static boolean walkSafely(IronGolem golem, Path path, List<LivingEntity> threats) {
         if (path == null || !path.canReach()) {
             return false;
         }

@@ -1,0 +1,45 @@
+Minecraft Java 26.3 native client and Dedicated Server
+Disposable, whitelisted localhost fixture. Seed 42 normal world, structures enabled.
+Both launcher processes exited with status 0.
+server JAR SHA-256 49ec0fef167db9b86e3f1d9c3369976fda2fac54b49ecc4ee34baa31c20dd2e5
+client JAR SHA-256 49ec0fef167db9b86e3f1d9c3369976fda2fac54b49ecc4ee34baa31c20dd2e5
+generate-structures=true
+level-seed=42
+level-type=minecraft\:normal
+server-ip=127.0.0.1
+server-port=25724
+white-list=true
+[13:21:29] [main/INFO]: Loading Minecraft 26.3 with Fabric Loader 0.20.0
+[13:22:22] [Render thread/INFO]: Using graphics backend OpenGL, using drivers: 4.5 (Core Profile) Mesa 25.0.7-2+deb13u1
+[13:22:47] [Render thread/INFO]: Connecting to 127.0.0.1, 25724
+[13:26:43] [Render thread/INFO]: Stopping!
+[13:21:28] [main/INFO]: Loading Minecraft 26.3 with Fabric Loader 0.20.1
+[13:22:15] [Server thread/INFO]: Starting Minecraft server on 127.0.0.1:25724
+[13:22:16] [Server thread/INFO]: Preparing level "city-qa-exact"
+[13:22:29] [Server thread/INFO]: Done (13.045s)! For help, type "help"
+[13:22:29] [Server thread/INFO]: Saving chunks for level 'ServerLevel[city-qa-exact]'/minecraft:overworld
+[13:22:30] [Server thread/INFO]: Saving chunks for level 'ServerLevel[city-qa-exact]'/minecraft:the_end
+[13:22:30] [Server thread/INFO]: Saving chunks for level 'ServerLevel[city-qa-exact]'/minecraft:the_nether
+[13:23:14] [Server thread/INFO]: KingdomsQA[/127.0.0.1:51608] logged in with entity id 14 at (-37.5, 82.0, 7.5)
+[13:23:15] [Server thread/INFO]: System chat: KingdomsQA joined the game
+[13:23:16] [Server thread/INFO]: System chat: The nearest kingdomsofmc:medieval_swamp is at [-400, ~, 0] (0 blocks away)
+[13:25:06] [Server thread/INFO]: [Not Secure] [Server] SOUTH_GATE_CHUNK_LOADED
+[13:25:06] [Server thread/INFO]: [Not Secure] [Server] SOUTH_GATE_NATIVE_FENCE_CLOSED
+[13:25:06] [Server thread/INFO]: [Not Secure] [Server] SOUTH_GATE_APPROACH_WOOD_DECK
+[13:26:10] [Server thread/INFO]: System chat: Unmarked all force loaded chunks in minecraft:overworld
+[13:26:12] [Server thread/INFO]: System chat: Saved the game
+[13:26:26] [Server thread/INFO]: Stopping server
+[13:26:28] [Server thread/INFO]: Saving chunks for level 'ServerLevel[city-qa-exact]'/minecraft:overworld
+[13:26:34] [Server thread/INFO]: Saving chunks for level 'ServerLevel[city-qa-exact]'/minecraft:the_end
+[13:26:35] [Server thread/INFO]: Saving chunks for level 'ServerLevel[city-qa-exact]'/minecraft:the_nether
+
+The city was placed by native generation in fresh chunks. The operator used temporary chunk tickets after the city was located to finish rendering camera positions. All tickets were cleared before the final save.
+
+SOUTH_GATE_NATIVE_FENCE_CLOSED checks (−400, 71, 127) for mangrove_fence_gate[open=false]. SOUTH_GATE_APPROACH_WOOD_DECK checks (−400, 70, 130) for dark_oak_planks outside the city wall.
+
+Selected reproducible camera positions (x y z yaw pitch)
+exact-royal-vault	-399.5	63	-25.5	180	3
+exact-south-approach-warm	-405.5	83	153.5	-168	10
+exact-wall-warm	-513.5	87	73.5	180	6
+exact-keep-roof-warm	-441.5	119	30.5	-134	19
+exact-royal-throne-warm	-399.5	80	-17.5	180	5

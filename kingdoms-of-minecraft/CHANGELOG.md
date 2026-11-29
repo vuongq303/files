@@ -1,5 +1,15 @@
 # Nhật ký thay đổi
 
+## 2.4.0 cho Fabric 26.3
+
+- Thu gọn thành tự sinh mặc định còn 256 × 256 block. Vị trí đặt thành xét biome, độ chênh địa hình, nước và lối tiếp cận phía nam trước khi tạo các khoảnh công trình.
+- Thêm lâu đài hoàng gia bốn tầng với sân trước, đại sảnh, ngai vàng, phòng hội đồng, khu ở, phòng quân sự và kho báu tầng hầm. Nội thất và vật liệu thay đổi theo biome.
+- Thêm dãy nhà ở nhỏ, xưởng theo nghề, chợ, ruộng và khu sửa Iron Golem. Nhà và xưởng dùng block, đồ nội thất và bảng loot Minecraft.
+- Tường thành có lối tuần tra trên đỉnh, cầu thang, khe bắn và tháp. Cổng chính phía nam có vòm xây, lối rộng 11 block, khoảng trống cao 12 block và đường dẫn bám theo độ cao địa hình.
+- Bố trí đội hình tự sinh mặc định gồm 80 lính và 8 Iron Golem ở tường, cổng, lâu đài và trong thành. Một Iron Golem tuần tra lưu động.
+- Ưu tiên bàn nghề đã định cho dân làng được phân công ở thành mới. Golem tìm lò rèn có thợ và có tuyến đi bộ khi rút lui.
+- Áp dụng kiểu thành mới trong các chunk mới. Dữ liệu thành cũ tiếp tục lưu kích thước, cư dân và các điểm đóng quân hiện có.
+
 ## 2.3.0 cho Fabric 26.3
 
 - Thành phố tự sinh có ba hồ sơ quy mô từ 256 đến 512 block. Khu cư trú, nghề, nông nghiệp, quân sự và cổng được chia theo khu và sinh theo chunk.

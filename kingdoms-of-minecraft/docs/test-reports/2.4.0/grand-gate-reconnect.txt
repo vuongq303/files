@@ -1,0 +1,35 @@
+Minecraft Java 26.3 release client and Dedicated Server reopening the 7dc110cb graphical gate world
+Disposable localhost fixture, native saved world reopened without replacing chunks or placing blocks by command.
+The release netcode returned the client to the saved gate camera position. Both processes exited with status 0.
+server JAR SHA-256 f848259ba5cb3ae93d4a0751d6d0de64e3c522d320aa71922f7c2c037bf49b40
+client JAR SHA-256 f848259ba5cb3ae93d4a0751d6d0de64e3c522d320aa71922f7c2c037bf49b40
+level-name=city-qa-arch
+level-seed=42
+server-ip=127.0.0.1
+server-port=25724
+simulation-distance=4
+view-distance=5
+white-list=true
+[13:35:29] [main/INFO]: Loading Minecraft 26.3 with Fabric Loader 0.20.0
+[13:37:01] [Render thread/INFO]: Using graphics backend OpenGL, using drivers: 4.5 (Core Profile) Mesa 25.0.7-2+deb13u1
+[13:37:39] [Render thread/INFO]: Connecting to 127.0.0.1, 25724
+[13:39:08] [Render thread/INFO]: Stopping!
+[13:35:30] [main/INFO]: Loading Minecraft 26.3 with Fabric Loader 0.20.1
+[13:36:58] [Server thread/INFO]: Starting Minecraft server on 127.0.0.1:25724
+[13:37:00] [Server thread/INFO]: Preparing level "city-qa-arch"
+[13:37:03] [Server thread/INFO]: Done (3.811s)! For help, type "help"
+[13:37:03] [Server thread/INFO]: Saving chunks for level 'ServerLevel[city-qa-arch]'/minecraft:overworld
+[13:37:04] [Server thread/INFO]: Saving chunks for level 'ServerLevel[city-qa-arch]'/minecraft:the_nether
+[13:37:04] [Server thread/INFO]: Saving chunks for level 'ServerLevel[city-qa-arch]'/minecraft:the_end
+[13:37:49] [Server thread/INFO]: KingdomsQA[/127.0.0.1:45706] logged in with entity id 28 at (-399.5, 83.0, 153.5)
+[13:37:49] [Server thread/INFO]: System chat: KingdomsQA joined the game
+[13:37:50] [Server thread/INFO]: [Not Secure] [Server] SAVED_ARCH_KEYSTONE_PRESENT
+[13:38:25] [Server thread/INFO]: System chat: Saved the game
+[13:38:25] [Server thread/INFO]: Stopping server
+[13:38:25] [Server thread/INFO]: Saving chunks for level 'ServerLevel[city-qa-arch]'/minecraft:overworld
+[13:38:26] [Server thread/INFO]: Saving chunks for level 'ServerLevel[city-qa-arch]'/minecraft:the_nether
+[13:38:26] [Server thread/INFO]: Saving chunks for level 'ServerLevel[city-qa-arch]'/minecraft:the_end
+
+SAVED_ARCH_KEYSTONE_PRESENT checked the existing block at (−400, 90, 127) for chiseled_stone_bricks.
+
+Camera coordinates came from the saved player position, with no teleport in this session.

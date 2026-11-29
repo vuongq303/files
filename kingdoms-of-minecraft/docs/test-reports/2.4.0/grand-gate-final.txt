@@ -1,0 +1,42 @@
+Release Minecraft Java 26.3 native client and Dedicated Server
+Disposable, whitelisted localhost fixture. Seed 42 normal world, structures enabled. Both launcher processes exited with status 0.
+server JAR SHA-256 7dc110cb9f6d62d6295e1b55d094ca9ccb58e0c21dd4e2b5d636363af659c992
+client JAR SHA-256 7dc110cb9f6d62d6295e1b55d094ca9ccb58e0c21dd4e2b5d636363af659c992
+generate-structures=true
+level-seed=42
+level-type=minecraft\:normal
+server-ip=127.0.0.1
+server-port=25724
+simulation-distance=4
+view-distance=5
+white-list=true
+[13:30:48] [main/INFO]: Loading Minecraft 26.3 with Fabric Loader 0.20.0
+[13:32:06] [Render thread/INFO]: Using graphics backend OpenGL, using drivers: 4.5 (Core Profile) Mesa 25.0.7-2+deb13u1
+[13:32:36] [Render thread/INFO]: Connecting to 127.0.0.1, 25724
+[13:34:09] [Render thread/INFO]: Stopping!
+[13:30:48] [main/INFO]: Loading Minecraft 26.3 with Fabric Loader 0.20.1
+[13:31:31] [Server thread/INFO]: Starting Minecraft server on 127.0.0.1:25724
+[13:31:32] [Server thread/INFO]: Preparing level "city-qa-arch"
+[13:31:51] [Server thread/INFO]: Done (19.516s)! For help, type "help"
+[13:31:51] [Server thread/INFO]: Saving chunks for level 'ServerLevel[city-qa-arch]'/minecraft:overworld
+[13:31:52] [Server thread/INFO]: Saving chunks for level 'ServerLevel[city-qa-arch]'/minecraft:the_end
+[13:31:52] [Server thread/INFO]: Saving chunks for level 'ServerLevel[city-qa-arch]'/minecraft:the_nether
+[13:32:52] [Server thread/INFO]: System chat: The nearest kingdomsofmc:medieval_swamp is at [-400, ~, 0] (0 blocks away)
+[13:33:14] [Server thread/INFO]: KingdomsQA[/127.0.0.1:40994] logged in with entity id 176 at (-23.5, 82.0, -5.5)
+[13:33:14] [Server thread/INFO]: System chat: KingdomsQA joined the game
+[13:33:47] [Server thread/INFO]: [Not Secure] [Server] GRAND_GATE_MASONRY_KEYSTONE
+[13:33:47] [Server thread/INFO]: [Not Secure] [Server] GRAND_GATE_RECESSED_BANNER
+[13:33:47] [Server thread/INFO]: [Not Secure] [Server] GRAND_GATE_APPROACH_DECK
+[13:33:56] [Server thread/INFO]: System chat: Unmarked all force loaded chunks in minecraft:overworld
+[13:33:56] [Server thread/INFO]: System chat: Saved the game
+[13:33:56] [Server thread/INFO]: Stopping server
+[13:33:57] [Server thread/INFO]: Saving chunks for level 'ServerLevel[city-qa-arch]'/minecraft:overworld
+[13:34:01] [Server thread/INFO]: Saving chunks for level 'ServerLevel[city-qa-arch]'/minecraft:the_end
+[13:34:01] [Server thread/INFO]: Saving chunks for level 'ServerLevel[city-qa-arch]'/minecraft:the_nether
+
+The city generated natively in a fresh world. Temporary chunk tickets advanced rendering only within the gate area and were removed before the final save.
+
+Block checks used (−400, 90, 127) for chiseled_stone_bricks, (−411, 79, 127) for purple_wall_banner[facing=south], (−400, 70, 130) for dark_oak_planks.
+
+Selected native spectator position (x y z yaw pitch)
+approved-grand-arch	-399.5	83	153	180	0

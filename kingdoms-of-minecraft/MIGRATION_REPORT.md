@@ -1,5 +1,15 @@
 # Báo cáo nâng cấp dữ liệu
 
+## Từ 2.3.0 lên 2.4.0
+
+Sao lưu thư mục save và cấu hình trước khi thay JAR. Kiểu thành mới dùng dữ liệu phiên bản 2 khi tạo công trình trong chunk mới. Phần công trình 2.3.0 đã lưu tiếp tục đọc kích thước, vị trí, vật liệu và sơ đồ cũ. Tệp JSON từ 2.3.0 vẫn đọc được. Các chiều rộng mặc định cũ được chuyển thành mặc định 256 block cho thành mới. Chiều rộng thành mới có thể đặt là 224, 256 hoặc 288 block.
+
+Mỗi đội hình tự sinh mới có khóa vị trí ổn định cho vua, dân cư, các nhóm lính và Iron Golem. Số lượng đội hình được lưu khi thành hình thành, để mỗi chunk có thể kích hoạt NPC của mình khi được mô phỏng. Nội dung kho báu, kho nghề và kho quân nhu lưu bằng container Minecraft, giống các vật phẩm đã cất từ trước.
+
+Đã mở bản sao save 2.3.0 hai lần bằng JAR 2.4.0 bàn giao. Cả hai tiến trình lưu và thoát mã 0. Phép đối chiếu giữ nguyên lãnh thổ Taiga 512 × 512, chủ sở hữu, 36 hồ sơ NPC, 35 UUID dân làng đã lưu, ba marker, sáu vị trí công trình và 61 bản ghi rương chưa mở. Tệp người chơi chứa Que Chỉ Huy khớp từng byte. [Biên bản chạy Minecraft](docs/test-reports/2.4.0/legacy-upgrade.md)
+
+[Cài đặt và cấu hình](INSTALL.md) · [Báo cáo kiểm thử](TEST_REPORT.md)
+
 ## Từ 2.2.0 lên 2.3.0
 
 1. Dừng máy chủ hoặc thoát Singleplayer rồi sao lưu toàn bộ save và cấu hình. Thử bằng bản sao trước khi nâng cấp save đang chơi.

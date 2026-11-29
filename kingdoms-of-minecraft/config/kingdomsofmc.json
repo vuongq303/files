@@ -60,23 +60,26 @@
     "profiles": {
       "small": {
         "width": 256,
-        "civilians": 30,
-        "guards": 18,
-        "golems": 3
+        "civilians": 36,
+        "guards": 80,
+        "golems": 8
       },
       "medium": {
-        "width": 384,
-        "civilians": 62,
-        "guards": 36,
-        "golems": 6
+        "width": 256,
+        "civilians": 48,
+        "guards": 80,
+        "golems": 8
       },
       "large": {
-        "width": 512,
-        "civilians": 120,
-        "guards": 70,
-        "golems": 10
+        "width": 256,
+        "civilians": 64,
+        "guards": 80,
+        "golems": 8
       }
-    }
+    },
+    "citySpacingChunks": 28,
+    "cityMaxTerrainRelief": 22,
+    "royalTreasureChests": 8
   },
   "military": {
     "minimumArmorTier": "DIAMOND",

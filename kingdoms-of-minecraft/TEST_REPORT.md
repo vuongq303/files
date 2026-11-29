@@ -1,5 +1,28 @@
 # Báo cáo kiểm thử
 
+## Fabric 2.4.0 cho Minecraft Java 26.3
+
+**44/44 GameTest đạt** trên trình khởi chạy Fabric độc lập với Loader 0.20.0. Bộ thử nạp riêng bên cạnh JAR phát hành có SHA-256 `f848259ba5cb3ae93d4a0751d6d0de64e3c522d320aa71922f7c2c037bf49b40`. Các ca về thành mới kiểm tra ghép khoảnh theo chunk, bố trí nghề và đội hình, cổng 11 × 12 block, đường tuần tra, dân làng tự đi từ đường lên đỉnh tường, nối các tầng lâu đài và sinh rương kho báu. [XML GameTest](docs/test-reports/2.4.0/packaged-gametest.xml)
+
+Máy khách Loader 0.20.0 và Dedicated Server Loader 0.20.1 cùng nạp JAR phát hành. Máy chủ mở lại thế giới đã lưu và máy khách kết nối, trở về điểm quan sát bên ngoài cổng. Vòm vẫn hiện trên máy khách và máy chủ xác nhận đúng block đá ở khóa vòm. [Cổng sau khi mở lại](docs/test-reports/2.4.0/grand-gate-reconnect.png) · [Log kết nối lại](docs/test-reports/2.4.0/grand-gate-reconnect.txt)
+
+Trong lượt sinh cổng mới với bản dựng `7dc110cb`, máy khách Loader 0.20.0 kết nối localhost đến Dedicated Server Loader 0.20.1. Cổng phía nam sinh trong một thế giới seed 42 mới. Máy khách hiển thị vòm đá, khóa vòm, cờ tím, hàng cổng đóng và đường bậc. Kiểm tra block trên server xác nhận khóa vòm, hướng cờ và sàn gỗ ở ngoài tường. Server lưu thế giới và cả hai tiến trình thoát mã 0. [Cổng chính trong thế giới mới](docs/test-reports/2.4.0/grand-gate-final.png) · [Log xác nhận](docs/test-reports/2.4.0/grand-gate-final.txt)
+
+Bản dựng kiến trúc `49ec0fef` được dùng cho lượt tham quan bên dưới, trước khi bổ sung vòm cổng và siết quy tắc nhận trạm nghề. Máy khách Java 26.3 với Loader 0.20.0 kết nối Dedicated Server Loader 0.20.1 qua localhost. Thế giới mới ở seed 42 sinh thành đầm lầy tại `(-400,71,0)`. Máy chủ xác nhận hàng cổng gỗ đước đang đóng và sàn gỗ thật tại lối tiếp cận phía nam. Máy chủ lưu thế giới và cả hai tiến trình thoát mã 0. [Đường vào cổng trong bản dựng kiến trúc](docs/test-reports/2.4.0/south-approach.png) · [Log máy khách và máy chủ](docs/test-reports/2.4.0/graphical-dedicated.txt)
+
+Các góc khác trong cùng thành ghi lại mái và sân lâu đài, ngai vàng, rương và đèn ở kho báu tầng hầm, cầu thang lên tường, tháp, nhà và ruộng trong phố. [Lâu đài](docs/test-reports/2.4.0/royal-keep.png) · [Phòng ngai](docs/test-reports/2.4.0/royal-throne-room.png) · [Kho báu tầng hầm](docs/test-reports/2.4.0/royal-vault.png) · [Tường và khu phố](docs/test-reports/2.4.0/wall-and-neighborhood.png)
+
+Phép đo điểm sinh của Minecraft trên seed 42 xét cùng một vùng 5.984 × 5.984 block. Bộ sinh thành mới chấp nhận 24 vị trí, còn bộ sinh làng Vanilla chấp nhận 23 vị trí. Khi tắt thay làng, bộ thử tìm lại đúng 23 vị trí Vanilla. Đây là số vị trí vượt kiểm tra biome và địa hình trong một vùng của một seed. [Nhật ký phép đo](docs/test-reports/2.4.0/city-frequency.txt) · [XML GameTest mật độ](docs/test-reports/2.4.0/city-frequency.xml)
+
+Thành đồng bằng seed 42 rộng đúng 256 × 256 block. JAR bàn giao mở lại đủ 48 dân thường, vua, 80 lính và 8 Iron Golem 300 HP. Đội hình gồm 20 lính tường, 8 lính cổng, 12 cận vệ, 20 lính tuần tra nội thành và 20 lính doanh trại. Đã đối chiếu 88 UUID quân đồn trú và golem, giáp phù phép Diamond hoặc Netherite ở bốn ô của từng lính và 17 dân làng có nghề Minecraft được gán đúng trạm. Ca hồi quy ba kỹ năng golem có trong bộ GameTest. [Dữ liệu đội hình và trạm nghề](docs/test-reports/2.4.0/native-population.txt) · [Vị trí tám chốt cổng đã lưu trong lượt sinh trước](docs/test-reports/2.4.0/physical-gate-census.txt)
+
+Một golem từ chốt cổng tự đi về lò rèn và phục hồi từ 50 lên 75 HP sau 116 tick. Trong lượt đo hiệu năng, 7/8 golem tìm được đường tới lò, gồm các vị trí ở cổng, khu dân cư, phía tây lâu đài và khu quân sự. Chốt phía đông lâu đài chưa có đường đi trong mẫu. Lượt mở lại độc lập cùng JAR có 3/8 đường khả dụng tại các vị trí và thời điểm khác. [Kết quả đo và sửa golem](PERFORMANCE_REPORT.md) · [Mẫu mở lại](docs/test-reports/2.4.0/native-population.txt)
+
+Kho báu hoàng gia mặc định có tám rương. Trên bản sao save, rương đã mở giữ đúng 17 đá cuội ở ô 26 sau khi mở lại với JAR bàn giao. Bảng loot đã dùng vẫn ở trạng thái đã mở. Đo ánh sáng block được 1 ở điểm thử trong kho và 7 ở điểm thử trong phòng ngai. Hai ca thử bổ sung xác nhận bốn nhà mẫu đầm lầy có cửa, giường, đèn và rương, cùng sân lò rèn mẫu rộng năm block và cao ba block. [Nhật ký kho báu](docs/test-reports/2.4.0/performance.txt) · [Ca thử nhà và lò rèn](docs/test-reports/2.4.0/candidate-furnishings.xml)
+
+Bản sao thế giới 2.3.0 qua lượt nâng cấp và khởi động lại bằng JAR bàn giao. Đã đối chiếu lãnh thổ 512 × 512 block, chủ sở hữu, hồ sơ cư dân, UUID, công trình và dữ liệu rương. [Báo cáo nâng cấp](MIGRATION_REPORT.md) · [Biên bản kiểm tra save](docs/test-reports/2.4.0/legacy-upgrade.md)
+
+Phạm vi chưa kiểm đủ gồm định tuyến về lò rèn từ mọi vị trí, thao tác nghề trong toàn bộ biome, ánh sáng từng ô trong thành, nhiều thành cùng hoạt động và kết nối xác thực Microsoft qua Internet. Các mẫu về thời gian tick dùng một người chơi trong một thành. [Báo cáo hiệu năng](PERFORMANCE_REPORT.md)
 
 ## Fabric 2.3.0 cho Minecraft Java 26.3
 

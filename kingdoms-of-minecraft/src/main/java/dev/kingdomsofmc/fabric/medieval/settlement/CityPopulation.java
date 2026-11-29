@@ -1,6 +1,11 @@
 package dev.kingdomsofmc.fabric.medieval.settlement;
 
+import dev.kingdomsofmc.fabric.medieval.KingdomOptions;
+import dev.kingdomsofmc.fabric.medieval.world.CityFortifications;
 import dev.kingdomsofmc.fabric.medieval.world.CityLayout;
+import dev.kingdomsofmc.fabric.medieval.world.RoyalCastle;
+import dev.kingdomsofmc.fabric.military.VillageDefense;
+import dev.kingdomsofmc.fabric.territory.defense.BorderDefense.PostKind;
 import dev.kingdomsofmc.fabric.medieval.world.CityLayout.District;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -15,7 +20,17 @@ import java.util.Map;
 
 /** District-based founder positions with no dependency on remote chunks being loaded. */
 final class CityPopulation {
-    record Order(int index, Duty duty, BlockPos station, boolean followTerrain) {}
+    static final int WALL_GUARDS = 20;
+    static final int GATE_GUARDS = 8;
+    static final int ROYAL_GUARDS = 12;
+    static final int INNER_GUARDS = 20;
+    static final int QUARTER_GUARDS = 20;
+    private static final int MOBILE_GOLEM = 7;
+    private static final List<Duty> INNER = List.of(Duty.INFANTRY, Duty.SHIELD_GUARD, Duty.PATROL, Duty.COMMANDER, Duty.GENERAL);
+    private static final List<Duty> QUARTER = List.of(Duty.INFANTRY, Duty.ARCHER, Duty.CROSSBOWMAN, Duty.CAVALRY, Duty.CAPTAIN);
+
+    record Order(String key, int index, Duty duty, BlockPos station, boolean followTerrain,
+                 List<BlockPos> patrol, boolean mobile, PostKind postKind) {}
 
     private final ArrayDeque<Order> orders;
 
@@ -29,8 +44,95 @@ final class CityPopulation {
         for (int index = 0; index < duties.size(); index++) {
             Duty duty = duties.get(index);
             int ordinal = slots.merge(duty, 1, Integer::sum) - 1;
-            orders.addLast(new Order(index, duty, post(city, posts, duty, ordinal, totals.get(duty)), !palaceDuty(duty)));
+            orders.addLast(new Order(Integer.toString(index), index, duty,
+                    post(city, posts, duty, ordinal, totals.get(duty)), !palaceDuty(duty), List.of(), false, null));
         }
+    }
+
+    CityPopulation(CityLayout city, SettlementData.Formation formation, KingdomOptions options) {
+        orders = new ArrayDeque<>(formation.civilians() + formation.guards() + formation.golems() + 1);
+        int y = city.center().getY();
+        if (options.generateKing()) {
+            BlockPos king = options.generateCastles() ? city.throne() : position(city, city.innerPosts(), 0);
+            add("king", 0, Duty.KING, king, !options.generateCastles(), List.of(), false);
+        }
+        var workplaces = options.generateProfessionBuildings() ? city.professionSites().stream()
+                .filter(plot -> plot.job() != CityLayout.Job.NONE)
+                .filter(plot -> options.generateBlacksmith() || plot.job() != CityLayout.Job.SMITH)
+                .toList() : List.<CityLayout.Plot>of();
+        var homes = city.entrances(District.RESIDENTIAL);
+        for (int index = 0; index < formation.civilians(); index++) {
+            if (index < workplaces.size()) {
+                var plot = workplaces.get(index);
+                add("civilian", index, Duty.valueOf(plot.job().name()), plot.entrance(y), true, List.of(), false);
+            } else {
+                add("civilian", index, Duty.CIVILIAN, position(city, homes, index), true, List.of(), false);
+            }
+        }
+
+        // Geometry-backed cohorts keep their own ID sequences, independent of civilian configuration.
+        int remainingGuards = formation.guards();
+        var walls = options.generateCityWalls() ? CityFortifications.wallPosts(city) : List.<BlockPos>of();
+        int wallCount = Math.min(WALL_GUARDS, remainingGuards);
+        for (int i = 0; i < wallCount; i++) {
+            boolean deck = i < walls.size();
+            Duty weapon = switch (i % 4) {
+                case 0 -> Duty.CROSSBOWMAN;
+                case 1 -> Duty.ARCHER;
+                default -> Duty.WALL_GUARD;
+            };
+            add("wall", i, weapon, deck ? walls.get(i) : position(city, city.quarterPosts(), i), !deck,
+                    deck ? CityFortifications.wallPatrol(city, i) : List.of(), false);
+        }
+        remainingGuards -= wallCount;
+        var gate = options.generateCityWalls() ? CityFortifications.gatePosts(city) : List.<BlockPos>of();
+        int gateCount = Math.min(GATE_GUARDS, remainingGuards);
+        for (int i = 0; i < gateCount; i++) {
+            boolean stationed = i < gate.size();
+            add("gate", i, Duty.GATE_GUARD, stationed ? gate.get(i) : position(city, city.innerPosts(), i),
+                    !stationed, List.of(), false);
+        }
+        remainingGuards -= gateCount;
+        var royal = options.generateCastles() ? RoyalCastle.royalPosts(city) : List.<BlockPos>of();
+        int royalCount = Math.min(ROYAL_GUARDS, remainingGuards);
+        for (int i = 0; i < royalCount; i++) {
+            boolean inPalace = i < royal.size();
+            add("royal", i, VillageDefense.royalGuardEnabled() ? Duty.ROYAL_GUARD : Duty.INFANTRY,
+                    inPalace ? royal.get(i) : position(city, city.innerPosts(), i), !inPalace, List.of(), false);
+        }
+        remainingGuards -= royalCount;
+        int innerCount = Math.min(INNER_GUARDS, remainingGuards);
+        for (int i = 0; i < innerCount; i++) {
+            add("inner", i, INNER.get(i % INNER.size()), position(city, city.innerPosts(), i), true, city.innerPatrol(i), false);
+        }
+        remainingGuards -= innerCount;
+        for (int i = 0; i < remainingGuards; i++) {
+            add("quarter", i, QUARTER.get(i % QUARTER.size()), position(city, city.quarterPosts(), i), true, List.of(), false);
+        }
+        for (int i = 0; i < formation.golems(); i++) {
+            add("golem", i, Duty.GOLEM, position(city, city.golemPosts(), i), true, List.of(), i == MOBILE_GOLEM);
+        }
+    }
+
+    private void add(String cohort, int slot, Duty duty, BlockPos station, boolean terrain,
+                     List<BlockPos> patrol, boolean mobile) {
+        PostKind kind = switch (cohort) {
+            case "wall" -> terrain ? PostKind.SQUARE : PostKind.WALL;
+            case "gate" -> PostKind.MAIN_GATE;
+            case "royal" -> PostKind.CASTLE;
+            case "inner", "quarter" -> PostKind.SQUARE;
+            default -> null;
+        };
+        orders.addLast(new Order("v2." + cohort + "." + slot, orders.size(), duty, station,
+                terrain, List.copyOf(patrol), mobile, kind));
+    }
+
+    private static BlockPos position(CityLayout city, List<BlockPos> posts, int index) {
+        return posts.isEmpty() ? city.center() : posts.get(index % posts.size());
+    }
+
+    static CityLayout.Plot occupation(CityLayout city, Duty duty) {
+        return city.professionSites().stream().filter(plot -> plot.job().name().equals(duty.name())).findFirst().orElse(null);
     }
 
     ArrayDeque<Order> orders() { return orders; }

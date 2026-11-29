@@ -1,0 +1,9 @@
+Artifact SHA-256 07942621ec7c154a00ac558e995d23bee78898418b065a083db95313b219ac89
+Minecraft Dedicated Server 26.3, Fabric Loader 0.20.0, Fabric API 0.167.0+26.3, Temurin Java 25
+Resumed a clean clone of the natural seed-42 Medium city from the previous package. A single local fixture observer loaded the city through ordinary player tickets.
+143:CITY_NATIVE_WORKSHOPS_PASS workers=17
+144:CITY_NATIVE_CENSUS_PASS phase=restart seed=42 center=496, 77, -752 width=256 civilians=48 king=1 wall=20 gate=8 royal=12 inner=20 quarter=20 enhanced_golems=8 bow_wall=15 crossbow_wall=5
+145:[13:28:52] [Server thread/INFO]: [STDOUT]: CITY_NATIVE_GATE_POSTS [0=488, 77, -623, 1=485, 77, -635, 2=493, 90, -626, 3=483, 100, -630, 4=504, 77, -623, 5=507, 77, -635, 6=499, 90, -626, 7=509, 100, -630]
+Each of the 17 native work assignments matched its exact authored workstation column. All 88 guard/golem UUIDs matched the preceding save. All 80 guards had enchanted Diamond-or-Netherite armor in four slots.
+88-UUID ledger SHA-256 d76b58cc6f2044932b97fc356ec31d8a864b54309879a24185e1b94de46f7d33
+Recovered world /tmp/kingdom-240-native-census.3QL1nc/recovery.6SEyDc/world

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "kingdoms_game_test",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "name": "Kingdoms of Minecraft GameTests",
   "environment": "*",
   "entrypoints": {
@@ -12,6 +12,7 @@
       "dev.kingdomsofmc.fabric.medieval.golem.GolemSmoke",
       "dev.kingdomsofmc.fabric.wanderer.WandererSmoke",
       "dev.kingdomsofmc.fabric.recruitment.RecruitmentSmoke",
+      "dev.kingdomsofmc.fabric.medieval.settlement.CityFormationSmoke",
       "dev.kingdomsofmc.gametest.TerritorySmoke",
       "dev.kingdomsofmc.fabric.TerritoryProtectionSmoke",
       "dev.kingdomsofmc.fabric.territory.gate.GateSmoke",
@@ -19,7 +20,10 @@
       "dev.kingdomsofmc.fabric.CampaignSmoke",
       "dev.kingdomsofmc.fabric.AccessManagementSmoke",
       "dev.kingdomsofmc.fabric.territory.defense.BorderDefenseSmoke",
-      "dev.kingdomsofmc.fabric.medieval.world.CityFootprintSmoke"
+      "dev.kingdomsofmc.fabric.medieval.world.CityFootprintSmoke",
+      "dev.kingdomsofmc.fabric.medieval.world.CityFortificationSmoke",
+      "dev.kingdomsofmc.fabric.medieval.world.RoyalCastleSmoke",
+      "dev.kingdomsofmc.fabric.medieval.world.RoyalCityLayoutSmoke"
     ]
   },
   "depends": {

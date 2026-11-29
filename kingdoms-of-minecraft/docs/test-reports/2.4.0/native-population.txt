@@ -1,0 +1,10 @@
+Artifact SHA-256 f848259ba5cb3ae93d4a0751d6d0de64e3c522d320aa71922f7c2c037bf49b40
+Minecraft Dedicated Server 26.3, Fabric Loader 0.20.0, Fabric API 0.167.0+26.3, Java 25.
+Resumed a clone of naturally generated seed-42 Medium city. The native observer loaded it through ordinary player tickets.
+178:CITY_NATIVE_WORKSHOPS_PASS workers=17
+179:CITY_NATIVE_CENSUS_PASS phase=restart seed=42 center=496, 77, -752 width=256 civilians=48 king=1 wall=20 gate=8 royal=12 inner=20 quarter=20 enhanced_golems=8 bow_wall=15 crossbow_wall=5
+180:[13:38:08] [Server thread/INFO]: [STDOUT]: CITY_NATIVE_GATE_POSTS [0=488, 77, -623, 1=485, 77, -635, 2=493, 90, -626, 3=483, 100, -630, 4=504, 77, -623, 5=507, 77, -635, 6=499, 90, -626, 7=509, 100, -630]
+181:[13:38:08] [Server thread/INFO]: [STDOUT]: CITY_NATIVE_GOLEM_FORGES [0 south gate 494, 88, -646 has no reachable forge offer, 1 south gate 501, 90, -647 has no reachable forge offer, 2 residential 450, 78, -720 -> 448, 75, -724 reachable=true nodes=4, 3 residential 543, 90, -720 has no reachable forge offer, 4 royal castle 484, 77, -745 -> 448, 75, -724 reachable=true nodes=37, 5 royal castle 510, 77, -745 has no reachable forge offer, 6 military 464, 79, -690 -> 448, 75, -724 reachable=true nodes=38, 7 mobile 542, 93, -689 has no reachable forge offer]
+Every native work assignment matched its authored workstation column. All 88 guard/golem UUIDs matched the preceding save. Each guard had four enchanted Diamond-or-Netherite armor pieces.
+88-UUID ledger SHA-256 d76b58cc6f2044932b97fc356ec31d8a864b54309879a24185e1b94de46f7d33
+Checked native repairPath objects from the live positions. An offer depends on reachable geometry and a nearby available smith. No actors were damaged or moved for this snapshot.

@@ -1,6 +1,7 @@
 package dev.kingdomsofmc.fabric.territory.gate;
 
 import dev.kingdomsofmc.core.Kingdoms;
+import dev.kingdomsofmc.fabric.medieval.world.CityFortifications;
 import dev.kingdomsofmc.fabric.medieval.settlement.SettlementService;
 import dev.kingdomsofmc.fabric.military.VillageDefense;
 import dev.kingdomsofmc.fabric.territory.Permission;
@@ -383,9 +384,10 @@ public final class GateService {
         if (now >= status.nextStaffCheck) {
             status.nextStaffCheck = now + 80;
             refreshStaff(level, gate, territory.realmId());
-            if (gate.initialStaff < config.guardsPerGate() && gate.naturalSite.isPresent() && !blocked(territory)
+            int desired = desiredStaff(gate);
+            if (gate.initialStaff < desired && gate.naturalSite.isPresent() && !blocked(territory)
                     && territory.status() != TerritoryStatus.WAR && territory.status() != TerritoryStatus.SIEGE) {
-                seedNaturalStaff(level, gate, territory, config.guardsPerGate());
+                seedNaturalStaff(level, gate, territory, desired);
                 if (gate.initialStaff < gate.staff.size()) {
                     gate.initialStaff = gate.staff.size();
                     data.setDirty();
@@ -449,8 +451,11 @@ public final class GateService {
             if (!marker.isAlive() || !(marker.level() instanceof ServerLevel level)) continue;
             boolean city = marker.entityTags().contains(CITY_GATE_MARKER);
             boolean alongX = !city || !marker.entityTags().contains(CITY_GATE_ALONG_Z);
+            boolean grand = city && marker.entityTags().contains(CityFortifications.GRAND_GATE_TAG);
             var center = city ? marker.blockPosition() : marker.blockPosition().south(2);
-            var shape = new GateShape(alongX ? center.west(2) : center.north(2), alongX, 5, 3);
+            int width = grand ? CityFortifications.GATE_WIDTH : 5;
+            var shape = new GateShape(alongX ? center.west(width / 2) : center.north(width / 2),
+                    alongX, width, grand ? CityFortifications.GATE_CLEARANCE : 3);
             UUID id = UUID.nameUUIDFromBytes(("native_gate:" + level.dimension().identifier() + ":"
                     + center.asLong()).getBytes(StandardCharsets.UTF_8));
             if (data.gates.containsKey(id)) continue;
@@ -506,12 +511,23 @@ public final class GateService {
     }
 
     private void assign(ServerLevel level, GateData.Entry gate, Villager guard, UUID realm) {
-        BlockPos post = guardPost(level, gate, gate.staff.size());
-        var staff = new GateData.Staff(guard.getUUID(), post, Optional.ofNullable(VillageDefense.assignment(guard)));
+        var prior = VillageDefense.assignment(guard);
+        BlockPos post = grand(gate) && prior != null && prior.role() == VillageDefense.Role.GATE_GUARD
+                && prior.station().atY(gate.shape.center().getY()).distSqr(gate.shape.center()) <= 16 * 16
+                ? prior.station() : guardPost(level, gate, gate.staff.size());
+        var staff = new GateData.Staff(guard.getUUID(), post, Optional.ofNullable(prior));
         gate.staff.add(staff);
         guardPosts.put(guard.getUUID(), gate);
         syncGuard(level, gate, guard, realm);
         data.setDirty();
+    }
+
+    private int desiredStaff(GateData.Entry gate) {
+        return grand(gate) ? 8 : options.get().guardsPerGate();
+    }
+
+    private static boolean grand(GateData.Entry gate) {
+        return gate.naturalSite.isPresent() && gate.shape.height() == CityFortifications.GATE_CLEARANCE;
     }
 
     private void unassign(ServerLevel level, GateData.Entry gate, GateData.Staff staff) {
@@ -612,7 +628,7 @@ public final class GateService {
         else state = State.CLOSED;
         return new Gate(gate.id, gate.name, gate.dimension, gate.shape, territory.id(), territory.realmId(),
                 gate.naturalSite.isPresent(), gate.mode, state, gate.staff.stream().map(GateData.Staff::id).toList(),
-                options.get().guardsPerGate(), state == State.CAPTURED ? gate.breach.expires() - now
+                desiredStaff(gate), state == State.CAPTURED ? gate.breach.expires() - now
                 : state == State.CAPTURING ? Math.max(0, capture.finishes() - now) : 0);
     }
 

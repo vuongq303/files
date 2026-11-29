@@ -1,0 +1,29 @@
+Bản tích hợp 49ec0fef
+BENCHMARK_START seed=42 center=496, 77, -752 tick_rate=20.0
+DEDICATED_PERF seed=42 location=0 position=496, 77, -752 radius=180 villagers=129 soldiers=80 golems=8 samples=100 average_ms=56.15 p50_ms=44.45 p95_ms=119.30 p99_ms=260.21 max_ms=279.39 tps=18.34 measured_ticks=300
+ARMY_CENSUS distinctVillagers=129 distinctGolems=8 armor=20
+ROYAL_VAULT position=486, 69, -795 loot=kingdomsofmc:chests/royal_treasure_heirloom opened_stacks=5 block_light_vault=1 block_light_throne=7
+FORGE_ROUTE pos=494, 88, -644 forge=480, 82, -692 reachable=false
+FORGE_ROUTE pos=500, 88, -645 forge=480, 82, -692 reachable=false
+FORGE_ROUTE pos=541, 94, -688 forge=512, 91, -660 reachable=false
+FORGE_ROUTE pos=463, 79, -689 forge=448, 75, -724 reachable=false
+FORGE_ROUTE pos=445, 78, -721 forge=448, 75, -724 reachable=true
+FORGE_ROUTE pos=542, 88, -723 forge=none
+FORGE_ROUTE pos=509, 77, -748 forge=none
+FORGE_ROUTE pos=483, 78, -749 forge=448, 75, -724 reachable=false
+FORGE_REPAIR_PASS id=4c026c29-37e2-36f8-943f-11ecd2ba00c9 from=445, 78, -721 repaired_at=448, 76, -723 hp=75.0 after_ticks=27
+
+JAR bàn giao f848259b
+BENCHMARK_START seed=42 center=496, 77, -752 tick_rate=20.0
+DEDICATED_PERF seed=42 location=0 position=496, 77, -752 radius=180 villagers=128 soldiers=80 golems=8 samples=100 average_ms=38.55 p50_ms=29.14 p95_ms=91.28 p99_ms=242.74 max_ms=369.61 tps=20.94 measured_ticks=300
+ARMY_CENSUS distinctVillagers=128 distinctGolems=8 armor=20
+ROYAL_VAULT position=486, 69, -795 loot=already_open opened_stacks=5 block_light_vault=1 block_light_throne=7
+FORGE_ROUTE pos=494, 88, -644 forge=512, 91, -660 reachable=true
+FORGE_ROUTE pos=500, 88, -645 forge=512, 91, -660 reachable=true
+FORGE_ROUTE pos=531, 93, -688 forge=512, 91, -660 reachable=true
+FORGE_ROUTE pos=463, 79, -689 forge=480, 82, -692 reachable=true
+FORGE_ROUTE pos=449, 78, -719 forge=448, 75, -724 reachable=true
+FORGE_ROUTE pos=542, 88, -721 forge=544, 88, -724 reachable=true
+FORGE_ROUTE pos=483, 78, -749 forge=448, 75, -724 reachable=true
+FORGE_ROUTE pos=509, 78, -749 forge=none
+FORGE_REPAIR_PASS id=9d17b551-490c-379c-9e56-fb40e0bdf9e3 from=494, 88, -644 repaired_at=511, 91, -659 hp=75.0 after_ticks=116

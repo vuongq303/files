@@ -7,12 +7,18 @@ public record KingdomOptions(boolean replaceVanillaVillages, boolean generateCas
                              boolean generateCityWalls, boolean generateResidentialArea,
                              boolean generateProfessionBuildings, boolean generateBlacksmith,
                              boolean generateMilitaryDistrict, boolean biomeSpecificArchitecture,
-                             Scale scale, int civilianCap, int guardCap, int golemCap, Map<Scale, Profile> profiles) {
+                             Scale scale, int civilianCap, int guardCap, int golemCap, Map<Scale, Profile> profiles,
+                             int citySpacingChunks, int cityMaxTerrainRelief, int royalTreasureChests) {
     public static final int MIN_CITY_WIDTH = 192;
     public static final int MAX_CITY_WIDTH = 640;
     public static final int MAX_CIVILIANS = 200;
     public static final int MAX_GUARDS = 100;
     public static final int MAX_GOLEMS = 15;
+    public static final int DEFAULT_CITY_SPACING = 28;
+    public static final int DEFAULT_TERRAIN_RELIEF = 22;
+    public static final int DEFAULT_TREASURE_CHESTS = 8;
+    public static final int MIN_MODERN_GUARDS = 80;
+    public static final int MIN_MODERN_GOLEMS = 8;
 
     public record Profile(int width, int civilians, int guards, int golems) {
         public Profile {
@@ -51,7 +57,8 @@ public record KingdomOptions(boolean replaceVanillaVillages, boolean generateCas
                           Scale scale, int civilianCap, int guardCap, int golemCap) {
         this(replaceVanillaVillages, generateCastles, generateKing, generateCityWalls, generateResidentialArea,
                 generateProfessionBuildings, generateBlacksmith, generateMilitaryDistrict, biomeSpecificArchitecture,
-                scale, civilianCap, guardCap, golemCap, Map.of());
+                scale, civilianCap, guardCap, golemCap, Map.of(), DEFAULT_CITY_SPACING,
+                DEFAULT_TERRAIN_RELIEF, DEFAULT_TREASURE_CHESTS);
     }
 
     public static KingdomOptions defaults() {
@@ -67,8 +74,19 @@ public record KingdomOptions(boolean replaceVanillaVillages, boolean generateCas
         current = options;
     }
 
-    public Profile profile(Scale selected) { return profiles.getOrDefault(selected, selected.defaults()); }
+    public static Profile defaultNewProfile(Scale scale) {
+        int civilians = switch (scale) {
+            case SMALL -> 36;
+            case MEDIUM -> 48;
+            case LARGE -> 64;
+        };
+        return new Profile(256, civilians, MIN_MODERN_GUARDS, MIN_MODERN_GOLEMS);
+    }
+
+    public Profile profile(Scale selected) { return profiles.getOrDefault(selected, defaultNewProfile(selected)); }
     public int civilianTarget() { return Math.min(civilianCap, profile(scale).civilians()); }
     public int guardTarget() { return Math.min(guardCap, profile(scale).guards()); }
     public int golemTarget() { return Math.min(golemCap, profile(scale).golems()); }
+    public int modernGuardTarget(Scale selected) { return Math.max(MIN_MODERN_GUARDS, Math.min(guardCap, profile(selected).guards())); }
+    public int modernGolemTarget(Scale selected) { return Math.max(MIN_MODERN_GOLEMS, Math.min(golemCap, profile(selected).golems())); }
 }

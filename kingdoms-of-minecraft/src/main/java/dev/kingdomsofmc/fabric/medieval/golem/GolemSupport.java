@@ -5,6 +5,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.golem.IronGolem;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.npc.villager.VillagerProfession;
+import net.minecraft.world.level.pathfinder.Path;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -26,6 +27,10 @@ public interface GolemSupport {
     }
 
     Optional<RepairSite> findForge(IronGolem golem);
+
+    default Path repairPath(IronGolem golem, BlockPos station) {
+        return golem.getNavigation().createPath(station, 1);
+    }
 
     boolean payIron(UUID settlementId, int amount);
 
