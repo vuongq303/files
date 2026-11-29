@@ -1,30 +1,28 @@
-# Cài đặt Kingdoms of Minecraft trên Windows
+# Cài đặt Kingdoms of Minecraft trên Youer 26.3
 
-Phiên bản đích của dự án là Minecraft Java 26.2 và Forge 65.1.5. Dùng JDK 25 cho build và Dedicated Server. Forge MDK nhánh 26.2 sử dụng ForgeGradle 7 và Gradle 9.5.0. Xem [báo cáo kiểm thử](TEST_REPORT.md) để biết các bước đã được xác nhận và tình trạng JAR. [Forge 26.2 MDK](https://github.com/MinecraftForge/MinecraftForge/blob/26.2/mdk/build.gradle) · [Gradle Wrapper của Forge](https://github.com/MinecraftForge/MinecraftForge/blob/26.2/gradle/wrapper/gradle-wrapper.properties)
+Đích triển khai là Youer chạy Minecraft Java 26.3, NeoForge 26.3.0.102 và JDK 25. Youer kết hợp API mod NeoForge với API plugin Paper/Purpur. Commit Youer `6fa4b23e` ghim đúng phiên bản NeoForge trong `gradle.properties`. Kiểm tra chính phiên bản trong log của JAR Youer bạn định chạy. [Mã nguồn Youer 26.3](https://github.com/MohistMC/Youer/tree/6fa4b23e3856934923f2b095eb10d2819768469b) · [Phiên bản Youer ghim](https://github.com/MohistMC/Youer/blob/6fa4b23e3856934923f2b095eb10d2819768469b/gradle.properties)
 
-## Build từ mã nguồn
+## Build mod trên Windows
 
-1. Cài JDK 25 64 bit. Trỏ `JAVA_HOME` về thư mục JDK, thêm `%JAVA_HOME%\bin` vào `PATH` và mở cửa sổ Command Prompt mới. Chạy `java -version` để kiểm tra phiên bản.
-2. Chuyển đến thư mục dự án có `gradlew.bat` và chạy Gradle Wrapper.
+1. Cài JDK 25 64 bit. Trỏ `JAVA_HOME` về thư mục JDK và thêm `%JAVA_HOME%\bin` vào `PATH`. Từ cửa sổ Command Prompt mới, kiểm tra `where java` và `java -version`.
+2. Mở thư mục dự án và chạy `build.bat`. Bạn cũng có thể gọi `gradlew.bat clean build` khi chỉ cần build mod bằng Gradle.
+3. Khi build thành công, lấy `build\libs\kingdoms-of-minecraft-neoforge-26.3-1.0.0.jar`. Xem [báo cáo kiểm thử](TEST_REPORT.md) để biết đầu ra đã xác nhận. JAR của module `core` là thư viện nội bộ.
+4. Sau khi tải được dependency, chạy `gradlew.bat runGameTestServer` để thử lệnh vương quốc và trang bị Zombie trên NeoForge. Để chỉ kiểm thử mô hình Java, dùng `gradlew.bat -PcoreOnly :core:check`.
 
-   ```bat
-   gradlew.bat clean build
-   ```
+## Cài Youer Dedicated Server
 
-3. Khi build thành công, lấy `kingdoms-of-minecraft-1.0.0.jar` trong `build\libs`. JAR của module `core` là thư viện mô hình dữ liệu. Forge cần JAR ở `build\libs` của dự án chính.
-4. Trong môi trường giới hạn Internet, Gradle cần truy cập Maven Forge và máy chủ phân phối Minecraft của Mojang, gồm `launchermeta.mojang.com` cho manifest trình khởi chạy. Ở lần build đầu, Mavenizer 0.4.54 cũng dùng JDK 8 cho một công cụ nội bộ. Nếu tự động tải qua Foojay bị chặn, cài thêm JDK 8 và khai báo đường dẫn cài đặt bằng thuộc tính JVM `org.gradle.java.installations.paths` cho Mavenizer. Giữ `JAVA_HOME` trỏ về JDK 25. Dùng `gradlew.bat -PcoreOnly :core:check` để chạy riêng bộ kiểm thử mô hình miền.
-
-## Dedicated Server
-
-1. Tải installer 26.2–65.1.5 từ trang Forge và đặt vào một thư mục server riêng như `C:\Minecraft\KingdomsServer`. Chạy lệnh bên dưới từ thư mục đó. [Trang Forge 26.2](https://files.minecraftforge.net/net/minecraftforge/forge/index_26.2.html)
+1. Lấy Youer 26.3 build #994 từ kênh MohistMC chính thức. Metadata xác nhận build này dùng NeoForge 26.3.0.102. SHA-256 do MohistMC công bố là `4c53f14e85f47d3dcc8a1eccb360d2d7c527d2c721360cf3692f54ba4c3bf0a8`. Để tự build từ mã nguồn, Youer chạy lần lượt `gradlew.bat setup` và `gradlew.bat youerJar`. [Tải build #994](https://api.mohistmc.com/project/youer/26.3/builds/994/download) · [Metadata các bản build](https://api.mohistmc.com/project/youer/26.3/builds) · [Tác vụ xuất JAR](https://github.com/MohistMC/Youer/blob/6fa4b23e3856934923f2b095eb10d2819768469b/projects/youer/build.gradle)
+2. Tạo thư mục server riêng như `C:\Minecraft\KingdomsServer`, đặt JAR launcher Youer vào đó và đổi tên bản sao thành `youer.jar`. Tạo `run.bat` trong cùng thư mục.
 
    ```bat
-   java -jar forge-26.2-65.1.5-installer.jar --installServer
+   @echo off
+   cd /d "%~dp0"
+   java -Xms2G -Xmx4G -jar youer.jar
    ```
 
-2. Chạy `run.bat nogui`. Đọc EULA của Minecraft và đặt `eula=true` trong `eula.txt` nếu chấp thuận.
-3. Tạo `mods` trong thư mục server nếu cần. Sao chép JAR của mod vào đó.
-4. Khi thử trên chính máy chạy server, đặt các giá trị sau trong `server.properties`.
+3. Chạy `run.bat` để launcher chuẩn bị thư viện. Đọc Minecraft EULA và nhập `true` khi Youer hỏi nếu bạn chấp thuận. Nếu thiết lập qua tệp thay cho lời nhắc tương tác, Youer đọc `eula=true` trong `eula.txt`. [Trình khởi động Youer](https://github.com/MohistMC/Youer/blob/6fa4b23e3856934923f2b095eb10d2819768469b/youerlauncher/src/main/java/com/mohistmc/launcher/youer/action/Action.java)
+4. Tạo thư mục `mods` trong thư mục server và chép JAR mod Kingdoms of Minecraft bản NeoForge vào đó. Gỡ JAR 26.2 khỏi thư mục `mods` khi chuyển phiên bản. Plugin Paper/Purpur nằm trong `plugins`.
+5. Để thử chỉ trên máy chủ, đặt các giá trị sau trong `server.properties`.
 
    ```properties
    server-ip=127.0.0.1
@@ -32,57 +30,92 @@ Phiên bản đích của dự án là Minecraft Java 26.2 và Forge 65.1.5. Dù
    online-mode=true
    ```
 
-5. Chạy lại `run.bat nogui`. Đợi dòng `Done` trong console và kiểm tra log Forge đã nhận mod `kingdomsofmc`. Dùng `stop` trong console khi cần dừng server để ghi dữ liệu thế giới.
-6. Để mở cho LAN hoặc Internet, đặt lại `server-ip=` và khởi động lại. Cho phép TCP 25565 qua tường lửa Windows theo phạm vi cần thiết. Khi người chơi ngoài LAN kết nối trực tiếp, cấu hình chuyển tiếp cổng TCP 25565 trên router nếu hạ tầng yêu cầu. Giữ `online-mode=true` và dùng whitelist cho server riêng.
+6. Chạy lại `run.bat`. Kiểm tra log ghi Minecraft 26.3, NeoForge 26.3.0.102, mod `kingdomsofmc` và dòng `Done`. Dùng `stop` trong console để dừng server và ghi dữ liệu.
+7. Để mở cho LAN hoặc Internet, đặt `server-ip=` và khởi động lại. Cho phép TCP 25565 qua tường lửa theo phạm vi cần thiết. Cấu hình chuyển tiếp TCP trên router nếu người chơi ngoài mạng LAN cần kết nối trực tiếp. Giữ `online-mode=true` và dùng whitelist cho server riêng.
 
-## Java Edition
+## Java Edition và resource pack
 
-Trong Minecraft Launcher, cài và chọn profile Forge 26.2–65.1.5. Khi thử với mod ở cả hai đầu, sao chép cùng bản JAR vào thư mục `mods` của profile Java. Thư mục mặc định trên Windows là `%APPDATA%\.minecraft\mods`. Mở **Multiplayer → Direct Connection** và nhập `localhost:25565`, địa chỉ LAN hoặc địa chỉ công khai của server tương ứng.
+Dùng Java Edition 26.3. Trong Minecraft Launcher, chọn profile 26.3 rồi chọn **Multiplayer → Direct Connection** và nhập `localhost:25565`, địa chỉ LAN hoặc địa chỉ công khai của server. Mod cơ sở dùng thực thể Vanilla và lệnh chat để người chơi có thể thử bằng client Vanilla. Xem [báo cáo](TEST_REPORT.md) để biết trạng thái kiểm thử handshake trên Youer.
+
+Resource pack Java là tùy chọn. Chạy `python java-pack\package_pack.py`, chép `java-pack\build\kingdoms-java-resourcepack-26.3.zip` vào `%APPDATA%\.minecraft\resourcepacks` và bật trong **Options → Resource Packs**. Mod gốc vẫn dùng lệnh chat, vật phẩm, khối và thực thể Vanilla. Gói Java chỉ thay đổi cách hiển thị mẫu huy hiệu tùy chọn. Xem [mã và cách đóng gói](java-pack/README.md).
 
 ## Bedrock Edition qua Geyser
 
-Quy trình dưới đây dành cho thử nghiệm. Tài liệu Geyser hiện liệt kê Java 26.3 và các bản Bedrock tương thích. Hãy xác nhận bản Geyser đã chọn và, nếu cần, bộ dịch phiên bản được Geyser hướng dẫn có thể kết nối tới 26.2. Đối với tuyến cần dịch giao thức xuống phiên bản cũ hơn, tài liệu Geyser mô tả ViaProxy và chế độ tài khoản Java đã xác thực. Kiểm tra cả quá trình đăng nhập Forge trước khi mở cho người chơi. Geyser phát hành bản mod cho NeoForge và Fabric. Với Forge, kiến trúc thử nghiệm của dự án dùng tiến trình Geyser Standalone riêng. [Phiên bản được Geyser hỗ trợ](https://github.com/GeyserMC/Geyser#supported-versions) · [Nền tảng Geyser](https://github.com/GeyserMC/Geyser/blob/master/settings.gradle.kts) · [Geyser qua ViaProxy](https://github.com/GeyserMC/GeyserWiki/blob/master/_includes/setup/instructions/geyser/selfhost/viaproxy.md)
+Dùng Geyser-NeoForge cho tuyến mod trên Youer. Chọn bản Geyser hỗ trợ Java 26.3 và phiên bản Bedrock của thiết bị thử nghiệm. Cần xác nhận bản Geyser này khởi động được với NeoForge 26.3.0.102 và Youer. [Phiên bản hỗ trợ](https://github.com/GeyserMC/Geyser#supported-versions) · [Geyser cho NeoForge](https://github.com/GeyserMC/GeyserWiki/blob/master/_includes/setup/instructions/geyser/selfhost/mod.md)
 
-1. Tải Geyser Standalone từ kênh chính thức. Chạy `java -jar Geyser-Standalone.jar` trong thư mục riêng để tạo `config.yml`. [Hướng dẫn Geyser](https://geysermc.org/wiki/geyser/setup/)
-2. Sau khi kiểm tra khả năng tương thích giao thức, cấu hình server Java trên cùng máy và giữ xác thực trực tuyến.
+1. Đặt `Geyser-NeoForge.jar` chính thức vào `mods` của Youer. Khởi động server để tạo `config\Geyser-NeoForge\config.yml`, sau đó dừng server để cấu hình. Bắt đầu với xác thực Java online. Tài khoản dùng tuyến này cần quyền chơi Java Edition.
 
    ```yaml
    bedrock:
      port: 19132
-   remote:
-     address: 127.0.0.1
-     port: 25565
+     clone-remote-port: false
+   java:
      auth-type: online
+   gameplay:
+     force-resource-packs: false
+     enable-integrated-pack: false
    ```
 
-3. Tạo gói bằng `python bedrock\package_pack.py` từ gốc dự án. Chép `bedrock\build\kingdoms-bedrock-resourcepack.mcpack` vào thư mục `packs` cạnh `config.yml` của Geyser, rồi khởi động lại Geyser. Gói chứa tài nguyên gốc của dự án cho Bedrock. Thực thể Vanilla dùng ánh xạ có sẵn trong Geyser. [FAQ Geyser](https://geysermc.org/wiki/geyser/faq/) · [Trình tải pack của Geyser](https://github.com/GeyserMC/Geyser/blob/1db6e739cbd958285ab96d0f35782de767c2612e/core/src/main/java/org/geysermc/geyser/registry/loader/ResourcePackLoader.java)
-4. Trên thiết bị Bedrock có hỗ trợ thêm server tùy chỉnh, vào **Play → Servers → Add Server**, nhập IP của Geyser và cổng UDP 19132. Với server online, cấu hình tường lửa và chuyển tiếp **UDP** tới Geyser. Windows Bedrock trên chính máy host có thể cần thiết lập loopback theo hướng dẫn Geyser. Tài khoản dùng `auth-type: online` cần quyền chơi Java Edition. [Khắc phục kết nối Geyser](https://geysermc.org/wiki/geyser/fixing-unable-to-connect-to-world/)
-5. Khi thử đa nền tảng, kết nối đồng thời một Java Client và một Bedrock Client. Kiểm tra quyền lệnh, một villager cụ thể, vật phẩm, giáp, máu, hoạt động chiến đấu và dữ liệu sau khi cả hai kết nối lại. [Tài liệu xác thực Geyser](https://geysermc.org/wiki/geyser/understanding-the-config/)
+   Với bộ cấu hình Geyser cũ, phần `remote` tương ứng với `java` và `force-resource-packs` nằm ở gốc. Chỉnh các khóa có trong cấu hình do bản Geyser của bạn sinh ra. [Cách Geyser chuyển cấu hình cũ](https://github.com/GeyserMC/Geyser/blob/1db6e739cbd958285ab96d0f35782de767c2612e/core/src/main/java/org/geysermc/geyser/configuration/ConfigMigrations.java)
 
-Nếu cần người chơi sử dụng tài khoản Bedrock riêng, đánh giá Floodgate trên nền tảng cổng đăng nhập tương thích trước. Geyser Standalone yêu cầu Floodgate ở phía Java trong kiến trúc đó. Chỉ chuyển `remote.auth-type` sang `floodgate` sau khi thiết lập đầu xác thực tương ứng. Giữ `key.pem` riêng tư. [Hướng dẫn Floodgate](https://geysermc.org/wiki/floodgate/setup/)
+2. Chỉ chuyển `java.auth-type` sang `floodgate` khi có bản Floodgate cho NeoForge tương thích với đúng môi trường và log cho thấy Geyser phát hiện mod `floodgate`. Mã Geyser-NeoForge kiểm tra NeoForge ModList và dùng khóa trong `config/floodgate`. Chưa xác minh được bản Floodgate-NeoForge cho tổ hợp Youer này. Giữ `online-mode=true` và giữ khóa Floodgate ở phía máy chủ. [Mã phát hiện Floodgate của Geyser-NeoForge](https://github.com/GeyserMC/Geyser/blob/master/bootstrap/mod/neoforge/src/main/java/org/geysermc/geyser/platform/neoforge/GeyserNeoForgePlatform.java)
+3. Java 26.3 khớp với giao thức đích của Geyser hiện tại. Chỉ xem xét plugin ViaVersion nếu bản Geyser và backend bạn chọn cần chuyển đổi giao thức. Thử lại đăng nhập và khả năng tương thích trên Youer sau khi bổ sung. [ViaVersion](https://github.com/ViaVersion/ViaVersion#readme)
+4. Chép `bedrock\build\kingdoms-bedrock-resourcepack.mcpack` vào thư mục `packs` cạnh `config.yml` của Geyser rồi khởi động lại server. Tạo lại gói từ thư mục gốc dự án bằng `python bedrock\package_pack.py`. Để thử client không nhận pack, tắt cả `gameplay.force-resource-packs` và `gameplay.enable-integrated-pack` nếu bản Geyser có khóa này. Pack tích hợp của Geyser có thể khiến việc chấp nhận pack trở thành bắt buộc. Thực thể Vanilla dùng ánh xạ có sẵn trong Geyser. [Geyser FAQ](https://geysermc.org/wiki/geyser/faq/) · [Trình tải pack](https://github.com/GeyserMC/Geyser/blob/1db6e739cbd958285ab96d0f35782de767c2612e/core/src/main/java/org/geysermc/geyser/registry/loader/ResourcePackLoader.java)
+5. Trên Bedrock có hỗ trợ thêm server tùy chỉnh, chọn **Play → Servers → Add Server**, nhập IP của Youer và cổng UDP 19132. Khi mở qua Internet, cấu hình tường lửa và chuyển tiếp **UDP**. Khi chơi trên chính máy Windows đang chạy server, xem hướng dẫn loopback của Geyser nếu không kết nối được. [Khắc phục kết nối Geyser](https://geysermc.org/wiki/geyser/fixing-unable-to-connect-to-world/)
+6. Kiểm tra bằng một Java Client và một Bedrock Client kết nối đồng thời. Đối chiếu lệnh, danh tính, NPC, vật phẩm, trang bị, trạng thái chiến đấu và dữ liệu sau khi kết nối lại. Đồng thời thử Bedrock từ chối pack để xác nhận lệnh chat và thực thể Vanilla vẫn hoạt động.
 
-## Xử lý lỗi
+Nếu dùng tuyến plugin trên Youer cho một thử nghiệm riêng, ghép Geyser-Spigot với Floodgate-Spigot trong `plugins` và cấu hình tại `plugins/Geyser-Spigot`. Chạy một Geyser duy nhất cho mỗi cổng UDP. Tuyến plugin cũng cần kiểm thử khởi động và xác thực trên Youer. [Geyser cho Spigot](https://github.com/GeyserMC/GeyserWiki/blob/master/_includes/setup/instructions/geyser/selfhost/spigot.md) · [Floodgate cho Spigot](https://github.com/GeyserMC/GeyserWiki/blob/master/_includes/setup/instructions/floodgate/spigot.md)
 
-| Triệu chứng | Kiểm tra |
+### Bật huy hiệu tùy chọn
+
+Chép [kingdomsofmc-geyser-mappings.json](bedrock/kingdomsofmc-geyser-mappings.json) vào `custom_mappings` cạnh cấu hình Geyser và bật `gameplay.enable-custom-content: true` (khóa cũ: `add-non-bedrock-items`). Khởi động lại Geyser và kiểm tra log tải mapping. Mapping chỉ khớp giấy có `minecraft:item_model=kingdomsofmc:realm_emblem`. [Geyser Custom Items](https://geysermc.org/wiki/geyser/custom-items/)
+
+Khi các client của nhóm thử nghiệm đã bật pack, quản trị viên có thể tự nhận huy hiệu mẫu bằng lệnh sau.
+
+```mcfunction
+/give @s minecraft:paper[minecraft:item_model="kingdomsofmc:realm_emblem",minecraft:custom_name={translate:"item.kingdomsofmc.realm_emblem",fallback:"Kingdom Emblem",italic:false}]
+```
+
+Nếu một người dùng chơi không pack, ưu tiên giấy Vanilla có tên thay vì phát bản huy hiệu có mô hình riêng.
+
+```mcfunction
+/give @s minecraft:paper[minecraft:custom_name={text:"Kingdom Emblem",italic:false}]
+```
+
+## Plugin Youer
+
+| Plugin | Kiểm tra trên server thử nghiệm |
 |---|---|
-| `UnsupportedClassVersionError` | Chạy `where java` và `java -version` từ chính cửa sổ chạy server. Sửa đường dẫn để dùng Java 25. |
-| Forge không nhận mod | Xem `logs\latest.log`, đối chiếu Minecraft 26.2, Forge 65.1.5 và JAR trong thư mục `mods` đang được server sử dụng. |
-| Gradle không tải được Forge | Kiểm tra máy chủ tải xuống, HTTP status và quyền egress. Chạy lại sau khi quyền truy cập có hiệu lực. |
-| Java không kết nối | Kiểm tra dòng `Done`, địa chỉ server, cổng TCP, whitelist, phiên bản client và phiên bản Forge. |
-| Bedrock ping được nhưng đăng nhập lỗi | Xem log ở cả hai tiến trình. Kiểm tra Java protocol, kết nối tới remote server, Forge handshake và trạng thái xác thực. |
-| Gói Bedrock không xuất hiện | Kiểm tra file nằm trong `packs` của tiến trình Geyser, khởi động lại và đọc log tải pack. Nếu cần, thử mở `.mcpack` trực tiếp trong Bedrock để kiểm tra nhập pack. |
+| ViaVersion, ViaBackwards, ViaRewind | Cài phiên bản plugin ghi rõ hỗ trợ backend 26.3 theo tài liệu của từng dự án. ViaBackwards dùng cùng ViaVersion cho client cũ. Chỉ bật ViaRewind nếu cần phiên bản mà nó hỗ trợ. Thử đăng nhập và lệnh với client 26.3 trước, sau đó thử từng phiên bản cũ. |
+| LuckPerms | Thử lệnh `/kingdom debug` với người chơi thường và người có quyền quản trị. Quyền chủ vương quốc được kiểm tra riêng trên server. |
+| WorldEdit | Thử dùng WorldEdit bên cạnh khu được nhận và kiểm tra nhiệm vụ xây dựng khi có block do người chơi đặt. Mod kiểm tra chiều không gian, chunk và các sự kiện NeoForge khi đặt block. Cần kiểm thử khả năng chuyển sự kiện sang plugin Bukkit trên Youer. |
+| EssentialsX | Kiểm tra log đăng ký lệnh và dùng lệnh sau khi dịch chuyển giữa thế giới. |
+| Geyser và Floodgate | Kiểm tra kết nối cả hai client cùng lúc, UUID người chơi, lệnh và tương tác với cùng NPC. |
 
 ## Cấu hình và dữ liệu thế giới
 
-Forge đăng ký cấu hình loại server. Sau lần khởi động đầu tiên, kiểm tra `kingdomsofmc-server.toml` trong thư mục `serverconfig` của thế giới. Bạn cũng có thể dùng [tệp cấu hình mẫu](config/kingdomsofmc-server.toml) cho thế giới mới. Các cài đặt được khai báo trong mã gồm:
+Mod đăng ký cấu hình NeoForge loại LOCAL. Dùng `config/kingdomsofmc-server.toml` tại thư mục gốc của server. Có bản mẫu trong [config/kingdomsofmc-server.toml](config/kingdomsofmc-server.toml).
 
 | Khóa | Mặc định | Công dụng |
 |---|---:|---|
-| `work` | `true` | Cho phép nhiệm vụ làm ruộng và xây dựng do người chơi giao. |
+| `work` | `true` | Cho phép làm ruộng và xây dựng do người chơi giao. |
+| `families` | `true` | Cho phép công dân lập gia đình và sinh con trong khu định cư. |
 | `army` | `true` | Cho phép huấn luyện, mệnh lệnh quân sự và chiếm đóng. |
 | `armedZombies` | `true` | Thêm trang bị cận chiến cho zombie thường. |
 | `trainingTicks` | `600` | Thời gian huấn luyện, khoảng 30 giây tại 20 TPS. |
 | `activeSoldiersPerRealm` | `8` | Giới hạn lính được xử lý cho mỗi vương quốc. |
 | `ironZombieWeaponPercent` | `2` | Tỉ lệ kiếm sắt khi zombie được trang bị lần đầu, giới hạn 0–10%. |
 
-Dừng server trước khi sao lưu hoặc khôi phục. Thư mục `kingdomsofmc` trong thư mục thế giới chứa dữ liệu vương quốc, công dân và nhiệm vụ xây dựng. Nếu log báo rằng dữ liệu không đọc được, lưu bản sao của toàn bộ thế giới hiện tại và khôi phục bản sao đã kiểm tra. Khởi động lại rồi kiểm tra dữ liệu và lệnh trước khi mở lại cho người chơi.
+Dùng một thế giới riêng để xác nhận bản 26.3. Dừng server trước khi sao lưu hoặc khôi phục. Thư mục `kingdomsofmc` trong thư mục thế giới chứa dữ liệu vương quốc, công dân và nhiệm vụ xây dựng. Quy trình chuyển thế giới thực từ 26.2 sang Youer 26.3 cần được kiểm tra trên bản sao trước.
+
+## Xử lý lỗi
+
+| Triệu chứng | Kiểm tra |
+|---|---|
+| `UnsupportedClassVersionError` | Chạy `where java` và `java -version` từ chính cửa sổ chạy server. Sửa đường dẫn để dùng JDK 25. |
+| Mod không xuất hiện trong log | Kiểm tra `logs\latest.log`, hai phiên bản Minecraft/NeoForge và thư mục `mods` cạnh launcher Youer. |
+| Gradle không tải được NeoForge | Kiểm tra máy chủ tải xuống và mã HTTP đầu tiên trong log. Thử lại sau khi quyền truy cập Maven NeoForge và thư viện Minecraft có hiệu lực. |
+| Java không kết nối | Kiểm tra dòng `Done`, địa chỉ server, TCP 25565, whitelist và phiên bản client. |
+| Geyser không nạp | Kiểm tra bản plugin tại `plugins`, lỗi startup của nền tảng hybrid và phiên bản giao thức trước khi thử tuyến Standalone. |
+| Bedrock thấy server nhưng không đăng nhập | Xem lỗi xác thực ở cả Geyser và Youer. Kiểm tra biến thể đúng của Floodgate, phiên bản client và kết quả handshake. |
+| Pack Bedrock không xuất hiện | Kiểm tra pack trong thư mục `packs` bên cạnh cấu hình Geyser. Khởi động lại và đọc log tải pack. Có thể mở `.mcpack` trực tiếp trong Bedrock để thử nhập gói. |

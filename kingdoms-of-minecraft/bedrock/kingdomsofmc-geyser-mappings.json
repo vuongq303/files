@@ -1,0 +1,14 @@
+{
+  "format_version": 2,
+  "items": {
+    "minecraft:paper": [
+      {
+        "bedrock_identifier": "kingdomsofmc:realm_emblem",
+        "model": "kingdomsofmc:realm_emblem",
+        "bedrock_options": {
+          "icon": "kingdomsofmc_realm_emblem"
+        }
+      }
+    ]
+  }
+}

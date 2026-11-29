@@ -1,4 +1,4 @@
-package dev.kingdomsofmc.forge;
+package dev.kingdomsofmc.neoforge;
 
 import dev.kingdomsofmc.core.Kingdoms.Land;
 import dev.kingdomsofmc.core.Kingdoms.Realm;
@@ -121,7 +121,7 @@ final class ArmyOrders {
                     rally(player, npc, order, i);
                 } else if (npc.distanceToSqr(target) <= 6.25 && npc.hasLineOfSight(target)) {
                     npc.getNavigation().stop();
-                    npc.swing(InteractionHand.MAIN_HAND);
+                    npc.swingForAttack(InteractionHand.MAIN_HAND);
                     if (target.hurtServer(level, npc.damageSources().mobAttack(npc), 4.0F)) {
                         session.roster.addExperience(npc.getUUID(), 1);
                     }

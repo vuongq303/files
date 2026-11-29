@@ -1,5 +1,7 @@
 # Enable player-assigned field and construction tasks.
 work = true
+# Enable kingdom families and births in claimed settlements.
+families = true
 # Enable military training, orders and capture.
 army = true
 # Equip ordinary zombies with a melee weapon.

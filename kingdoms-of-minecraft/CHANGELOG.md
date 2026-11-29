@@ -1,6 +1,16 @@
 # Nhật ký thay đổi
 
-## 1.0.0
+## 1.0.0 cho Youer 26.3
+
+- Chuyển lớp tích hợp server sang NeoForge 26.3.0.102 và nhắm tới Youer 26.3, dùng JDK 25.
+- Dùng Gradle Wrapper 9.8.1 và ModDevGradle 2.0.148. Thêm `build.bat` cho Windows và tên JAR riêng cho đích NeoForge.
+- Thêm phát triển dân số trong khu định cư với dân làng thật, giường trống, lương thực, an toàn và liên kết gia đình.
+- Thêm gói Java 26.3 và ánh xạ huy hiệu tùy chọn để dùng với gói Bedrock và Geyser.
+- Giữ lệnh chat và thực thể Vanilla cho mod cơ sở. Tài liệu hóa cấu hình thử nghiệm Geyser, Floodgate và ViaVersion trên nền tảng Youer.
+- Đưa bản phát hành 26.2 về lịch sử Git để tránh cài nhầm.
+- Thêm cấu hình GameTest riêng cho lệnh vương quốc và trang bị Zombie.
+
+## 1.0.0 cho Forge 26.2 (lịch sử)
 
 - Khởi tạo dự án Gradle Wrapper với đích Minecraft Java 26.2 và Forge 65.1.5.
 - Thêm mô hình miền cho vương quốc, thành viên, kho tài nguyên, lãnh thổ và quan hệ chiến tranh.
@@ -11,4 +21,4 @@
 - Dùng `EntityTypes.ZOMBIE` cho registry của Minecraft 26.2. Thêm metadata pack cho Minecraft 26.2. Xác nhận Gradle build JAR Forge và hai bài kiểm tra trên GameTest Server.
 - Tài liệu hóa quy trình cài Windows, Dedicated Server và cách đánh giá nối cầu Geyser Standalone.
 
-[Báo cáo kiểm thử](TEST_REPORT.md) ghi riêng tình trạng xác nhận JAR Forge, chạy server và từng hệ thống trong game.
+[Báo cáo kiểm thử](TEST_REPORT.md) ghi riêng tình trạng xác nhận JAR NeoForge, kiểm thử Youer và từng hệ thống trong game.

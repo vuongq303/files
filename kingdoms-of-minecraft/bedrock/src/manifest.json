@@ -4,14 +4,14 @@
     "name": "Kingdoms of Minecraft",
     "description": "Bilingual kingdom menu assets and original heraldry",
     "uuid": "3a419bc6-294f-4948-be44-96e62c1bda0f",
-    "version": [1, 0, 0],
+    "version": [1, 1, 0],
     "min_engine_version": [1, 21, 0]
   },
   "modules": [
     {
       "type": "resources",
       "uuid": "34f37495-7a33-4106-8415-48a962f74c27",
-      "version": [1, 0, 0]
+      "version": [1, 1, 0]
     }
   ]
 }

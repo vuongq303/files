@@ -1,0 +1,16 @@
+modLoader="javafml"
+loaderVersion="[1,)"
+license="MIT"
+
+[[mods]]
+modId="kingdoms_game_test"
+version="1.0.0"
+displayName="Kingdoms of Minecraft GameTests"
+description="Development-only dedicated-server smoke tests for Kingdoms of Minecraft."
+
+[[dependencies.kingdoms_game_test]]
+modId="kingdomsofmc"
+type="required"
+versionRange="[1.0.0]"
+ordering="AFTER"
+side="SERVER"

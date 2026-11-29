@@ -1,4 +1,4 @@
-package dev.kingdomsofmc.forge;
+package dev.kingdomsofmc.neoforge;
 
 import dev.kingdomsofmc.core.Kingdoms;
 import dev.kingdomsofmc.core.Kingdoms.Land;
@@ -31,6 +31,7 @@ final class Session {
     final NpcRoster roster;
     final WorldTasks work;
     final ArmyOrders army = new ArmyOrders();
+    private final Families families = new Families();
     private final Path storage;
     private final Set<UUID> vietnamese = new HashSet<>();
     private final Set<LivingEntity> pendingDeaths = new HashSet<>();
@@ -82,6 +83,9 @@ final class Session {
             return;
         }
         roster.advance(now);
+        if (Settings.FAMILIES.get()) {
+            families.tick(this, now);
+        }
         if (Settings.WORK.get()) {
             work.tick(server, kingdoms, roster, now);
         }

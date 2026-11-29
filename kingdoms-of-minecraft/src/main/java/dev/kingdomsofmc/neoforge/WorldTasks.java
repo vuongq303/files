@@ -1,4 +1,4 @@
-package dev.kingdomsofmc.forge;
+package dev.kingdomsofmc.neoforge;
 
 import dev.kingdomsofmc.building.Blueprint;
 import dev.kingdomsofmc.building.Blueprint.Material;
@@ -17,14 +17,15 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.item.component.SwingAnimation;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
-import net.minecraftforge.common.ForgeHooks;
-import net.minecraftforge.common.util.BlockSnapshot;
-import net.minecraftforge.event.ForgeEventFactory;
+import net.neoforged.neoforge.common.CommonHooks;
+import net.neoforged.neoforge.common.util.BlockSnapshot;
+import net.neoforged.neoforge.event.EventHooks;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
@@ -168,7 +169,7 @@ public final class WorldTasks {
             walkToward(worker, target);
             return;
         }
-        if (!ForgeHooks.canEntityDestroy(level, target, worker)) {
+        if (!CommonHooks.canEntityDestroy(level, target, worker)) {
             return;
         }
         try {
@@ -181,7 +182,7 @@ public final class WorldTasks {
             return;
         }
         worker.getNavigation().stop();
-        worker.swing(InteractionHand.MAIN_HAND);
+        worker.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT);
     }
 
     private void build(ServerPlayer player, ServerLevel level, Kingdoms kingdoms, Realm realm, Project project, NpcRoster roster) {
@@ -212,7 +213,7 @@ public final class WorldTasks {
             return;
         }
         if (!level.getEntitiesOfClass(LivingEntity.class, targetArea, living -> !living.isSpectator()).isEmpty()
-            || !ForgeEventFactory.getMobGriefingEvent(level, worker) || !expected.canSurvive(level, target)) {
+            || !EventHooks.canEntityGrief(level, worker) || !expected.canSurvive(level, target)) {
             return;
         }
         BlockSnapshot before = BlockSnapshot.create(level.dimension(), level, target);
@@ -225,13 +226,13 @@ public final class WorldTasks {
             kingdoms.add(realm.owner(), cost, 1);
             return;
         }
-        if (ForgeEventFactory.onBlockPlace(worker, before, Direction.UP)) {
-            before.restore(true, true);
+        if (EventHooks.onBlockPlace(worker, before, Direction.UP)) {
+            before.restore();
             kingdoms.add(realm.owner(), cost, 1);
             return;
         }
         worker.getNavigation().stop();
-        worker.swing(InteractionHand.MAIN_HAND);
+        worker.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT);
         advanceProject(realm.owner(), project);
     }
 

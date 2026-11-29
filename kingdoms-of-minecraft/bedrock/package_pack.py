@@ -12,6 +12,7 @@ from zipfile import ZIP_STORED, ZipFile, ZipInfo
 PACK_DIR = Path(__file__).resolve().parent
 SOURCE_DIR = PACK_DIR / "src"
 DEFAULT_OUTPUT = PACK_DIR / "build" / "kingdoms-bedrock-resourcepack.mcpack"
+MAPPINGS = PACK_DIR / "kingdomsofmc-geyser-mappings.json"
 MENU_ICONS = ("realm", "population", "resources", "territory", "army", "building", "diplomacy")
 LOCALES = ("en_US", "vi_VN")
 
@@ -29,7 +30,7 @@ def read_strings(name, data):
 def source_entries():
     entries = {
         name: (SOURCE_DIR / name).read_bytes()
-        for name in ("manifest.json", "texts/languages.json")
+        for name in ("manifest.json", "texts/languages.json", "textures/item_texture.json")
     }
     manifest = json.loads(entries["manifest.json"])
     header = manifest["header"]
@@ -45,6 +46,7 @@ def source_entries():
         raise ValueError("languages.json differs from the bundled locale files")
 
     required_keys = {f"kingdomsofmc.menu.{name}" for name in (*MENU_ICONS, "title", "close")}
+    required_keys.add("item.kingdomsofmc.realm_emblem")
     for locale in LOCALES:
         name = f"texts/{locale}.lang"
         data = (SOURCE_DIR / name).read_bytes()
@@ -62,6 +64,15 @@ def source_entries():
         ):
             raise ValueError(f"{icon} must be a {size}x{size} PNG")
         entries[icon] = data
+
+    mappings = json.loads(MAPPINGS.read_bytes())
+    emblem, = mappings["items"]["minecraft:paper"]
+    if mappings["format_version"] != 2 or emblem["model"] != "kingdomsofmc:realm_emblem":
+        raise ValueError("The Geyser mapping must select the Java emblem model")
+    atlas = json.loads(entries["textures/item_texture.json"])
+    texture = atlas["texture_data"][emblem["bedrock_options"]["icon"]]["textures"]
+    if atlas["texture_name"] != "atlas.items" or f"{texture}.png" not in entries:
+        raise ValueError("The Geyser emblem icon must refer to a bundled Bedrock texture")
     return entries
 
 

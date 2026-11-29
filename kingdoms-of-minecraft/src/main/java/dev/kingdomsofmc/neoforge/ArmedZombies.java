@@ -1,4 +1,4 @@
-package dev.kingdomsofmc.forge;
+package dev.kingdomsofmc.neoforge;
 
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.EquipmentSlot;

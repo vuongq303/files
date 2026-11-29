@@ -1,4 +1,4 @@
-package dev.kingdomsofmc.forge;
+package dev.kingdomsofmc.neoforge;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
@@ -10,6 +10,7 @@ import dev.kingdomsofmc.core.Kingdoms.Realm;
 import dev.kingdomsofmc.core.Kingdoms.Resource;
 import dev.kingdomsofmc.simulation.NpcRoster.Profile;
 import dev.kingdomsofmc.simulation.NpcRoster.Role;
+import dev.kingdomsofmc.simulation.NpcRoster.Sex;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
@@ -191,11 +192,38 @@ final class KingdomCommands {
     }
 
     private void citizen(Caller caller) {
-        Profile profile = profile(caller, nearby(caller, true));
-        String details = profile.name() + " · " + profile.sex() + " · " + profile.role()
-                + " · XP " + profile.experience()
-                + (profile.training() == null ? "" : " · " + profile.training().remainingTicks() + " ticks");
-        caller.reply(details, details);
+        Villager villager = nearby(caller, true);
+        Profile profile = profile(caller, villager);
+        String shared = profile.name() + " · " + profile.role() + " · XP " + profile.experience();
+        String health = Math.round(villager.getHealth()) + "/" + Math.round(villager.getMaxHealth());
+        String en = shared + " · " + profile.sex() + " · " + profile.stage()
+                + " · health " + health + " · morale " + profile.morale() + " · loyalty " + profile.loyalty();
+        String sex = profile.sex() == Sex.MALE ? "Nam" : "Nữ";
+        String stage = switch (profile.stage()) {
+            case NEWBORN -> "Sơ sinh";
+            case CHILD -> "Trẻ em";
+            case ADOLESCENT -> "Thiếu niên";
+            case ADULT -> "Trưởng thành";
+            case ELDER -> "Cao tuổi";
+        };
+        String vi = shared + " · " + sex + " · " + stage + " · máu " + health
+                + " · tinh thần " + profile.morale() + " · trung thành " + profile.loyalty();
+        if (profile.training() != null) {
+            en += " · training: " + profile.training().remainingTicks() + " ticks";
+            vi += " · huấn luyện: " + profile.training().remainingTicks() + " tick";
+        }
+        caller.reply(en, vi);
+        if (profile.partner() != null || profile.mother() != null || profile.father() != null) {
+            String partner = relative(caller, profile.partner());
+            String mother = relative(caller, profile.mother());
+            String father = relative(caller, profile.father());
+            caller.reply("Partner " + partner + " · mother " + mother + " · father " + father,
+                    "Bạn đời " + partner + " · mẹ " + mother + " · cha " + father);
+        }
+    }
+
+    private static String relative(Caller caller, UUID id) {
+        return id == null ? "—" : caller.session.roster.find(id).map(Profile::name).orElse("—");
     }
 
     private static Profile profile(Caller caller, Villager npc) {

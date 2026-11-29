@@ -1,39 +1,56 @@
 plugins {
     id 'java'
-    id 'net.minecraftforge.gradle' version '7.0.17'
+    id 'net.neoforged.moddev' version '2.0.148'
 }
 
 group = 'dev.kingdomsofmc'
 version = '1.0.0'
 
+base {
+    archivesName = 'kingdoms-of-minecraft-neoforge-26.3'
+}
+
 java {
     toolchain.languageVersion = JavaLanguageVersion.of(25)
 }
 
-minecraft {
-    runs {
-        configureEach {
-            workingDir = layout.projectDirectory.dir('run')
-            systemProperty 'eventbus.api.strictRuntimeChecks', 'true'
-            systemProperty 'forge.enabledGameTestNamespaces', 'kingdomsofmc'
+evaluationDependsOn(':core')
+def coreSources = project(':core').sourceSets.main
+
+sourceSets {
+    gameTest
+}
+
+neoForge {
+    version = '26.3.0.102'
+    addModdingDependenciesTo(sourceSets.gameTest)
+    mods {
+        kingdomsofmc {
+            sourceSet(sourceSets.main)
+            sourceSet(coreSources)
         }
-        register('client')
-        register('server') { args '--nogui' }
-        register('gameTestServer')
+        kingdoms_game_test {
+            sourceSet(sourceSets.gameTest)
+        }
+    }
+    runs {
+        server {
+            server()
+            programArgument '--nogui'
+            loadedMods.set([neoForge.mods.kingdomsofmc])
+        }
+        gameTestServer {
+            type = 'gameTestServer'
+            gameDirectory.set(layout.projectDirectory.dir('run-gametest'))
+            sourceSet.set(sourceSets.gameTest)
+            loadedMods.set([neoForge.mods.kingdomsofmc, neoForge.mods.kingdoms_game_test])
+            programArguments.addAll '--tests', 'kingdoms_game_test:smoke_*', '--report', 'kingdoms-game-tests.xml'
+        }
     }
 }
 
-repositories {
-    minecraft.mavenizer(it)
-    maven fg.forgeMaven
-    maven fg.minecraftLibsMaven
-    mavenCentral()
-}
-
 dependencies {
-    implementation minecraft.dependency('net.minecraftforge:forge:26.2-65.1.5')
-    annotationProcessor 'net.minecraftforge:eventbus-validator:7.0.5'
-    implementation project(':core')
+    compileOnly project(':core')
 }
 
 tasks.withType(JavaCompile).configureEach {
@@ -41,7 +58,10 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 tasks.named('jar') {
-    from(project(':core').sourceSets.main.output)
+    from(coreSources.output)
     from('LICENSE')
 }
-tasks.named('check') { dependsOn(':core:check') }
+
+tasks.named('check') {
+    dependsOn(':core:check', 'gameTestClasses')
+}
