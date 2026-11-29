@@ -15,8 +15,9 @@
     "kingdomsofmc.undead.mixins.json"
   ],
   "depends": {
-    "fabricloader": ">=0.20.1",
+    "fabricloader": ">=0.20.0",
     "fabric-api": ">=0.167.0+26.3",
+    "mixinextras": ">=0.5.5",
     "minecraft": "26.3",
     "java": ">=25"
   }

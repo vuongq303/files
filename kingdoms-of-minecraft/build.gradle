@@ -1,9 +1,9 @@
 plugins {
-    id 'net.fabricmc.fabric-loom' version '1.19-SNAPSHOT'
+    id 'net.fabricmc.fabric-loom' version '1.19.6'
 }
 
 group = 'dev.kingdomsofmc'
-version = '2.0.0'
+version = '2.0.1'
 
 base {
     archivesName = 'kingdoms-of-minecraft-fabric-26.3'
@@ -77,6 +77,62 @@ tasks.named('jar') {
     from('LICENSE')
 }
 
+def releaseJar = tasks.named('jar', Jar).flatMap { it.archiveFile }
+def releaseVersion = project.version.toString()
+tasks.register('verifyReleaseJar') {
+    group = 'verification'
+    description = 'Verifies the Fabric metadata, classes and resources in the distributable JAR.'
+    inputs.file(releaseJar)
+    inputs.property('modVersion', releaseVersion)
+
+    doLast {
+        new java.util.jar.JarFile(releaseJar.get().asFile).withCloseable { zip ->
+            def requireEntry = { String name ->
+                def entry = zip.getEntry(name)
+                if (entry == null || entry.isDirectory()) {
+                    throw new GradleException("Release JAR is missing ${name}")
+                }
+                entry
+            }
+            def readJson = { String name ->
+                zip.getInputStream(requireEntry(name)).withCloseable {
+                    new groovy.json.JsonSlurper().parse(it, 'UTF-8')
+                }
+            }
+
+            def metadata = readJson('fabric.mod.json')
+            if (metadata.id != 'kingdomsofmc' || metadata.version != releaseVersion ||
+                    !metadata.entrypoints.main || !metadata.entrypoints.client || !metadata.mixins) {
+                throw new GradleException('Release JAR has invalid Fabric mod metadata')
+            }
+            def attributes = zip.manifest?.mainAttributes
+            if (attributes?.getValue('Fabric-Mapping-Namespace') != 'official' ||
+                    attributes?.getValue('Fabric-Minecraft-Version') != metadata.depends.minecraft) {
+                throw new GradleException('Release JAR has incorrect Minecraft or mapping metadata')
+            }
+            metadata.entrypoints.values().flatten().each {
+                requireEntry(it.replace('.', '/') + '.class')
+            }
+            metadata.mixins.each { String file ->
+                def config = readJson(file)
+                ['mixins', 'client', 'server'].each { String side ->
+                    (config[side] ?: []).each {
+                        requireEntry((config.package + '.' + it).replace('.', '/') + '.class')
+                    }
+                }
+            }
+            requireEntry('dev/kingdomsofmc/core/Kingdoms.class')
+            requireEntry('data/kingdomsofmc/structure/undead_castle.nbt')
+            if (zip.getEntry('dev/kingdomsofmc/gametest/KingdomSmoke.class') != null) {
+                throw new GradleException('Release JAR contains the GameTest mod')
+            }
+            if (!zip.stream().anyMatch { it.name.startsWith('assets/kingdomsofmc/textures/') && it.name.endsWith('.png') }) {
+                throw new GradleException('Release JAR is missing villager textures')
+            }
+        }
+    }
+}
+
 tasks.named('check') {
-    dependsOn(':core:check', 'gameTestClasses')
+    dependsOn(':core:check', 'gameTestClasses', 'verifyReleaseJar')
 }

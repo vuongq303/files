@@ -1,6 +1,27 @@
 # Báo cáo kiểm thử
 
+## Fabric 2.0.1 cho Minecraft 26.3
+
+| Hạng mục | Kết quả |
+|---|---|
+| Môi trường nền sạch | Hai lượt GameTest trên thế giới mới đều đỗ `minecraft:always_pass`. Lượt đầu chạy Vanilla 26.3. Lượt sau dùng Fabric Loader 0.20.1, Fabric API 0.167.0+26.3 và mô-đun GameTest chính thức. [XML Vanilla](build/reports/kingdoms-2.0.1-baseline-vanilla.xml) · [XML Fabric API](build/reports/kingdoms-2.0.1-baseline-fabric-api.xml) |
+| Build sạch, kiểm tra JAR và bộ kiểm thử lõi | Đỗ trên Linux và Java 25. |
+| GameTest Minecraft | Đỗ 5/5 trên Loader 0.20.1 qua Gradle. Cả năm test của mod và một test Vanilla đỗ với JAR phân phối trên Loader 0.20.0. |
+| Trang bị Zombie/Skeleton, độ bền và Mending | GameTest xác nhận trang bị xác sống, bảo vệ vũ khí và loại Mending trong khi giữ enchant khác. |
+| Tạo và chiếm lâu đài | GameTest xác nhận vị trí kiểm soát, quân đồn trú và chiếm đóng. |
+| Dedicated Server và Fabric Client | Trình khởi chạy máy chủ chính thức với Loader 0.20.1 báo `Done`. Client đồ họa dùng Loader 0.20.0, runtime Microsoft Java 25 và cùng JAR 2.0.1 đã vào qua loopback. |
+| Lệnh và chiếm chunk qua kết nối thực | Tạo `QARealm`, chiếm một chunk và đọc lại thống kê. Kết quả `/kingdom info` xuất hiện trong cửa sổ chat của client. [Ảnh phiên localhost](build/reports/kingdoms-2.0.1-localhost.png) |
+| Dân làng trong bản sao thế giới đã tạo sẵn | Client 2.0.1 mở bản sao của thế giới thử có từ trước khi cài mod. Quan sát mô hình hai tay độc lập, nam và nữ, trẻ em, trang bị và đủ bảy vùng Plains, Desert, Savanna, Taiga, Snow, Swamp và Jungle. [Ảnh kiểm thử](build/reports/kingdoms-2.0.1-villagers.png) |
+| Lưu và khởi động lại | Máy chủ dừng sạch, khởi động lại với cùng JAR và nạp một vương quốc. Dữ liệu lưu giữ đúng `QARealm` và chunk Overworld `(0, -1)`. |
+| Cấu hình chưa xác nhận | Máy Windows, xác thực tài khoản trực tuyến, nhiều người chơi đồng thời, các mod khác và thế giới thật của người dùng. |
+
+Ngoại hình dân làng lấy từ UUID, tuổi, kiểu vùng, nghề và trang bị của thực thể Vanilla. Minecraft đồng bộ thực thể và trang bị. Hồ sơ gia đình, quân đội và lệnh điều quân được quản lý ở máy chủ. Phiên kết nối xác nhận phản hồi lệnh trong chat. Đồng bộ toàn bộ trạng thái gia đình và NPC giữa nhiều người chơi chưa được kiểm thử.
+
+Xem [BUILD_REPORT.md](BUILD_REPORT.md) để biết các cấu hình lỗi đã tái hiện và phiên bản dependency. Hai báo cáo GameTest là [Loader 0.20.1 qua Gradle](build/reports/kingdoms-2.0.1-gametest.xml) và [JAR phân phối trên Loader 0.20.0](build/reports/kingdoms-2.0.1-packaged-loader-0.20.0.xml).
+
 ## Fabric 2.0.0 cho Minecraft 26.3
+
+Các kết quả dưới đây được ghi khi bàn giao 2.0.0. Đợt kiểm tra lại JAR 2.0.0 và các lỗi phụ thuộc nằm trong [BUILD_REPORT.md](BUILD_REPORT.md).
 
 | Hạng mục | Kết quả |
 |---|---|

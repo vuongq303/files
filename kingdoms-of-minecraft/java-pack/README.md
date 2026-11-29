@@ -22,7 +22,6 @@ hình mặc định.
 
 Gói ảnh và tên hoạt động độc lập với mod. Giấy huy hiệu chỉ là vật phẩm
 trang trí. Người chơi vẫn quản lý vương quốc qua giao diện và lệnh của mod.
-Để đồng bộ biểu tượng trên Bedrock, xem [gói Bedrock](../bedrock/README.md).
 
 Định dạng tài nguyên 97.1 được đối chiếu với `version.json` bên trong JAR
 client gốc. [Metadata Minecraft 26.3 của Mojang](https://piston-meta.mojang.com/v1/packages/daeed026145a189ff7234dcd8ed5b916dc18fa9b/26.3.json)

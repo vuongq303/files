@@ -1,5 +1,16 @@
 # Nhật ký thay đổi
 
+## 2.0.1 cho Fabric 26.3
+
+- Phân phối mod cho Minecraft Java Edition chạy Fabric.
+- Hỗ trợ Fabric Loader 0.20.0 với MixinExtras từ 0.5.5. Giữ 0.20.1 là bản khuyến nghị.
+- Ghim Fabric Loom 1.19.6, đúng bản mà build 2.0.0 đã dùng.
+- Thêm kiểm tra JAR trong Gradle để xác nhận metadata, lớp entrypoint, Mixin và tài nguyên trước khi bàn giao.
+- Làm rõ yêu cầu và đích chèn Mixin xác sống.
+- Bổ sung hướng dẫn thay bản 2.0.0, kiểm tra dependency và tìm nguyên nhân từ log khởi động.
+
+Xem [báo cáo build](BUILD_REPORT.md) để biết cấu hình đã xác nhận.
+
 ## 2.0.0 cho Fabric 26.3
 
 - Chuyển dự án hiện có sang Java 25, Fabric Loader và Fabric API cho Minecraft 26.3. Dùng Loom với tên lớp Minecraft đã công bố và đóng gói lớp client, server trong một JAR.
@@ -16,8 +27,8 @@ Xem [báo cáo kiểm thử](TEST_REPORT.md) để biết phạm vi xác nhận 
 - Chuyển lớp tích hợp server sang NeoForge 26.3.0.102 và nhắm tới Youer 26.3, dùng JDK 25.
 - Dùng Gradle Wrapper 9.8.1 và ModDevGradle 2.0.148. Thêm `build.bat` cho Windows và tên JAR riêng cho đích NeoForge.
 - Thêm phát triển dân số trong khu định cư với dân làng thật, giường trống, lương thực, an toàn và liên kết gia đình.
-- Thêm gói Java 26.3 và ánh xạ huy hiệu tùy chọn để dùng với gói Bedrock và Geyser.
-- Giữ lệnh chat và thực thể Vanilla cho mod cơ sở. Tài liệu hóa cấu hình thử nghiệm Geyser, Floodgate và ViaVersion trên nền tảng Youer.
+- Thêm huy hiệu tùy chọn cho Java 26.3.
+- Giữ lệnh chat và thực thể Vanilla cho mod cơ sở.
 - Đưa bản phát hành 26.2 về lịch sử Git để tránh cài nhầm.
 - Thêm cấu hình GameTest riêng cho lệnh vương quốc và trang bị Zombie.
 
@@ -28,6 +39,5 @@ Xem [báo cáo kiểm thử](TEST_REPORT.md) để biết phạm vi xác nhận 
 - Thêm hồ sơ NPC, phân vai và mô hình huấn luyện theo thời gian.
 - Thêm lệnh quản lý kho và vùng đất, ra lệnh cho lính gác hoặc bộ binh, đánh chiếm theo thời gian và đình chiến hai chiều.
 - Thêm hai bản thiết kế, nhiệm vụ thu hoạch lúa mì và lựa chọn trang bị cho zombie thường.
-- Tạo gói tài nguyên Bedrock với biểu tượng nguyên bản và chuỗi tiếng Việt, tiếng Anh.
 - Dùng `EntityTypes.ZOMBIE` cho registry của Minecraft 26.2. Thêm metadata pack cho Minecraft 26.2. Xác nhận Gradle build JAR Forge và hai bài kiểm tra trên GameTest Server.
-- Tài liệu hóa quy trình cài Windows, Dedicated Server và cách đánh giá nối cầu Geyser Standalone.
+- Tài liệu hóa quy trình cài Windows và Dedicated Server.

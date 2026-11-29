@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(Projectile.class)
 abstract class UndeadProjectileMixin {
-    @Inject(method = "canHitEntity", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "canHitEntity(Lnet/minecraft/world/entity/Entity;)Z", at = @At("HEAD"), cancellable = true)
     private void kingdoms$avoidFriendlyProjectiles(Entity target, CallbackInfoReturnable<Boolean> callback) {
         var projectile = (Projectile) (Object) this;
         if (UndeadEquipment.appliesTo(target) && UndeadEquipment.appliesTo(projectile.getOwner())) {

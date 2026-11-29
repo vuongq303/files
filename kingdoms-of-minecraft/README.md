@@ -1,14 +1,16 @@
 # Kingdoms of Minecraft
 
-Kingdoms of Minecraft là dự án mod quản lý vương quốc cho Minecraft Java. Phiên bản 2.0.0 chuyển nền tảng sang Fabric, mở rộng trang bị xác sống và đưa ngoại hình dân làng vào mod Java. Máy chủ xử lý quyền và trạng thái trò chơi. Lệnh trong chat là giao diện quản lý.
+Kingdoms of Minecraft là mod quản lý vương quốc dành riêng cho Minecraft Java Edition chạy Fabric. Bản 2.0.1 tiếp tục dùng Fabric 26.3 và bổ sung kiểm tra JAR khi build. Máy chủ xử lý quyền và trạng thái trò chơi. Lệnh trong chat là giao diện quản lý.
 
 - Mod ID `kingdomsofmc`
-- Minecraft Java 26.3 · Fabric Loader 0.20.1 · Fabric API 0.167.0+26.3 · JDK 25
+- Minecraft Java 26.3 · Fabric Loader 0.20.0 trở lên (khuyến nghị 0.20.1) · Fabric API 0.167.0+26.3 · JDK 25
+- [JAR Fabric 2.0.1](releases/kingdoms-of-minecraft-fabric-26.3-2.0.1.jar)
 - Hướng dẫn build, cài Fabric Client và Dedicated Server trên Windows, chuyển đổi save trong [INSTALL.md](INSTALL.md)
-- Tình trạng build và chạy thử trong [TEST_REPORT.md](TEST_REPORT.md)
+- Kết quả điều tra lỗi khởi động và kiểm tra bản 2.0.1 trong [BUILD_REPORT.md](BUILD_REPORT.md)
+- Kiểm thử tính năng trong [TEST_REPORT.md](TEST_REPORT.md)
 - Thay đổi của phiên bản trong [CHANGELOG.md](CHANGELOG.md)
 
-Dùng `build.bat` trên Windows hoặc `./gradlew clean build` trên Linux để tạo `build/libs/kingdoms-of-minecraft-fabric-26.3-2.0.0.jar`. Xem [báo cáo kiểm thử](TEST_REPORT.md) để biết kết quả biên dịch và kiểm thử trong game.
+Dùng `build.bat` trên Windows hoặc `./gradlew clean build` trên Linux để tạo `build/libs/kingdoms-of-minecraft-fabric-26.3-2.0.1.jar`. Xem [báo cáo kiểm thử](TEST_REPORT.md) để biết kết quả biên dịch và kiểm thử trong game.
 
 Cài cùng bản Kingdoms và Fabric API trên client và server. Model, texture và logic hiển thị dân làng nằm trong JAR chính. Các cơ chế vương quốc, chiến đấu và lưu dữ liệu chạy ở phía server hoặc integrated server của Singleplayer.
 
@@ -91,4 +93,4 @@ Client Fabric hiển thị dân làng bằng model humanoid hai tay độc lập
 
 ## English overview
 
-Kingdoms of Minecraft 2.0.0 targets Fabric for Minecraft Java 26.3. It includes server-side kingdom management, upgraded undead and client-side humanoid villager rendering in one mod JAR. Install Fabric API alongside it. The independent Java core supports automated tests without a Minecraft runtime. See [INSTALL.md](INSTALL.md) for build and server setup, and [TEST_REPORT.md](TEST_REPORT.md) for verified outcomes and feature status.
+Kingdoms of Minecraft 2.0.1 runs exclusively on Fabric for Minecraft Java Edition 26.3. It includes server-side kingdom management, upgraded undead and client-side humanoid villager rendering in one mod JAR. Install Fabric API alongside it. The independent Java core supports automated tests without a Minecraft runtime. See [INSTALL.md](INSTALL.md) for build and server setup, and [TEST_REPORT.md](TEST_REPORT.md) for verified outcomes and feature status.

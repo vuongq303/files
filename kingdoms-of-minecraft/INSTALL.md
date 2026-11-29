@@ -1,17 +1,31 @@
-# Cài đặt Kingdoms of Minecraft 2.0.0
+# Cài đặt Kingdoms of Minecraft 2.0.1
+
+Bản mod dành riêng cho Minecraft Java Edition 26.3 chạy Fabric. Cài cùng JAR mod trên client Java và Dedicated Server.
 
 ## Phiên bản và dependency
 
 | Thành phần | Phiên bản |
 |---|---|
 | Minecraft Java Edition | 26.3 |
-| Fabric Loader | 0.20.1 |
+| Fabric Loader | Tối thiểu 0.20.0. Khuyến nghị 0.20.1. |
+| MixinExtras | Tối thiểu 0.5.5, do Fabric Loader đi kèm. |
 | Fabric API | 0.167.0+26.3 |
 | JDK | 25, 64 bit |
 | Gradle Wrapper | 9.8.2 |
-| Fabric Loom | 1.19-SNAPSHOT |
+| Fabric Loom | 1.19.6 |
 
 Dự án dùng mẫu chính thức của Fabric cho Minecraft 26.3 với Loom và tên lớp Minecraft đã được phát hành ở dạng rõ. Cài Fabric API cùng JAR Kingdoms trên server và trên client dùng mô hình dân làng của mod. [Cấu hình mẫu Fabric 26.3](https://github.com/FabricMC/fabric-example-mod/blob/26.3/gradle.properties) · [Build mẫu Fabric 26.3](https://github.com/FabricMC/fabric-example-mod/blob/26.3/build.gradle) · [Fabric API 0.167.0+26.3](https://github.com/FabricMC/fabric-api/releases/tag/0.167.0%2B26.3)
+
+## Cài mới hoặc thay bản 2.0.0
+
+Bộ cài khuyến nghị gồm Minecraft Java 26.3, Fabric Loader 0.20.1, Java 25 64 bit và hai JAR trong thư mục `mods` của profile hoặc máy chủ:
+
+- `kingdoms-of-minecraft-fabric-26.3-2.0.1.jar`
+- `fabric-api-0.167.0+26.3.jar`
+
+Fabric Loader 0.20.0 cũng được hỗ trợ. Fabric Loader 0.20.0 và 0.20.1 đã đi kèm MixinExtras 0.5.5.
+
+Thoát client hoặc dừng server trước khi thay bản. Chuyển JAR Kingdoms cũ sang thư mục sao lưu bên ngoài `mods`. Với client dùng game directory riêng, mở **Installations → Edit → Game Directory** để tìm đúng thư mục. Với lần chạy đầu tiên, dùng một profile thử và chỉ cài hai JAR trên. Sau khi xác nhận khởi động thành công, thêm lại từng mod khác hoặc mở bản sao của thế giới đang chơi.
 
 ## Build trên Windows
 
@@ -22,7 +36,7 @@ Dự án dùng mẫu chính thức của Fabric cho Minecraft 26.3 với Loom v�
    gradlew.bat clean build
    ```
 
-3. Khi build thành công, lấy `build\libs\kingdoms-of-minecraft-fabric-26.3-2.0.0.jar`. Trên Linux dùng `./gradlew clean build`. JAR của module `core` dùng cho phát triển.
+3. Khi build thành công, lấy `build\libs\kingdoms-of-minecraft-fabric-26.3-2.0.1.jar`. Trên Linux dùng `./gradlew clean build`. JAR của module `core` dùng cho phát triển. Tác vụ `verifyReleaseJar` trong build kiểm tra metadata, entrypoint, Mixin và tài nguyên của JAR phân phối.
 4. Dùng `gradlew.bat -PcoreOnly :core:check` để chỉ chạy bộ kiểm thử Java độc lập. Sau khi có dependency, chạy `gradlew.bat runGameTest` để thử các kịch bản trong Minecraft. Xem [TEST_REPORT.md](TEST_REPORT.md) để phân biệt kết quả kiểm thử mô hình với kết quả chạy mod thật.
 
 ## Fabric Dedicated Server
@@ -50,8 +64,8 @@ Dự án dùng mẫu chính thức của Fabric cho Minecraft 26.3 với Loom v�
 
 ## Fabric Client và Singleplayer
 
-1. Cài Fabric Loader 0.20.1 cho Minecraft Java 26.3 bằng installer chính thức. Chọn profile Fabric 26.3 trong Minecraft Launcher. Nếu profile dùng Java tùy chọn, chọn runtime JDK 25. [Cài Fabric bằng Minecraft Launcher](https://docs.fabricmc.net/players/installing-fabric/windows)
-2. Chép Fabric API và cùng phiên bản JAR Kingdoms vào thư mục `mods` của profile. Đường dẫn mặc định trên Windows là `%APPDATA%\.minecraft\mods`. Mod chứa texture và model của dân làng.
+1. Cài Fabric Loader 0.20.1 cho Minecraft Java 26.3 bằng installer chính thức. Chọn profile Fabric 26.3 trong Minecraft Launcher. Nếu profile dùng Java tùy chọn, đặt **Java Executable** về `javaw.exe` của Java 25 64 bit trong **Installations → Edit → More Options**. `java -version` ở Command Prompt kiểm tra Java của shell. Dùng **Java Executable** của profile để xác minh runtime của Minecraft. [Cài Fabric bằng Minecraft Launcher](https://docs.fabricmc.net/players/installing-fabric/windows)
+2. Chép Fabric API và cùng phiên bản JAR Kingdoms vào thư mục `mods` của profile. Đường dẫn mặc định trên Windows là `%APPDATA%\.minecraft\mods`. Mod chứa texture và model của dân làng. Khởi động mod bằng profile Fabric, hoặc dùng server launcher ở mục trên.
 3. Với Singleplayer, tạo thế giới thử hoặc mở một bản sao an toàn của thế giới cũ. Với Multiplayer, chọn **Multiplayer → Direct Connection**, nhập `localhost:25565`, IP LAN hoặc tên máy chủ công khai. Cài bản mod tương ứng trên client để xem mô hình dân làng và trạng thái đã đồng bộ.
 
 ## Nâng cấp một thế giới đã tồn tại
@@ -82,8 +96,11 @@ Client đọc `config/kingdomsofmc-client.json`. Các công tắc mặc định 
 | Triệu chứng | Kiểm tra |
 |---|---|
 | `UnsupportedClassVersionError` | Chạy `where java` và `java -version` trong cửa sổ chạy server hoặc build. Kiểm tra JDK 25. |
-| Loader báo thiếu dependency | Kiểm tra Minecraft 26.3, Fabric Loader 0.20.1 và Fabric API 0.167.0+26.3 trên chính profile hoặc thư mục server đó. |
+| Loader báo thiếu dependency hoặc trùng mod | Kiểm tra Minecraft 26.3, Fabric Loader 0.20.0 hoặc 0.20.1 và Fabric API 0.167.0+26.3 trên chính profile hoặc thư mục server đó. Chỉ để một bản Kingdoms trong `mods`. |
 | Gradle lỗi tải dependency | Đọc mã HTTP và máy chủ đầu tiên trong log. Build cần truy cập các nguồn chính thức của Fabric và Minecraft. |
 | Client không thấy ngoại hình mới | Chọn đúng profile Fabric, kiểm tra mod ID `kingdomsofmc` ở client và thử với cùng phiên bản JAR trên server. |
 | Không kết nối được localhost | Kiểm tra server đã khởi động, đang lắng nghe tại TCP 25565, đúng profile client và danh sách whitelist. |
 | Log báo dữ liệu mod không đọc được | Dừng server thử nghiệm, lưu lại log và đối chiếu dữ liệu `kingdomsofmc` với bản sao lưu. |
+| Launcher thoát với mã lỗi | Mở `logs/latest.log` và báo cáo mới nhất trong `crash-reports` nếu có. Ghi Minecraft, Loader, API và Java đang chạy cùng lỗi đầu tiên và chuỗi `Caused by`. |
+
+Xem [BUILD_REPORT.md](BUILD_REPORT.md) để đối chiếu các cấu hình lỗi đã tái hiện và kết quả kiểm tra bản phát hành.

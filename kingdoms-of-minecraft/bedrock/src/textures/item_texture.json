@@ -1,9 +1,0 @@
-{
-  "resource_pack_name": "kingdoms_of_minecraft",
-  "texture_name": "atlas.items",
-  "texture_data": {
-    "kingdomsofmc_realm_emblem": {
-      "textures": "textures/kingdomsofmc/realm"
-    }
-  }
-}

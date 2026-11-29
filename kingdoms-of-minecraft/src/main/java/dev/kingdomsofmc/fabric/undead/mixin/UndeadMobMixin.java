@@ -15,20 +15,23 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(Mob.class)
 abstract class UndeadMobMixin {
-    @ModifyVariable(method = "setTarget", at = @At("HEAD"), argsOnly = true)
+    @ModifyVariable(method = "setTarget(Lnet/minecraft/world/entity/LivingEntity;)V",
+            at = @At("HEAD"), argsOnly = true, ordinal = 0)
     private LivingEntity kingdoms$ignoreUndeadAllies(LivingEntity target) {
         Mob self = (Mob) (Object) this;
         return UndeadEquipment.appliesTo(self) && UndeadEquipment.appliesTo(target) ? null : target;
     }
 
-    @Inject(method = "doHurtTarget", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "doHurtTarget(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/entity/Entity;)Z",
+            at = @At("HEAD"), cancellable = true)
     private void kingdoms$requireMeleeWeapon(ServerLevel level, Entity target, CallbackInfoReturnable<Boolean> callback) {
         if (!UndeadEquipment.canMelee((Mob) (Object) this, target)) {
             callback.setReturnValue(false);
         }
     }
 
-    @Inject(method = "dropCustomDeathLoot", at = @At("HEAD"))
+    @Inject(method = "dropCustomDeathLoot(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/damagesource/DamageSource;Z)V",
+            at = @At("HEAD"))
     private void kingdoms$controlUndeadLoot(ServerLevel level, DamageSource damage, boolean creditedToPlayer, CallbackInfo callback) {
         UndeadEquipment.beforeEquipmentDrops((Mob) (Object) this, level, damage, creditedToPlayer);
     }

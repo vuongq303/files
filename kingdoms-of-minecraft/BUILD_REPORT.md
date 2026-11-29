@@ -1,0 +1,58 @@
+# Báo cáo build và khởi động 2.0.1
+
+## Điều tra lỗi 2.0.0
+
+JAR 2.0.0 được kiểm tra có SHA-256 `bbdc7c82858083d78ec76719856e5dbee82bb6527b4f4693ee2a2691b35f4e89`, trùng JAR đã có trong kho Git. Máy chủ Fabric độc lập nạp chính JAR này với Minecraft 26.3, Fabric Loader 0.20.1, Fabric API 0.167.0+26.3 và Java 25, rồi báo `Done`. Năm GameTest của mod đỗ khi chạy JAR đó với trình khởi chạy chính thức. Cùng JAR từng nạp và mở được thế giới Singleplayer trong cấu hình client thử nghiệm.
+
+| Cấu hình đối chứng 2.0.0 | Kết quả |
+|---|---|
+| Thiếu Fabric API | Fabric Loader báo `Incompatible mods found!` và yêu cầu cài Fabric API `0.167.0+26.3` trở lên. |
+| Java 21 thay cho Java 25 | Fabric Loader từ chối vì Fabric API và Kingdoms yêu cầu Java 25. |
+| Fabric Loader 0.20.0 hoặc 0.19.3 | Metadata 2.0.0 yêu cầu 0.20.1 trở lên nên Fabric chặn khi phân giải mod. |
+| Fabric Loader 0.20.0 với JAR thí nghiệm đã nới metadata | Đỗ năm GameTest của mod và một test Vanilla. Trình khởi chạy chính thức nạp MixinExtras 0.5.5. |
+| Fabric Loader 0.19.3 với JAR thí nghiệm đã nới metadata | MixinExtras 0.5.4 báo `ClassCastException` khi biến đổi `ItemStack`. Với riêng Fabric API trên cùng Loader, máy chủ tới được bước EULA. |
+
+Chưa có log của lần khởi động gặp sự cố trên máy người dùng, nên nguyên nhân của lần đó vẫn chưa xác định.
+
+## Kiểm tra đóng gói và mã nguồn
+
+Cả hai JAR chứa `fabric.mod.json` ở gốc với mod ID `kingdomsofmc`, có các lớp main và client tương ứng với entrypoint, hai tệp cấu hình Mixin, dữ liệu lâu đài và 105 texture. Mô hình và hoạt ảnh dân làng được thực hiện trong lớp Java phía client. Minecraft 26.3 phát hành tên lớp và phương thức ở dạng rõ. Dự án dùng Loom `net.fabricmc.fabric-loom` với tác vụ `jar` và manifest namespace `official` để tạo JAR phân phối. Các lớp nhắm Java 25 (class-file version 69).
+
+Đã đối chiếu các đích Mixin về AI, trang bị, độ bền, enchantment, loot và giao dịch với Minecraft 26.3. Spawn, worldgen và networking dùng API Fabric hoặc Minecraft và dữ liệu tích hợp. Kết quả rà soát mã build, source set và metadata cho thấy các dependency runtime đều thuộc Minecraft hoặc Fabric. Các gói và tài liệu nền tảng cũ trong kho lưu lịch sử nằm ngoài JAR Fabric.
+
+## Bản sửa
+
+- Ghim Loom `1.19.6`, bản đã được giải quyết từ `1.19-SNAPSHOT` trong build trước. [Maven Fabric](https://maven.fabricmc.net/net/fabricmc/fabric-loom/maven-metadata.xml)
+- Cho phép Fabric Loader 0.20.0 và khai báo MixinExtras 0.5.5 trở lên trong metadata. Fabric Loader phù hợp tự cung cấp MixinExtras. Profile khuyến nghị tiếp tục dùng Loader 0.20.1.
+- Bổ sung Gradle `verifyReleaseJar` để kiểm tra metadata Fabric, lớp main/client, đích Mixin, lớp lõi, cấu trúc lâu đài và texture trong JAR phân phối.
+- Khai báo Mixin 0.8.7, mức tương thích Java 25 và chữ ký đích cụ thể cho hook chọn mục tiêu, đánh cận chiến, rơi đồ và va chạm đạn của xác sống.
+- Bổ sung quy trình kiểm tra profile và thay JAR trong [INSTALL.md](INSTALL.md).
+
+| Tệp đã sửa | Nội dung |
+|---|---|
+| `build.gradle`, `build.bat` | Phiên bản 2.0.1, Loom ổn định, tác vụ kiểm tra và tên JAR Windows. |
+| `fabric.mod.json`, `kingdomsofmc.undead.mixins.json` | Yêu cầu Fabric Loader, MixinExtras, Mixin và Java. |
+| `UndeadMobMixin.java`, `UndeadProjectileMixin.java` | Chữ ký selector chính xác cho Minecraft 26.3. |
+| `README.md`, `INSTALL.md`, `CHANGELOG.md`, `TEST_REPORT.md`, `BUILD_REPORT.md` | Hướng dẫn cài đặt, nhật ký và bằng chứng kiểm thử. |
+
+## Build và chạy thử
+
+Cấu hình đích là Minecraft Java 26.3, Fabric Loader 0.20.0 hoặc 0.20.1, Fabric API 0.167.0+26.3, Java 25, Gradle Wrapper 9.8.2 và Loom 1.19.6. [Profile Fabric chính thức](https://meta.fabricmc.net/v2/versions/loader/26.3/0.20.1/profile/json) · [Fabric API chính thức](https://github.com/FabricMC/fabric-api/releases/tag/0.167.0%2B26.3)
+
+Đã chạy `./gradlew --stop` rồi `./gradlew clean build --stacktrace` trên Linux. Cả 18 tác vụ hoàn thành, gồm `verifyReleaseJar` và ba bộ kiểm thử phần lõi. Gradle báo cảnh báo API đã lỗi thời trong mã hiện tại. Có thể dùng `gradlew.bat clean build --stacktrace` hoặc `build.bat` để build trên Windows.
+
+Gradle tạo JAR trong `build/libs/`. Kiểm tra toàn vẹn ZIP đã đỗ. SHA-256 của bản build này là `f669f08b1b251e384139a6e9a20d65906b44fbf0fdb1d67528b049d5702d167f`. [JAR Fabric 2.0.1](releases/kingdoms-of-minecraft-fabric-26.3-2.0.1.jar)
+
+Lần build sạch sau khi thu gọn dự án cho Java Edition tạo lại JAR có cùng SHA-256 và đỗ lại 5/5 GameTest của mod trên trình khởi chạy Dedicated Server chính thức với Loader 0.20.0.
+
+| Kiểm thử 2.0.1 | Kết quả |
+|---|---|
+| Môi trường nền sạch | Vanilla 26.3, rồi Fabric Loader 0.20.1 với Fabric API 0.167.0+26.3 và mô-đun GameTest chính thức, đều khởi tạo thế giới riêng và đỗ `minecraft:always_pass`. Cả hai lượt chạy không nạp Kingdoms. |
+| Dedicated Server, Loader 0.20.1 | Trình khởi chạy Fabric chính thức nạp đúng JAR có SHA-256 bên trên, nhận diện `kingdomsofmc 2.0.1`, báo `Done` và nạp dữ liệu thế giới. |
+| GameTest qua Gradle, Loader 0.20.1 | `./gradlew runGameTest --stacktrace` đỗ 5/5. Báo cáo XML nằm ở `run-gametest/reports/kingdoms-game-tests.xml`. |
+| GameTest với JAR phân phối, Loader 0.20.0 | Trình khởi chạy Fabric chính thức nạp đúng JAR và đỗ năm test của mod cùng một test Vanilla. |
+| Từ chối Loader 0.19.3 | Loader báo cả hai điều kiện thiếu, Fabric Loader từ 0.20.0 và MixinExtras từ 0.5.5, trước khi Minecraft bắt đầu khởi tạo. |
+| Fabric Client, Loader 0.20.0 | Microsoft OpenJDK 25.0.5.1+2 nạp đúng JAR 2.0.1, mở giao diện và kết nối tới Dedicated Server Loader 0.20.1 qua localhost. Client hiển thị thế giới và nhận kết quả lệnh `/kingdom info` cho vương quốc thử với một chunk đã chiếm. |
+| Client mở bản sao thế giới thử đã tồn tại | JAR 2.0.1 hiển thị mô hình humanoid với hai tay độc lập và bảy kiểu vùng dân làng. |
+| Lưu dữ liệu và khởi động lại | Máy chủ dừng sạch rồi khởi động lại với đúng JAR 2.0.1. Lệnh `kingdom debug` xác nhận nạp một vương quốc. Đọc dữ liệu đã lưu xác nhận `QARealm` và chunk Overworld `(0, -1)`. |
+| Windows, xác thực tài khoản trực tuyến và modpack của người dùng | Chưa kiểm thử. Phiên client/server dùng tài khoản thử cục bộ, trên loopback có whitelist. |
