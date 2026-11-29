@@ -3,6 +3,7 @@ package dev.kingdomsofmc.fabric.castle;
 import com.mojang.serialization.MapCodec;
 import dev.kingdomsofmc.core.Kingdoms;
 import dev.kingdomsofmc.core.Kingdoms.Land;
+import dev.kingdomsofmc.fabric.undead.ZombieCycle;
 import net.fabricmc.fabric.api.resource.conditions.v1.ResourceCondition;
 import net.fabricmc.fabric.api.resource.conditions.v1.ResourceConditionType;
 import net.fabricmc.fabric.api.resource.conditions.v1.ResourceConditions;
@@ -231,8 +232,10 @@ public final class Castles {
                 point.offset(DEFENDER_RANGE, 0, DEFENDER_RANGE))) {
             return "The entire garrison area must be loaded to capture this castle.";
         }
-        boolean defended = !level.getEntitiesOfClass(LivingEntity.class, new AABB(point).inflate(DEFENDER_RANGE),
-                mob -> mob.isAlive() && mob.entityTags().contains(GUARD_TAG)).isEmpty();
+        var garrison = new AABB(point).inflate(DEFENDER_RANGE);
+        boolean defended = !level.getEntitiesOfClass(LivingEntity.class, garrison,
+                mob -> mob.isAlive() && mob.entityTags().contains(GUARD_TAG)).isEmpty()
+                || !level.getEntitiesOfClass(Marker.class, garrison, ZombieCycle::pendingCastleGuard).isEmpty();
         return defended ? "Defeat or drive back the undead garrison before capturing the castle." : null;
     }
 

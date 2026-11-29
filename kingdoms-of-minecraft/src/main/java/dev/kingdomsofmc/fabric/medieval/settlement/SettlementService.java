@@ -32,6 +32,7 @@ import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Marker;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.animal.golem.IronGolem;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.npc.villager.Villager;
@@ -95,6 +96,7 @@ public final class SettlementService implements GolemSupport {
     private final NpcRoster roster;
     private final SettlementData data;
     private final Map<UUID, Site> members = new HashMap<>();
+    private final Set<Villager> relocatingGateGuards = new HashSet<>();
     private final Map<UUID, Marker> pending = new LinkedHashMap<>();
     private final Map<UUID, CityPopulation> cityPopulation = new HashMap<>();
     private final Map<UUID, Siege> sieges = new HashMap<>();
@@ -109,8 +111,17 @@ public final class SettlementService implements GolemSupport {
         this.roster = roster;
         data = server.overworld().getDataStorage().computeIfAbsent(SettlementData.TYPE);
         for (Site site : data.sites.values()) {
-            for (Unit unit : site.units.values()) {
-                if (!unit.dead()) members.put(unit.id(), site);
+            for (var entry : site.units.entrySet()) {
+                Unit unit = entry.getValue();
+                if (unit.dead()) continue;
+                members.put(unit.id(), site);
+                if (unit.duty() != Duty.GATE_GUARD || unit.post().isEmpty()) continue;
+                var old = unit.post().orElseThrow();
+                var inside = interiorGatePost(site, old);
+                if (!inside.equals(old)) {
+                    entry.setValue(new Unit(unit.id(), unit.duty(), false, unit.changedAt(), Optional.of(inside), unit.mobile()));
+                    data.setDirty();
+                }
             }
         }
     }
@@ -124,16 +135,21 @@ public final class SettlementService implements GolemSupport {
             var markers = new ArrayList<Marker>();
             level.getEntities(EntityTypes.MARKER, SettlementService::settlementMarker, markers, 128);
             for (Marker marker : markers) onLoad(marker, level);
+            var guards = new ArrayList<Villager>();
+            level.getEntities(EntityTypes.VILLAGER, this::needsGateSentryMigration, guards, 128);
+            for (Villager guard : guards) onLoad(guard, level);
         }
     }
 
     public void onLoad(Entity entity, ServerLevel level) {
         if (entity instanceof Villager villager) {
             Site site = members.get(villager.getUUID());
-            if (site != null && site.units.get(villager.getUUID()).duty() == Duty.DISCHARGED) {
+            Unit unit = site == null ? null : site.units.get(villager.getUUID());
+            if (unit != null && unit.duty() == Duty.DISCHARGED) {
                 discharge(site, villager);
                 return;
             }
+            reconcileGateGuard(level, villager, site, unit);
         }
         if (entity instanceof Marker marker && settlementMarker(marker)
                 && !marker.entityTags().contains("kingdomsofmc.medieval_existing_village") && pending.size() < 128) {
@@ -151,6 +167,7 @@ public final class SettlementService implements GolemSupport {
     }
 
     public void onUnload(Entity entity, ServerLevel level) {
+        if (entity instanceof Villager villager) relocatingGateGuards.remove(villager);
         if (entity instanceof Marker marker && settlementMarker(marker)) {
             BlockPos center = markerCenter(marker);
             if (center != null) pending.remove(siteId(level, center), marker);
@@ -219,6 +236,11 @@ public final class SettlementService implements GolemSupport {
     public void tick(long now) {
         if (now % IRON_NOTICE_INTERVAL == 0) nextIronNotice.values().removeIf(until -> until <= now);
         provocations.values().removeIf(incidents -> now < incidents.lastHit() || now - incidents.began() > AGGRESSION_WINDOW);
+        if (now % 20 == 0) {
+            for (var guard : List.copyOf(relocatingGateGuards)) {
+                if (settleGateGuardInside(guard)) relocatingGateGuards.remove(guard);
+            }
+        }
         seedLoaded(now);
         tickSieges(now);
         if (data.sites.isEmpty()) return;
@@ -450,6 +472,74 @@ public final class SettlementService implements GolemSupport {
 
     private static boolean servesGate(Site site, BlockPos post, BlockPos gate) {
         return post.distSqr(site.formation.isPresent() ? gate.atY(post.getY()) : gate) <= 16 * 16;
+    }
+
+    /** Mirror the old founded post in a natural gate's separate staffing or prior-duty record. */
+    public BlockPos migrateExteriorGatePost(ServerLevel level, UUID siteId, UUID guardId, BlockPos savedPost) {
+        Site site = members.get(guardId);
+        if (site == null || !site.id.equals(siteId) || !site.dimension.equals(level.dimension().identifier())) return savedPost;
+        Unit unit = site.units.get(guardId);
+        BlockPos inside = interiorGatePost(site, savedPost);
+        return unit != null && unit.duty() == Duty.GATE_GUARD
+                && unit.post().filter(inside::equals).isPresent() ? inside : savedPost;
+    }
+
+    private static BlockPos interiorGatePost(Site site, BlockPos post) {
+        if (site.formation.isEmpty() || site.city == null || post.getZ() != site.city.maxZ() + 2
+                || post.getY() != site.center.getY() || Math.abs(post.getX() - site.center.getX()) != 8) return post;
+        return post.offset(post.getX() < site.center.getX() ? 4 : -4, 0, -7);
+    }
+
+    private static BlockPos innerSentryPost(Site site, Unit unit) {
+        if (site == null || site.formation.isEmpty() || site.city == null
+                || unit == null || unit.dead() || unit.duty() != Duty.GATE_GUARD) return null;
+        return unit.post().filter(post -> post.getY() == site.center.getY() && post.getZ() == site.city.maxZ() - 5
+                && Math.abs(post.getX() - site.center.getX()) == 4).orElse(null);
+    }
+
+    private boolean needsGateSentryMigration(Villager guard) {
+        Site site = members.get(guard.getUUID());
+        if (site == null) return false;
+        var inside = innerSentryPost(site, site.units.get(guard.getUUID()));
+        var assignment = inside == null ? null : VillageDefense.assignment(guard);
+        return assignment != null && assignment.role() == VillageDefense.Role.GATE_GUARD
+                && (outsideGate(guard, site) || !inside.equals(assignment.station())
+                && inside.equals(interiorGatePost(site, assignment.station())));
+    }
+
+    private static boolean outsideGate(Villager guard, Site site) {
+        return guard.getZ() >= site.city.maxZ() + 1 && guard.getZ() < site.city.maxZ() + 9
+                && Math.abs(guard.getX() - site.center.getX()) <= 16;
+    }
+
+    private void reconcileGateGuard(ServerLevel level, Villager guard, Site site, Unit unit) {
+        var inside = innerSentryPost(site, unit);
+        if (inside == null || !site.dimension.equals(level.dimension().identifier()) || guard.isBaby()) return;
+        var assignment = VillageDefense.assignment(guard);
+        if (assignment == null || assignment.role() != VillageDefense.Role.GATE_GUARD) return;
+        if (!assignment.station().equals(inside) && interiorGatePost(site, assignment.station()).equals(inside)) {
+            VillageDefense.assignGuard(guard, assignment.settlement(), assignment.role(), inside,
+                    assignment.patrol(), assignment.kind());
+        }
+        if (outsideGate(guard, site)) relocatingGateGuards.add(guard);
+    }
+
+    private boolean settleGateGuardInside(Villager guard) {
+        Site site = members.get(guard.getUUID());
+        if (!(guard.level() instanceof ServerLevel level) || site == null || guard.isRemoved() || !guard.isAlive()
+                || !site.dimension.equals(level.dimension().identifier())) return true;
+        var inside = innerSentryPost(site, site.units.get(guard.getUUID()));
+        var assignment = VillageDefense.assignment(guard);
+        if (inside == null || assignment == null || !assignment.station().equals(inside) || !outsideGate(guard, site)) return true;
+        if (!clear(level, inside, 2)) return false;
+        var target = Vec3.atBottomCenterOf(inside);
+        var destination = guard.getBoundingBox().move(target.subtract(guard.position()));
+        if (!level.noCollision(guard, destination) || !level.getEntitiesOfClass(LivingEntity.class, destination,
+                entity -> entity != guard && entity.isAlive()).isEmpty()) return false;
+        guard.getNavigation().stop();
+        guard.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
+        guard.teleportTo(target.x, target.y, target.z);
+        return true;
     }
 
     public List<UUID> militaryIds(UUID sovereignRealm) {
@@ -940,10 +1030,9 @@ public final class SettlementService implements GolemSupport {
                 || spawnPosition(level, actor, post, height, offset, terrain)
                 || site.city == null && !post.equals(site.center) && spawnPosition(level, actor, site.center, height, offset, false);
         if (!positioned) return null;
-        int gateMargin = site.formation.isPresent() && duty == Duty.GATE_GUARD ? 4 : 0;
         if (!loaded(level, actor.blockPosition())
                 || (site.city == null ? actor.distanceToSqr(Vec3.atBottomCenterOf(site.center)) > 44 * 44
-                : !site.city.contains(actor.blockPosition().getX(), actor.blockPosition().getZ(), gateMargin))) return null;
+                : !site.city.contains(actor.blockPosition().getX(), actor.blockPosition().getZ(), 0))) return null;
         if (!level.addFreshEntity(actor)) return null;
         try {
             associate(site, actor, duty, now, true, post, patrol, mobile, postKind);

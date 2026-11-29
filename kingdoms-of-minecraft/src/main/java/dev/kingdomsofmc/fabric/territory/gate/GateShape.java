@@ -6,7 +6,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.phys.AABB;
@@ -127,14 +126,7 @@ public record GateShape(BlockPos base, boolean alongX, int width, int height) {
         var sill = AABB.encapsulatingFullBlocks(base, at(width - 1)).expandTowards(0.0, 0.5, 0.0);
         if (!open && !level.getEntities((Entity) null, sill.inflate(0.05),
                 entity -> entity.isAlive() && !entity.noPhysics).isEmpty()) return false;
-        for (int index = 0; index < width; index++) {
-            BlockPos gate = at(index);
-            var state = level.getBlockState(gate);
-            if (state.getValue(FenceGateBlock.OPEN) != open) {
-                level.setBlock(gate, state.setValue(FenceGateBlock.OPEN, open), Block.UPDATE_ALL);
-            }
-        }
-        return true;
+        return GatePanel.toggleFence(level, this, open);
     }
 
     static boolean loaded(ServerLevel level, BlockPos pos) {

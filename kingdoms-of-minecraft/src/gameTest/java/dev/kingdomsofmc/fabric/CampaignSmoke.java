@@ -29,11 +29,20 @@ public final class CampaignSmoke {
         var session = KingdomsMod.active(level.getServer());
         BlockPos seat = test.absolutePos(new BlockPos(8, 1, 8));
         var attacker = player(test, seat.east());
-        var defender = player(test, seat.offset(42, 1, 0));
+        var defender = player(test, seat.above(42));
+        defender.setNoGravity(true);
         UUID victor = attacker.getUUID();
         UUID loser = defender.getUUID();
+        UUID civilian = UUID.randomUUID(), enemyTroop = UUID.randomUUID();
+        test.runBeforeTestEnd(() -> {
+            if (session.kingdoms.hasRealm(victor)) session.actions.disband(attacker);
+            if (session.kingdoms.hasRealm(loser)) session.actions.disband(defender);
+            session.roster.remove(enemyTroop);
+            level.getServer().getPlayerList().remove(attacker);
+            level.getServer().getPlayerList().remove(defender);
+        });
         var a = session.territories.found(level, victor, name("Siege", victor), "Home",
-                TerritoryBounds.between(level.dimension().identifier(), seat.offset(-48, 0, 0), seat.offset(-40, 0, 8), false),
+                TerritoryBounds.between(level.dimension().identifier(), seat.offset(-7, 0, -3), seat.offset(-5, 0, 3), false),
                 RealmStyle.DEFAULT);
         var b = session.territories.found(level, loser, name("Siege", loser), "Capital",
                 TerritoryBounds.between(level.dimension().identifier(), seat.offset(-4, 0, -4), seat.offset(4, 0, 4), false),
@@ -56,7 +65,6 @@ public final class CampaignSmoke {
         session.kingdoms.recruit(victor, guard.getUUID());
         session.roster.register(guard.getUUID(), null, true);
         session.roster.commission(guard.getUUID(), Role.INFANTRY);
-        UUID civilian = UUID.randomUUID(), enemyTroop = UUID.randomUUID();
         session.kingdoms.recruit(loser, civilian);
         session.roster.register(civilian, null, true);
         session.kingdoms.recruit(loser, enemyTroop);
@@ -80,10 +88,6 @@ public final class CampaignSmoke {
                                     && session.roster.find(enemyTroop).orElseThrow().role() == Role.CIVILIAN,
                             "Enemy soldiers are demobilized without changing their UUID");
                     guard.discard();
-                    session.actions.disband(attacker);
-                    session.roster.remove(enemyTroop);
-                    level.getServer().getPlayerList().remove(attacker);
-                    level.getServer().getPlayerList().remove(defender);
                 }).thenSucceed();
     }
 

@@ -3,7 +3,7 @@
   "minVersion": "0.8.7",
   "package": "dev.kingdomsofmc.fabric.territory.gate.mixin",
   "compatibilityLevel": "JAVA_25",
-  "mixins": ["FenceGateMixin"],
+  "mixins": ["FenceGateMixin", "GatePartMixin"],
   "injectors": {
     "defaultRequire": 1
   }

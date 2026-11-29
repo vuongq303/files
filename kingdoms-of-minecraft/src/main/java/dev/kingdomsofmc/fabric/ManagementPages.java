@@ -23,6 +23,7 @@ import dev.kingdomsofmc.fabric.territory.TerritoryStatus;
 import dev.kingdomsofmc.fabric.territory.gate.GateService;
 import dev.kingdomsofmc.fabric.wanderer.Wanderers;
 import dev.kingdomsofmc.simulation.NpcRoster.Role;
+import net.minecraft.ChatFormatting;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
@@ -100,7 +101,7 @@ final class ManagementPages {
         }
         for (var gate : session.gates.gates(player).stream().limit(60).toList()) {
             var point = gate.shape().center();
-            points.add(new MapPoint(gate.id().toString(), gate.name(), "gate", gate.dimension().toString(),
+            points.add(new MapPoint(gate.id().toString(), GateService.title(gate), "gate", gate.dimension().toString(),
                     point.getX(), point.getZ(), ManagementService.YELLOW));
         }
         if (view.first != null && view.second != null) {
@@ -350,17 +351,25 @@ final class ManagementPages {
         var rows = new ArrayList<Row>();
         for (var gate : indexed.values()) {
             boolean own = gate.realmId().equals(owner);
+            boolean destroyed = gate.health() == 0;
             Component reason = own ? lockText(Permission.MANAGE_GATES) : text("panel.foreign_gate");
+            Component controls = destroyed ? text("gate.destroyed_manage") : reason;
             var buttons = new ArrayList<Action>();
-            var details = List.of(text("panel.guards", gate.guards().size(), gate.requiredGuards()),
-                    text("panel.gate_size", gate.shape().width(), gate.shape().height()));
+            var details = new ArrayList<>(List.of(gateHealth(gate), text("panel.guards", gate.guards().size(), gate.requiredGuards()),
+                    text("panel.gate_size", gate.shape().width(), gate.shape().height())));
             if (own) {
-                buttons.add(localizedAction("gate_open", "action.open_gate", "oak_fence_gate", reason, Component.empty()));
-                buttons.add(localizedAction("gate_close", "action.close_gate", "oak_fence_gate", reason, Component.empty()));
-                buttons.add(localizedAction("gate_lock", "action.blockade", "iron_door", reason, RISK, BOOLEAN));
+                buttons.add(localizedAction("gate_open", "action.open_gate", "oak_fence_gate", controls, Component.empty()));
+                buttons.add(localizedAction("gate_close", "action.close_gate", "oak_fence_gate", controls, Component.empty()));
+                buttons.add(localizedAction("gate_lock", "action.blockade", "iron_door", controls, RISK, BOOLEAN));
+                if (gate.health() < gate.maxHealth()) details.add(text(destroyed ? "gate.rebuild_hint" : "gate.repair_hint"));
+                buttons.add(localizedAction("gate_repair", destroyed ? "action.rebuild_gate" : "action.repair_gate",
+                        destroyed ? "oak_fence_gate" : "iron_ingot", gate.health() >= gate.maxHealth()
+                                ? text("gate.full_health") : reason, RISK));
                 buttons.add(localizedAction("gate_guard", "action.assign_selected_soldier", "shield", view.selectedSoldier == null
-                        ? text("panel.choose_soldier") : reason, Component.empty()));
-                if (!gate.natural()) buttons.add(localizedAction("gate_remove", "action.unregister_gate", "barrier", reason, RISK));
+                        ? text("panel.choose_soldier") : controls, Component.empty()));
+                if (!gate.natural() && !gate.multiblock() && !destroyed) {
+                    buttons.add(localizedAction("gate_remove", "action.unregister_gate", "barrier", reason, RISK));
+                }
                 if (!gate.guards().isEmpty()) buttons.add(localizedAction("gate_unassign", "action.remove_guard", "shears", reason, RISK,
                         options("field.assigned_guard", gate.guards().getFirst().toString(), gate.guards().stream().limit(16)
                                 .map(guard -> localizedChoice(guard.toString(), text("panel.guard", shortId(guard)))).toList())));
@@ -368,14 +377,24 @@ final class ManagementPages {
                 var rival = session.kingdoms.realm(gate.realmId()).orElse(null);
                 Component blocked = realm != null && rival != null && session.kingdoms.atWar(realm.id(), rival.id())
                         ? Component.empty() : text("panel.need_war_for_gate");
-                buttons.add(localizedAction("gate_siege", "action.capture_gate", "iron_sword", blocked, RISK));
+                if (blocked.getString().isEmpty() && !destroyed) details.add(text("gate.attack_hint"));
+                buttons.add(localizedAction("gate_siege", "action.capture_gate", "iron_sword",
+                        destroyed ? text("gate.destroyed_manage") : blocked, RISK));
             }
-            rows.add(new Row(gate.id().toString(), Component.literal(gate.name()), Component.literal(gate.shape().center().toShortString()), enumText(gate.state()), details, buttons));
+            rows.add(new Row(gate.id().toString(), GateService.title(gate), Component.literal(gate.shape().center().toShortString()),
+                    destroyed ? text("status.destroyed") : enumText(gate.state()), details, buttons));
         }
         var actions = new ArrayList<Action>();
         actions.add(localizedAction("begin_gate", "action.select_gate_blocks", "oak_fence_gate", lockText(Permission.MANAGE_GATES), Component.empty()));
         if (view.mode == Mode.GATE && view.second != null) actions.add(localizedAction("gate_register", "action.register_gate", "oak_fence_gate", lockText(Permission.MANAGE_GATES), RISK, SITE_NAME));
-        return new Section(Page.GATES, text("hint.gates"), rows, actions);
+        return new Section(Page.GATES, text("gate.management_hint"), rows, actions);
+    }
+
+    private static Component gateHealth(GateService.Gate gate) {
+        int filled = Math.clamp((int) Math.ceil(10.0 * gate.health() / gate.maxHealth()), 0, 10);
+        return Component.empty().append(Component.literal("■".repeat(filled)).withStyle(ChatFormatting.GREEN))
+                .append(Component.literal("■".repeat(10 - filled)).withStyle(ChatFormatting.DARK_GRAY))
+                .append("  ").append(GateService.healthLabel(gate.health(), gate.maxHealth()));
     }
 
     private Section buildings() {

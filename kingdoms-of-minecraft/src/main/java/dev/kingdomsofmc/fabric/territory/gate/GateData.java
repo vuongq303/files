@@ -20,6 +20,7 @@ import java.util.UUID;
 
 final class GateData extends SavedData {
     static final int MAX_GATES = 512;
+    static final int MAX_HEALTH = 500;
     private static final Codec<GateData> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             Codec.intRange(1, 1).fieldOf("schema").forGetter(data -> 1),
             Entry.CODEC.listOf(0, MAX_GATES).fieldOf("gates").forGetter(data -> List.copyOf(data.gates.values()))
@@ -63,7 +64,10 @@ final class GateData extends SavedData {
                 Staff.CODEC.listOf(0, 8).fieldOf("staff").forGetter(gate -> List.copyOf(gate.staff)),
                 Codec.intRange(0, 8).optionalFieldOf("initial_staff", 0).forGetter(gate -> gate.initialStaff),
                 // Prior saves include approach coordinates, which are no longer needed once the row is open.
-                Breach.CODEC.optionalFieldOf("siege_lane").forGetter(gate -> Optional.ofNullable(gate.breach))
+                Breach.CODEC.optionalFieldOf("siege_lane").forGetter(gate -> Optional.ofNullable(gate.breach)),
+                Codec.intRange(0, MAX_HEALTH).optionalFieldOf("health", MAX_HEALTH).forGetter(gate -> gate.health),
+                Codec.BOOL.optionalFieldOf("panel", false).forGetter(gate -> gate.panel),
+                Codec.BOOL.optionalFieldOf("raised", false).forGetter(gate -> gate.raised)
         ).apply(instance, Entry::new));
 
         final UUID id;
@@ -75,13 +79,18 @@ final class GateData extends SavedData {
         GateService.Mode mode;
         int initialStaff;
         Breach breach;
+        int health;
+        boolean panel;
+        boolean raised;
 
         Entry(UUID id, String name, Identifier dimension, GateShape shape, Optional<UUID> naturalSite) {
-            this(id, name, dimension, shape, naturalSite, GateService.Mode.CLOSED, List.of(), 0, Optional.empty());
+            this(id, name, dimension, shape, naturalSite, GateService.Mode.CLOSED, List.of(), 0,
+                    Optional.empty(), MAX_HEALTH, false, false);
         }
 
         private Entry(UUID id, String name, Identifier dimension, GateShape shape, Optional<UUID> naturalSite,
-                      GateService.Mode mode, List<Staff> staff, int initialStaff, Optional<Breach> breach) {
+                      GateService.Mode mode, List<Staff> staff, int initialStaff, Optional<Breach> breach,
+                      int health, boolean panel, boolean raised) {
             this.id = id;
             this.name = name;
             this.dimension = dimension;
@@ -91,6 +100,13 @@ final class GateData extends SavedData {
             this.staff = new ArrayList<>(staff);
             this.initialStaff = initialStaff;
             this.breach = breach.orElse(null);
+            this.health = health;
+            this.panel = panel;
+            this.raised = raised;
+        }
+
+        boolean destroyed() {
+            return health == 0;
         }
     }
 }

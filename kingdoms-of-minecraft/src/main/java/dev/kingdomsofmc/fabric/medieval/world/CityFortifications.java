@@ -32,10 +32,12 @@ public final class CityFortifications {
     private static final int[] GATE_ARCH_RISE = {20, 20, 19, 19, 18, 17, 15};
     private static final int TOWER_ROOF = 23;
     private static final int WALL_MARKER_SPAN = 8;
+    private static final int LIGHT_INTERVAL = 8;
     private static final int MIDDLE_LANDING = 6;
     private static final int STAIR_RUN = WALL_HEIGHT + 1;
     private static final int NONE = Integer.MIN_VALUE;
     private static final String DEFENSE_WALL = "kingdomsofmc.border_wall";
+    private static final BlockState LANTERN = Blocks.LANTERN.defaultBlockState();
     private static final List<Direction> SIDES = List.of(Direction.NORTH, Direction.EAST,
             Direction.SOUTH, Direction.WEST);
 
@@ -115,9 +117,10 @@ public final class CityFortifications {
             if (fromLanding >= 0 && fromLanding < STAIR_RUN) {
                 int rise = rise(fromLanding);
                 column.fill(floor + 1, floor + rise + 1, material.trim());
-                if (fromLanding % 5 == 0) column.put(floor + rise + 2, Blocks.LANTERN.defaultBlockState());
+                if (fromLanding % 4 == 0) column.put(floor + rise + 2, LANTERN);
             }
         }
+        if (inset == 10 && lightInterval(edge.along())) column.put(floor + 1, Blocks.TORCH.defaultBlockState());
         return true;
     }
 
@@ -131,7 +134,12 @@ public final class CityFortifications {
             } else column.put(floor + WALL_HEIGHT + 1, material.brick());
         } else if (edge.inset() == THICKNESS - 1 && !landing) {
             column.put(floor + WALL_HEIGHT + 1, material.trim());
+            if (lightInterval(edge.along())) column.put(floor + WALL_HEIGHT + 2, LANTERN);
         }
+    }
+
+    private static boolean lightInterval(int along) {
+        return Math.floorMod(along, LIGHT_INTERVAL) == 0;
     }
 
     private static void watchtower(Columns column, Edge edge, Palette material, int floor, int offset) {
@@ -149,8 +157,12 @@ public final class CityFortifications {
         if (stair) upperStair(column, material, floor, step, edge.increase());
         else towerRoof(column, material, floor, shell || (inset == 7 || inset == 11) && step >= 0 && step < 9);
         if (offset == -3 && inset == 10) loot(column, floor + 1, edge.face(), "watchtower");
-        if (offset == 3 && inset == 10) column.put(floor + 1, Blocks.LANTERN.defaultBlockState());
-        if (offset == 3 && inset == 5) column.put(floor + TOWER_ROOF + 1, Blocks.LANTERN.defaultBlockState());
+        if ((offset == 3 && inset == 10) || (offset == -3 && inset == 7)) column.put(floor + 1, LANTERN);
+        if (offset == 0 && inset == 5) column.put(floor + WALL_HEIGHT + 1, LANTERN);
+        if ((Math.abs(offset) == 3 && inset == 5) || (offset == 5 && inset == 11)) {
+            column.put(floor + TOWER_ROOF + 1, LANTERN);
+        }
+        if (inset == 7) upperStairLight(column, material, floor, step);
     }
 
     private static void corner(Columns column, Palette material, int floor, int x, int z, Direction stairUp) {
@@ -166,7 +178,10 @@ public final class CityFortifications {
         if (x >= 6 && x <= 15 && z >= 8 && z <= 10) upperStair(column, material, floor, x - 6, stairUp);
         else towerRoof(column, material, floor, shell || (z == 7 || z == 11) && x >= 6 && x < 15);
         if (x == 12 && z == 12) loot(column, floor + 1, stairUp, "watchtower");
-        if (x == 13 && z == 12) column.put(floor + 1, Blocks.LANTERN.defaultBlockState());
+        if ((x == 13 && z == 12) || (x == 8 && z == 14)) column.put(floor + 1, LANTERN);
+        if (x == 5 && z == 5) column.put(floor + WALL_HEIGHT + 1, LANTERN);
+        if ((x == 4 && z == 4) || (x == 13 && z == 13)) column.put(floor + TOWER_ROOF + 1, LANTERN);
+        if (z == 7) upperStairLight(column, material, floor, x - 6);
     }
 
     private static void gatehouse(Columns column, Edge edge, Palette material, int floor, int signedOffset) {
@@ -200,9 +215,14 @@ public final class CityFortifications {
         if (lateral == 14 && inset == 9) loot(column, floor + 1, edge.face(), "gatehouse");
         if (lateral == 7 && (inset == 3 || inset == 9 || inset == 14)) {
             column.put(floor + 1, material.trim());
-            column.put(floor + 2, Blocks.LANTERN.defaultBlockState());
+            column.put(floor + 2, LANTERN);
         }
-        if (lateral == 13 && inset == 3) column.put(floor + TOWER_ROOF + 1, Blocks.LANTERN.defaultBlockState());
+        if (lateral == GATE_WIDTH / 2 + 1 && (inset == 2 || inset == 7 || inset == 12)) {
+            column.put(floor + 3, LANTERN);
+        }
+        if (lateral == 15 && inset == 5) column.put(floor + WALL_HEIGHT + 1, LANTERN);
+        if (lateral == 13 && (inset == 3 || inset == 12)) column.put(floor + TOWER_ROOF + 1, LANTERN);
+        if (lateral == 8) upperStairLight(column, material, floor, inset - 5);
         if (inset == 0) gateTowerFace(column, edge.face(), material, floor, lateral);
         if (inset == 1 && (lateral >= 10 && lateral <= 12)) {
             column.fill(floor + 5, floor + 9, material.brick());
@@ -279,6 +299,13 @@ public final class CityFortifications {
         column.put(y, stairs(material, rise));
     }
 
+    private static void upperStairLight(Columns column, Palette material, int floor, int step) {
+        if (step != 1 && step != 4 && step != 7) return;
+        int support = floor + WALL_HEIGHT + step;
+        column.fill(floor + WALL_HEIGHT + 1, support, material.trim());
+        column.put(support + 1, LANTERN);
+    }
+
     private static void loot(Columns column, int y, Direction facing, String table) {
         column.loot(y, Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, facing), table);
     }
@@ -348,7 +375,7 @@ public final class CityFortifications {
         for (int side : new int[]{-1, 1}) {
             int center = along(gate);
             Direction outward = gate.outward();
-            posts.add(position(layout, outward, center + side * 8, -2, floor(layout) + 1));
+            posts.add(position(layout, outward, center + side * 4, 5, floor(layout) + 1));
             posts.add(position(layout, outward, center + side * 11, 10, floor(layout) + 1));
             posts.add(position(layout, outward, center + side * 3, 1, wallWalkY(layout)));
             posts.add(position(layout, outward, center + side * 13, 5, floor(layout) + TOWER_ROOF + 1));

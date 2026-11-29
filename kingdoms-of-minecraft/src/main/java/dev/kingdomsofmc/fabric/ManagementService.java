@@ -559,7 +559,8 @@ final class ManagementService {
                 yield Page.WAR;
             }
             case "build", "build_cancel", "field_mark", "field_clear" -> build(player, request);
-            case "gate_register", "gate_open", "gate_close", "gate_lock", "gate_siege", "gate_guard", "gate_unassign", "gate_remove" -> gate(player, view, request);
+            case "gate_register", "gate_open", "gate_close", "gate_lock", "gate_siege", "gate_guard", "gate_unassign",
+                 "gate_remove", "gate_repair" -> gate(player, view, request);
             case "golem_repair", "register_animal" -> entityAction(player, request);
             case "view_border" -> {
                 player.setAttached(VIEW_BORDER, !viewBorder(player));
@@ -768,6 +769,7 @@ final class ManagementService {
             case "gate_lock" -> session.gates.setLockdown(player, id, Boolean.parseBoolean(request.arguments().getFirst()));
             case "gate_siege" -> session.gates.beginCapture(player, id);
             case "gate_remove" -> session.gates.remove(player, id);
+            case "gate_repair" -> session.gates.repair(player, id);
             case "gate_guard" -> {
                 if (view.selectedSoldier == null) throw new IllegalStateException("Select a soldier in the army panel first.");
                 session.gates.assignGuard(player, id, villager(player, view.selectedSoldier.toString(), false));

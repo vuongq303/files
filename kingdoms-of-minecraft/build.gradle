@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'dev.kingdomsofmc'
-version = '2.4.0'
+version = '2.5.0'
 
 base {
     archivesName = 'kingdoms-of-minecraft-fabric-26.3'
@@ -127,6 +127,7 @@ tasks.register('verifyReleaseJar') {
             ['RoyalCastle', 'CityBuildings', 'CityFortifications'].each { piece ->
                 requireEntry("dev/kingdomsofmc/fabric/medieval/world/${piece}.class")
             }
+            requireEntry('dev/kingdomsofmc/fabric/territory/gate/GateKit.class')
             ['royal_treasure', 'royal_treasure_supplies', 'royal_treasure_heirloom', 'city_home',
              'city_farmer', 'city_forge', 'city_miner', 'city_barracks', 'gatehouse', 'watchtower'].each { table ->
                 def loot = readJson("data/kingdomsofmc/loot_table/chests/${table}.json")
@@ -138,12 +139,14 @@ tasks.register('verifyReleaseJar') {
                 requireEntry("data/kingdomsofmc/structure/medieval/${province}/keep_medium.nbt")
                 requireEntry("data/kingdomsofmc/structure/medieval/${province}/wall.nbt")
             }
-            ['items/command_stick.json', 'models/item/command_stick.json', 'lang/en_us.json', 'lang/vi_vn.json'].each {
+            ['items/command_stick.json', 'models/item/command_stick.json', 'items/gate_kit.json',
+             'models/item/gate_kit.json', 'textures/item/gate_kit.png', 'lang/en_us.json', 'lang/vi_vn.json'].each {
                 requireEntry("assets/kingdomsofmc/${it}")
             }
             def requiredLocales = ['en_us', 'vi_vn', 'zh_cn', 'zh_tw', 'ja_jp', 'ko_kr', 'ru_ru',
                                    'fr_fr', 'de_de', 'es_es', 'pt_br', 'th_th', 'id_id']
-            def essentialLocaleKeys = ['item.kingdomsofmc.command_stick', 'kingdomsofmc.recruitment.hint',
+            def essentialLocaleKeys = ['item.kingdomsofmc.command_stick', 'item.kingdomsofmc.gate_kit', 'kingdomsofmc.gate.management_hint',
+                                       'kingdomsofmc.action.repair_gate', 'kingdomsofmc.status.destroyed', 'kingdomsofmc.recruitment.hint',
                                        'kingdomsofmc.defense.hint', 'kingdomsofmc.access.hint']
             ['army', 'construction', 'defense', 'diplomacy', 'kingdom', 'people', 'resources', 'settings', 'territory'].each {
                 essentialLocaleKeys.add("kingdomsofmc.menu.${it}".toString())
@@ -156,6 +159,7 @@ tasks.register('verifyReleaseJar') {
                 }
             }
             requireEntry('data/kingdomsofmc/recipe/command_stick.json')
+            requireEntry('data/kingdomsofmc/recipe/gate_kit.json')
             ['copper', 'silver', 'gold', 'emerald', 'diamond', 'ruby'].each { rank ->
                 requireEntry("assets/kingdomsofmc/models/badge/${rank}.json")
                 requireEntry("assets/kingdomsofmc/textures/block/badge/${rank}.png")

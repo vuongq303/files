@@ -1,12 +1,13 @@
 {
   "schemaVersion": 1,
   "id": "kingdoms_game_test",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "name": "Kingdoms of Minecraft GameTests",
   "environment": "*",
   "entrypoints": {
     "fabric-gametest": [
       "dev.kingdomsofmc.gametest.KingdomSmoke",
+      "dev.kingdomsofmc.fabric.ZombieCycleSmoke",
       "dev.kingdomsofmc.gametest.MilitarySmoke",
       "dev.kingdomsofmc.gametest.MedievalSettlementSmoke",
       "dev.kingdomsofmc.fabric.medieval.golem.GolemSmoke",

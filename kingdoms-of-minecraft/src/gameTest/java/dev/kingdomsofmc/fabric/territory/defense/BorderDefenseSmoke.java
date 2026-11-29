@@ -73,7 +73,7 @@ public final class BorderDefenseSmoke {
         }).thenSucceed();
     }
 
-    @GameTest(structure = "kingdoms_game_test:castle_arena", maxTicks = 250)
+    @GameTest(structure = "kingdoms_game_test:castle_arena", environment = "kingdoms_game_test:overworld_night", maxTicks = 250)
     public void postedGuardDefendsAgainstRealThreatsAndRespectsLiveAccess(GameTestHelper test) {
         var fixture = new Fixture(test);
         var guest = player(test, fixture.position(10, 1, 5));

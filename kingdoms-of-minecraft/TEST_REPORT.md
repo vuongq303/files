@@ -1,5 +1,23 @@
 # Báo cáo kiểm thử
 
+## Fabric 2.5.0 cho Minecraft Java 26.3
+
+**52/52 GameTest đạt** trên Minecraft Java 26.3 với Fabric Loader 0.20.0. Bộ kiểm thử chạy riêng bên cạnh đúng JAR phát hành. Các ca kiểm tra Zombie xuất hiện ban đêm, tử vong ngay tick đầu dưới nắng trực tiếp, đồn trú chờ đến đêm, cầu thang và kho báu lâu đài, chế tạo và đặt cổng, HP dùng chung, dựng lại cổng, quyền cướp kho, cùng việc kiểm tra lại rương đôi và xe mỏ có kho khi cổng được dựng lại. [XML GameTest](docs/test-reports/2.5.0/packaged-gametest.xml)
+
+Máy khách Fabric Loader 0.20.0 và Dedicated Server Loader 0.20.1 nạp đúng JAR phát hành có SHA-256 `639e98b3df916ae32ac7c25685b6a4747af15a553e2cfa0d467c643454d407ac`. Máy chủ mở lại thế giới thử và lặp đủ ba bước kiểm tra Zombie giữa trưa, nửa đêm và trở lại giữa trưa.
+
+Máy khách chọn tiếng Việt trong Minecraft và mở bàn chế tạo ở chế độ Sinh tồn. Sổ công thức đặt bốn thỏi sắt, ba song sắt và hai ván gỗ vào đúng ô. Ô kết quả hiển thị vật phẩm **Cổng Thành**. Người chơi lấy cổng vào thanh nhanh, và máy chủ xác nhận đúng một `kingdomsofmc:gate_kit` ở ô đầu. [Công thức tiếng Việt](docs/test-reports/2.5.0/vietnamese-gate-recipe.png) · [Vật phẩm đã nhận](docs/test-reports/2.5.0/vietnamese-crafted-gate.png) · [Nhật ký Minecraft](docs/test-reports/2.5.0/release-client-server.txt)
+
+Bản dựng tích hợp `993e3367` sinh thành đầm lầy trong thế giới seed 42 mới. Máy khách Loader 0.20.0 kết nối máy chủ Dedicated Loader 0.20.1 qua localhost. Ảnh ghi lại lâu đài hai tầng nổi, đại sảnh, phòng ngai, rương tầng hầm và đèn ở cổng lúc nửa đêm. Máy chủ đã lưu thế giới. Cả hai tiến trình thoát mã 0. [Lâu đài](docs/test-reports/2.5.0/castle-exterior.png) · [Đại sảnh](docs/test-reports/2.5.0/castle-hall.png) · [Phòng ngai](docs/test-reports/2.5.0/castle-throne.png) · [Tầng hầm](docs/test-reports/2.5.0/castle-vault.png) · [Trong cổng](docs/test-reports/2.5.0/gate-interior-night.png) · [Ngoài cổng](docs/test-reports/2.5.0/gate-exterior-night.png)
+
+Cũng trên bản dựng tích hợp, máy chủ từ chối triệu hồi Zombie lúc giữa trưa. Lệnh tương tự vào nửa đêm tạo Zombie mang dấu kiểm tra. Sau khi chuyển sang giữa trưa trong điều kiện trời quang, phép truy vấn ba giây sau xác nhận Zombie đó đã biến mất. Bệ kiểm tra nằm ngoài tường và tiếp xúc trực tiếp với bầu trời. [Nhật ký Minecraft](docs/test-reports/2.5.0/architecture-candidate.txt)
+
+Phép thử riêng nạp đúng JAR bàn giao và cố định vị trí cầu thang trùng với nhịp đèn. Đạt 2/2 ca, gồm vị trí đèn cách đều, khoảng hở ở cầu thang và dân làng tự đi lên đỉnh tường. [XML kiểm thử tường và đèn](docs/test-reports/2.5.0/fortification-alignment.xml)
+
+Máy chủ nâng cấp bản sao thành 2.4.0, lưu rồi mở lại với đúng JAR bàn giao. Các điểm đối chiếu của lâu đài cũ, rương, tài nguyên và UUID vẫn khớp. Cổng cũ đọc được 500/500 HP, và hai lính gác chuyển vào trong giữ nguyên UUID sau lần mở lại. [Báo cáo nâng cấp](MIGRATION_REPORT.md) · [Biên bản kiểm tra save](docs/test-reports/2.5.0/legacy-2.4-upgrade.md)
+
+Phạm vi kiểm tra đồ họa là Minecraft Java 26.3 trên Linux, một máy khách qua localhost và một nhân vật thử. Các phép thử sinh thành dùng seed 42 và các bản sao thế giới. Windows, đăng nhập Microsoft qua Internet và máy chủ nhiều người chơi nằm ngoài phạm vi lượt này.
+
 ## Fabric 2.4.0 cho Minecraft Java 26.3
 
 **44/44 GameTest đạt** trên trình khởi chạy Fabric độc lập với Loader 0.20.0. Bộ thử nạp riêng bên cạnh JAR phát hành có SHA-256 `f848259ba5cb3ae93d4a0751d6d0de64e3c522d320aa71922f7c2c037bf49b40`. Các ca về thành mới kiểm tra ghép khoảnh theo chunk, bố trí nghề và đội hình, cổng 11 × 12 block, đường tuần tra, dân làng tự đi từ đường lên đỉnh tường, nối các tầng lâu đài và sinh rương kho báu. [XML GameTest](docs/test-reports/2.4.0/packaged-gametest.xml)

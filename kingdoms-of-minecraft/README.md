@@ -1,11 +1,11 @@
 # Kingdoms of Minecraft
 
-Kingdoms of Minecraft 2.4.0 là mod quản lý vương quốc cho Minecraft Java Edition 26.3 chạy Fabric. Cầm **Que Chỉ Huy** để quản lý lãnh thổ, dân cư, quân đội và kho trong game. Máy chủ kiểm tra quyền và lưu dữ liệu. JAR chứa cả giao diện, model dân làng và huy hiệu.
+Kingdoms of Minecraft 2.5.0 là mod quản lý vương quốc cho Minecraft Java Edition 26.3 chạy Fabric. Cầm **Que Chỉ Huy** để quản lý lãnh thổ, dân cư, quân đội và kho trong game. Máy chủ kiểm tra quyền và lưu dữ liệu. JAR chứa cả giao diện, model dân làng và huy hiệu.
 
 - Minecraft Java 26.3 · Java 25 · Fabric Loader từ 0.20.0, khuyến nghị 0.20.1 · Fabric API 0.167.0+26.3
-- Cài cùng bản trên client và Dedicated Server. [JAR 2.4.0](releases/kingdoms-of-minecraft-fabric-26.3-2.4.0.jar) · [Cài đặt, build và quản trị](INSTALL.md)
+- Cài cùng bản trên client và Dedicated Server. [JAR 2.5.0](releases/kingdoms-of-minecraft-fabric-26.3-2.5.0.jar) · [Cài đặt, build và quản trị](INSTALL.md)
 - [Nhật ký thay đổi](CHANGELOG.md) · [Báo cáo build](BUILD_REPORT.md) · [Báo cáo kiểm thử](TEST_REPORT.md) · [Hiệu năng](PERFORMANCE_REPORT.md) · [Báo cáo chuyển đổi dữ liệu](MIGRATION_REPORT.md)
-- [JAR 2.3.0 cho thế giới chưa nâng cấp](releases/kingdoms-of-minecraft-fabric-26.3-2.3.0.jar)
+- [JAR 2.4.0 cho thế giới chưa nâng cấp](releases/kingdoms-of-minecraft-fabric-26.3-2.4.0.jar)
 
 ## Que Chỉ Huy
 
@@ -35,7 +35,8 @@ Bảng điều khiển chia thành chín nhóm vương quốc, lãnh thổ, dân
 
 - Để đăng ký tường, mở **Phòng thủ → Thêm tường**, rồi chọn hai đầu một đoạn tường thẳng bằng Que Chỉ Huy. Xác nhận tên đoạn. Các đoạn tường vật lý của thành tự sinh được nhận diện khi chunk liên quan được tải.
 - Chọn một lính trong nhóm **Quân đội**, mở **Phòng thủ** và giao chốt. Nhấp phải lên nền để chỉ định vị trí đứng. Với tuần tra bên ngoài, chọn hai điểm. Chỉnh khoảng cách nhận diện trong nhóm này hoặc qua cấu hình server. Mặc định lính phát hiện trong 10 block tính từ tường và có giới hạn truy đuổi 32 block từ chốt.
-- Để đăng ký cổng, vào **Cổng** và chọn hai đầu hàng 3–11 khối cổng hàng rào cùng hướng. Mở hoặc đóng dãy cổng bằng nút quản lý. Khi bị chiếm, dãy cổng mở vật lý trong thời hạn cấu hình.
+- Chế tạo **Cổng Thành** bằng bốn thỏi sắt, ba song sắt và hai ván gỗ. Đặt vật phẩm lên mặt khối đặc ở tâm một nền rộng bảy block trong lãnh thổ để dựng cổng 7 × 5 block. Trang **Cổng** của Que Chỉ Huy cho mở, đóng, xem thanh HP chung và sửa bằng thỏi sắt. Khi cổng hết HP, dùng một Cổng Thành khác để dựng lại tại vị trí cũ. Bạn cũng có thể đăng ký hàng 3–11 cổng hàng rào cùng hướng bằng cách chọn hai đầu hàng.
+- Khi giao chiến, đội tấn công phải phá cổng để gây hại cho dân cư và tài sản trong vùng cổng bảo vệ. Cơ chế chiếm cổng vẫn có thể mở lối đi tạm thời. Dựng lại cổng khôi phục lớp bảo vệ cho vùng đó.
 - Trong **Quyền ra vào**, chọn người chơi, NPC hoặc quân đoàn đủ điều kiện rồi chọn phạm vi và thời hạn. Cấp Vàng đề xuất, Lục bảo được ủy quyền có thể cấp theo thời hạn, Kim cương được ủy quyền và Ruby có thể cấp lâu dài. Thu hồi tại cùng trang. Lính canh dùng quyền để nhận diện khách và vẫn phản ứng nếu khách tấn công cư dân.
 - **Cấp bậc và huy hiệu** quản lý cấp bậc, bổ nhiệm và quyền được giao. Sáu cấp Copper, Silver, Gold, Emerald, Diamond và Ruby vẫn hiện trước ngực người và NPC trên mô hình hỗ trợ.
 
@@ -59,9 +60,9 @@ Xem vị trí tương ứng cho từng nghề trong hướng dẫn cài đặt. 
 
 - **Resources** cho nộp vật phẩm vào kho vương quốc. Lúa mì, thân gỗ sồi, đá cuội, thỏi sắt, thỏi vàng và ngọc lục bảo lần lượt bổ sung lương thực, gỗ, đá, sắt, vàng và ngân khố.
 - **Buildings** có nhà nhỏ và tháp canh. Chọn nền phẳng 5 × 5 trong lãnh thổ và đứng ở góc tây bắc, ở cao độ block xây đầu tiên. Nhà cần 56 gỗ và 15 đá, tháp cần 39 gỗ và 16 đá. Thợ xây cần nền hợp lệ, không gian trống và chunk đang tải. Công việc thu hoạch có thể dùng **Mark farm here** cho ruộng lúa mì đã trồng.
-- Khi bật sinh làng trung cổ, thành theo biome xuất hiện trong chunk mới với bề rộng mặc định 256 block. Thành mới có lâu đài bốn tầng và kho báu tầng hầm, nhà dân nhỏ, khu nghề, đường tuần tra trên tường và cổng chính lớn. Đội hình hoàn chỉnh mặc định gồm 80 lính và 8 Iron Golem. Các khu định cư đã lưu giữ nguyên quy mô. Xác sống vẫn có trang bị Diamond hoặc Netherite, và lâu đài xác sống có quân đồn trú. Các tùy chỉnh về độ bền, Mending và trang bị nằm trong cấu hình máy chủ.
+- Khi bật sinh làng trung cổ, thành theo biome xuất hiện trong chunk mới với bề rộng mặc định 256 block. Thành mới có lâu đài hai tầng nổi và kho báu tầng hầm, nhà dân nhỏ, khu nghề, đường tuần tra trên tường và cổng chính lớn. Đội hình hoàn chỉnh mặc định gồm 80 lính và 8 Iron Golem. Các khu định cư đã lưu giữ nguyên quy mô. Zombie xuất hiện vào ban đêm và chết khi đứng dưới nắng trực tiếp. Xác sống vẫn có trang bị Diamond hoặc Netherite, và lâu đài xác sống có quân đồn trú. Các tùy chỉnh về độ bền, Mending và trang bị nằm trong cấu hình máy chủ.
 - Người quản trị có thể khảo sát, đặt khu định cư và nâng cấp làng cũ với bộ lệnh riêng. [Danh sách lệnh quản trị](INSTALL.md#quản-trị-khu-định-cư)
 
 ## English overview
 
-Kingdoms of Minecraft 2.4.0 runs on Fabric for Minecraft Java 26.3. Use the Command Stick to manage server-authorized territories, residents, troops, gates, visitor permits, and badges. Install the same mod JAR and Fabric API on both client and server. [Installation and administration](INSTALL.md) · [Test coverage](TEST_REPORT.md)
+Kingdoms of Minecraft 2.5.0 runs on Fabric for Minecraft Java 26.3. Use the Command Stick to manage server-authorized territories, residents, troops, gates, visitor permits, and badges. Install the same mod JAR and Fabric API on both client and server. [Installation and administration](INSTALL.md) · [Test coverage](TEST_REPORT.md)

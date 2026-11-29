@@ -43,7 +43,7 @@ public final class TerritorySmoke {
         test.succeed();
     }
 
-    @GameTest
+    @GameTest(environment = "kingdoms_game_test:overworld_night")
     public void nativeNpcVisitorSecurity(GameTestHelper test) {
         var level = test.getLevel();
         var kingdoms = new Kingdoms();

@@ -2,9 +2,11 @@ package dev.kingdomsofmc.fabric.territory.gate;
 
 import com.mojang.authlib.GameProfile;
 import dev.kingdomsofmc.core.Kingdoms;
+import dev.kingdomsofmc.fabric.KingdomsMod;
 import dev.kingdomsofmc.fabric.medieval.settlement.SettlementService;
 import dev.kingdomsofmc.fabric.military.VillageDefense;
 import dev.kingdomsofmc.fabric.territory.Permission;
+import dev.kingdomsofmc.fabric.territory.RealmStyle;
 import dev.kingdomsofmc.fabric.territory.Territory;
 import dev.kingdomsofmc.fabric.territory.TerritoryBounds;
 import dev.kingdomsofmc.fabric.territory.TerritoryService;
@@ -13,12 +15,20 @@ import dev.kingdomsofmc.simulation.NpcRoster;
 import io.netty.channel.embedded.EmbeddedChannel;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.MoverType;
@@ -26,12 +36,79 @@ import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.List;
 import java.util.UUID;
 
 public final class GateSmoke {
+    @GameTest(structure = "kingdoms_game_test:castle_arena")
+    public void gateKitCraftsPlacesAndMovesAllParts(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        var service = GateService.active(level);
+        var territories = KingdomsMod.territories(level.getServer());
+        BlockPos support = helper.absolutePos(new BlockPos(7, 0, 7));
+        var member = player(helper, support.north(3).above());
+        String name = "Kit" + member.getUUID().toString().substring(0, 6);
+        var bounds = TerritoryBounds.between(level.dimension().identifier(), support.offset(-5, 0, -4),
+                support.offset(5, 0, 4), false);
+        var territory = territories.found(level, member.getUUID(), name, "Gate Kit", bounds, RealmStyle.DEFAULT);
+        helper.runBeforeTestEnd(() -> {
+            for (var gate : service.gates(member)) {
+                if (gate.territoryId().equals(territory.id())) service.remove(member, gate.id());
+            }
+            territories.removeRealm(member.getUUID());
+            removePlayers(level, member);
+        });
+        for (int x = -3; x <= 3; x++) {
+            level.setBlockAndUpdate(support.east(x), Blocks.STONE.defaultBlockState());
+        }
+        member.snapTo(Vec3.atBottomCenterOf(support.north(3).above()), 0, 0);
+        var recipe = (CraftingRecipe) level.getServer().getRecipeManager()
+                .byKey(ResourceKey.create(Registries.RECIPE, GateKit.ID)).orElseThrow().value();
+        var ingot = new ItemStack(Items.IRON_INGOT);
+        var bars = new ItemStack(Items.IRON_BARS);
+        var plank = new ItemStack(Items.SPRUCE_PLANKS);
+        var materials = CraftingInput.of(3, 3, List.of(ingot, bars, ingot, plank, bars, plank, ingot, bars, ingot));
+        helper.assertTrue(recipe.matches(materials, level), "Recipe accepts tagged spruce planks and specified iron ingredients");
+        var kit = recipe.assemble(materials);
+        helper.assertTrue(kit.is(GateKit.ITEM), "Recipe assembles the registered kit");
+        member.setItemInHand(InteractionHand.MAIN_HAND, kit);
+        var hit = new BlockHitResult(Vec3.atBottomCenterOf(support.above()), Direction.UP, support, false);
+        helper.assertTrue(member.gameMode.useItemOn(member, level, kit, InteractionHand.MAIN_HAND, hit).consumesAction()
+                && kit.isEmpty(), "Right-click places the gate and consumes the crafted kit in Survival");
+
+        var gate = service.gates(member).stream().filter(candidate -> candidate.territoryId().equals(territory.id()))
+                .findFirst().orElseThrow();
+        helper.assertTrue(gate.multiblock() && gate.health() == 500 && gate.shape().width() == 7 && gate.shape().height() == 5,
+                "One record covers the 7 by 5 physical panel and its 500 common HP");
+        for (int x = -3; x <= 3; x++) for (int y = 1; y <= 5; y++) {
+            var at = support.offset(x, y, 0);
+            helper.assertTrue(service.isPanel(level, at) && !level.getBlockState(at).isAir(),
+                    "All 35 sections are placed and protected");
+        }
+        var upper = support.above(5);
+        helper.assertFalse(level.destroyBlock(upper, true), "A normal destruction call cannot remove one upper segment");
+        helper.assertFalse(level.setBlockAndUpdate(support.west(3), Blocks.AIR.defaultBlockState()),
+                "Direct writes cannot undermine the registered foundation");
+
+        service.open(member, gate.id());
+        for (int x = -3; x <= 3; x++) for (int y = 1; y <= 5; y++) {
+            helper.assertTrue(level.getBlockState(support.offset(x, y, 0)).isAir(), "Opening clears the entire passage");
+        }
+        helper.assertFalse(level.setBlockAndUpdate(support.above(2), Blocks.STONE.defaultBlockState()),
+                "The open panel reserves its full volume from obstruction");
+        member.snapTo(Vec3.atBottomCenterOf(support.above()));
+        service.close(member, gate.id());
+        helper.assertTrue(level.getBlockState(support.above()).isAir(), "Closing waits while a player occupies the opening");
+        member.snapTo(Vec3.atBottomCenterOf(support.north(3).above()));
+        service.close(member, gate.id());
+        helper.assertTrue(!level.getBlockState(upper).isAir() && !level.getBlockState(support.above()).isAir(),
+                "Closing restores the upper and lower sections together");
+        helper.succeed();
+    }
+
     @GameTest(structure = "kingdoms_game_test:castle_arena")
     public void realGateStaffingAndVisitorAccess(GameTestHelper helper) {
         var f = new Fixture(helper);

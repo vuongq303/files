@@ -1,0 +1,39 @@
+Official Minecraft Java 26.3 exact 2.5.0 native client and dedicated server
+Whitelisted disposable localhost fixture; synthetic user only. Both applications saved or shut down normally, with exit status 0.
+server JAR SHA-256 639e98b3df916ae32ac7c25685b6a4747af15a553e2cfa0d467c643454d407ac
+client JAR SHA-256 639e98b3df916ae32ac7c25685b6a4747af15a553e2cfa0d467c643454d407ac
+level-name=night-and-city-qa
+level-seed=42
+server-ip=127.0.0.1
+server-port=25725
+white-list=true
+lang:vi_vn
+[14:27:23] [main/INFO]: Loading Minecraft 26.3 with Fabric Loader 0.20.0
+[14:28:08] [Render thread/INFO]: Using graphics backend OpenGL, using drivers: 4.5 (Core Profile) Mesa 25.0.7-2+deb13u1
+[14:28:24] [Render thread/INFO]: Connecting to 127.0.0.1, 25725
+[14:30:39] [Render thread/INFO]: Stopping!
+[14:27:23] [main/INFO]: Loading Minecraft 26.3 with Fabric Loader 0.20.1
+[14:27:58] [Server thread/INFO]: Starting Minecraft server on 127.0.0.1:25725
+[14:27:59] [Server thread/INFO]: Preparing level "night-and-city-qa"
+[14:28:00] [Server thread/INFO]: Done (1.494s)! For help, type "help"
+[14:28:31] [Server thread/INFO]: KingdomsQA[/127.0.0.1:59144] logged in with entity id 26 at (-399.5, 83.0, 153.5)
+[14:28:31] [Server thread/INFO]: System chat: KingdomsQA joined the game
+[14:28:39] [Server thread/INFO]: System chat: Set minecraft:overworld to time marker minecraft:noon
+[14:28:39] [Server thread/INFO]: System chat: Unable to summon entity
+[14:28:41] [Server thread/INFO]: [Not Secure] [Server] QA_SOLAR_DAY_SUMMON_BLOCKED
+[14:28:41] [Server thread/INFO]: System chat: Set minecraft:overworld to time marker minecraft:midnight
+[14:28:41] [Server thread/INFO]: System chat: Summoned new Zombie
+[14:28:43] [Server thread/INFO]: [Not Secure] [Server] QA_SOLAR_NIGHT_SUMMONED
+[14:28:43] [Server thread/INFO]: System chat: Set minecraft:overworld to time marker minecraft:noon
+[14:28:46] [Server thread/INFO]: [Not Secure] [Server] QA_SOLAR_EXISTING_ZOMBIE_DIED
+[14:28:46] [Server thread/INFO]: System chat: Clock minecraft:overworld is already at time marker minecraft:noon
+[14:28:46] [Server thread/INFO]: System chat: Set KingdomsQA's game mode to Survival Mode
+[14:28:46] [Server thread/INFO]: System chat: Unlocked 1 recipe(s) for KingdomsQA
+[14:29:53] [Server thread/INFO]: [Not Secure] [Server] QA_GATE_KIT_CRAFTED_IN_VI_CLIENT
+[14:29:55] [Server thread/INFO]: System chat: Saved the game
+[14:30:11] [Server thread/INFO]: System chat: KingdomsQA has the following entity data: [{count: 1, Slot: 0b, id: "kingdomsofmc:gate_kit"}, {count: 2, Slot: 3b, id: "minecraft:rotten_flesh"}]
+[14:30:24] [Server thread/INFO]: Stopping server
+
+The operator staged only materials, the crafting table and recipe discovery. The player used the native recipe book and took the crafted result in Survival. The server inspected the resulting hotbar slot.
+
+The solar check used an open platform and an entity tag outside the city. The native GameTest measures precise kill timing.

@@ -52,7 +52,7 @@ public final class GolemSmoke {
         test.succeed();
     }
 
-    @GameTest(structure = "kingdoms_game_test:castle_arena", maxTicks = 150)
+    @GameTest(structure = "kingdoms_game_test:castle_arena", environment = "kingdoms_game_test:overworld_night", maxTicks = 150)
     public void earthquakeAndAllies(GameTestHelper test) {
         arena(test);
         var golem = spawn(test, EntityTypes.IRON_GOLEM, 6, 6, false);
@@ -89,7 +89,7 @@ public final class GolemSmoke {
         }).thenSucceed();
     }
 
-    @GameTest(structure = "kingdoms_game_test:castle_arena", maxTicks = 150)
+    @GameTest(structure = "kingdoms_game_test:castle_arena", environment = "kingdoms_game_test:overworld_night", maxTicks = 150)
     public void guardianActuallyReducesDamage(GameTestHelper test) {
         arena(test);
         IronGolem golem = spawn(test, EntityTypes.IRON_GOLEM, 6, 6, false);
@@ -113,7 +113,7 @@ public final class GolemSmoke {
         }).thenSucceed();
     }
 
-    @GameTest(structure = "kingdoms_game_test:castle_arena", maxTicks = 150)
+    @GameTest(structure = "kingdoms_game_test:castle_arena", environment = "kingdoms_game_test:overworld_night", maxTicks = 150)
     public void ironChargeCrossesGround(GameTestHelper test) {
         arena(test);
         var golem = spawn(test, EntityTypes.IRON_GOLEM, 3, 8, false);

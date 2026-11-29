@@ -1,5 +1,13 @@
 # Báo cáo nâng cấp dữ liệu
 
+## Từ 2.4.0 lên 2.5.0
+
+Thiết kế lâu đài hai tầng nổi và một tầng hầm áp dụng cho những thành bắt đầu sinh từ 2.5.0. Các cấu trúc đã lưu từ 2.4.0 tiếp tục dùng bản thiết kế cũ ngay cả khi một phần của chúng còn nằm trong chunk chưa sinh. Rương và nội dung đã lưu vẫn dùng dữ liệu container của Minecraft.
+
+Cổng đã đăng ký trước đây đọc được và nhận 500 HP mặc định. Các đoạn cổng tiếp tục dùng dữ liệu vị trí, quyền và lính gác đã lưu. Khi tải các vị trí canh cũ phía ngoài, mod chuyển đúng các lính gác đó vào phía trong khi điểm mới khả dụng, giữ UUID và nhiệm vụ. Sao lưu toàn bộ thế giới trước khi thay JAR trên client và server.
+
+Đã mở và khởi động lại bản sao thành Đồng bằng 2.4.0 bằng đúng JAR bàn giao. Hai lượt giữ nguyên 133 UUID thực thể đã lưu, tệp người chơi, tài nguyên, chủ quyền, tám rương kho báu và các điểm đối chiếu của lâu đài cũ. Cổng cũ đọc được 500/500 HP và cả hai lính gác chuyển vào trong vẫn có UUID và chốt đã lưu sau lần mở lại. [Biên bản nâng cấp trên Fabric Dedicated Server](docs/test-reports/2.5.0/legacy-2.4-upgrade.md)
+
 ## Từ 2.3.0 lên 2.4.0
 
 Sao lưu thư mục save và cấu hình trước khi thay JAR. Kiểu thành mới dùng dữ liệu phiên bản 2 khi tạo công trình trong chunk mới. Phần công trình 2.3.0 đã lưu tiếp tục đọc kích thước, vị trí, vật liệu và sơ đồ cũ. Tệp JSON từ 2.3.0 vẫn đọc được. Các chiều rộng mặc định cũ được chuyển thành mặc định 256 block cho thành mới. Chiều rộng thành mới có thể đặt là 224, 256 hoặc 288 block.

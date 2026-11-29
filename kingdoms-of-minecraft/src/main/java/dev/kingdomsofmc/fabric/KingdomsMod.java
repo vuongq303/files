@@ -6,6 +6,7 @@ import dev.kingdomsofmc.fabric.badge.BadgePresentation;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads;
 import dev.kingdomsofmc.fabric.territory.TerritoryService;
 import dev.kingdomsofmc.fabric.territory.gate.GateService;
+import dev.kingdomsofmc.fabric.territory.gate.GateKit;
 import dev.kingdomsofmc.fabric.territory.defense.BorderDefense;
 import dev.kingdomsofmc.fabric.recruitment.RecruitmentService;
 import dev.kingdomsofmc.fabric.territory.protection.TerritoryProtection;
@@ -54,11 +55,20 @@ public final class KingdomsMod implements ModInitializer {
         BadgePresentation.initialize();
         Wanderers.register();
         GateService.install(server -> active(server) == null ? null : active(server).gates);
+        GateKit.register();
         BorderDefense.install(server -> active(server) == null ? null : active(server).defense);
         TerritoryProtection.register(KingdomsMod::territories, (level, attacker, victim) -> {
             var running = active(level.getServer());
             if (running != null) running.defense.onAttackAttempt(level, attacker, victim);
-        }, () -> Settings.current().protection());
+        }, () -> Settings.current().protection(), (level, territory, attacker) -> {
+            GateService gates = GateService.active(level);
+            if (gates == null) return TerritoryProtection.SiegeWard.NONE;
+            return switch (gates.ward(level, territory)) {
+                case NONE -> TerritoryProtection.SiegeWard.NONE;
+                case SEALED -> TerritoryProtection.SiegeWard.SEALED;
+                case BREACHED -> TerritoryProtection.SiegeWard.BREACHED;
+            };
+        });
         Castles.registerWorldgen(() -> Settings.current().castles());
         MedievalVillageWorld.register();
         VillageDefense.register(this::trainedRole);

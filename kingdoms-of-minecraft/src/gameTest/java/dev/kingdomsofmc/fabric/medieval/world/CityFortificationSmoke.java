@@ -78,13 +78,21 @@ public final class CityFortificationSmoke {
                 && test.getLevel().getBlockState(towerFront.above(8)).getBlock() instanceof WallBannerBlock,
                 "Tower window and banner sit within a recessed outer face");
         test.assertValueEqual(new HashSet<>(CityFortifications.wallPosts(layout)).size(), 20, "Twenty distinct firing posts");
-        test.assertValueEqual(new HashSet<>(CityFortifications.gatePosts(layout)).size(), 8, "Eight distinct gatehouse posts");
-        test.assertValueEqual(CityFortifications.gatePosts(layout).stream().filter(post -> post.getZ() > layout.maxZ()).count(),
-                2L, "The entry guards watch from the approach apron");
-        for (var post : CityFortifications.gatePosts(layout)) {
-            if (post.getZ() > layout.maxZ()) continue;
+        var posts = CityFortifications.gatePosts(layout);
+        test.assertValueEqual(new HashSet<>(posts).size(), 8, "Eight distinct gatehouse posts");
+        test.assertTrue(posts.stream().allMatch(post -> layout.contains(post.getX(), post.getZ(), 0)
+                && post.getZ() < layout.maxZ()), "Every gate post is behind the wall plane");
+        test.assertTrue(posts.contains(target.offset(4, 0, -5)) && posts.contains(target.offset(-4, 0, -5)),
+                "Two ground sentries face the gate from inside the passage");
+        for (var post : posts) {
             paint(test, columns, layout, material, post);
             walkable(test, post, "The claimed gate guard station is physically walkable");
+        }
+        for (var lamp : List.of(target.offset(-6, 2, -2), target.offset(6, 2, -7), target.offset(6, 2, -12),
+                target.offset(15, 13, -5), target.offset(8, 17, -9), target.offset(13, 23, -3))) {
+            paint(test, columns, layout, material, lamp);
+            test.assertTrue(test.getLevel().getBlockState(lamp).is(Blocks.LANTERN),
+                    "Gate passage, deck, stair rails and tower roof have native light fixtures at " + lamp);
         }
         var chest = target.offset(14, 0, -9);
         paint(test, columns, layout, material, chest);
@@ -115,6 +123,23 @@ public final class CityFortificationSmoke {
         walkable(test, midpoint, "The staircase has a full-height middle landing");
         walkable(test, landing, "The staircase has a full-height top landing");
         walkable(test, deck, "Wallwalk is accessible from the top landing");
+        // The top landing opens the parapet at its own column and the next two columns.
+        int firstLamp = landing.getX() + 3;
+        firstLamp += Math.floorMod(-firstLamp, 8);
+        for (int x : new int[]{firstLamp, firstLamp + 8}) {
+            var wallLamp = new BlockPos(x, landing.getY() + 1, layout.minZ() + 5);
+            var roadLamp = new BlockPos(x, from.getY(), layout.minZ() + 10);
+            paint(test, columns, layout, material, wallLamp);
+            paint(test, columns, layout, material, roadLamp);
+            var parapet = test.getLevel().getBlockState(wallLamp);
+            var road = test.getLevel().getBlockState(roadLamp);
+            test.assertTrue(parapet.is(Blocks.LANTERN) && road.is(Blocks.TORCH),
+                    "Expected lights eight blocks apart beyond the top landing. Parapet at " + wallLamp + " has "
+                            + parapet + " and road at " + roadLamp + " has " + road);
+        }
+        var stairLamp = landing.offset(1, 1, 3);
+        test.assertTrue(test.getLevel().getBlockState(stairLamp).is(Blocks.LANTERN),
+                "The physical ground-to-deck stair has raised stone-rail lanterns");
 
         var villager = EntityTypes.VILLAGER.create(test.getLevel(), EntitySpawnReason.COMMAND);
         if (villager == null) throw test.assertionException("Could not create the pathfinding villager");

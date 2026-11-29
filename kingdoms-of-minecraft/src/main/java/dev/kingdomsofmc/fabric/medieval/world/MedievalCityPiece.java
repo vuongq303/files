@@ -87,6 +87,7 @@ final class MedievalCityPiece extends StructurePiece {
     private final int gradeRows;
     private final Palette palette;
     private final int treasureChests;
+    private final boolean twoStoryCastle;
 
     MedievalCityPiece(GenerationContext context, MedievalCityPlacement.Section section, CityLayout layout,
                        String province, KingdomOptions options) {
@@ -97,6 +98,7 @@ final class MedievalCityPiece extends StructurePiece {
         materialProvince = options.biomeSpecificArchitecture() ? province : "plains";
         palette = Palette.forProvince(materialProvince);
         treasureChests = options.royalTreasureChests();
+        twoStoryCastle = true;
         features = (options.generateCastles() ? CASTLES : 0) | (options.generateCityWalls() ? WALLS : 0)
                 | (options.generateResidentialArea() ? HOMES : 0) | (options.generateProfessionBuildings() ? PROFESSIONS : 0)
                 | (options.generateBlacksmith() ? FORGE : 0) | (options.generateMilitaryDistrict() ? MILITARY : 0);
@@ -120,6 +122,7 @@ final class MedievalCityPiece extends StructurePiece {
         palette = Palette.forProvince(materialProvince);
         features = tag.getIntOr("Features", 0);
         treasureChests = tag.getIntOr("TreasureChests", KingdomOptions.DEFAULT_TREASURE_CHESTS);
+        twoStoryCastle = tag.getIntOr("CastleVersion", 1) >= 2;
         layout = new CityLayout(new BlockPos(tag.getIntOr("X", 0), tag.getIntOr("Y", 64), tag.getIntOr("Z", 0)),
                 tag.getIntOr("Width", scale.defaults().width()), scale, tag.getIntOr("LayoutVersion", 1) >= 2);
         gradeColumns = samples(getBoundingBox().getXSpan());
@@ -161,6 +164,7 @@ final class MedievalCityPiece extends StructurePiece {
         if (layout.modern()) {
             tag.putInt("LayoutVersion", 2);
             tag.putInt("TreasureChests", treasureChests);
+            tag.putInt("CastleVersion", twoStoryCastle ? 2 : 1);
         }
         tag.putIntArray("Grades", grades);
     }
@@ -201,7 +205,7 @@ final class MedievalCityPiece extends StructurePiece {
             return;
         }
         if (enabled(WALLS) && CityFortifications.place(c, layout, palette)) return;
-        if (enabled(CASTLES) && RoyalCastle.place(c, layout, palette, treasureChests)) return;
+        if (enabled(CASTLES) && RoyalCastle.place(c, layout, palette, treasureChests, twoStoryCastle)) return;
         CityLayout.Plot plot = layout.plot(c.x, c.z);
         int dx = c.x - plot.x();
         int dz = c.z - plot.z();

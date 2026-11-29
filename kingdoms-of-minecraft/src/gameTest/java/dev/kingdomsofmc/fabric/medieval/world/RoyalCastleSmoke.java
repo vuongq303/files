@@ -11,6 +11,8 @@ import net.minecraft.world.RandomizableContainer;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceSerializationContext;
 import net.minecraft.world.phys.Vec3;
 
@@ -18,8 +20,10 @@ import java.util.HashSet;
 import java.util.List;
 
 public final class RoyalCastleSmoke {
-    @GameTest(structure = "kingdoms_game_test:royal_castle_arena", maxTicks = 120)
-    public void royalRoomsStairsAndTreasure(GameTestHelper test) {
+    private record CastleFixture(CityLayout layout, MedievalCityPiece.Columns column,
+                                 MedievalCityPiece.Palette palette) {}
+
+    private static CastleFixture build(GameTestHelper test, boolean twoStories) {
         ServerLevel level = test.getLevel();
         BlockPos center = test.absolutePos(new BlockPos(27, 10, 55));
         var scale = KingdomOptions.Scale.SMALL;
@@ -45,27 +49,44 @@ public final class RoyalCastleSmoke {
             for (int z = -52; z <= 6; z++) {
                 column.x = center.getX() + x;
                 column.z = center.getZ() + z;
-                RoyalCastle.place(column, layout, palette, 8);
+                RoyalCastle.place(column, layout, palette, 8, twoStories);
             }
         }
+        return new CastleFixture(layout, column, palette);
+    }
 
+    @GameTest(structure = "kingdoms_game_test:royal_castle_arena", maxTicks = 120)
+    public void royalRoomsStairsAndTreasure(GameTestHelper test) {
+        var fixture = build(test, true);
+        var level = test.getLevel();
+        var layout = fixture.layout();
+        var center = layout.center();
         test.assertTrue(level.getBlockState(center.offset(18, 7, -31)).is(Blocks.SANDSTONE)
                         || level.getBlockState(center.offset(18, 7, -31)).is(Blocks.CUT_SANDSTONE),
                 "The selected biome changes the actual royal exterior materials");
-        assertWalkable(test, center.offset(0, 0, -10));
+        for (int z = 6; z >= -43; z--) assertWalkable(test, center.offset(0, 0, z));
+        for (int z = -8; z >= -29; z--) assertWalkable(test, center.offset(0, 9, z));
+        for (int z = -12; z >= -43; z--) assertWalkable(test, center.offset(0, -8, z));
         assertWalkable(test, layout.throne());
         var posts = RoyalCastle.royalPosts(layout);
         test.assertTrue(new HashSet<>(posts).size() == 12, "The palace has twelve distinct royal posts");
         for (var post : posts) assertWalkable(test, post);
-        test.assertTrue(level.getBlockState(center.offset(-8, 17, -44)).is(Blocks.BED.orange()),
-                "The residence contains actual two-part beds");
-        test.assertTrue(level.getBlockState(center.offset(0, 25, -33)).is(Blocks.CARTOGRAPHY_TABLE),
-                "The military room is furnished");
-        assertWalkable(test, center.offset(0, 17, -8));
-        test.assertTrue(level.getBlockState(center.offset(22, 32, -12)).is(Blocks.LADDER),
-                "The tower stairwell remains open through the deck");
-        test.assertTrue(level.getBlockState(center.offset(22, 33, -12)).is(Blocks.LADDER),
-                "The ladder reaches the walkable deck");
+        var head = level.getBlockState(center.offset(-11, 9, -44));
+        var foot = level.getBlockState(center.offset(-11, 9, -43));
+        test.assertTrue(head.is(Blocks.BED.orange()) && head.getValue(BedBlock.PART) == BedPart.HEAD
+                        && foot.is(Blocks.BED.orange()) && foot.getValue(BedBlock.PART) == BedPart.FOOT,
+                "An accessible room on the throne floor contains the two-part royal bed");
+        test.assertTrue(level.getBlockState(center.offset(-8, 0, -23)).is(Blocks.LECTERN)
+                        && level.getBlockState(center.offset(8, 0, -29)).is(Blocks.SMITHING_TABLE)
+                        && level.getBlockState(center.offset(8, 9, -23)).is(Blocks.CARTOGRAPHY_TABLE),
+                "The reception, guard supply and upper council areas contain their actual furnishings");
+        test.assertTrue(level.getBlockState(center.offset(2, -1, -20)).is(Blocks.OCHRE_FROGLIGHT)
+                        && level.getBlockState(center.offset(2, 8, -20)).is(Blocks.OCHRE_FROGLIGHT),
+                "The main flat paths have inset lighting on both floors");
+        test.assertTrue(level.getBlockState(center.offset(15, 11, -35)).isAir()
+                        && level.getBlockState(center.offset(22, 18, -12)).is(Blocks.CUT_SANDSTONE)
+                        && level.getBlockState(center.offset(0, 24, -30)).isAir(),
+                "The two-story version removes the upper stairway, closes the tower roof and lowers the ridge");
 
         var lootKinds = new HashSet<String>();
         int count = 0;
@@ -84,18 +105,38 @@ public final class RoyalCastleSmoke {
         if (chest == null) throw test.assertionException("The first heirloom chest is missing");
         chest.unpackLootTable(null);
         test.assertTrue(!chest.isEmpty(), "An heirloom loot table generates items");
-        column.x = chestPosition.getX();
-        column.z = chestPosition.getZ();
-        RoyalCastle.place(column, layout, palette, 8);
+        fixture.column().x = chestPosition.getX();
+        fixture.column().z = chestPosition.getZ();
+        RoyalCastle.place(fixture.column(), layout, fixture.palette(), 8, true);
         test.assertTrue(level.getBlockEntity(chestPosition) == chest && chest.getLootTable() == null,
                 "Reprocessing the column preserves an already opened chest");
         test.assertTrue(level.getBlockState(center.offset(6, -2, -42)).is(Blocks.LANTERN),
                 "The vault has permanent lighting");
 
-        assertStairPath(test, center.offset(15, -8, -37), center.offset(15, 0, -28));
-        assertStairPath(test, center.offset(12, 0, -27), center.offset(12, 9, -37));
-        assertStairPath(test, center.offset(15, 9, -37), center.offset(15, 17, -28));
-        assertStairPath(test, center.offset(12, 17, -27), center.offset(12, 25, -36));
+        assertRoute(test, center.offset(0, 0, -13), center.offset(-10, 0, -15),
+                center.offset(-10, 9, -25), layout.throne());
+        assertRoute(test, layout.throne(), center.offset(-10, 9, -25),
+                center.offset(-10, 0, -15), center.offset(0, 0, -13));
+        assertRoute(test, center.offset(0, 0, -23), center.offset(12, 0, -23),
+                center.offset(12, -8, -32), center.offset(0, -8, -32));
+        assertPath(test, center.offset(12, -8, -32), center.offset(12, 0, -23));
+        assertRoute(test, layout.throne(), center.offset(-9, 9, -35), center.offset(-12, 9, -43));
+        test.succeed();
+    }
+
+    @GameTest(structure = "kingdoms_game_test:royal_castle_arena", maxTicks = 120)
+    public void originalPalaceRemainsAvailableForSavedPieces(GameTestHelper test) {
+        var center = build(test, false).layout().center();
+        var level = test.getLevel();
+        test.assertTrue(level.getBlockState(center.offset(-8, 17, -44)).is(Blocks.BED.orange())
+                        && level.getBlockState(center.offset(0, 25, -33)).is(Blocks.CARTOGRAPHY_TABLE),
+                "The original modern palace still places both original upper levels");
+        assertWalkable(test, center.offset(0, 17, -8));
+        test.assertTrue(level.getBlockState(center.offset(22, 32, -12)).is(Blocks.LADDER)
+                        && level.getBlockState(center.offset(22, 33, -12)).is(Blocks.LADDER),
+                "The original tower decks keep their ladder access");
+        assertPath(test, center.offset(15, 9, -37), center.offset(15, 17, -28));
+        assertPath(test, center.offset(12, 17, -27), center.offset(12, 25, -36));
         test.succeed();
     }
 
@@ -107,7 +148,12 @@ public final class RoyalCastleSmoke {
                 "A royal destination has solid ground and two clear blocks at " + feet);
     }
 
-    private static void assertStairPath(GameTestHelper test, BlockPos from, BlockPos to) {
+    private static void assertRoute(GameTestHelper test, BlockPos... waypoints) {
+        // A natural villager plans at most sixteen blocks ahead at a time.
+        for (int i = 1; i < waypoints.length; i++) assertPath(test, waypoints[i - 1], waypoints[i]);
+    }
+
+    private static void assertPath(GameTestHelper test, BlockPos from, BlockPos to) {
         var level = test.getLevel();
         var villager = EntityTypes.VILLAGER.create(level, EntitySpawnReason.COMMAND);
         if (villager == null) throw test.assertionException("Could not create a pathfinding villager");

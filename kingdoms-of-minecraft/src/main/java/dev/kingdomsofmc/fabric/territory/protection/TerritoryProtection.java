@@ -34,6 +34,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 
 import java.util.LinkedHashMap;
+import java.util.UUID;
 import java.util.WeakHashMap;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -48,15 +49,24 @@ public final class TerritoryProtection {
         void attempted(ServerLevel level, Entity attacker, LivingEntity victim);
     }
 
+    public enum SiegeWard { NONE, SEALED, BREACHED }
+
+    @FunctionalInterface
+    public interface BreachResolver {
+        SiegeWard ward(ServerLevel level, Territory territory, Entity attacker);
+    }
+
     private static final int EXCAVATION_DEPTH = 3;
     private static final int CACHED_COLUMNS = 512;
     private static final WeakHashMap<ServerPlayer, MenuAccess> MENUS = new WeakHashMap<>();
     private static final WeakHashMap<ServerLevel, LinkedHashMap<Long, Integer>> TERRAIN_SURFACES = new WeakHashMap<>();
     private static Function<MinecraftServer, TerritoryService> territories = server -> null;
     private static CombatObserver combat = (level, attacker, victim) -> { };
+    private static BreachResolver breach = (level, territory, attacker) -> SiegeWard.NONE;
     private static Supplier<Options> options = () -> Options.DEFAULT;
 
-    private record MenuAccess(int containerId, ServerLevel level, BlockPos position, Permission permission) {
+    private record MenuAccess(int containerId, ServerLevel level, BlockPos position, BlockPos partner,
+                              UUID entity, Permission permission) {
     }
 
     private TerritoryProtection() {
@@ -64,13 +74,19 @@ public final class TerritoryProtection {
 
     public static void register(Function<MinecraftServer, TerritoryService> service, CombatObserver observer,
                                 Supplier<Options> settings) {
+        register(service, observer, settings, (level, territory, attacker) -> SiegeWard.NONE);
+    }
+
+    public static void register(Function<MinecraftServer, TerritoryService> service, CombatObserver observer,
+                                Supplier<Options> settings, BreachResolver siegeBreach) {
         territories = service;
         combat = observer;
+        breach = siegeBreach;
         options = settings;
         PlayerBlockBreakEvents.BEFORE.register((level, player, position, state, blockEntity) ->
                 !(level instanceof ServerLevel serverLevel)
-                        || mayAct(serverLevel, player, position, Permission.BUILD)
-                        || blockEntity == null && mayExcavate(serverLevel, position, state));
+                        || !isGatePanel(serverLevel, position) && (mayDamageStructure(serverLevel, player, position)
+                        || blockEntity == null && mayExcavate(serverLevel, position, state)));
         ServerLivingEntityEvents.ALLOW_DAMAGE.register(
                 (victim, source, amount) -> amount <= 0 || !(victim.level() instanceof ServerLevel level)
                         || mayDamage(level, victim, source));
@@ -114,12 +130,19 @@ public final class TerritoryProtection {
 
     private static boolean mayAct(TerritoryService service, ServerLevel level, Entity actor, BlockPos at,
                                   Permission permission) {
+        if (permission == Permission.BUILD && isGatePanel(level, at)) return false;
         if (!options.get().protectAssets() || service == null) {
             return true;
         }
         Territory territory = service.at(level, at).orElse(null);
         return territory == null || actor != null && actor.level() == level
-                && service.may(actor.getUUID(), territory, permission, at);
+                && (service.may(actor.getUUID(), territory, permission, at)
+                || permission == Permission.CONTAINER && mayRaid(level, service, actor, territory));
+    }
+
+    private static boolean isGatePanel(ServerLevel level, BlockPos position) {
+        GateService gates = GateService.active(level);
+        return gates != null && gates.isPanel(level, position);
     }
 
     public static boolean mayUseBlock(ServerLevel level, ServerPlayer player, BlockPos at, boolean placingBlock) {
@@ -130,14 +153,13 @@ public final class TerritoryProtection {
             return false;
         }
         BlockState state = level.getBlockState(at);
-        if (state.getBlock() instanceof FenceGateBlock) {
-            GateService manager = GateService.active(level);
-            if (manager != null && manager.managed(level, at)) {
-                return true;
-            }
+        GateService manager = GateService.active(level);
+        if (manager != null && (manager.interactivePanel(level, at)
+                || state.getBlock() instanceof FenceGateBlock && manager.managed(level, at))) {
+            return true;
         }
-        if (state.getBlock() instanceof ChestBlock && state.getValue(ChestBlock.TYPE) != ChestType.SINGLE
-                && !mayAct(level, player, at.relative(ChestBlock.getConnectedDirection(state)), Permission.CONTAINER)) {
+        BlockPos partner = chestPartner(at, state);
+        if (partner != null && !mayAct(level, player, partner, Permission.CONTAINER)) {
             return false;
         }
         if (level.getBlockEntity(at) instanceof Container || state.getMenuProvider(level, at) != null) {
@@ -164,9 +186,22 @@ public final class TerritoryProtection {
 
     public static void trackMenu(ServerPlayer actor, AbstractContainerMenu previous, BlockPos position,
                                  Permission permission) {
-        if (actor.containerMenu != previous) {
-            MENUS.put(actor, new MenuAccess(actor.containerMenu.containerId, actor.level(), position.immutable(), permission));
-        }
+        if (actor.containerMenu == previous) return;
+        ServerLevel level = actor.level();
+        BlockPos partner = permission == Permission.CONTAINER && level.hasChunkAt(position)
+                ? chestPartner(position, level.getBlockState(position)) : null;
+        MENUS.put(actor, new MenuAccess(actor.containerMenu.containerId, level, position.immutable(), partner, null, permission));
+    }
+
+    public static void trackEntityMenu(ServerPlayer actor, AbstractContainerMenu previous, Entity target) {
+        if (actor.containerMenu == previous) return;
+        MENUS.put(actor, new MenuAccess(actor.containerMenu.containerId, actor.level(), null, null,
+                target.getUUID(), usePermission(target)));
+    }
+
+    private static BlockPos chestPartner(BlockPos position, BlockState state) {
+        return state.getBlock() instanceof ChestBlock && state.getValue(ChestBlock.TYPE) != ChestType.SINGLE
+                ? position.relative(ChestBlock.getConnectedDirection(state)) : null;
     }
 
     public static boolean verifyMenu(ServerPlayer player) {
@@ -178,12 +213,21 @@ public final class TerritoryProtection {
             MENUS.remove(player);
             return true;
         }
-        if (access.level != player.level() || !mayAct(access.level, player, access.position, access.permission)) {
+        if (access.level != player.level() || !mayUseOpenMenu(player, access)) {
             MENUS.remove(player);
             player.closeContainer();
             return false;
         }
         return true;
+    }
+
+    private static boolean mayUseOpenMenu(ServerPlayer player, MenuAccess access) {
+        if (access.entity != null) {
+            Entity target = access.level.getEntity(access.entity);
+            return target != null && target.isAlive() && mayAct(access.level, player, target.blockPosition(), access.permission);
+        }
+        return mayAct(access.level, player, access.position, access.permission)
+                && (access.partner == null || mayAct(access.level, player, access.partner, access.permission));
     }
 
     public static boolean mayDamage(ServerLevel level, Entity victim, DamageSource source) {
@@ -221,26 +265,55 @@ public final class TerritoryProtection {
         if (attacker != victim && victim instanceof LivingEntity living && service.belongsTo(victim, territory)) {
             combat.attempted(level, attacker, living);
         }
-        return service.belongsTo(attacker, territory)
-                || service.defendingUnit(victim, territory.realmId())
+        if (service.belongsTo(attacker, territory)) return true;
+        if (victim instanceof ServerPlayer) {
+            return service.defendingUnit(victim, territory.realmId())
+                    && service.realmOf(attacker).filter(realm -> service.atWar(realm, territory.realmId())).isPresent();
+        }
+        return switch (breach.ward(level, territory, attacker)) {
+            case NONE -> service.defendingUnit(victim, territory.realmId())
+                    && service.realmOf(attacker).filter(realm -> service.atWar(realm, territory.realmId())).isPresent();
+            case SEALED -> false;
+            case BREACHED -> wartimeRaider(level, service, attacker, territory);
+        };
+    }
+
+    private static boolean mayRaid(ServerLevel level, TerritoryService service, Entity attacker, Territory territory) {
+        return wartimeRaider(level, service, attacker, territory) && breach.ward(level, territory, attacker) == SiegeWard.BREACHED;
+    }
+
+    private static boolean wartimeRaider(ServerLevel level, TerritoryService service, Entity attacker, Territory territory) {
+        return attacker != null && attacker.level() == level && attacker.isAlive() && !attacker.isSpectator()
                 && service.realmOf(attacker).filter(realm -> service.atWar(realm, territory.realmId())).isPresent();
     }
 
     public static boolean mayProjectileHitBlock(ServerLevel level, Projectile projectile, BlockPos hit) {
+        if (isGatePanel(level, hit)) return false;
         if (!options.get().protectAssets()) {
             return true;
         }
         TerritoryService service = service(level);
         Territory territory = service == null ? null : service.at(level, hit).orElse(null);
         Entity owner = projectile.getOwner();
-        return territory == null || owner != null && service.belongsTo(owner, territory);
+        return territory == null || owner != null && (service.belongsTo(owner, territory)
+                || mayRaid(level, service, owner, territory));
     }
 
     public static boolean mayExplodeBlock(ServerLevel level, Entity actor, BlockPos at) {
-        return mayAct(level, actor, at, Permission.BUILD);
+        return !isGatePanel(level, at) && mayDamageStructure(level, actor, at);
+    }
+
+    private static boolean mayDamageStructure(ServerLevel level, Entity actor, BlockPos at) {
+        TerritoryService service = service(level);
+        if (!options.get().protectAssets() || service == null) return true;
+        Territory territory = service.at(level, at).orElse(null);
+        return territory == null || actor != null && actor.level() == level
+                && (service.may(actor.getUUID(), territory, Permission.BUILD, at)
+                || mayRaid(level, service, actor, territory));
     }
 
     public static boolean mayTransfer(ServerLevel level, BlockPos from, BlockPos to) {
+        if (isGatePanel(level, from) || isGatePanel(level, to)) return false;
         if (!options.get().protectAssets()) {
             return true;
         }

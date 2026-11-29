@@ -1,5 +1,13 @@
 # Nhật ký thay đổi
 
+## 2.5.0 cho Fabric 26.3
+
+- Họ Zombie chỉ xuất hiện trong khoảng tick 13.000–22.999. Ánh nắng trực tiếp ban ngày giết ngay Zombie đang sống. Zombie đồn trú của lâu đài chờ đến đêm mới xuất hiện.
+- Lâu đài mới có hai tầng nổi và một tầng hầm. Tầng trệt là đại sảnh, tầng trên có ngai vàng và phòng vua, tầng hầm giữ kho báu. Giữ nguyên lâu đài đã lưu.
+- Thêm bộ cổng chế tạo được. Cổng đặt thành một tấm 7 × 5 block trên nền vững trong lãnh thổ, dùng chung 500 HP. Dùng một thỏi sắt để phục hồi tối đa 100 HP hoặc một bộ cổng mới để dựng lại cổng bị phá.
+- Trong chiến tranh, cổng còn HP bảo vệ cư dân, kho và công trình của vùng. Khi phe tấn công phá cổng về 0 HP, họ có thể cướp kho và gây thiệt hại trong vùng. Dựng lại cổng khôi phục bảo vệ.
+- Chuyển cả tám chốt của lính canh cổng vào phía trong thành. Thêm đèn lồng và đuốc ở cổng, cầu thang, tháp, lối tuần tra trên tường và đường sát tường.
+
 ## 2.4.0 cho Fabric 26.3
 
 - Thu gọn thành tự sinh mặc định còn 256 × 256 block. Vị trí đặt thành xét biome, độ chênh địa hình, nước và lối tiếp cận phía nam trước khi tạo các khoảnh công trình.

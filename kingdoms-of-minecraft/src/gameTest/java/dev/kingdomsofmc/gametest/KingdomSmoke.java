@@ -127,7 +127,7 @@ public final class KingdomSmoke {
         helper.succeed();
     }
 
-    @GameTest
+    @GameTest(environment = "kingdoms_game_test:overworld_night")
     public void undeadEquipment(GameTestHelper helper) {
         for (EntityType<? extends Mob> type : List.of(
                 EntityTypes.ZOMBIE, EntityTypes.HUSK, EntityTypes.DROWNED, EntityTypes.ZOMBIE_VILLAGER,
@@ -208,7 +208,7 @@ public final class KingdomSmoke {
         helper.succeed();
     }
 
-    @GameTest(structure = "kingdoms_game_test:castle_arena", maxTicks = 200)
+    @GameTest(structure = "kingdoms_game_test:castle_arena", environment = "kingdoms_game_test:overworld_night", maxTicks = 1_200)
     public void castleGarrisonAndCapture(GameTestHelper helper) {
         var level = helper.getLevel();
         var player = createSurvivalPlayer(level);
@@ -216,73 +216,75 @@ public final class KingdomSmoke {
         var courtyard = origin.offset(7, 1, 6);
         var waiting = Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(16, 1, 16)));
         player.snapTo(waiting);
+        player.setNoGravity(true);
         List<ChunkPos> testChunks = ChunkPos.rangeClosed(
                 ChunkPos.containing(courtyard.offset(-24, 0, -24)),
                 ChunkPos.containing(courtyard.offset(24, 0, 24))).toList();
         List<ChunkPos> addedTickets = new ArrayList<>();
+        helper.runBeforeTestEnd(() -> {
+            for (ChunkPos chunk : addedTickets) level.setChunkForced(chunk.x(), chunk.z(), false);
+            level.getServer().getPlayerList().remove(player);
+        });
         for (ChunkPos chunk : testChunks) {
             if (level.setChunkForced(chunk.x(), chunk.z(), true)) addedTickets.add(chunk);
         }
+        // The native GameTest tick loop can outrun asynchronous world generation for the garrison perimeter.
+        for (ChunkPos chunk : testChunks) level.getChunk(chunk.x(), chunk.z());
 
         helper.startSequence().thenWaitUntil(() ->
                 helper.assertTrue(testChunks.stream().allMatch(chunk -> level.areEntitiesLoaded(chunk.pack())
                         && level.getChunkSource().getChunkNow(chunk.x(), chunk.z()) != null),
                         "Castle test area and its entities must load")
         ).thenExecute(() -> {
-            try {
-                for (int x = 1; x <= 15; x++) {
-                    for (int z = 1; z <= 15; z++) helper.setBlock(x, 0, z, Blocks.STONE);
-                }
-                helper.setBlock(1, 1, 1, Blocks.OBSIDIAN);
-                castleRejects(helper, "must be empty", () -> Castles.place(level, origin));
-                helper.assertBlockPresent(Blocks.OBSIDIAN, 1, 1, 1);
-                helper.setBlock(1, 1, 1, Blocks.AIR);
-
-                helper.assertValueEqual(Castles.place(level, origin), courtyard, "Control point location");
-                helper.assertBlockPresent(Blocks.GOLD_BLOCK, 8, 1, 7);
-                helper.assertTrue(Castles.isFortChunk(level, courtyard), "Ordinary claims must detect the castle");
-                var guards = level.getEntitiesOfClass(LivingEntity.class, new AABB(courtyard).inflate(12),
-                        entity -> entity.entityTags().contains(Castles.GUARD_TAG));
-                helper.assertValueEqual(guards.stream().filter(entity -> entity.getType() == EntityTypes.ZOMBIE).count(),
-                        3L, "Three zombie guards");
-                helper.assertValueEqual(guards.stream().filter(entity -> entity.getType() == EntityTypes.SKELETON).count(),
-                        2L, "Two skeleton guards");
-                for (var guard : guards) {
-                    for (var expected : REQUIRED_ARMOR.entrySet()) {
-                        var armor = guard.getItemBySlot(expected.getKey());
-                        helper.assertTrue(expected.getValue().contains(armor.getItem()), "Castle guard has high-tier armor");
-                        checkEnchantments(helper, armor);
-                    }
-                }
-
-                Kingdoms kingdoms = new Kingdoms();
-                kingdoms.create(player.getUUID(), "CastleTest");
-                Castles castles = new Castles();
-                var chunk = ChunkPos.containing(courtyard);
-                var land = new Kingdoms.Land(level.dimension().identifier().toString(), chunk.x(), chunk.z());
-                player.snapTo(Vec3.atBottomCenterOf(courtyard));
-                castleRejects(helper, "undead garrison", () -> castles.startCapture(player, kingdoms, 20));
-                guards.forEach(LivingEntity::discard);
-
-                castles.startCapture(player, kingdoms, 20);
-                player.snapTo(waiting);
-                castles.tick(level.getServer(), kingdoms, 40, true);
-                player.snapTo(Vec3.atBottomCenterOf(courtyard));
-                castles.tick(level.getServer(), kingdoms, 620, true);
-                helper.assertTrue(kingdoms.territory(land).isEmpty(), "Leaving interrupts a castle capture");
-
-                castles.startCapture(player, kingdoms, 1_000);
-                for (long tick = 1_020; tick < 1_600; tick += 20) {
-                    castles.tick(level.getServer(), kingdoms, tick, true);
-                }
-                helper.assertTrue(kingdoms.territory(land).isEmpty(), "Castle hold must last 600 ticks");
-                castles.tick(level.getServer(), kingdoms, 1_600, true);
-                helper.assertValueEqual(kingdoms.territory(land).orElseThrow().owner(), player.getUUID(),
-                        "A completed siege claims the control chunk");
-            } finally {
-                for (ChunkPos chunk : addedTickets) level.setChunkForced(chunk.x(), chunk.z(), false);
-                level.getServer().getPlayerList().remove(player);
+            for (int x = 1; x <= 15; x++) {
+                for (int z = 1; z <= 15; z++) helper.setBlock(x, 0, z, Blocks.STONE);
             }
+            helper.setBlock(1, 1, 1, Blocks.OBSIDIAN);
+            castleRejects(helper, "must be empty", () -> Castles.place(level, origin));
+            helper.assertBlockPresent(Blocks.OBSIDIAN, 1, 1, 1);
+            helper.setBlock(1, 1, 1, Blocks.AIR);
+
+            helper.assertValueEqual(Castles.place(level, origin), courtyard, "Control point location");
+            helper.assertBlockPresent(Blocks.GOLD_BLOCK, 8, 1, 7);
+            helper.assertTrue(Castles.isFortChunk(level, courtyard), "Ordinary claims must detect the castle");
+            var guards = level.getEntitiesOfClass(LivingEntity.class, new AABB(courtyard).inflate(12),
+                    entity -> entity.entityTags().contains(Castles.GUARD_TAG));
+            helper.assertValueEqual(guards.stream().filter(entity -> entity.getType() == EntityTypes.ZOMBIE).count(),
+                    3L, "Three zombie guards");
+            helper.assertValueEqual(guards.stream().filter(entity -> entity.getType() == EntityTypes.SKELETON).count(),
+                    2L, "Two skeleton guards");
+            for (var guard : guards) {
+                for (var expected : REQUIRED_ARMOR.entrySet()) {
+                    var armor = guard.getItemBySlot(expected.getKey());
+                    helper.assertTrue(expected.getValue().contains(armor.getItem()), "Castle guard has high-tier armor");
+                    checkEnchantments(helper, armor);
+                }
+            }
+
+            Kingdoms kingdoms = new Kingdoms();
+            kingdoms.create(player.getUUID(), "CastleTest");
+            Castles castles = new Castles();
+            var chunk = ChunkPos.containing(courtyard);
+            var land = new Kingdoms.Land(level.dimension().identifier().toString(), chunk.x(), chunk.z());
+            player.snapTo(Vec3.atBottomCenterOf(courtyard));
+            castleRejects(helper, "undead garrison", () -> castles.startCapture(player, kingdoms, 20));
+            guards.forEach(LivingEntity::discard);
+
+            castles.startCapture(player, kingdoms, 20);
+            player.snapTo(waiting);
+            castles.tick(level.getServer(), kingdoms, 40, true);
+            player.snapTo(Vec3.atBottomCenterOf(courtyard));
+            castles.tick(level.getServer(), kingdoms, 620, true);
+            helper.assertTrue(kingdoms.territory(land).isEmpty(), "Leaving interrupts a castle capture");
+
+            castles.startCapture(player, kingdoms, 1_000);
+            for (long tick = 1_020; tick < 1_600; tick += 20) {
+                castles.tick(level.getServer(), kingdoms, tick, true);
+            }
+            helper.assertTrue(kingdoms.territory(land).isEmpty(), "Castle hold must last 600 ticks");
+            castles.tick(level.getServer(), kingdoms, 1_600, true);
+            helper.assertValueEqual(kingdoms.territory(land).orElseThrow().owner(), player.getUUID(),
+                    "A completed siege claims the control chunk");
         }).thenSucceed();
     }
 

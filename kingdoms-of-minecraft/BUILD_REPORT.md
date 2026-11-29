@@ -1,5 +1,11 @@
 # Báo cáo build và khởi động
 
+## Fabric 2.5.0 cho Minecraft Java 26.3
+
+Lệnh `./gradlew --offline clean build --stacktrace` hoàn tất 18 tác vụ trong 30 giây trên Linux, gồm kiểm thử lõi và kiểm tra JAR bằng `verifyReleaseJar`. Máy build dùng Eclipse Temurin 25.0.5.1+2, Gradle Wrapper 9.8.2 và Loom 1.19.6. [Hướng dẫn cài đặt](INSTALL.md)
+
+JAR có SHA-256 `639e98b3df916ae32ac7c25685b6a4747af15a553e2cfa0d467c643454d407ac`. Kiểm tra ZIP và metadata xác nhận 322 lớp, hai entrypoint, bảy cấu hình Mixin, 37 bảng loot rương, công thức và tài nguyên hiển thị bộ cổng. Mỗi tệp ngôn ngữ có 625 khóa, gồm 21 khóa mới cho cổng. Các lớp tích hợp dùng bytecode Java 25 và 25 lớp lõi dùng bytecode Java 21. Máy khách và máy chủ dùng Java 25, Fabric Loader từ 0.20.0 và Fabric API từ 0.167.0+26.3. [JAR 2.5.0](releases/kingdoms-of-minecraft-fabric-26.3-2.5.0.jar) · [Báo cáo kiểm thử](TEST_REPORT.md)
+
 ## Fabric 2.4.0 cho Minecraft Java 26.3
 
 Đã chạy `./gradlew --offline clean build --stacktrace` trên Linux bằng Eclipse Temurin 25.0.5.1+2, Gradle Wrapper 9.8.2 và Loom 1.19.6. Build thành công trong 29 giây với 18 tác vụ, gồm các bộ kiểm thử lõi và `verifyReleaseJar`. Gradle báo một số API kiểm thử cũ. [Cài đặt](INSTALL.md)

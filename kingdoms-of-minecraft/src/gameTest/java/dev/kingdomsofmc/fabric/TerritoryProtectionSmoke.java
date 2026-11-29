@@ -1,13 +1,24 @@
 package dev.kingdomsofmc.fabric;
 
+import com.mojang.authlib.GameProfile;
+import dev.kingdomsofmc.fabric.territory.Permission;
 import dev.kingdomsofmc.fabric.territory.Rank;
 import dev.kingdomsofmc.fabric.territory.RealmStyle;
 import dev.kingdomsofmc.fabric.territory.TerritoryBounds;
 import dev.kingdomsofmc.fabric.territory.TerritoryService.AccessStatus;
+import dev.kingdomsofmc.fabric.territory.gate.GateKit;
+import dev.kingdomsofmc.fabric.territory.gate.GateService;
+import dev.kingdomsofmc.fabric.territory.protection.TerritoryProtection;
+import dev.kingdomsofmc.simulation.NpcRoster.Role;
+import io.netty.channel.embedded.EmbeddedChannel;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
@@ -16,8 +27,12 @@ import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.portal.TeleportTransition;
 import net.minecraft.world.phys.BlockHitResult;
@@ -27,7 +42,7 @@ import java.util.List;
 import java.util.UUID;
 
 public final class TerritoryProtectionSmoke {
-    @GameTest(structure = "kingdoms_game_test:castle_arena", maxTicks = 100)
+    @GameTest(structure = "kingdoms_game_test:castle_arena", environment = "kingdoms_game_test:overworld_night", maxTicks = 100)
     public void physicalBorderMovementAndTeleport(GameTestHelper test) {
         var level = test.getLevel();
         var territories = KingdomsMod.territories(level.getServer());
@@ -205,6 +220,154 @@ public final class TerritoryProtectionSmoke {
             territories.removeRealm(owner);
             level.removePlayerImmediately(outsider, Entity.RemovalReason.DISCARDED);
         }
+    }
+
+    @GameTest(structure = "kingdoms_game_test:castle_arena", maxTicks = 1_300)
+    public void physicalGateWardUnlocksOnlyWarRaidsUntilRebuilt(GameTestHelper test) {
+        var level = test.getLevel();
+        var session = KingdomsMod.active(level.getServer());
+        var owner = siegePlayer(test);
+        var enemy = siegePlayer(test);
+        var outsider = siegePlayer(test);
+        UUID defender = owner.getUUID();
+        UUID attacker = enemy.getUUID();
+        String defendingName = name(defender);
+        String attackingName = name(attacker);
+        var gateSupport = test.absolutePos(new BlockPos(8, 0, 10));
+        var gateCenter = gateSupport.above();
+        for (int x = 3; x <= 14; x++) {
+            for (int z = 4; z <= 13; z++) test.setBlock(x, 0, z, Blocks.STONE);
+        }
+        for (int dx = -3; dx <= 3; dx++) {
+            for (int y = 1; y <= 5; y++) {
+                level.setBlockAndUpdate(gateSupport.offset(dx, y, 0), Blocks.AIR.defaultBlockState());
+            }
+        }
+        var main = session.territories.found(level, defender, defendingName, "Siege Market", TerritoryBounds.between(
+                level.dimension().identifier(), test.absolutePos(new BlockPos(4, 0, 4)),
+                test.absolutePos(new BlockPos(11, 6, 10)), false), RealmStyle.DEFAULT);
+        var reserves = session.territories.claim(level, defender, defender, "Ungated Reserve", TerritoryBounds.between(
+                level.dimension().identifier(), test.absolutePos(new BlockPos(12, 0, 4)),
+                test.absolutePos(new BlockPos(14, 6, 10)), false));
+        session.kingdoms.create(attacker, attackingName);
+        session.kingdoms.war(attacker, defendingName);
+        test.runBeforeTestEnd(() -> {
+            session.territories.removeRealm(defender);
+            session.kingdoms.disband(defender);
+            session.kingdoms.disband(attacker);
+            for (var player : List.of(owner, enemy, outsider)) level.getServer().getPlayerList().remove(player);
+        });
+
+        owner.snapTo(Vec3.atBottomCenterOf(gateCenter.north(2)));
+        enemy.snapTo(Vec3.atBottomCenterOf(gateCenter.south(2)));
+        outsider.snapTo(Vec3.atBottomCenterOf(gateCenter.south(2).east()));
+        owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(GateKit.ITEM, 2));
+        enemy.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.DIAMOND_AXE));
+        var gate = session.gates.place(owner, gateSupport, Direction.SOUTH);
+        var civilian = test.spawn(EntityTypes.VILLAGER, new BlockPos(7, 1, 6));
+        var guard = test.spawn(EntityTypes.VILLAGER, new BlockPos(9, 1, 6));
+        var reserveGuard = test.spawn(EntityTypes.VILLAGER, new BlockPos(13, 1, 6));
+        var golem = test.spawn(EntityTypes.IRON_GOLEM, new BlockPos(6, 1, 7));
+        for (var npc : List.of(civilian, guard, reserveGuard, golem)) npc.setNoAi(true);
+        for (var npc : List.of(civilian, guard, reserveGuard)) {
+            session.kingdoms.recruit(defender, npc.getUUID());
+            session.roster.register(npc.getUUID(), null, true);
+        }
+        session.roster.commission(guard.getUUID(), Role.INFANTRY);
+        session.roster.commission(reserveGuard.getUUID(), Role.INFANTRY);
+        golem.setPlayerCreated(true);
+        session.territories.registerAnimal(defender, defender, golem);
+
+        BlockPos barrel = test.absolutePos(new BlockPos(7, 1, 5));
+        BlockPos reserveBarrel = test.absolutePos(new BlockPos(13, 1, 5));
+        level.setBlockAndUpdate(barrel, Blocks.BARREL.defaultBlockState());
+        level.setBlockAndUpdate(reserveBarrel, Blocks.BARREL.defaultBlockState());
+        test.assertTrue(session.gates.ward(level, main) == GateService.Ward.SEALED
+                        && session.gates.ward(level, reserves) == GateService.Ward.NONE,
+                "The intact gate seals only its registered parcel");
+        test.assertTrue(!TerritoryProtection.mayUseBlock(level, enemy, barrel, false)
+                        && !enemy.gameMode.destroyBlock(barrel)
+                        && !TerritoryProtection.mayExplodeBlock(level, enemy, barrel),
+                "An intact ward denies hostile looting and destructive block actions");
+        for (var npc : List.of(civilian, guard, golem)) {
+            test.assertFalse(TerritoryProtection.mayAttackEntity(level, enemy, npc), "An intact gate protects every defended NPC type");
+        }
+        test.assertTrue(TerritoryProtection.mayAttackEntity(level, enemy, owner)
+                        && TerritoryProtection.mayAttackEntity(level, enemy, reserveGuard),
+                "PvP and ordinary combat in an ungated parcel retain their previous rules");
+        test.assertFalse(owner.gameMode.destroyBlock(gateCenter.above(4)), "Even the ruler must use gate action for any panel row");
+        test.assertFalse(TerritoryProtection.mayTransfer(level, gateSupport, gateSupport.north()),
+                "Automation cannot move a managed support out of place");
+        test.assertTrue(session.gates.damage(enemy, gateCenter)
+                        && session.gates.inspect(owner, gate.id()).orElseThrow().health() < gate.health(),
+                "A Survival attacker from an opposing kingdom damages the gate");
+
+        boolean[] attacking = {true};
+        test.onEachTick(() -> {
+            if (attacking[0] && session.gates.ward(level, main) != GateService.Ward.BREACHED) {
+                session.gates.damage(enemy, gateCenter);
+            }
+        });
+        test.startSequence().thenWaitUntil(() -> test.assertTrue(session.gates.ward(level, main) == GateService.Ward.BREACHED,
+                "Real hostile damage should reduce gate HP to zero")).thenExecute(() -> {
+            attacking[0] = false;
+            test.assertTrue(level.getBlockState(gateCenter).isAir() && level.getBlockState(gateCenter.above(4)).isAir(),
+                    "The breached gate exposes its entire physical aperture");
+            float health = civilian.getHealth();
+            test.assertTrue(civilian.hurtServer(level, civilian.damageSources().playerAttack(enemy), 4F)
+                            && civilian.getHealth() < health && TerritoryProtection.mayAttackEntity(level, enemy, guard),
+                    "The wartime attacker can damage civilian and military NPCs after breach");
+            test.assertTrue(TerritoryProtection.mayUseBlock(level, enemy, barrel, false)
+                            && TerritoryProtection.mayExplodeBlock(level, enemy, barrel)
+                            && !TerritoryProtection.mayAct(level, enemy, barrel, Permission.BUILD),
+                    "Raiding permits looting and destructive actions while ordinary construction stays protected");
+            test.assertFalse(TerritoryProtection.mayUseBlock(level, outsider, barrel, false)
+                            || TerritoryProtection.mayUseBlock(level, enemy, reserveBarrel, false),
+                    "A neutral visitor and another parcel do not inherit raid permissions");
+
+            BlockPos exteriorHalf = test.absolutePos(new BlockPos(3, 1, 6));
+            BlockPos interiorHalf = exteriorHalf.east();
+            var outsideChest = Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, Direction.NORTH)
+                    .setValue(ChestBlock.TYPE, ChestType.LEFT);
+            if (ChestBlock.getConnectedDirection(outsideChest) != Direction.EAST) {
+                outsideChest = outsideChest.setValue(ChestBlock.TYPE, ChestType.RIGHT);
+            }
+            var insideType = outsideChest.getValue(ChestBlock.TYPE) == ChestType.LEFT ? ChestType.RIGHT : ChestType.LEFT;
+            level.setBlock(exteriorHalf, outsideChest, Block.UPDATE_CLIENTS);
+            level.setBlock(interiorHalf, outsideChest.setValue(ChestBlock.TYPE, insideType), Block.UPDATE_CLIENTS);
+            enemy.snapTo(at(test, 3, 1, 7));
+            var hit = new BlockHitResult(Vec3.atCenterOf(exteriorHalf), Direction.SOUTH, exteriorHalf, false);
+            enemy.gameMode.useItemOn(enemy, level, ItemStack.EMPTY, InteractionHand.MAIN_HAND, hit);
+            test.assertTrue(enemy.containerMenu.slots.size() == 90 && TerritoryProtection.verifyMenu(enemy),
+                    "A menu opened on the exterior half can access its two halves while the parcel is breached");
+            session.gates.repair(owner, gate.id());
+            test.assertTrue(session.gates.ward(level, main) == GateService.Ward.SEALED
+                            && !TerritoryProtection.verifyMenu(enemy) && enemy.containerMenu == enemy.inventoryMenu
+                            && !TerritoryProtection.mayAttackEntity(level, enemy, guard),
+                    "Rebuilding reseals the guarded half and closes the open double chest from the exterior half");
+            var cart = test.spawn(EntityTypes.CHEST_MINECART, new BlockPos(3, 1, 8));
+            enemy.interactOn(cart, InteractionHand.MAIN_HAND, Vec3.ZERO);
+            test.assertTrue(enemy.containerMenu != enemy.inventoryMenu && TerritoryProtection.verifyMenu(enemy),
+                    "A chest minecart in unclaimed ground can be opened normally");
+            cart.snapTo(at(test, 4, 1, 8));
+            test.assertTrue(!TerritoryProtection.verifyMenu(enemy) && enemy.containerMenu == enemy.inventoryMenu,
+                    "Moving the open entity container into the sealed area revokes access");
+            cart.discard();
+            session.gates.remove(owner, gate.id());
+        }).thenSucceed();
+    }
+
+    private static ServerPlayer siegePlayer(GameTestHelper test) {
+        var level = test.getLevel();
+        UUID id = UUID.randomUUID();
+        var profile = new GameProfile(id, "Ward" + id.toString().substring(0, 8));
+        var cookie = CommonListenerCookie.createInitial(profile, false);
+        var player = new ServerPlayer(level.getServer(), level, profile, cookie.clientInformation());
+        var connection = new Connection(PacketFlow.SERVERBOUND);
+        new EmbeddedChannel(connection);
+        level.getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
+        player.setGameMode(GameType.SURVIVAL);
+        return player;
     }
 
     private static TerritoryBounds bounds(GameTestHelper test) {

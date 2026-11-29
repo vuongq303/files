@@ -27,7 +27,7 @@ abstract class ProtectedPlayerActionsMixin {
         }
         var previous = actor.containerMenu;
         InteractionResult result = original.call(target, hand, interaction);
-        TerritoryProtection.trackMenu(actor, previous, target.blockPosition(), TerritoryProtection.usePermission(target));
+        TerritoryProtection.trackEntityMenu(actor, previous, target);
         return result;
     }
 

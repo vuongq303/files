@@ -1,0 +1,45 @@
+Minecraft Java 26.3 architecture development JAR 993e3367, Fabric
+Localhost-only whitelisted disposable fixture. Fresh normal Overworld seed 42. Server and graphical client exited with status 0.
+server JAR SHA-256 993e33674048ba78e156dd4430a0c37450bbb2514583ef5c4e308724eedb803f
+client JAR SHA-256 993e33674048ba78e156dd4430a0c37450bbb2514583ef5c4e308724eedb803f
+level-name=night-and-city-qa
+level-seed=42
+server-ip=127.0.0.1
+server-port=25725
+white-list=true
+[14:21:05] [main/INFO]: Loading Minecraft 26.3 with Fabric Loader 0.20.0
+[14:21:50] [Render thread/INFO]: Using graphics backend OpenGL, using drivers: 4.5 (Core Profile) Mesa 25.0.7-2+deb13u1
+[14:22:11] [Render thread/INFO]: Connecting to 127.0.0.1, 25725
+[14:24:37] [Render thread/INFO]: Stopping!
+[14:21:16] [main/INFO]: Loading Minecraft 26.3 with Fabric Loader 0.20.1
+[14:21:57] [Server thread/INFO]: Preparing level "night-and-city-qa"
+[14:22:09] [Server thread/INFO]: Done (11.842s)! For help, type "help"
+[14:22:28] [Server thread/INFO]: System chat: Set minecraft:overworld to time marker minecraft:noon
+[14:22:28] [Server thread/INFO]: System chat: The nearest kingdomsofmc:medieval_swamp is at [-400, ~, 0] (0 blocks away)
+[14:22:35] [Server thread/INFO]: KingdomsQA[/127.0.0.1:50910] logged in with entity id 215 at (-21.5, 68.0, 6.5)
+[14:22:35] [Server thread/INFO]: System chat: KingdomsQA joined the game
+[14:23:36] [Server thread/INFO]: System chat: Game rule advance_time is now set to false
+[14:23:36] [Server thread/INFO]: System chat: Set minecraft:overworld to time marker minecraft:noon
+[14:23:36] [Server thread/INFO]: System chat: Unable to summon entity
+[14:23:38] [Server thread/INFO]: [Not Secure] [Server] QA_SOLAR_DAY_SUMMON_BLOCKED
+[14:23:38] [Server thread/INFO]: System chat: Set minecraft:overworld to time marker minecraft:midnight
+[14:23:38] [Server thread/INFO]: System chat: Summoned new Zombie
+[14:23:40] [Server thread/INFO]: [Not Secure] [Server] QA_SOLAR_NIGHT_SUMMONED
+[14:23:40] [Server thread/INFO]: System chat: Set minecraft:overworld to time marker minecraft:noon
+[14:23:43] [Server thread/INFO]: [Not Secure] [Server] QA_SOLAR_EXISTING_ZOMBIE_DIED
+[14:23:43] [Server thread/INFO]: System chat: Set minecraft:overworld to time marker minecraft:midnight
+[14:24:23] [Server thread/INFO]: System chat: Unmarked all force loaded chunks in minecraft:overworld
+[14:24:23] [Server thread/INFO]: System chat: Saved the game
+[14:24:23] [Server thread/INFO]: Stopping server
+
+Native world generation placed the city. Temporary operator chunk tickets were removed after the camera tour.
+
+The Solar probe used the same unique entity tag and a small operator-placed platform exposed to clear sky. It checks the observed result in real seconds. Separate native GameTest measures precise tick timing.
+
+Selected camera positions (x y z yaw pitch)
+candidate-castle-exterior	-439.5	110	25.5	-131	15
+candidate-castle-hall	-399.5	71	-16.5	180	5
+candidate-castle-throne	-399.5	80	-18.5	180	4
+candidate-castle-vault	-399.5	63	-25.5	180	3
+candidate-gate-interior	-399.5	75	116.5	0	2
+candidate-gate-exterior	-399.5	83	153.5	180	0
