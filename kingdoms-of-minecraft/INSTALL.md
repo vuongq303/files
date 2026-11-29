@@ -1,4 +1,4 @@
-# Cài đặt Kingdoms of Minecraft 2.1.0
+# Cài đặt Kingdoms of Minecraft 2.2.0
 
 Bản mod dành riêng cho Minecraft Java Edition 26.3 chạy Fabric. Cài cùng JAR mod trên client Java và Dedicated Server.
 
@@ -14,13 +14,13 @@ Bản mod dành riêng cho Minecraft Java Edition 26.3 chạy Fabric. Cài cùng
 | Gradle Wrapper | 9.8.2 |
 | Fabric Loom | 1.19.6 |
 
-Dự án dùng mẫu chính thức của Fabric cho Minecraft 26.3 với Loom và tên lớp Minecraft đã được phát hành ở dạng rõ. Cài Fabric API cùng JAR Kingdoms trên server và trên client dùng mô hình dân làng của mod. [Cấu hình mẫu Fabric 26.3](https://github.com/FabricMC/fabric-example-mod/blob/26.3/gradle.properties) · [Build mẫu Fabric 26.3](https://github.com/FabricMC/fabric-example-mod/blob/26.3/build.gradle) · [Fabric API 0.167.0+26.3](https://github.com/FabricMC/fabric-api/releases/tag/0.167.0%2B26.3)
+Dự án dùng mẫu chính thức của Fabric cho Minecraft 26.3 với Loom và tên lớp Minecraft đã được phát hành ở dạng rõ. Cài Fabric API cùng JAR Kingdoms trên cả server và client để mở giao diện, nhận Que Chỉ Huy và hiển thị huy hiệu. [Cấu hình mẫu Fabric 26.3](https://github.com/FabricMC/fabric-example-mod/blob/26.3/gradle.properties) · [Build mẫu Fabric 26.3](https://github.com/FabricMC/fabric-example-mod/blob/26.3/build.gradle) · [Fabric API 0.167.0+26.3](https://github.com/FabricMC/fabric-api/releases/tag/0.167.0%2B26.3)
 
 ## Cài mới hoặc cập nhật từ bản trước
 
 Bộ cài khuyến nghị gồm Minecraft Java 26.3, Fabric Loader 0.20.1, Java 25 64 bit và hai JAR trong thư mục `mods` của profile hoặc máy chủ:
 
-- `kingdoms-of-minecraft-fabric-26.3-2.1.0.jar`
+- `kingdoms-of-minecraft-fabric-26.3-2.2.0.jar`
 - `fabric-api-0.167.0+26.3.jar`
 
 Fabric Loader 0.20.0 cũng được hỗ trợ. Fabric Loader 0.20.0 và 0.20.1 đã đi kèm MixinExtras 0.5.5.
@@ -33,10 +33,10 @@ Thoát client hoặc dừng server trước khi thay bản. Chuyển JAR Kingdom
 2. Từ thư mục có `gradlew.bat`, chạy `build.bat` hoặc chạy trực tiếp lệnh dưới đây.
 
    ```bat
-   gradlew.bat clean build
+   gradlew.bat clean build --stacktrace
    ```
 
-3. Khi build thành công, lấy `build\libs\kingdoms-of-minecraft-fabric-26.3-2.1.0.jar`. Trên Linux dùng `./gradlew clean build`. JAR của module `core` dùng cho phát triển. Tác vụ `verifyReleaseJar` trong build kiểm tra metadata, entrypoint, Mixin và tài nguyên của JAR phân phối.
+3. Khi build thành công, lấy `build\libs\kingdoms-of-minecraft-fabric-26.3-2.2.0.jar`. Trên Linux dùng `./gradlew clean build --stacktrace`. JAR của module `core` dùng cho phát triển. Tác vụ `verifyReleaseJar` trong build kiểm tra metadata, entrypoint, Mixin và tài nguyên của JAR phân phối.
 4. Dùng `gradlew.bat -PcoreOnly :core:check` để chỉ chạy bộ kiểm thử Java độc lập. Sau khi có dependency, chạy `gradlew.bat runGameTest` để thử các kịch bản trong Minecraft. Xem [TEST_REPORT.md](TEST_REPORT.md) để phân biệt kết quả kiểm thử mô hình với kết quả chạy mod thật.
 
 ## Fabric Dedicated Server
@@ -67,14 +67,17 @@ Thoát client hoặc dừng server trước khi thay bản. Chuyển JAR Kingdom
 1. Cài Fabric Loader 0.20.1 cho Minecraft Java 26.3 bằng installer chính thức. Chọn profile Fabric 26.3 trong Minecraft Launcher. Nếu profile dùng Java tùy chọn, đặt **Java Executable** về `javaw.exe` của Java 25 64 bit trong **Installations → Edit → More Options**. `java -version` ở Command Prompt kiểm tra Java của shell. Dùng **Java Executable** của profile để xác minh runtime của Minecraft. [Cài Fabric bằng Minecraft Launcher](https://docs.fabricmc.net/players/installing-fabric/windows)
 2. Chép Fabric API và cùng phiên bản JAR Kingdoms vào thư mục `mods` của profile. Đường dẫn mặc định trên Windows là `%APPDATA%\.minecraft\mods`. Mod chứa texture và model của dân làng. Khởi động mod bằng profile Fabric, hoặc dùng server launcher ở mục trên.
 3. Với Singleplayer, tạo thế giới thử hoặc mở một bản sao an toàn của thế giới cũ. Với Multiplayer, chọn **Multiplayer → Direct Connection**, nhập `localhost:25565`, IP LAN hoặc tên máy chủ công khai. Cài bản mod tương ứng trên client để xem mô hình dân làng và trạng thái đã đồng bộ.
+4. Cầm Que Chỉ Huy có tên màu vàng và nhấp phải vào không khí để kiểm tra giao diện. Que được cấp một lần cho tài khoản trong thế giới sau khi cài bản này. Chế tạo thêm từ một gậy và một ngọc lục bảo nếu cần. [Luồng chơi bằng Que Chỉ Huy](README.md#que-chỉ-huy)
 
 ## Nâng cấp một thế giới đã tồn tại
 
 1. Dùng `stop` để máy chủ cũ ghi mọi thay đổi. Sao lưu toàn bộ thư mục máy chủ, gồm thư mục theo giá trị `level-name` trong `server.properties`, cấu hình và các tệp mod. Với Singleplayer, thoát thế giới rồi sao lưu cả thư mục save.
 2. Tạo một thư mục Fabric thử nghiệm, chép thế giới từ bản sao sang thư mục đó và đặt `level-name` đúng tên thư mục. Giữ cả thư mục dữ liệu vương quốc `kingdomsofmc` bên trong thế giới gồm `realms.dat`, `citizens.dat` và `work.dat` nếu có. Nếu server cũ lưu các dimension ở thư mục riêng, xác định cả ba dữ liệu Overworld, Nether và End trước khi ghép vào bố cục của save Minecraft Java. Giữ nguyên bản sao nguồn cho tới khi đã kiểm tra đủ các dimension.
 3. Dùng các JAR dành cho Fabric 26.3 trong thư mục `mods` của bản thử nghiệm. Chuyển các thiết lập cũ sang cấu hình Fabric theo khóa tương ứng sau khi tệp JSON được tạo. Soát các mod khác từng đăng ký block, item hoặc thực thể tùy chỉnh trong save trước lần mở đầu tiên. Cần có bản Fabric tương thích hoặc kế hoạch chuyển dữ liệu riêng cho những mod đó.
-4. Khởi động bản thử nghiệm. Đi đến từng khu vực có dân làng, zombie, skeleton, thương nhân và kho đồ cần kiểm tra. Việc cập nhật mob, ngoại hình và vật phẩm diễn ra dần khi các đối tượng được tải hoặc xử lý. Với kho cũ, kiểm tra khi tải chunk và mở kho. Mở túi đồ và Ender Chest của tài khoản thử. Kiểm tra lại giao dịch, nghề nghiệp, cấp độ, XP, vương quốc, tài nguyên, quan hệ gia đình, End và Nether. Nếu thế giới cũ từng lấy UUID người chơi qua chế độ xác thực hoặc proxy khác, đối chiếu tài khoản với UUID chủ vương quốc trước khi xác nhận quyền sở hữu.
-5. Dùng `stop` và khởi động lại bản thử để kiểm tra dữ liệu đã ghi. Chỉ thay bản đang sử dụng sau khi đối chiếu với bản sao lưu. Để quay lại phiên bản cũ, phục hồi bản sao lưu trước chuyển đổi.
+4. Khởi động bản thử nghiệm với tài khoản chủ và một tài khoản khách. Vào khu vực cũ rồi mở **Territory**, **Population**, **Ranks and badges** và **Resources**. Kiểm tra quyền vào, các chunk đã nhận, hồ sơ dân cư, quan hệ gia đình, trang bị và kho. Kiểm tra cả End và Nether nếu đã dùng. Nếu thế giới cũ từng lấy UUID người chơi qua cấu hình xác thực hoặc proxy khác, đối chiếu UUID chủ vương quốc trước khi xác nhận quyền sở hữu.
+5. Dùng `stop` và khởi động lại bản thử để kiểm tra dữ liệu đã ghi. Dữ liệu lãnh thổ, huy hiệu và thẻ khách mới nằm trong `kingdomsofmc/territory.dat` và cổng nằm trong dữ liệu Overworld. Khi cần, hệ thống tạo `.pre-territory.bak` bên cạnh các tệp mod cũ. Các chunk cũ tiếp tục dùng quyền sở hữu đã lưu. Giữ bản sao đầy đủ để trở về phiên bản cũ.
+
+[Báo cáo chuyển đổi dữ liệu](MIGRATION_REPORT.md)
 
 ## Quản trị khu định cư
 
@@ -82,8 +85,11 @@ Sao lưu thế giới trước khi đặt hoặc nâng cấp khu định cư. V�
 
 | Lệnh | Công dụng |
 |---|---|
+| `/kingdom debug` | Xem số vương quốc, hồ sơ NPC và phiên bản trạng thái lãnh thổ. |
+| `/kingdom castle place` | Đặt mẫu lâu đài xác sống gần vị trí quản trị viên trong game nếu bật sinh lâu đài. Cần nền phẳng, mặt bằng 15 × 15 block, chiều cao trống 8 block và chunk đang tải. |
 | `/kingdom admin spawn_castle <x> <y> <z> <province>` | Khảo sát vị trí một khu định cư đầy đủ, mặt bằng 61 × 61 block. |
 | `/kingdom admin upgrade_village <x> <y> <z> <province>` | Đứng trong làng Vanilla cũ đang tải để khảo sát. Đặt thành lũy nhỏ 25 × 19 block, cao tối đa 18 block, ở địa điểm trống. Dân làng cũ được nhận vào vương quốc với UUID hiện có và nhà cũ được giữ lại. |
+| `/kingdom admin confirm` | Xác nhận khảo sát hiện tại trước khi hết thời gian. Máy chủ kiểm tra lại khu đất và đối tượng. |
 | `/kingdom admin inspect` | Xem tình trạng khu định cư và Iron Golem ở gần. |
 | `/kingdom admin spawn_guard` | Thêm lính canh cho khu định cư ở gần, trong giới hạn quân số. |
 | `/kingdom admin spawn_king` | Bổ nhiệm vị vua đầu tiên cho khu định cư chưa từng có vua. |
@@ -94,6 +100,20 @@ Sao lưu thế giới trước khi đặt hoặc nâng cấp khu định cư. V�
 `<province>` nhận `plains`, `desert`, `taiga`, `snow`, `savanna`, `swamp` hoặc `jungle`. Tọa độ cách người quản trị tối đa 128 block. Các chunk trong vùng phải đang tải, nằm trong giới hạn thế giới và chưa thuộc vương quốc nào. Khoảng không xây dựng phải trống cả block lẫn thực thể. Lớp ngay dưới sàn mới phải phẳng, đặc và khô. Tọa độ Y của lệnh nằm một block trên cao độ sàn mới. Đọc giới hạn tuyệt đối của vùng từ bản khảo sát trước khi xác nhận.
 
 Khi nâng cấp làng cũ, vẫn đứng trong làng đó lúc xác nhận. Nếu danh sách UUID dân làng hoặc tình trạng địa điểm đã đổi, sửa điều kiện và khảo sát lại. Với vương quốc tự sinh, hãy khám phá các chunk mới. Làng trong các chunk cũ vẫn còn.
+
+## Điểm làm việc
+
+Mở hồ sơ dân cư trưởng thành trong **Professions**, chọn **Designate workplace** rồi nhấp phải block trong lãnh thổ bằng Que Chỉ Huy. Nơi làm việc cần có đường đi và chunk đã tải. Một số nghề chỉ hoạt động khi có nguyên liệu hoặc mục tiêu phù hợp ở gần.
+
+| Công việc | Điểm giao việc |
+|---|---|
+| Nông dân, thợ mỏ, tiều phu | Chọn cây lúa mì trên ruộng, một khối đá, deepslate, quặng sắt hoặc một thân cây. Thợ mỏ và tiều phu xử lý khối đã chọn. |
+| Thợ rèn, đầu bếp | Chọn lò nung hoặc lò luyện có thỏi sắt, hoặc lò nung hay smoker có thức ăn nấu chín. NPC nhận thành phẩm từ ô đầu ra. |
+| Thợ mộc, thủ kho | Chọn thùng có thân gỗ sồi và chỗ chứa ván cho thợ mộc. Chọn thùng có tài nguyên hỗ trợ cho thủ kho. |
+| Người vận chuyển | Nhấp phải thùng nguồn rồi thùng đích. NPC mang vật phẩm giữa hai thùng. |
+| Người chăn nuôi, người chữa trị | Chọn thùng thức ăn gần vật nuôi trưởng thành phù hợp, hoặc thùng có táo vàng gần dân cư cần chữa. |
+| Thợ săn, thương nhân | Chọn lửa trại gần thỏ hoang hoặc chuông chợ có đủ lương thực trong kho. |
+| Thợ xây | Dùng vai trò **Builder** và bắt đầu bản thiết kế trong **Buildings**. |
 
 ## Cấu hình
 
@@ -111,6 +131,9 @@ Client đọc `config/kingdomsofmc-client.json`. Các công tắc mặc định 
 | `kingdom` | `replaceVanillaVillages` điều khiển thay làng ở chunk mới. `generateCastles`, `generateKing`, `generateCityWalls`, `generateResidentialArea`, `generateProfessionBuildings`, `generateBlacksmith`, `generateMilitaryDistrict` và `biomeSpecificArchitecture` điều khiển khu định cư. `scale`, `civilianCap`, `guardCap` và `golemCap` điều chỉnh quy mô. Các khóa `enableCastles`, `enableTerritoryCapture`, `enableAutomaticConstruction`, `enableDiplomacy` và `enableWar` tiếp tục áp dụng. |
 | `military` | `minimumArmorTier`, `forceFullArmor`, `forceMaxEnchantments`, `civilianArmor`, `royalGuardEnabled` và `patrolEnabled` điều chỉnh trang bị và phòng thủ. |
 | `ironGolem` | `enabled` cùng các khóa về máu, giáp, sát thương, tốc độ và tầm phát hiện. Ba công tắc kỹ năng là `earthquakeEnabled`, `ironChargeEnabled` và `guardianModeEnabled`. `retreatHealthPercent`, `returnToCombatHealthPercent`, `autoRepairEnabled`, `repairHealthPerIronIngot`, `repairIntervalSeconds` và `repairRequiresResources` điều chỉnh chu kỳ sửa. `friendlyFire` và `allowSkillBlockDestruction` mặc định tắt. |
+| `territory` | `maxTerritoriesPerRealm` mặc định 24 (1–64). `maxSideLength` mặc định 256 block (16–512). `maxTotalArea` mặc định 262.144 block² (256–1.048.576). |
+| `gates` | `guardsPerGate` mặc định 2 (2–8). `captureSeconds` mặc định 25 giây (5–300), `accessSeconds` mặc định 90 giây (10–600), `threatRadius` mặc định 12 block (4–24). `closeWhenThreatened` mặc định bật. |
+| `borderProtection` | `players`, `hostileMobs`, `neutralMobs`, `unregisteredAnimals`, `preventNaturalHostileSpawns` và `protectAssets` mặc định bật. |
 
 ## Xử lý lỗi
 
@@ -120,6 +143,7 @@ Client đọc `config/kingdomsofmc-client.json`. Các công tắc mặc định 
 | Loader báo thiếu dependency hoặc trùng mod | Kiểm tra Minecraft 26.3, Fabric Loader 0.20.0 hoặc 0.20.1 và Fabric API 0.167.0+26.3 trên chính profile hoặc thư mục server đó. Chỉ để một bản Kingdoms trong `mods`. |
 | Gradle lỗi tải dependency | Đọc mã HTTP và máy chủ đầu tiên trong log. Build cần truy cập các nguồn chính thức của Fabric và Minecraft. |
 | Client không thấy ngoại hình mới | Chọn đúng profile Fabric, kiểm tra mod ID `kingdomsofmc` ở client và thử với cùng phiên bản JAR trên server. |
+| Que Chỉ Huy không mở giao diện | Kiểm tra cả server và client dùng 2.2.0, nhân vật đang cầm đúng Que Chỉ Huy và đang ở chế độ chơi cho phép tương tác. Chế tạo lại bằng gậy và ngọc lục bảo nếu que đã mất. |
 | Không kết nối được localhost | Kiểm tra server đã khởi động, đang lắng nghe tại TCP 25565, đúng profile client và danh sách whitelist. |
 | Log báo dữ liệu mod không đọc được | Dừng server thử nghiệm, lưu lại log và đối chiếu dữ liệu `kingdomsofmc` với bản sao lưu. |
 | Launcher thoát với mã lỗi | Mở `logs/latest.log` và báo cáo mới nhất trong `crash-reports` nếu có. Ghi Minecraft, Loader, API và Java đang chạy cùng lỗi đầu tiên và chuỗi `Caused by`. |

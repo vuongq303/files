@@ -54,13 +54,6 @@ final class MedievalCommands {
 
     static void register(CommandDispatcher<CommandSourceStack> dispatcher, Supplier<Session> current) {
         var command = new MedievalCommands(current);
-        var medieval = literal("medieval")
-                .then(literal("inspect").executes(ctx -> command.run(ctx, MedievalCommands::inspect)))
-                .then(literal("capture").executes(ctx -> command.run(ctx, MedievalCommands::capture)))
-                .then(literal("link_golem")
-                        .then(argument("smithing_block", BlockPosArgument.blockPos())
-                                .executes(ctx -> command.run(ctx, (session, source) ->
-                                        link(session, source, BlockPosArgument.getBlockPos(ctx, "smithing_block"))))));
         var admin = literal("admin").requires(Commands.hasPermission(Commands.LEVEL_ADMINS))
                         .then(literal("inspect").executes(ctx -> command.run(ctx, MedievalCommands::inspect)))
                         .then(literal("spawn_castle")
@@ -86,7 +79,7 @@ final class MedievalCommands {
                             say(source, "Assigned an Iron Golem to the settlement.");
                         })))
                         .then(literal("repair_golem").executes(ctx -> command.run(ctx, MedievalCommands::repair)));
-        dispatcher.register(literal("kingdom").then(medieval).then(admin));
+        dispatcher.register(literal("kingdom").then(admin));
     }
 
     private int preview(CommandContext<CommandSourceStack> context, boolean upgrade) {
@@ -149,7 +142,7 @@ final class MedievalCommands {
         for (int x = min.getX() >> 4; x <= max.getX() >> 4; x++) {
             for (int z = min.getZ() >> 4; z <= max.getZ() >> 4; z++) {
                 var land = Session.land(level, new BlockPos(x << 4, min.getY(), z << 4));
-                if (session.kingdoms.territory(land).isPresent()) {
+                if (session.kingdoms.territory(land).isPresent() || session.territories.intersectsLegacyChunk(land)) {
                     throw new IllegalStateException("The construction footprint crosses claimed territory.");
                 }
             }
@@ -184,7 +177,7 @@ final class MedievalCommands {
         }
     }
 
-    private static void capture(Session session, CommandSourceStack source) {
+    static void capture(Session session, CommandSourceStack source) {
         if (!Settings.current().capture()) {
             throw new IllegalStateException("Territory capture is disabled.");
         }
@@ -200,7 +193,7 @@ final class MedievalCommands {
         say(source, "Repair requested. " + GolemController.inspect(golem));
     }
 
-    private static void link(Session session, CommandSourceStack source, BlockPos block) {
+    static void link(Session session, CommandSourceStack source, BlockPos block) {
         var level = source.getLevel();
         if (source.getPosition().distanceToSqr(Vec3.atCenterOf(block)) > 8 * 8
                 || level.getChunkSource().getChunkNow(block.getX() >> 4, block.getZ() >> 4) == null) {

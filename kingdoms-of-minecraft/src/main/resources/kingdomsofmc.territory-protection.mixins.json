@@ -1,0 +1,31 @@
+{
+  "required": true,
+  "minVersion": "0.8.7",
+  "package": "dev.kingdomsofmc.fabric.territory.protection.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "mixins": [
+    "AssetEntityDamageMixin",
+    "BlockItemMixin",
+    "BucketProtectionMixin",
+    "EntityMovementMixin",
+    "ExplosionProtectionMixin",
+    "FluidProtectionMixin",
+    "HostileNavigationMixin",
+    "ItemUseOnMixin",
+    "LivingTeleportMixin",
+    "MovementPacketMixin",
+    "NaturalSpawnMixin",
+    "PlayerTeleportMixin",
+    "ProjectileProtectionMixin",
+    "ProtectedGameModeMixin",
+    "ProtectedHopperMixin",
+    "ProtectedLevelMixin",
+    "ProtectedMenuPacketsMixin",
+    "ProtectedPickupMixin",
+    "ProtectedPistonMixin",
+    "ProtectedPlayerActionsMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

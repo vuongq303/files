@@ -1,0 +1,374 @@
+{
+  "ambientocclusion": false,
+  "textures": {
+    "metal": "kingdomsofmc:block/badge/emerald",
+    "enamel": "kingdomsofmc:block/badge/enamel",
+    "particle": "kingdomsofmc:block/badge/emerald"
+  },
+  "elements": [
+    {
+      "from": [
+        5.5,
+        1.5,
+        7.12
+      ],
+      "to": [
+        10.5,
+        3,
+        8
+      ],
+      "faces": {
+        "south": {
+          "texture": "#metal",
+          "uv": [
+            0,
+            0,
+            0.48,
+            16
+          ]
+        },
+        "west": {
+          "texture": "#metal",
+          "uv": [
+            0,
+            0,
+            0.48,
+            16
+          ]
+        },
+        "east": {
+          "texture": "#metal",
+          "uv": [
+            0,
+            0,
+            0.48,
+            16
+          ]
+        },
+        "up": {
+          "texture": "#metal",
+          "uv": [
+            0,
+            0,
+            0.48,
+            16
+          ]
+        },
+        "down": {
+          "texture": "#metal",
+          "uv": [
+            0,
+            0,
+            0.48,
+            16
+          ]
+        },
+        "north": {
+          "texture": "#metal",
+          "uv": [
+            5.5,
+            13,
+            10.5,
+            14.5
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        3.5,
+        3,
+        7.12
+      ],
+      "to": [
+        12.5,
+        5,
+        8
+      ],
+      "faces": {
+        "south": {
+          "texture": "#metal",
+          "uv": [
+            0,
+            0,
+            0.48,
+            16
+          ]
+        },
+        "west": {
+          "texture": "#metal",
+          "uv": [
+            0,
+            0,
+            0.48,
+            16
+          ]
+        },
+        "east": {
+          "texture": "#metal",
+          "uv": [
+            0,
+            0,
+            0.48,
+            16
+          ]
+        },
+        "up": {
+          "texture": "#metal",
+          "uv": [
+            0,
+            0,
+            0.48,
+            16
+          ]
+        },
+        "down": {
+          "texture": "#metal",
+          "uv": [
+            0,
+            0,
+            0.48,
+            16
+          ]
+        },
+        "north": {
+          "texture": "#metal",
+          "uv": [
+            3.5,
+            11,
+            12.5,
+            13
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        1.5,
+        5,
+        7.12
+      ],
+      "to": [
+        14.5,
+        11,
+        8
+      ],
+      "faces": {
+        "south": {
+          "texture": "#metal",
+          "uv": [
+            0,
+            0,
+            0.48,
+            16
+          ]
+        },
+        "west": {
+          "texture": "#metal",
+          "uv": [
+            0,
+            0,
+            0.48,
+            16
+          ]
+        },
+        "east": {
+          "texture": "#metal",
+          "uv": [
+            0,
+            0,
+            0.48,
+            16
+          ]
+        },
+        "up": {
+          "texture": "#metal",
+          "uv": [
+            0,
+            0,
+            0.48,
+            16
+          ]
+        },
+        "down": {
+          "texture": "#metal",
+          "uv": [
+            0,
+            0,
+            0.48,
+            16
+          ]
+        },
+        "north": {
+          "texture": "#metal",
+          "uv": [
+            1.5,
+            5,
+            14.5,
+            11
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        3.5,
+        11,
+        7.12
+      ],
+      "to": [
+        12.5,
+        13,
+        8
+      ],
+      "faces": {
+        "south": {
+          "texture": "#metal",
+          "uv": [
+            0,
+            0,
+            0.48,
+            16
+          ]
+        },
+        "west": {
+          "texture": "#metal",
+          "uv": [
+            0,
+            0,
+            0.48,
+            16
+          ]
+        },
+        "east": {
+          "texture": "#metal",
+          "uv": [
+            0,
+            0,
+            0.48,
+            16
+          ]
+        },
+        "up": {
+          "texture": "#metal",
+          "uv": [
+            0,
+            0,
+            0.48,
+            16
+          ]
+        },
+        "down": {
+          "texture": "#metal",
+          "uv": [
+            0,
+            0,
+            0.48,
+            16
+          ]
+        },
+        "north": {
+          "texture": "#metal",
+          "uv": [
+            3.5,
+            3,
+            12.5,
+            5
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        5.5,
+        13,
+        7.12
+      ],
+      "to": [
+        10.5,
+        14.5,
+        8
+      ],
+      "faces": {
+        "south": {
+          "texture": "#metal",
+          "uv": [
+            0,
+            0,
+            0.48,
+            16
+          ]
+        },
+        "west": {
+          "texture": "#metal",
+          "uv": [
+            0,
+            0,
+            0.48,
+            16
+          ]
+        },
+        "east": {
+          "texture": "#metal",
+          "uv": [
+            0,
+            0,
+            0.48,
+            16
+          ]
+        },
+        "up": {
+          "texture": "#metal",
+          "uv": [
+            0,
+            0,
+            0.48,
+            16
+          ]
+        },
+        "down": {
+          "texture": "#metal",
+          "uv": [
+            0,
+            0,
+            0.48,
+            16
+          ]
+        },
+        "north": {
+          "texture": "#metal",
+          "uv": [
+            5.5,
+            1.5,
+            10.5,
+            3
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        4.85,
+        4.65,
+        7.03
+      ],
+      "to": [
+        11.15,
+        10.95,
+        7.12
+      ],
+      "faces": {
+        "north": {
+          "texture": "#enamel",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "tintindex": 0
+        }
+      }
+    }
+  ]
+}

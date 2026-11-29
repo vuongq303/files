@@ -1,5 +1,43 @@
 # Báo cáo kiểm thử
 
+## Fabric 2.2.0 cho Minecraft Java 26.3
+
+Các lượt kiểm thử sản phẩm đối chiếu SHA-256 `192d1288aff796e786f13d6dcf25b6beb994d45b8030835177bc3a8897242575`. Môi trường dùng Java 25 và Fabric API 0.167.0+26.3. [Báo cáo build](BUILD_REPORT.md)
+
+GameTest trên server Fabric độc lập nhận diện đúng JAR, chạy **31/31 ca đạt** với Loader 0.20.0 và thoát mã 0. Bộ thử được nạp riêng, bên cạnh JAR phát hành. Ca di chuyển có kiểm tra vị trí người cưỡi khi ngựa dịch chuyển bên dưới vùng bảo vệ giới hạn Y. [XML kiểm thử JAR](docs/test-reports/2.2.0/packaged-gametest.xml)
+
+Máy chủ Dedicated độc lập dùng Loader 0.20.1. Cả lần tạo thế giới và lần mở lại đều nhận diện 2.2.0, báo `Done`, nạp dữ liệu mod, lưu thế giới và thoát mã 0. [Log khởi động và mở lại](docs/test-reports/2.2.0/dedicated-runtime.txt)
+
+Client đồ họa Loader 0.20.0 đã kết nối Dedicated Server Loader 0.20.1 qua localhost. Hai máy dùng cùng SHA-256. Đã kiểm tra di chuyển qua mạng, nhận Que Chỉ Huy lúc đăng nhập và mở bảng quản lý bằng nhấp phải. Server thử nghiệm chỉ nghe loopback, dùng tài khoản thử cục bộ. [Que Chỉ Huy trên Dedicated](docs/test-reports/2.2.0/dedicated-stick.png) · [Bảng quản lý trên Dedicated](docs/test-reports/2.2.0/dedicated-dashboard.png) · [Log kết nối và di chuyển](docs/test-reports/2.2.0/dedicated-loopback.txt)
+
+Trên chính kết nối Dedicated này, đã nhấp trái góc thứ nhất và nhấp phải góc thứ hai tại `(40,-61,40)` và `(47,-61,46)`. Màn hình xác nhận ghi 8 × 7, diện tích 56 block², màu Amber, biểu tượng Shield và toàn bộ độ cao. Sau xác nhận, vương quốc LoopFrontier có một vùng và nhân vật lên Ruby. [Góc đầu](docs/test-reports/2.2.0/dedicated-first-corner.png) · [Xem lại vùng](docs/test-reports/2.2.0/dedicated-founding-review.png) · [Kết quả thành lập](docs/test-reports/2.2.0/dedicated-founded.png)
+
+Bản sao thế giới 2.1.0 đạt **4/4 ca** ở hai tiến trình. Kiểm tra kho cũ, vùng sở hữu, tám UUID cư dân, hiệu lực huy hiệu, tài khoản quyền Diamond và Wanderer giữ nguyên UUID, Copper cùng lệnh đi theo sau khi mở lại. [Báo cáo migration](MIGRATION_REPORT.md)
+
+| Hạng mục | Phạm vi kiểm tra |
+|---|---|
+| Que Chỉ Huy | GameTest kiểm tra vật phẩm riêng, hiệu ứng lấp lánh, màu tên, không có enchantment và không có độ bền. Kiểm tra tài nguyên xác nhận model dùng texture gậy và công thức gậy + ngọc lục bảo. |
+| Phân quyền | GameTest thử nonce khác, gửi lại cùng số thứ tự, thao tác chưa cấp, giá trị ngoài danh sách, thiếu xác nhận, giả mạo UUID huy hiệu, huy hiệu bị thu hồi, quyền của thợ cấp cao và quyền của sĩ quan được giao một lính. |
+| Lãnh thổ | GameTest thử biên hình chữ nhật, khác dimension, giới hạn Y, vùng chồng lấn, quyền kế thừa theo chunk, chuyển quyền và sao lưu. |
+| Bảo vệ | GameTest thử di chuyển trên mặt đất, khi bay, trong hầm, khi có phương tiện, teleport, đăng ký động vật, quyền của thành viên, thiệt hại do mũi tên và nổ, container và tương tác với khối. |
+| Cổng và công thành | GameTest thử thay đổi trạng thái khối cổng, lính gác đã huấn luyện, khách có giấy phép theo cổng và vùng, mở lối chỉ khi đánh chiếm, chặn đi sang vùng liền kề, chấm dứt quyền khi hòa, kiểm tra giữ điểm và xác nhận sáp nhập. |
+| Wanderer và quân đội | GameTest dùng NPC xuất hiện tự nhiên để kiểm tra chiêu mộ có thanh toán, giữ UUID, Copper, nhận việc khai thác thật, huấn luyện thành lính và trang bị được chuyển vào thùng khi giải ngũ. |
+| Hồi quy | Kiểm tra lại dân làng, võ trang Zombie/Skeleton, Mending, độ bền, lính cung/nỏ, công trình NPC, chiếm ngai, Iron Golem và sắt dùng để sửa chữa. |
+
+
+### Kiểm tra đồ họa trong quá trình phát triển
+
+- Kiểm tra sáu cấp huy hiệu trên cư dân thật từ một bản sao thế giới Swamp. Bản `c1f577f7` dùng mô hình dân làng vanilla. Bản `332f0203` dùng mô hình tùy chỉnh với giáp Netherite. Mã hiển thị huy hiệu và tài nguyên giữ nguyên trong các build sau hai lượt quan sát này. [Mô hình vanilla](docs/test-reports/2.2.0/ranks-vanilla-model-client.png) · [Huy hiệu trên Netherite](docs/test-reports/2.2.0/ranks-armored-client.png)
+- Màn hình thử riêng đã gửi yêu cầu qua kết nối Fabric để kiểm tra tìm kiếm, bản đồ, lý do khóa, vòng lệnh nhanh, bước xác nhận và Escape. Bộ kiểm thử xác thực gói tin của bản đóng gói trực tiếp kiểm tra nonce, số thứ tự, lựa chọn hợp lệ và yêu cầu xác nhận.
+
+### Phạm vi còn lại
+
+- Chưa hỗ trợ chuyển ngôi giữa hai tài khoản người chơi hoặc tạo nhiều quân đoàn có tên và biên chế riêng. Có thể chọn từng lính được giao hoặc cả nhóm đủ quyền. Kế vị vua NPC đã qua kiểm thử hồi quy.
+- Chiêu mộ kiểm tra sức khỏe, nguy hiểm xung quanh, quyền của người tuyển và chỉ tiêu dân số. Các lựa chọn thanh toán hiện dùng bánh mì, vàng hoặc ngọc lục bảo. Chưa có hình thức chiêu mộ bằng nhà hoặc đề nghị việc làm.
+- Hành vi nghề dân sự đã gắn với điểm làm việc. Kiểm thử tự động có xác nhận khai thác thực tế và huấn luyện. Chưa chơi thử từng nghề, từng kiểu mệnh lệnh, mọi biome, chiến dịch dài hoặc tải lớn. Một số nhãn do máy chủ sinh vẫn dùng tiếng Anh.
+- Kiểm soát sinh quái được thử ở cơ chế quyết định spawn. Chưa đo tỷ lệ spawn đêm dài hoặc TPS trên máy chủ đông người. Kiểm tra quyền với gói tin sai dùng ca kiểm thử bộ xử lý, chưa có đợt thử tải nhiều client chủ động gửi gói tin sửa đổi.
+- Các lần mở và nâng cấp dùng thế giới thử nghiệm hoặc bản sao. Windows, tài khoản Microsoft trực tuyến và máy chủ qua Internet chưa được thử trong môi trường này. [Báo cáo migration](MIGRATION_REPORT.md)
+
 ## Fabric 2.1.0 cho Minecraft Java 26.3
 
 JAR có SHA-256 `c4371d4224e7c8df3321213449cc227a1adf9d49fa2a6f01a7a8c13859d41e9f`. Build sạch, kiểm tra đóng gói và các bộ kiểm thử lõi đã đỗ trên Java 25. [Báo cáo build](BUILD_REPORT.md)

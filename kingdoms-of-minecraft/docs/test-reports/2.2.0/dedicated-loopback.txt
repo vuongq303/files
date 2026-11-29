@@ -1,0 +1,15 @@
+Client JAR SHA-256  192d1288aff796e786f13d6dcf25b6beb994d45b8030835177bc3a8897242575
+Server JAR SHA-256  192d1288aff796e786f13d6dcf25b6beb994d45b8030835177bc3a8897242575
+1:[11:19:43] [main/INFO]: Loading Minecraft 26.3 with Fabric Loader 0.20.0
+2:[11:20:18] [main/INFO]: Loading Minecraft 26.3 with Fabric Loader 0.20.1
+123:[11:21:27] [Server thread/INFO]: Starting Minecraft server on 127.0.0.1:25721
+133:[11:21:33] [Server thread/INFO]: Done (5.981s)! For help, type "help"
+177:[11:22:59] [Server thread/INFO]: KingdomsQA[/127.0.0.1:55782] logged in with entity id 1 at (-9.5, -60.0, 8.5)
+178:[11:22:59] [Server thread/INFO]: System chat: KingdomsQA joined the game
+180:[11:23:10] [Server thread/INFO]: System chat: Teleported KingdomsQA to 40.500000, -60.000000, 40.500000
+181:[11:23:12] [Server thread/INFO]: System chat: KingdomsQA has the following entity data: [40.5d, -60.0d, 40.5d]
+182:[11:23:15] [Server thread/INFO]: System chat: KingdomsQA has the following entity data: [40.5d, -60.0d, 45.89272131251569d]
+183:[11:24:01] [Server thread/INFO]: System chat: Teleported KingdomsQA to 40.500000, -60.000000, 40.500000
+184:[11:24:04] [Server thread/INFO]: System chat: Teleported KingdomsQA to 47.500000, -60.000000, 46.500000
+222:[11:24:40] [Server thread/INFO]: Stopping server
+224:[11:24:40] [Server thread/INFO]: Saving worlds

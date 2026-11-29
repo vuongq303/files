@@ -14,6 +14,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 /** World-scoped kingdom state, owned by the server thread. */
@@ -119,7 +120,9 @@ public final class Kingdoms {
     private final Map<UUID, RealmState> citizenship = new HashMap<>();
     private final Map<Conflict, Optional<String>> wars = new HashMap<>();
     private final Map<Land, Capture> captures = new HashMap<>();
+    private Predicate<Land> additionalClaims = land -> false;
     private long revision;
+    private long territoryRevision;
 
     public static Kingdoms load(Path file) throws IOException {
         return RealmStore.load(file);
@@ -136,6 +139,13 @@ public final class Kingdoms {
     /** Changes whenever durable state changes. Useful to skip redundant snapshots. */
     public long revision() {
         return revision;
+    }
+
+    public long territoryRevision() { return territoryRevision; }
+
+    /** Bind the server's exact-territory index before accepting new legacy claims or NPC realms. */
+    public void protectAdditionalClaims(Predicate<Land> overlaps) {
+        additionalClaims = Objects.requireNonNull(overlaps);
     }
 
     /** Snapshot on the server thread. Its save method may be called off-thread. */
@@ -167,6 +177,8 @@ public final class Kingdoms {
         return viewOf(owners.get(owner));
     }
 
+    public boolean hasRealm(UUID owner) { return owners.containsKey(owner); }
+
     public Optional<Realm> find(String id) {
         return viewOf(realms.get(normalize(id)));
     }
@@ -189,6 +201,7 @@ public final class Kingdoms {
         });
         captures.values().removeIf(capture -> capture.attacker.equals(realm.id));
         wars.keySet().removeIf(conflict -> conflict.first.equals(realm.id) || conflict.second.equals(realm.id));
+        if (!realm.claims.isEmpty()) territoryRevision++;
         revision++;
     }
 
@@ -261,10 +274,11 @@ public final class Kingdoms {
     public void claim(UUID owner, Land land) {
         RealmState realm = requireRealm(owner);
         Objects.requireNonNull(land, "land");
-        if (territory.containsKey(land)) throw new Failure(Reason.LAND_ALREADY_CLAIMED);
+        if (territory.containsKey(land) || additionalClaims.test(land)) throw new Failure(Reason.LAND_ALREADY_CLAIMED);
         checkClaimCapacity(realm);
         realm.claims.add(land);
         territory.put(land, realm);
+        territoryRevision++;
         revision++;
     }
 
@@ -273,12 +287,13 @@ public final class Kingdoms {
         RealmState realm = requireRealm(owner);
         Set<Land> requested = Set.copyOf(lands);
         for (Land land : requested) {
-            if (territory.containsKey(land)) throw new Failure(Reason.LAND_ALREADY_CLAIMED);
+            if (territory.containsKey(land) || additionalClaims.test(land)) throw new Failure(Reason.LAND_ALREADY_CLAIMED);
         }
         if (requested.size() > MAX_CLAIMS - realm.claims.size()) throw new Failure(Reason.CLAIM_LIMIT);
         if (requested.isEmpty()) return;
         for (Land land : requested) territory.put(land, realm);
         realm.claims.addAll(requested);
+        territoryRevision++;
         revision++;
     }
 
@@ -286,11 +301,16 @@ public final class Kingdoms {
         return viewOf(territory.get(land));
     }
 
+    public Optional<UUID> territoryOwner(Land land) {
+        return Optional.ofNullable(territory.get(land)).map(realm -> realm.owner);
+    }
+
     public void unclaim(UUID owner, Land land) {
         RealmState realm = requireRealm(owner);
         if (!realm.claims.remove(land)) throw new Failure(Reason.LAND_NOT_CLAIMED);
         territory.remove(land);
         captures.remove(land);
+        territoryRevision++;
         revision++;
     }
 
@@ -382,6 +402,7 @@ public final class Kingdoms {
         attacker.claims.add(land);
         territory.put(land, attacker);
         captures.remove(land);
+        territoryRevision++;
         revision++;
         return true;
     }
@@ -415,6 +436,7 @@ public final class Kingdoms {
             else if (offeredBy != null) throw new IllegalArgumentException("Invalid ceasefire offer");
         }
         kingdoms.revision = 0;
+        kingdoms.territoryRevision = 0;
         return kingdoms;
     }
 

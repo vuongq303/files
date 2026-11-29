@@ -36,7 +36,7 @@ public final class VillagerPresentation {
     private static boolean generatePersonalName;
 
     public enum Outfit implements StringRepresentable {
-        CIVILIAN, KING, ROYAL_GUARD, KNIGHT, GUARD, INFANTRY, ARCHER;
+        CIVILIAN, WANDERER, KING, ROYAL_GUARD, KNIGHT, GUARD, INFANTRY, ARCHER;
 
         private static final Codec<Outfit> CODEC = StringRepresentable.fromEnum(Outfit::values);
 
@@ -50,7 +50,7 @@ public final class VillagerPresentation {
         }
 
         public boolean military() {
-            return this != CIVILIAN && this != KING;
+            return this != CIVILIAN && this != WANDERER && this != KING;
         }
     }
 
@@ -90,7 +90,7 @@ public final class VillagerPresentation {
     }
 
     public static boolean showName(Villager villager) {
-        return ((AttachmentTarget) villager).getAttachedOrElse(SHOW_NAME, false);
+        return outfit(villager) != Outfit.WANDERER && ((AttachmentTarget) villager).getAttachedOrElse(SHOW_NAME, false);
     }
 
     public static void setOutfit(Villager villager, Outfit outfit) {

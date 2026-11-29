@@ -54,6 +54,9 @@ final class VillagerAppearance {
     }
 
     static Identifier outfit(Villager villager, VillagerData data, VillagerClientOptions options, Outfit outfit) {
+        if (outfit == Outfit.WANDERER) {
+            return biome(data, options.biomeAppearance()).wanderer;
+        }
         if (outfit == Outfit.KING) {
             return ROYAL_ROBES;
         }
@@ -86,6 +89,7 @@ final class VillagerAppearance {
 
         private final Identifier[][] skins = new Identifier[4][VARIANTS];
         private final Identifier military;
+        private final Identifier wanderer;
 
         Biome() {
             String biome = name().toLowerCase(Locale.ROOT);
@@ -96,6 +100,7 @@ final class VillagerAppearance {
                 }
             }
             military = texture("military/" + biome);
+            wanderer = texture("wanderer/" + biome);
         }
     }
 }

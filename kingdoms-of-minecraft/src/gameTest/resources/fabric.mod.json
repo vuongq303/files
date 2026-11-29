@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "kingdoms_game_test",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "name": "Kingdoms of Minecraft GameTests",
   "environment": "*",
   "entrypoints": {
@@ -9,7 +9,12 @@
       "dev.kingdomsofmc.gametest.KingdomSmoke",
       "dev.kingdomsofmc.gametest.MilitarySmoke",
       "dev.kingdomsofmc.gametest.MedievalSettlementSmoke",
-      "dev.kingdomsofmc.fabric.medieval.golem.GolemSmoke"
+      "dev.kingdomsofmc.fabric.medieval.golem.GolemSmoke",
+      "dev.kingdomsofmc.fabric.wanderer.WandererSmoke",
+      "dev.kingdomsofmc.gametest.TerritorySmoke",
+      "dev.kingdomsofmc.fabric.TerritoryProtectionSmoke",
+      "dev.kingdomsofmc.fabric.territory.gate.GateSmoke",
+      "dev.kingdomsofmc.fabric.ManagementSmoke"
     ]
   },
   "depends": {

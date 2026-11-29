@@ -12,8 +12,10 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.animal.golem.IronGolem;
 import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.entity.EntityTypeTest;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
@@ -90,7 +92,7 @@ final class GolemSkills {
         GolemController.update(golem, GolemController.memory(golem).charge(now + 18 * 20));
         golem.getNavigation().stop();
         watch.charge = new Charge(primary.getUUID(), start, direction, now + 25, new HashSet<>());
-        golem.setDeltaMovement(direction.scale(CHARGE_SPEED));
+        advanceCharge(golem, direction.scale(CHARGE_SPEED));
         level.broadcastEntityEvent(golem, (byte) 4);
         golem.playSound(SoundEvents.IRON_GOLEM_STEP, 1.6F, 0.58F);
         return true;
@@ -101,13 +103,15 @@ final class GolemSkills {
         ServerLevel level = (ServerLevel) golem.level();
         Charge charge = watch.charge;
         double remaining = CHARGE_MAX_RANGE - charge.origin().distanceTo(golem.position());
-        if (now >= charge.until() || remaining <= 0.1 || golem.horizontalCollision || !golem.onGround()) {
+        if (now >= charge.until() || remaining <= 0.1
+                || !golem.onGround() && !clearStep(golem, level, Vec3.ZERO)) {
             return false;
         }
         boolean impact = false;
         for (LivingEntity living : targets(golem, 2.1, target -> Math.abs(target.getY() - golem.getY()) < 1.4
                 && golem.hasLineOfSight(target)
-                && (options.friendlyFire() || GolemController.hostile(support, golem, target)))) {
+                && (options.friendlyFire() || GolemController.hostile(support, golem, target))
+                && chargeContactIsClear(level, golem, target))) {
             if (!charge.struck().add(living.getUUID())) {
                 continue;
             }
@@ -126,15 +130,28 @@ final class GolemSkills {
             return false;
         }
         Vec3 step = charge.direction().scale(Math.min(CHARGE_SPEED, remaining));
-        if (!clearStep(golem, level, step)) {
+        if (golem.horizontalCollision || !clearStep(golem, level, step)) {
             return false;
         }
-        golem.setDeltaMovement(step.x, golem.getDeltaMovement().y, step.z);
+        advanceCharge(golem, step);
         if (now % 4 == 0) {
             level.sendParticles(ParticleTypes.POOF, golem.getX(), golem.getY() + 0.15, golem.getZ(),
                     5, 0.5, 0.12, 0.5, 0.03);
         }
         return true;
+    }
+
+    private static void advanceCharge(IronGolem golem, Vec3 step) {
+        // Keep the normal downward ground check while applying the horizontal charge.
+        golem.setDeltaMovement(step.x, Math.min(golem.getDeltaMovement().y, -0.08D), step.z);
+    }
+
+    private static boolean chargeContactIsClear(ServerLevel level, IronGolem golem, LivingEntity target) {
+        double height = Math.min(0.75D, target.getBbHeight() * 0.5D);
+        Vec3 from = golem.position().add(0, height, 0);
+        Vec3 to = target.position().add(0, height, 0);
+        return level.clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, golem))
+                .getType() == HitResult.Type.MISS;
     }
 
     static void stopCharge(GolemController.Watch watch) {

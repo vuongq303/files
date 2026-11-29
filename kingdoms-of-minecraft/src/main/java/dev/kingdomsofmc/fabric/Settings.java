@@ -9,6 +9,9 @@ import dev.kingdomsofmc.fabric.medieval.golem.GolemOptions;
 import dev.kingdomsofmc.fabric.military.VillageDefense;
 import dev.kingdomsofmc.fabric.undead.UndeadEquipment;
 import dev.kingdomsofmc.fabric.villager.VillagerPresentation;
+import dev.kingdomsofmc.fabric.territory.TerritoryService;
+import dev.kingdomsofmc.fabric.territory.gate.GateOptions;
+import dev.kingdomsofmc.fabric.territory.protection.TerritoryProtection;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -18,7 +21,9 @@ import java.util.Locale;
 
 record Settings(boolean work, boolean families, boolean army, boolean recruitment,
                 boolean castles, boolean capture, boolean diplomacy, boolean war,
-                int trainingTicks, int activeSoldiers, GolemOptions golems, JsonObject values) {
+                int trainingTicks, int activeSoldiers, GolemOptions golems,
+                TerritoryService.Limits territoryLimits, GateOptions gates, TerritoryProtection.Options protection,
+                JsonObject values) {
     private static Settings current = parse(new JsonObject());
 
     static Settings current() {
@@ -47,6 +52,9 @@ record Settings(boolean work, boolean families, boolean army, boolean recruitmen
     private static Settings parse(JsonObject root) {
         JsonObject kingdom = group(root, "kingdom");
         JsonObject villagers = group(root, "villager");
+        var area = group(root, "territory");
+        var gates = group(root, "gates");
+        var protection = group(root, "borderProtection");
         return new Settings(
                 bool(kingdom, "enableAutomaticConstruction", true), bool(villagers, "enableFamily", true),
                 bool(villagers, "enableMilitary", true), bool(villagers, "enableRecruitment", true),
@@ -54,7 +62,15 @@ record Settings(boolean work, boolean families, boolean army, boolean recruitmen
                 bool(kingdom, "enableDiplomacy", true), bool(kingdom, "enableWar", true),
                 integer(villagers, "trainingTicks", 600, 20, 72_000),
                 integer(villagers, "activeSoldiersPerRealm", 8, 1, 24),
-                GolemOptions.fromJson(group(root, "ironGolem")), root);
+                GolemOptions.fromJson(group(root, "ironGolem")),
+                new TerritoryService.Limits(integer(area, "maxTerritoriesPerRealm", 24, 1, 64),
+                        integer(area, "maxSideLength", 256, 16, 512), integer(area, "maxTotalArea", 262_144, 256, 1_048_576)),
+                new GateOptions(integer(gates, "guardsPerGate", 2, 2, 8), integer(gates, "captureSeconds", 25, 5, 300),
+                        integer(gates, "accessSeconds", 90, 10, 600), integer(gates, "threatRadius", 12, 4, 24),
+                        bool(gates, "closeWhenThreatened", true)),
+                new TerritoryProtection.Options(bool(protection, "players", true), bool(protection, "hostileMobs", true),
+                        bool(protection, "neutralMobs", true), bool(protection, "unregisteredAnimals", true),
+                        bool(protection, "preventNaturalHostileSpawns", true), bool(protection, "protectAssets", true)), root);
     }
 
     void configureGameplay() {
@@ -141,6 +157,19 @@ record Settings(boolean work, boolean families, boolean army, boolean recruitmen
         military.addProperty("minimumArmorTier", VillageDefense.ArmorTier.DIAMOND.name());
         root.add("military", military);
         root.add("ironGolem", GolemOptions.defaultsJson());
+        var area = new JsonObject();
+        area.addProperty("maxTerritoriesPerRealm", 24);
+        area.addProperty("maxSideLength", 256);
+        area.addProperty("maxTotalArea", 262_144);
+        root.add("territory", area);
+        var gates = flags("closeWhenThreatened", true);
+        gates.addProperty("guardsPerGate", 2);
+        gates.addProperty("captureSeconds", 25);
+        gates.addProperty("accessSeconds", 90);
+        gates.addProperty("threatRadius", 12);
+        root.add("gates", gates);
+        root.add("borderProtection", flags("players", true, "hostileMobs", true, "neutralMobs", true,
+                "unregisteredAnimals", true, "preventNaturalHostileSpawns", true, "protectAssets", true));
         return root;
     }
 

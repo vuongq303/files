@@ -3,8 +3,9 @@ package dev.kingdomsofmc.fabric;
 import dev.kingdomsofmc.core.Kingdoms.Land;
 import dev.kingdomsofmc.core.Kingdoms.Realm;
 import dev.kingdomsofmc.fabric.military.VillageDefense;
+import dev.kingdomsofmc.fabric.territory.Permission;
+import dev.kingdomsofmc.fabric.territory.Rank;
 import dev.kingdomsofmc.simulation.NpcRoster.Profile;
-import dev.kingdomsofmc.simulation.NpcRoster.Role;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -21,41 +22,59 @@ import java.util.Map;
 import java.util.UUID;
 
 final class ArmyOrders {
-    enum Mode { FOLLOW, HOLD, DEFEND, ATTACK, RETREAT, CAPTURE }
-    private record Order(Mode mode, Land land, BlockPos point, String rival) { }
+    enum Mode { FOLLOW, HOLD, DEFEND, ATTACK, RETREAT, CAPTURE, PATROL, GUARD_GATE, GUARD_KING, GUARD_GOLEM, BARRACKS }
+    private record Order(Mode mode, Land land, BlockPos point, String rival, UUID commander, UUID soldier, UUID tracked) { }
 
-    private final Map<UUID, Order> orders = new HashMap<>();
+    private record Unit(UUID realm, UUID soldier) { }
 
-    void issue(Session session, ServerPlayer player, Mode mode, String rival) {
-        UUID owner = player.getUUID();
+    private final Map<Unit, Order> orders = new HashMap<>();
+
+    static boolean canCommand(Session session, UUID commander, UUID owner, UUID soldier) {
+        if (soldier != null) {
+            return session.kingdoms.citizenOwner(soldier).filter(owner::equals).isPresent()
+                    && session.roster.find(soldier).map(ArmyOrders::isSoldier).orElse(false)
+                    && (canCommand(session, commander, owner, null)
+                    || session.territories.mayRealm(commander, owner, Permission.COMMAND_ARMY, soldier)
+                    && session.territories.member(commander).map(member -> member.grants().stream().anyMatch(
+                            grant -> grant.permission() == Permission.COMMAND_ARMY && soldier.equals(grant.scope()))).orElse(false));
+        }
+        return session.territories.mayRealm(commander, owner, Permission.COMMAND_ARMY)
+                && session.territories.badge(commander).map(badge -> badge.rank().isAtLeast(Rank.DIAMOND)).orElse(false);
+    }
+
+    void issue(Session session, ServerPlayer player, UUID owner, Mode mode, String rival, BlockPos point,
+               UUID soldier, UUID tracked) {
         Realm realm = session.kingdoms.realm(owner).orElseThrow(() -> new IllegalStateException("Create a kingdom first."));
-        BlockPos point = player.blockPosition();
+        if (!canCommand(session, player.getUUID(), owner, soldier)) {
+            throw new IllegalStateException("Your duties do not allow army orders.");
+        }
         Land land = Session.land(player.level(), point);
-        if (mode == Mode.ATTACK && !session.kingdoms.atWar(realm.id(), rival)) {
+        if (mode == Mode.ATTACK && (rival == null || !session.kingdoms.atWar(realm.id(), rival))) {
             throw new IllegalArgumentException("Declare war on that kingdom first.");
         }
-        if (mode == Mode.DEFEND || mode == Mode.RETREAT) {
-            if (!realm.claims().contains(land)) {
-                throw new IllegalArgumentException("Stand inside your own territory.");
+        if (mode == Mode.DEFEND || mode == Mode.RETREAT || mode == Mode.GUARD_GATE || mode == Mode.BARRACKS) {
+            if (session.territories.at(player.level(), point).filter(site -> site.realmId().equals(owner)).isEmpty()) {
+                throw new IllegalArgumentException("Select a position inside your own territory.");
             }
         }
         if (mode == Mode.CAPTURE) {
+            if (soldier != null) throw new IllegalStateException("Select the entire company to occupy a legacy claim.");
             if (session.settlements.isSovereignLand(player.level(), point)) {
-                throw new IllegalArgumentException("The sovereign settlement must surrender before its land can be taken.");
+                throw new IllegalArgumentException("Take an NPC settlement from the throne after the siege.");
             }
-            Realm defender = session.kingdoms.territory(land)
-                    .orElseThrow(() -> new IllegalArgumentException("Stand inside a rival claim."));
+            var defender = session.kingdoms.territory(land)
+                    .orElseThrow(() -> new IllegalArgumentException("Stand inside a legacy rival claim, or besiege an exact territory at its gate."));
             if (!session.kingdoms.atWar(realm.id(), defender.id())) {
                 throw new IllegalArgumentException("Declare war on this claim's owner first.");
             }
             rival = defender.id();
         }
-        session.kingdoms.cancelCapture(owner);
-        orders.put(owner, new Order(mode, land, point, rival));
+        if (soldier == null) session.kingdoms.cancelCapture(owner);
+        orders.put(new Unit(owner, soldier), new Order(mode, land, point.immutable(), rival, player.getUUID(), soldier, tracked));
     }
 
     void remove(UUID owner) {
-        orders.remove(owner);
+        orders.keySet().removeIf(unit -> unit.realm().equals(owner));
     }
 
     void clear() {
@@ -63,28 +82,45 @@ final class ArmyOrders {
     }
 
     static boolean isSoldier(Profile profile) {
-        return profile.role() == Role.GUARD || profile.role() == Role.INFANTRY;
+        return profile.role().military();
     }
 
     void tick(Session session, long now) {
         orders.entrySet().removeIf(entry -> {
-            UUID owner = entry.getKey();
-            ServerPlayer player = session.server.getPlayerList().getPlayer(owner);
+            UUID owner = entry.getKey().realm();
+            Order order = entry.getValue();
+            ServerPlayer player = session.server.getPlayerList().getPlayer(order.commander());
             Realm realm = session.kingdoms.realm(owner).orElse(null);
-            if (player == null || realm == null) {
-                session.kingdoms.cancelCapture(owner);
+            if (player == null || realm == null || !canCommand(session, player.getUUID(), owner, order.soldier())) {
+                if (order.mode() == Mode.CAPTURE) session.kingdoms.cancelCapture(owner);
                 return true;
             }
 
-            Order order = entry.getValue();
             ServerLevel level = player.level();
             Land current = Session.land(level, player.blockPosition());
             if (order.mode() != Mode.FOLLOW && !order.land().dimension().equals(current.dimension())) {
-                session.kingdoms.cancelCapture(owner);
+                if (order.mode() == Mode.CAPTURE) session.kingdoms.cancelCapture(owner);
                 return order.mode() == Mode.CAPTURE;
             }
 
-            List<Villager> soldiers = nearbySoldiers(session, player, realm);
+            BlockPos destination = order.point();
+            if (order.tracked() != null) {
+                var defended = level.getEntity(order.tracked());
+                if (defended == null || !defended.isAlive() || session.territories.realmOf(defended).filter(owner::equals).isEmpty()) {
+                    return true;
+                }
+                destination = defended.blockPosition();
+            } else if (order.mode() == Mode.PATROL) {
+                destination = switch ((int) (now / 100 % 4)) {
+                    case 0 -> destination.offset(6, 0, 0);
+                    case 1 -> destination.offset(0, 0, 6);
+                    case 2 -> destination.offset(-6, 0, 0);
+                    default -> destination.offset(0, 0, -6);
+                };
+            }
+            List<Villager> soldiers = nearbySoldiers(session, player, realm, order.soldier()).stream()
+                    .filter(npc -> order.soldier() != null || !orders.containsKey(new Unit(owner, npc.getUUID())))
+                    .toList();
             if (order.mode() == Mode.CAPTURE) {
                 if (session.settlements.isSovereignLand(level, player.blockPosition())
                         || !current.equals(order.land()) || !session.kingdoms.territory(current)
@@ -113,10 +149,10 @@ final class ArmyOrders {
 
             for (int i = 0; i < soldiers.size(); i++) {
                 Villager npc = soldiers.get(i);
-                LivingEntity target = selectTarget(session, level, npc, order);
+                LivingEntity target = selectTarget(session, level, npc, order, destination);
                 if (target == null) {
                     VillageDefense.clearOrderedAttack(npc);
-                    rally(player, npc, order, i);
+                    rally(player, npc, order, destination, i);
                 } else {
                     VillageDefense.attackOrdered(npc, target, () -> session.roster.addExperience(npc.getUUID(), 1));
                 }
@@ -125,9 +161,10 @@ final class ArmyOrders {
         });
     }
 
-    private static List<Villager> nearbySoldiers(Session session, ServerPlayer player, Realm realm) {
+    private static List<Villager> nearbySoldiers(Session session, ServerPlayer player, Realm realm, UUID selected) {
         List<Villager> result = new ArrayList<>();
         for (UUID id : realm.citizens()) {
+            if (selected != null && !id.equals(selected)) continue;
             if (player.level().getEntity(id) instanceof Villager npc && npc.isAlive() && !npc.isBaby()
                     && !npc.isSleeping() && npc.distanceToSqr(player) <= 48 * 48
                     && session.roster.find(id).map(ArmyOrders::isSoldier).orElse(false)) {
@@ -150,13 +187,14 @@ final class ArmyOrders {
                 && session.roster.find(id).map(ArmyOrders::isSoldier).orElse(false));
     }
 
-    private static LivingEntity selectTarget(Session session, ServerLevel level, Villager npc, Order order) {
-        if (order.mode() == Mode.DEFEND) {
-            if (order.point().distSqr(npc.blockPosition()) > 14 * 14) {
+    private static LivingEntity selectTarget(Session session, ServerLevel level, Villager npc, Order order, BlockPos destination) {
+        if (order.mode() == Mode.DEFEND || order.mode() == Mode.GUARD_GATE || order.mode() == Mode.GUARD_KING
+                || order.mode() == Mode.GUARD_GOLEM || order.mode() == Mode.PATROL) {
+            if (destination.distSqr(npc.blockPosition()) > 14 * 14) {
                 return null;
             }
             return level.getEntitiesOfClass(LivingEntity.class, npc.getBoundingBox().inflate(10), hostile ->
-                    hostile instanceof Enemy && hostile.isAlive() && order.point().distSqr(hostile.blockPosition()) <= 14 * 14)
+                    hostile instanceof Enemy && hostile.isAlive() && destination.distSqr(hostile.blockPosition()) <= 14 * 14)
                     .stream().min(Comparator.comparingDouble(npc::distanceToSqr)).orElse(null);
         }
         if (order.mode() != Mode.ATTACK && order.mode() != Mode.CAPTURE) {
@@ -181,10 +219,10 @@ final class ArmyOrders {
         return closest;
     }
 
-    private static void rally(ServerPlayer player, Villager npc, Order order, int index) {
+    private static void rally(ServerPlayer player, Villager npc, Order order, BlockPos destination, int index) {
         Vec3 center = switch (order.mode()) {
             case FOLLOW, ATTACK -> player.position();
-            case HOLD, DEFEND, RETREAT, CAPTURE -> Vec3.atBottomCenterOf(order.point());
+            case HOLD, DEFEND, RETREAT, CAPTURE, PATROL, GUARD_GATE, GUARD_KING, GUARD_GOLEM, BARRACKS -> Vec3.atBottomCenterOf(destination);
         };
         double rotation = Math.toRadians(player.getYRot());
         double sideways = (index % 4 - 1.5) * 1.5;

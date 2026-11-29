@@ -82,5 +82,8 @@
     "repairRequiresResources": true,
     "allowSkillBlockDestruction": false,
     "friendlyFire": false
-  }
+  },
+  "territory": { "maxTerritoriesPerRealm": 24, "maxSideLength": 256, "maxTotalArea": 262144 },
+  "gates": { "guardsPerGate": 2, "captureSeconds": 25, "accessSeconds": 90, "threatRadius": 12, "closeWhenThreatened": true },
+  "borderProtection": { "players": true, "hostileMobs": true, "neutralMobs": true, "unregisteredAnimals": true, "preventNaturalHostileSpawns": true, "protectAssets": true }
 }

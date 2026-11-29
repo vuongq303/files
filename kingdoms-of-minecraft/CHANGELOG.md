@@ -1,5 +1,17 @@
 # Nhật ký thay đổi
 
+## 2.2.0 cho Fabric 26.3
+
+- Thêm Que Chỉ Huy, bảng quản lý, giao diện theo đối tượng và vòng lệnh nhanh. Các thao tác chơi được chuyển sang giao diện. Bộ lệnh `/kingdom` còn các thao tác quản trị và chẩn đoán.
+- Thêm lựa chọn hai góc, hình chữ nhật theo dimension, tùy chọn độ cao, bản đồ và kiểm tra vùng chồng lấn. Vùng mới có cổng, bảo vệ biên giới và quyền tương tác theo cấp bậc hoặc thẻ khách.
+- Thêm cổng vật lý, chốt gác và hành lang vào giới hạn thời gian khi cổng bị đánh chiếm. Có trang quản lý cổng, lính, thẻ khách và xác nhận sáp nhập sau khi giữ điểm phía trong.
+- Thêm sáu cấp huy hiệu trên ngực, phân quyền theo UUID, cấp lại, thu hồi, bổ nhiệm quân sự và ủy quyền. Huy hiệu hiển thị trên trang bị của người chơi và cư dân.
+- Tách quyền chỉ huy từng lính và toàn đơn vị. Giải ngũ trả trang bị vào thùng kho trong lãnh thổ.
+- Sửa cú Xung Phong của Iron Golem có thể ngắt tại điểm va chạm trước khi tính sát thương.
+- Thêm Wanderer, nhiều cách trả chi phí chiêu mộ, theo người dẫn đường, di chuyển tới căn cứ và phân công điểm làm việc gắn với block thật.
+- Thêm giải ngũ qua thùng quân nhu để gửi trả trang bị đã cấp.
+- Giữ định dạng cũ của dữ liệu vương quốc, cư dân và công trình. Thêm dữ liệu lãnh thổ riêng và bản sao lưu trước khi nạp chuyển đổi.
+
 ## 2.1.0 cho Fabric 26.3
 
 - Thêm vương quốc trung cổ theo biome với lâu đài, các khu dân cư, nghề nghiệp, quân sự và vua có trang phục riêng.

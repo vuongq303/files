@@ -67,7 +67,7 @@ public final class WorldTasks {
         Realm realm = requireRealm(kingdoms, owner);
         Site site = new Site(dimension(level), player.blockPosition());
         requireAccessible(player, level, site.origin());
-        if (!owns(realm, site, site.origin())) {
+        if (!owns(level, realm, site, site.origin())) {
             throw new IllegalStateException("Mark the field inside your claimed chunk.");
         }
         if (findWheat(player, level, site, false) == null) {
@@ -164,7 +164,7 @@ public final class WorldTasks {
             return;
         }
         BlockPos target = findWheat(player, level, site, true);
-        if (target == null) {
+        if (target == null || !owns(level, realm, site, target)) {
             return;
         }
         if (distanceSquared(worker, target) > FARM_REACH_SQUARED) {
@@ -192,7 +192,7 @@ public final class WorldTasks {
         Placement next = project.blueprint().placements().get(project.progress());
         Site site = project.site();
         BlockPos target = site.origin().offset(next.x(), next.y(), next.z());
-        if (!accessible(player, level, target) || !owns(realm, site, target)) {
+        if (!accessible(player, level, target) || !owns(level, realm, site, target)) {
             return;
         }
         BlockState expected = blockFor(next.material());
@@ -342,7 +342,7 @@ public final class WorldTasks {
         return dimension(level).equals(site.dimension())
             && distanceSquared(player, site.origin()) <= OWNER_RANGE_SQUARED
             && accessible(player, level, site.origin())
-            && owns(realm, site, site.origin());
+            && owns(level, realm, site, site.origin());
     }
 
     private static void validateSite(ServerPlayer player, ServerLevel level, Realm realm, Site site, int height) {
@@ -350,8 +350,8 @@ public final class WorldTasks {
         for (int x = 0; x < Blueprint.WIDTH; x++) {
             for (int z = 0; z < Blueprint.WIDTH; z++) {
                 BlockPos bottom = origin.offset(x, 0, z);
-                if (!owns(realm, site, bottom)) {
-                    throw new IllegalStateException("The entire 5×5 project must fit inside one claimed chunk.");
+                if (!owns(level, realm, site, bottom) || !owns(level, realm, site, bottom.above(height - 1))) {
+                    throw new IllegalStateException("The entire 5×5 project must fit inside your territory.");
                 }
                 requireAccessible(player, level, bottom.below());
                 if (!level.getBlockState(bottom.below()).isFaceSturdy(level, bottom.below(), Direction.UP)) {
@@ -383,7 +383,10 @@ public final class WorldTasks {
         return kingdoms.realm(owner).orElseThrow(() -> new IllegalStateException("Found a kingdom first."));
     }
 
-    private static boolean owns(Realm realm, Site site, BlockPos pos) {
+    private static boolean owns(ServerLevel level, Realm realm, Site site, BlockPos pos) {
+        var territories = KingdomsMod.territories(level.getServer());
+        if (territories != null && territories.at(level, pos).filter(area -> !area.legacy()
+                && area.realmId().equals(realm.owner())).isPresent()) return true;
         return sameChunk(site.origin(), pos) && realm.claims().contains(new Land(site.dimension(), pos.getX() >> 4, pos.getZ() >> 4));
     }
 

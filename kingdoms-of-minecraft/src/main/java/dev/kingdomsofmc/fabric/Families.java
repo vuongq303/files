@@ -87,7 +87,7 @@ final class Families {
             if (level.getEntity(citizen) instanceof Villager villager && villager.isAlive() && villager.getAge() == 0
                     && !villager.isSleeping() && villager.getHealth() >= villager.getMaxHealth() * 0.75F
                     && owner.distanceToSqr(villager) <= ADULT_RADIUS * ADULT_RADIUS
-                    && realm.claims().contains(Session.land(level, villager.blockPosition()))
+                    && session.territories.owns(level, villager.blockPosition(), realm.owner())
                     && villager.getBrain().getMemory(MemoryModuleType.BREED_TARGET).isEmpty()) {
                 Profile profile = session.roster.find(citizen).orElse(null);
                 if (profile != null && profile.stage() == Stage.ADULT && profile.birthCooldownTicks() == 0
@@ -120,7 +120,7 @@ final class Families {
         int[] remainingPaths = {MAX_BED_PATHS};
         BlockPos bed = level.getPoiManager().take(holder -> holder.is(PoiTypes.HOME), (holder, pos) -> {
             if (remainingPaths[0] == 0 || level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4) == null
-                    || !realm.claims().contains(Session.land(level, pos))
+                    || !session.territories.owns(level, pos, realm.owner())
                     || !(level.getBlockState(pos).getBlock() instanceof BedBlock)) {
                 return false;
             }

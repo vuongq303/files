@@ -8,6 +8,8 @@ import dev.kingdomsofmc.core.Kingdoms.Resource;
 import dev.kingdomsofmc.fabric.medieval.KingdomOptions;
 import dev.kingdomsofmc.fabric.medieval.golem.GolemSupport;
 import dev.kingdomsofmc.fabric.military.VillageDefense;
+import dev.kingdomsofmc.fabric.territory.Rank;
+import dev.kingdomsofmc.fabric.territory.TerritoryService.NpcIdentity;
 import dev.kingdomsofmc.fabric.villager.VillagerPresentation;
 import dev.kingdomsofmc.simulation.NpcRoster;
 import net.minecraft.core.BlockPos;
@@ -359,6 +361,59 @@ public final class SettlementService implements GolemSupport {
         return (Villager) spawnExtra(level, site, Duty.INFANTRY, server.overworld().getGameTime());
     }
 
+    /** Find the generated gate detail and fill an initial staffing shortage with actual garrison units. */
+    public List<UUID> ensureGateGuards(ServerLevel level, UUID siteId, int desired) {
+        Site site = data.sites.get(siteId);
+        if (site == null || !site.initialized || site.adopted
+                || !site.dimension.equals(level.dimension().identifier()) || controller(site).isEmpty()) {
+            return List.of();
+        }
+        int limit = Math.clamp(desired, 0, 8);
+        var guards = site.units.values().stream().filter(unit -> !unit.dead() && unit.duty() == Duty.GATE_GUARD)
+                .map(Unit::id).limit(limit).collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+        var options = KingdomOptions.current();
+        if (guards.size() < limit && options.generateMilitaryDistrict() && !site.occupied && active(level, site.center)
+                && count(site, Duty::military) < options.guardCap()) {
+            try {
+                guards.add(spawnExtra(level, site, Duty.GATE_GUARD, server.overworld().getGameTime()).getUUID());
+            } catch (IllegalStateException failure) {
+                LOGGER.debug("Gate staffing postponed at {}", site.center, failure);
+            }
+        }
+        return List.copyOf(guards);
+    }
+
+    public Optional<NpcIdentity> npcIdentity(Entity entity) {
+        if (!(entity instanceof Villager) && !(entity instanceof IronGolem)) return Optional.empty();
+        UUID id = entity.getUUID();
+        Site site = members.get(id);
+        if (site == null) {
+            Link link = data.links.get(id);
+            return link == null ? Optional.empty() : Optional.of(new NpcIdentity(link.owner(), Rank.SILVER));
+        }
+        Unit unit = site.units.get(id);
+        if (unit == null || unit.dead()) return Optional.empty();
+        return controller(site).map(realm -> new NpcIdentity(realm, switch (unit.duty()) {
+            case KING -> !site.occupied && realm.equals(site.id) && id.equals(site.ruler) ? Rank.RUBY : Rank.COPPER;
+            case GENERAL -> Rank.DIAMOND;
+            case COMMANDER -> Rank.EMERALD;
+            case CAPTAIN -> Rank.GOLD;
+            case GOLEM -> Rank.SILVER;
+            default -> unit.duty().military() ? Rank.SILVER : Rank.COPPER;
+        }));
+    }
+
+    /** Match the exact preserved legacy footprint of this generated settlement. */
+    public boolean isSettlementLand(UUID siteId, ServerLevel level, BlockPos position) {
+        Site site = data.sites.get(siteId);
+        if (site == null || !site.dimension.equals(level.dimension().identifier())) return false;
+        int x = position.getX() >> 4;
+        int z = position.getZ() >> 4;
+        int radius = site.adopted ? 0 : 30;
+        return x >= ((site.center.getX() - radius) >> 4) && x <= ((site.center.getX() + radius) >> 4)
+                && z >= ((site.center.getZ() - radius) >> 4) && z <= ((site.center.getZ() + radius) >> 4);
+    }
+
     public IronGolem spawnGolem(ServerLevel level, BlockPos position) {
         Site site = requireNearby(level, position);
         UUID owner = controller(site).orElseThrow(() -> new IllegalStateException("This settlement has no controller."));
@@ -378,7 +433,7 @@ public final class SettlementService implements GolemSupport {
     public void linkGolem(ServerPlayer owner, IronGolem golem, Villager smith, BlockPos smithingBlock) {
         ServerLevel level = owner.level();
         UUID ownerId = owner.getUUID();
-        boolean ownedStation = kingdoms.territory(land(level, smithingBlock)).map(Realm::owner).filter(ownerId::equals).isPresent();
+        boolean ownedStation = ownedStation(kingdoms, level, ownerId, smithingBlock);
         boolean ownedSmith = kingdoms.citizenRealm(smith.getUUID()).map(Realm::owner).filter(ownerId::equals).isPresent();
         Link old = data.links.get(golem.getUUID());
         if (!GolemSupport.isRepairSmith(smith)) {
@@ -986,6 +1041,8 @@ public final class SettlementService implements GolemSupport {
     }
 
     private static boolean ownedStation(Kingdoms kingdoms, ServerLevel level, UUID owner, BlockPos pos) {
+        var territory = dev.kingdomsofmc.fabric.KingdomsMod.territories(level.getServer());
+        if (territory != null && territory.owns(level, pos, owner)) return true;
         return kingdoms.territory(land(level, pos)).map(Realm::owner).filter(owner::equals).isPresent();
     }
 

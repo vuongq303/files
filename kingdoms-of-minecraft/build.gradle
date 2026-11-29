@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'dev.kingdomsofmc'
-version = '2.1.0'
+version = '2.2.0'
 
 base {
     archivesName = 'kingdoms-of-minecraft-fabric-26.3'
@@ -128,8 +128,15 @@ tasks.register('verifyReleaseJar') {
                 requireEntry("data/kingdomsofmc/structure/medieval/${province}/keep_medium.nbt")
                 requireEntry("data/kingdomsofmc/structure/medieval/${province}/wall.nbt")
             }
-            if (zip.stream().anyMatch { it.name.endsWith('/KingdomSmoke.class') || it.name.endsWith('/GolemSmoke.class') ||
-                    it.name.endsWith('/MilitarySmoke.class') || it.name.endsWith('/MedievalSettlementSmoke.class') ||
+            ['items/command_stick.json', 'models/item/command_stick.json', 'lang/en_us.json', 'lang/vi_vn.json'].each {
+                requireEntry("assets/kingdomsofmc/${it}")
+            }
+            requireEntry('data/kingdomsofmc/recipe/command_stick.json')
+            ['copper', 'silver', 'gold', 'emerald', 'diamond', 'ruby'].each { rank ->
+                requireEntry("assets/kingdomsofmc/models/badge/${rank}.json")
+                requireEntry("assets/kingdomsofmc/textures/block/badge/${rank}.png")
+            }
+            if (zip.stream().anyMatch { it.name.endsWith('Smoke.class') || it.name.endsWith('/TestManagement.class') ||
                     it.name.startsWith('data/kingdoms_game_test/') }) {
                 throw new GradleException('Release JAR contains the GameTest mod')
             }

@@ -1,110 +1,72 @@
 # Kingdoms of Minecraft
 
-Kingdoms of Minecraft là mod quản lý vương quốc dành riêng cho Minecraft Java Edition chạy Fabric. Bản 2.1.0 bổ sung vương quốc trung cổ, quân đồn trú và Iron Golem có kỹ năng phòng thủ. Máy chủ xử lý quyền và trạng thái trò chơi. Lệnh trong chat là giao diện quản lý.
+Kingdoms of Minecraft 2.2.0 là mod quản lý vương quốc cho Minecraft Java Edition 26.3 chạy Fabric. Cầm **Que Chỉ Huy** để quản lý lãnh thổ, dân cư, quân đội và kho trong game. Máy chủ kiểm tra quyền và lưu dữ liệu. JAR chứa cả giao diện, model dân làng và huy hiệu.
 
-- Mod ID `kingdomsofmc`
-- Minecraft Java 26.3 · Fabric Loader 0.20.0 trở lên (khuyến nghị 0.20.1) · Fabric API 0.167.0+26.3 · JDK 25
-- [Tải JAR Fabric 2.1.0](releases/kingdoms-of-minecraft-fabric-26.3-2.1.0.jar)
-- [JAR Fabric 2.0.1 (bản trước)](https://github.com/vuongq303/files/blob/a8c56824557d7a4f5ff22142d0cde71dbaca0b29/kingdoms-of-minecraft/releases/kingdoms-of-minecraft-fabric-26.3-2.0.1.jar)
-- Hướng dẫn build, cài Fabric Client và Dedicated Server trên Windows, chuyển đổi save trong [INSTALL.md](INSTALL.md)
-- Thông tin build và kiểm thử khởi động trong [BUILD_REPORT.md](BUILD_REPORT.md)
-- Kiểm thử tính năng trong [TEST_REPORT.md](TEST_REPORT.md)
-- Thay đổi của phiên bản trong [CHANGELOG.md](CHANGELOG.md)
+- Minecraft Java 26.3 · Java 25 · Fabric Loader từ 0.20.0, khuyến nghị 0.20.1 · Fabric API 0.167.0+26.3
+- Cài cùng bản trên client và Dedicated Server. [Tải JAR 2.2.0](releases/kingdoms-of-minecraft-fabric-26.3-2.2.0.jar) · [Cài đặt, build và quản trị](INSTALL.md)
+- [Nhật ký thay đổi](CHANGELOG.md) · [Báo cáo build](BUILD_REPORT.md) · [Báo cáo kiểm thử](TEST_REPORT.md) · [Báo cáo chuyển đổi dữ liệu](MIGRATION_REPORT.md)
+- [JAR 2.1.0 cho thế giới chưa nâng cấp](releases/kingdoms-of-minecraft-fabric-26.3-2.1.0.jar)
 
-Dùng `build.bat` trên Windows hoặc `./gradlew clean build` trên Linux để tạo `build/libs/kingdoms-of-minecraft-fabric-26.3-2.1.0.jar`. Xem [báo cáo kiểm thử](TEST_REPORT.md) để biết kết quả biên dịch và kiểm thử trong game.
+## Que Chỉ Huy
 
-Cài cùng bản Kingdoms và Fabric API trên client và server. Model, texture và logic hiển thị dân làng nằm trong JAR chính. Các cơ chế vương quốc, chiến đấu và lưu dữ liệu chạy ở phía server hoặc integrated server của Singleplayer.
+Vào thế giới lần đầu với bản này để nhận một que. Có thể chế tạo thêm bằng một gậy và một ngọc lục bảo, đặt ở bất kỳ hai ô nào trong bàn chế tạo. Que có tên màu vàng và hiệu ứng ánh tím. Quyền được xác định bằng UUID, cấp bậc và nhiệm vụ của nhân vật trên máy chủ, nên người nhặt được que không nhận quyền của chủ cũ.
 
-## Chơi thử
-
-Thực hiện các lệnh này trên Fabric Singleplayer hoặc máy chủ Fabric đã xác nhận nạp được mod. Tạo hai tài khoản thử nghiệm để kiểm tra hành vi nhiều người chơi và quyền chủ vương quốc.
-
-### Thành lập và chiêu mộ
-
-1. Chạy `/kingdom create "VạnXuân"`. Mỗi tài khoản có thể lập một vương quốc. Tên dài 2–24 ký tự, gồm chữ và số. Dấu gạch nối hoặc gạch dưới có thể dùng ở giữa tên. Với tên tiếng Việt, đặt tên trong dấu nháy kép khi nhập lệnh.
-2. Đứng trong chunk chưa có chủ và chạy `/kingdom claim`. Dùng `/kingdom territory` để xem dimension, tọa độ chunk và chủ sở hữu. Quyền sở hữu chunk được dùng cho các hệ thống của mod. Bảo vệ block toàn vùng khỏi người chơi khác chưa triển khai.
-3. Cầm ngọc lục bảo ở tay chính, tới trong phạm vi 5 block và có tầm nhìn tới dân làng có thể chiêu mộ. Chạy `/kingdom recruit`. Lệnh chọn NPC hợp lệ gần nhất và trừ một viên ngọc lục bảo khi thành công. Dân thường trưởng thành từ vương quốc NPC có thể chuyển sang phe người chơi khi hai bên đang hòa bình.
-4. Dùng `/kingdom citizen` để xem hồ sơ công dân gần nhất. Dùng `/kingdom release` để cho người đó rời vương quốc.
-
-| Lệnh | Công dụng |
+| Thao tác khi cầm que | Kết quả |
 |---|---|
-| `/kingdom info` | Xem tổng quan dân số, quân số và chunk. |
-| `/kingdom population` | Xem tổng dân số và tối đa 20 UUID rút gọn. |
-| `/kingdom resources` | Xem tài nguyên trong kho. |
-| `/kingdom diplomacy` | Liệt kê các đối thủ đang có chiến tranh. |
-| `/kingdom language vi` hoặc `/kingdom language en` | Chọn ngôn ngữ phản hồi trong phiên server. Một số thông báo lỗi chi tiết dùng tiếng Anh. |
-| `/kingdom disband confirm` | Giải thể vương quốc do bạn sở hữu. |
-| `/kingdom debug` | Xem số vương quốc và hồ sơ NPC. Cần quyền quản trị trò chơi. |
+| Nhấp phải vào không khí | Mở bảng điều khiển. |
+| Nhấp phải dân làng, Wanderer, quân lính, vua hoặc Golem | Mở thông tin và các thao tác theo đối tượng. |
+| Giữ Shift và nhấp phải | Mở vòng lệnh quân sự nhanh. |
+| Nhấp trái rồi nhấp phải block trong chế độ chọn vùng | Đặt hai góc, không phá block ở góc thứ nhất. |
+| Nhấp phải block hoặc thực thể sau khi chọn nhiệm vụ | Gửi đích của nhiệm vụ tương ứng. |
+| Nhấn Escape trong lúc chọn góc hoặc đích | Hủy chế độ chọn hiện tại. |
 
-### Quản lý kho và công trường
+Bảng điều khiển có tìm kiếm, phân trang, bản đồ tọa độ và nhật ký. Bấm một mục để xem chi tiết. Nút bị khóa hiện lý do khi trỏ chuột. Các thao tác đổi quyền hoặc dữ liệu quan trọng có bước xem lại và xác nhận. Chọn ngôn ngữ giao diện và chế độ hiện đường biên trong **Settings**. Một số nội dung do máy chủ sinh hiện dùng tiếng Anh.
 
-Dùng `/kingdom resources deposit <loại> <số>` với số từ 1 đến 64. Cầm đúng vật phẩm ở tay chính. Mỗi vật phẩm đóng góp một đơn vị tài nguyên.
+## Thành lập và quản lý lãnh thổ
 
-| Loại | Vật phẩm |
+1. Mở **Founding → Choose two corners**. Nhấp trái một block làm góc thứ nhất, nhấp phải góc đối diện trong cùng dimension. Nhấp lại góc thứ nhất để chọn lại.
+2. Bảng **Selected area** ghi hai tọa độ, chiều rộng, chiều dài và diện tích. Mốc đang chọn màu vàng, vùng hợp lệ màu xanh lá và vùng xung đột màu đỏ. Khi ở trong lãnh thổ của mình, có thể thấy đường biên màu xanh dương.
+3. Chọn tên, màu, biểu tượng và độ cao bảo vệ. Mặc định hình chữ nhật theo X/Z bảo vệ toàn bộ độ cao xây dựng. Có thể chọn giới hạn giữa hai cao độ của hai góc. Kiểm tra rồi xác nhận. Máy chủ kiểm tra lại chồng lấn và giới hạn.
+4. Dùng **Territory** để thêm căn cứ, mở rộng, thu hẹp, chọn thủ đô, chuyển nhượng hoặc bỏ vùng. Các chunk từ bản cũ vẫn dùng quy tắc cũ. **Map** thể hiện vùng và cổng đã biết theo dimension. Cuộn để thu phóng, kéo để di chuyển và bấm vùng để xem tọa độ.
+
+Khu vực mới kiểm tra quyền tại biên giới và tại các thao tác như đặt hoặc phá block, mở kho, dùng cửa và tấn công. Cấp bậc, bổ nhiệm quân sự và quyền được giao độc lập với nhau. Chiến tranh chỉ mở cơ hội đánh chiếm cổng để vào một hành lang giới hạn thời gian. Xem [cấu hình bảo vệ](INSTALL.md#cấu-hình) và [phạm vi kiểm thử](TEST_REPORT.md).
+
+## Cổng, huy hiệu và khách
+
+- Dùng **Gates → Select gate blocks** để khảo sát một hàng 3–11 cổng hàng rào liền nhau, cùng hướng và ở biên lãnh thổ. Vùng đi qua cao 3–6 block. Chọn hai góc ở chân cổng để dùng chiều cao mặc định 3 block. Sau khi đăng ký, trang cổng hiển thị trạng thái và số lính gác. Chọn một lính trong **Army** trước khi bấm **Assign selected soldier**. Các cổng khu định cư NPC tự sinh được đăng ký khi cấu trúc được nhận diện.
+- **Ranks and badges** quản lý cấp bậc, quyền ủy nhiệm, bổ nhiệm quân sự, cấp lại hoặc thu hồi huy hiệu và loại thành viên. Huy hiệu hiển thị trước ngực, trên giáp, theo trạng thái máy chủ. Sáu cấp là Copper, Silver, Gold, Emerald, Diamond và Ruby.
+- **Issue visitor pass** trên cổng nhận UUID tài khoản, thời hạn, khu vực và loại truy cập. Chọn quyền đi qua, giao dịch, dùng kho hoặc xây dựng theo nhu cầu. Thẻ khách chỉ có quyền trong phạm vi đã chọn. Thu hồi trong cùng trang **Gates**.
+- Khi đang chiến tranh, chiếm và đi qua cổng hợp lệ trước khi giữ điểm ở phía trong. Với lãnh thổ hình chữ nhật, người chỉ huy cần thêm quyền quản lý lãnh thổ và phải xác nhận **Annex territory** trước khi quyền vào qua cổng hết hạn. Với thành NPC cũ, tiếp tục tới ngai vàng theo quy tắc chiếm thành.
+
+| Cấp | Quyền cơ bản hoặc loại quyền được giao |
 |---|---|
-| `food` | Lúa mì |
-| `wood` | Thân gỗ sồi |
-| `stone` | Đá cuội |
-| `iron` | Thỏi sắt |
-| `gold` | Thỏi vàng |
-| `treasury` | Ngọc lục bảo |
+| Copper | Qua cổng hợp lệ và tương tác công cộng. |
+| Silver | Đủ cấp nhận quyền chiêu mộ. |
+| Gold | Đủ cấp nhận quyền quản kho, huấn luyện và điều quân. Điều quân còn cần bổ nhiệm quân sự. |
+| Emerald | Đủ cấp nhận quyền xây, quản cổng, cấp thẻ khách và đăng ký sinh vật. |
+| Diamond | Đủ cấp nhận quyền quản lý cấp bậc, thành viên, lãnh thổ và ngoại giao. |
+| Ruby | Quyền người cai trị của vương quốc. |
 
-Đứng gần công dân trưởng thành, dùng `/kingdom profession builder` hoặc `/kingdom profession farmer` để phân công. Dùng `/kingdom profession civilian` để chuyển về vai trò dân thường.
+Máy chủ kiểm tra quyền được giao và khu vực áp dụng của từng thao tác quản lý. Người được cấp huy hiệu chỉ quản lý cấp thấp hơn khi có quyền tương ứng. Cấp Ruby gắn với người cai trị và không xuất hiện trong danh sách cấp huy hiệu thông thường.
 
-Để xây, chọn một nền phẳng, chắc, kích thước 5 × 5 nằm gọn trong một chunk thuộc vương quốc. Đứng ở góc tây bắc của nền, với chân ở cao độ đặt block đầu tiên. Giữ trống 4 block phía trên cho nhà hoặc 5 block cho tháp. Chạy `/kingdom build hut` hoặc `/kingdom build watchtower`. Bước ra khỏi ô xây và ở cách đó tối đa 32 block để thợ làm việc khi chunk được tải. Công việc cần quyền sửa block và gamerule cho mob tác động tới thế giới. Dùng `/kingdom build status` để xem tiến độ và `/kingdom build cancel` để hủy. Chi phí được trừ theo block đã đặt. Các block đã đặt vẫn tồn tại khi hủy.
+## Dân cư, nghề và quân đội
 
-| Bản thiết kế | Gỗ | Đá |
-|---|---:|---:|
-| `hut` | 56 | 15 |
-| `watchtower` | 39 | 16 |
+Nhấp phải một **Wanderer** để xem giới tính, tuổi, máu, nghề cũ, kỹ năng và điều kiện nhận việc. Wanderer là dân lang thang có model dân làng, xuất hiện ở khu tự nhiên và các vùng gần khu định cư. Các lựa chọn chiêu mộ dùng 8 bánh mì, 2 ngọc lục bảo hoặc 4 thỏi vàng, tùy điều kiện hiển thị. Khi nhận việc, họ giữ UUID và nhận huy hiệu Copper. Dùng **Follow or stop** hoặc **Travel to a base** trong hồ sơ để giao di chuyển.
 
-Để làm ruộng, chọn một ruộng lúa mì sẵn, đứng ở cùng độ cao với cây trồng trong chunk của vương quốc và chạy `/kingdom field mark`. Nông dân thu hoạch lúa mì chín trong vùng lân cận, trồng lại và chuyển một đơn vị lương thực mỗi cây vào kho. Dùng `/kingdom field clear` để bỏ khu vực ruộng đã giao.
+Trong **Professions → Designate workplace**, chọn nghề rồi nhấp phải điểm làm việc trong lãnh thổ. Ví dụ chọn cây lúa mì trên đất ruộng cho nông dân, lò luyện có thỏi sắt thành phẩm cho thợ rèn, hoặc chuông chợ cho thương nhân. Người vận chuyển cần chọn hai thùng khác nhau, nguồn trước và đích sau. Thợ xây làm theo bản thiết kế đang hoạt động. [Các loại điểm làm việc](INSTALL.md#điểm-làm-việc)
 
-### Huấn luyện và chiếm đóng
+- **Army** cho phép chọn một lính hoặc cả nhóm ở gần. Mở hồ sơ công dân trưởng thành để huấn luyện. Vòng lệnh nhanh hỗ trợ đi theo, giữ vị trí, phòng thủ, rút lui, tập hợp ở doanh trại và chỉ định điểm tuần tra hoặc đối tượng cần bảo vệ. Để giải ngũ, mở hồ sơ lính, chọn **Discharge at an armory barrel** rồi nhấp phải thùng chứa phù hợp trong lãnh thổ để gửi trả trang bị.
+- **War** và **Diplomacy** có tuyên chiến, hòa ước và các điểm chiếm đóng. Chiếm ngai vàng hoặc lâu đài xác sống vẫn cần kiểm soát vị trí theo điều kiện của khu vực và chờ tiến độ.
+- **Iron Golems** có yêu cầu sửa chữa, đăng ký cho lãnh thổ và chọn block lò rèn. Golem có các kỹ năng Địa Chấn, Xung Phong và Hộ Vệ. Lò rèn, thợ rèn và sắt trong kho vẫn cần thiết để sửa.
+- Trẻ em và các quan hệ gia đình vẫn được quản lý theo vòng đời. Hai công dân trưởng thành khỏe mạnh cần cùng phe, nơi an toàn, giường có thể đến và lương thực để hình thành gia đình mới.
 
-1. Đứng gần một công dân trưởng thành và chạy `/kingdom army train guard` hoặc `/kingdom army train infantry`. Huấn luyện dùng ba đơn vị lương thực và một đơn vị sắt. Thời gian mặc định là 600 tick, khoảng 30 giây ở 20 TPS. Xem kết quả với `/kingdom army list`.
-2. Dùng `/kingdom army follow` để tập hợp quân, `/kingdom army hold` để giữ vị trí hoặc `/kingdom army defend` để phòng thủ trước zombie ở lãnh thổ nhà. Lệnh `/kingdom army retreat` tập hợp quân về vị trí của người chơi trong chunk thuộc vương quốc. Lệnh quân sự hiện tại chỉ tồn tại trong phiên server.
-3. Dùng `/kingdom war declare <đối-thủ>` để tuyên chiến với một vương quốc. `/kingdom army attack <đối-thủ>` lệnh cho lính ở gần giao chiến với lính vương quốc đó.
-4. Đưa quân đến chunk của đối thủ và chạy `/kingdom army capture`. Chủ vương quốc tấn công và ít nhất một lính phải hiện diện trong chunk. Chiếm đóng yêu cầu 600 tick kiểm soát đủ điều kiện, trong khi chủ và lính phía phòng thủ vắng mặt. Để kết thúc chiến tranh bằng thương lượng, cả hai chủ vương quốc dùng `/kingdom peace <đối-thủ>` với tên phía còn lại.
+## Kho, công trình và quái vật
 
-Các thao tác cần chủ vương quốc được kiểm tra theo UUID người chơi. Lệnh quản trị `/kingdom castle place` đặt mẫu lâu đài xác sống. Khu định cư trung cổ dùng các lệnh riêng bên dưới.
-
-### Phát triển dân số
-
-Tạo khu định cư trong chunk vương quốc, chuẩn bị giường trống có thể tiếp cận và giữ ít nhất sáu đơn vị lương thực trong kho. Khi chủ vương quốc ở gần hai công dân trưởng thành khỏe mạnh, cùng phe và tương thích, hệ thống có thể lập gia đình và sinh một dân làng con nếu xung quanh an toàn. Em bé được đưa vào dân số và lưu liên kết cha mẹ sau khi xuất hiện thành công. Chức năng này có thể tắt trong cấu hình server.
-
-### Ngoại hình dân làng
-
-Dân làng trưởng thành cao 1,85 block theo mặc định, với hitbox và tầm mắt thay đổi theo kích thước. Trẻ em nhỏ hơn và tăng kích thước khi trưởng thành. Client Fabric hiển thị model humanoid hai tay độc lập. Tên do mod cũ sinh được gỡ khi dân làng tải vào thế giới. Thông tin dân làng xem qua `/kingdom citizen`. Bảng tên mặc định tắt. Bảy vùng có texture riêng cho nam, nữ, bé trai và bé gái. Ngoại hình gắn với UUID và loại dân làng đã lưu. Lớp trang phục nghề hoặc quân sự phủ lên texture cơ sở. Các tùy chọn hiển thị nằm trong `config/kingdomsofmc-client.json`.
-
-### Xác sống và lâu đài
-
-- Zombie và Skeleton dạng người được kiểm tra trang bị khi vào thế giới. Bộ giáp có bốn món Diamond hoặc Netherite với enchantment tương thích. Vũ khí được chọn theo họ mob và vai trò. Giữ khoảng cách với các đơn vị dùng cung, nỏ hoặc đinh ba.
-- Độ bền vô hạn mặc định áp dụng cho kiếm, rìu, giáo, cung, nỏ, đinh ba và chùy. Các tag vũ khí hỗ trợ tích hợp với mod khác. Mending được lọc khỏi vật phẩm, sách, loot và giao dịch theo cấu hình.
-- Dùng `/locate structure kingdomsofmc:undead_castle` để tìm lâu đài ở vùng đồng bằng, đồng bằng hoa hướng dương, đồng bằng tuyết, savanna hoặc meadow. Lâu đài tự sinh ở chunk mới. Quản trị viên có thể thử `/kingdom castle place` ở nơi có nền phẳng 15 × 15, thể tích trống 15 × 15 × 8 và các chunk xung quanh đã tải.
-- Đánh bại hoặc đẩy lùi quân đồn trú. Trong Survival hoặc Adventure, đứng ở điểm kiểm soát vàng trong sân, chạy `/kingdom castle capture` và giữ vị trí trong 600 tick. Khi giữ thành công, chunk của điểm kiểm soát thuộc vương quốc. Một đối thủ hoặc quân đồn trú vào phạm vi sẽ ngắt tiến độ.
-
-### Vương quốc trung cổ và Iron Golem
-
-Khi bật thay thế làng, các chunk mới tạo vương quốc theo biome. Vua có vương miện, áo choàng và trang phục riêng. Quân đồn trú gồm lính canh cổng, lính canh tường, lính tuần tra và đơn vị tầm xa. Quân sự dùng trang bị theo cấu hình. Vua và dân thường mặc trang phục theo vai trò.
-
-Thợ mỏ và thợ mộc thu vật liệu từ bãi làm việc của vương quốc. Bãi chỉ cung cấp số khối hiện có. Người vận chuyển đưa vật phẩm ở thùng tiếp nhận vào tài nguyên chung. Thợ xây dùng đá trong kho để vá một số vị trí trên tường. Thợ rèn dùng sắt trong kho để sửa Golem đã tới trạm.
-
-- `/kingdom medieval inspect` xem khu định cư tại vị trí hiện tại và trạng thái Iron Golem gần đó.
-- Để chiếm một vương quốc độc lập, tuyên chiến với tên trong kết quả inspect. Hạ vua và đẩy lùi quân phòng thủ, sau đó dùng `/kingdom medieval capture` ở ngai vàng trong Survival hoặc Adventure. Giữ điểm trong 600 tick. Đối thủ tranh điểm hoặc quân đồn trú trở lại sẽ ngắt tiến độ.
-- Iron Golem có Địa Chấn, Xung Phong và Hộ Vệ, mỗi kỹ năng có hồi chiêu. Golem có thể rút lui tìm khu sửa chữa khi máu thấp. Mặc định, đợt sửa chữa dùng sắt trong kho và cần thợ rèn, trạm sửa chữa.
-- Chủ vương quốc có thể dùng `/kingdom medieval link_golem <x> <y> <z>` để liên kết golem do người chơi xây với một thợ rèn trưởng thành đã chiêu mộ và trạm trên đất đã nhận. Thợ rèn có thể thuộc nghề chế tạo giáp, công cụ hoặc vũ khí. Đứng gần golem và nhập tọa độ block rèn.
-
-[Hướng dẫn quản trị và nâng cấp làng cũ](INSTALL.md#quản-trị-khu-định-cư)
-
-## Các phần của dự án
-
-| Đường dẫn | Nội dung |
-|---|---|
-| `src/main` | Lớp tích hợp Fabric, lệnh, cập nhật thực thể và xử lý thế giới ở phía server. |
-| `src/client` | Model, render và hoạt ảnh chạy trên client. |
-| `core` | Mô hình vương quốc, tài nguyên, lãnh thổ, ngoại giao và hồ sơ NPC. Chạy được bộ kiểm thử riêng bằng Gradle. |
+- **Resources** cho nộp vật phẩm vào kho vương quốc. Lúa mì, thân gỗ sồi, đá cuội, thỏi sắt, thỏi vàng và ngọc lục bảo lần lượt bổ sung lương thực, gỗ, đá, sắt, vàng và ngân khố.
+- **Buildings** có nhà nhỏ và tháp canh. Chọn nền phẳng 5 × 5 trong lãnh thổ và đứng ở góc tây bắc, ở cao độ block xây đầu tiên. Nhà cần 56 gỗ và 15 đá, tháp cần 39 gỗ và 16 đá. Thợ xây cần nền hợp lệ, không gian trống và chunk đang tải. Công việc thu hoạch có thể dùng **Mark farm here** cho ruộng lúa mì đã trồng.
+- Khi bật sinh làng trung cổ, khu định cư theo biome xuất hiện trong chunk mới. Xác sống vẫn có trang bị Diamond hoặc Netherite, và lâu đài xác sống có quân đồn trú. Các tùy chỉnh về độ bền, Mending và trang bị nằm trong cấu hình máy chủ.
+- Người quản trị có thể khảo sát, đặt khu định cư và nâng cấp làng cũ với bộ lệnh riêng. [Danh sách lệnh quản trị](INSTALL.md#quản-trị-khu-định-cư)
 
 ## English overview
 
-Kingdoms of Minecraft 2.1.0 runs exclusively on Fabric for Minecraft Java Edition 26.3. It includes server-side kingdom management, upgraded undead and client-side humanoid villager rendering in one mod JAR. Install Fabric API alongside it. The independent Java core supports automated tests without a Minecraft runtime. See [INSTALL.md](INSTALL.md) for build and server setup, and [TEST_REPORT.md](TEST_REPORT.md) for verified outcomes and feature status.
+Kingdoms of Minecraft 2.2.0 runs on Fabric for Minecraft Java 26.3. Use the Command Stick to manage server-authorized territories, residents, troops, gates, visitor permits, and badges. Install the same mod JAR and Fabric API on both client and server. [Installation and administration](INSTALL.md) · [Test coverage](TEST_REPORT.md)

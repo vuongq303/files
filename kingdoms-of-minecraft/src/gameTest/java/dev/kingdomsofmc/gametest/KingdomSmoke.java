@@ -60,22 +60,10 @@ public final class KingdomSmoke {
     public void testCommands(GameTestHelper helper) {
         var server = helper.getLevel().getServer();
         var dispatcher = server.getCommands().getDispatcher();
-        helper.assertTrue(dispatcher.getRoot().getChild("kingdom") != null, "Kingdom command is registered");
-        var player = helper.makeMockServerPlayerInLevel();
-        player.snapTo(at(helper, 1, 1));
-        var source = player.createCommandSourceStack().withSuppressedOutput();
-        String name = "Smoke" + player.getUUID().toString().substring(0, 8);
-
-        try {
-            helper.assertValueEqual(dispatcher.execute("kingdom info", source), 0, "A fresh player has no kingdom");
-            helper.assertValueEqual(dispatcher.execute("kingdom create " + name, source), 1, "A player can create a kingdom");
-            helper.assertValueEqual(dispatcher.execute("kingdom info", source), 1, "Kingdom info is available");
-            helper.assertValueEqual(dispatcher.execute("kingdom claim", source), 1, "An owner can claim their current chunk");
-            helper.assertValueEqual(dispatcher.execute("kingdom create Duplicate", source), 0, "An owner can only have one kingdom");
-            helper.assertValueEqual(dispatcher.execute("kingdom disband confirm", source), 1, "An owner can disband their kingdom");
-            helper.assertValueEqual(dispatcher.execute("kingdom info", source), 0, "The kingdom was removed");
-        } catch (CommandSyntaxException failure) {
-            throw helper.assertionException("Kingdom command syntax: %s", failure.toString());
+        var root = dispatcher.getRoot().getChild("kingdom");
+        helper.assertTrue(root != null && root.getChild("debug") != null, "Administrative diagnostics are registered");
+        for (String name : List.of("info", "create", "claim", "recruit", "disband", "medieval")) {
+            helper.assertTrue(root.getChild(name) == null, "Gameplay action must not expose a command: " + name);
         }
         helper.succeed();
     }

@@ -1,10 +1,9 @@
 package dev.kingdomsofmc.fabric.medieval.golem;
 
-import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import dev.kingdomsofmc.fabric.TestManagement;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntitySpawnReason;
@@ -150,18 +149,17 @@ public final class GolemSmoke {
         var forge = test.absolutePos(new BlockPos(9, 1, 8));
         level.setBlockAndUpdate(forge, Blocks.SMITHING_TABLE.defaultBlockState());
         String realm = "GolemTest" + player.getUUID().toString().substring(0, 6);
-        execute(test, player, "kingdom create " + realm);
-        execute(test, player, "kingdom claim");
+        TestManagement.createLegacy(player, realm);
+        TestManagement.claimLegacy(player);
         if (forge.getX() >> 4 != player.blockPosition().getX() >> 4
                 || forge.getZ() >> 4 != player.blockPosition().getZ() >> 4) {
             player.snapTo(Vec3.atBottomCenterOf(forge));
-            execute(test, player, "kingdom claim");
+            TestManagement.claimLegacy(player);
             player.snapTo(at(test, 7, 7));
         }
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.EMERALD));
-        execute(test, player, "kingdom recruit");
-        execute(test, player, "kingdom medieval link_golem "
-                + forge.getX() + " " + forge.getY() + " " + forge.getZ());
+        TestManagement.recruit(player, smith);
+        TestManagement.linkForge(player, forge);
         golem.setHealth(60);
 
         test.startSequence().thenWaitUntil(() -> test.assertTrue(
@@ -169,31 +167,21 @@ public final class GolemSmoke {
                 "A golem below 25% retreats to its linked forge and waits for iron")).thenIdle(60).thenExecute(() -> {
             test.assertTrue(golem.getHealth() == 60, "An empty stockpile cannot restore any health");
             player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_INGOT, 8));
-            execute(test, player, "kingdom resources deposit iron 8");
+            TestManagement.depositIron(player, 8);
         }).thenWaitUntil(() -> test.assertTrue(golem.getHealth() == 260,
                 "Eight irons must restore 200 HP. " + GolemController.inspect(golem)
                         + " · golem/forge distance " + golem.distanceToSqr(Vec3.atBottomCenterOf(forge))
                         + " · smith/golem distance " + smith.distanceToSqr(golem))).thenIdle(45).thenExecute(() -> {
             test.assertTrue(golem.getHealth() == 260, "The golem stops repairing when it has spent all eight iron");
             player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_INGOT, 2));
-            execute(test, player, "kingdom resources deposit iron 2");
+            TestManagement.depositIron(player, 2);
         }).thenWaitUntil(() -> test.assertTrue(golem.getHealth() == golem.getMaxHealth()
                 && !GolemController.memory(golem).retreating(), "Repaired golem leaves the retreat state")).thenExecute(() -> {
-            execute(test, player, "kingdom disband confirm");
+            TestManagement.dissolve(player);
             smith.discard();
             golem.discard();
             level.getServer().getPlayerList().remove(player);
         }).thenSucceed();
-    }
-
-    private static void execute(GameTestHelper helper, ServerPlayer player, String command) {
-        try {
-            int result = player.level().getServer().getCommands().getDispatcher()
-                    .execute(command, player.createCommandSourceStack().withSuppressedOutput());
-            helper.assertTrue(result == 1, "Command failed: /" + command);
-        } catch (CommandSyntaxException exception) {
-            throw helper.assertionException("Command %s failed: %s", command, exception);
-        }
     }
 
     private static void arena(GameTestHelper test) {

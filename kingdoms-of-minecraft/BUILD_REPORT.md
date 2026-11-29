@@ -1,5 +1,17 @@
 # Báo cáo build và khởi động
 
+## Fabric 2.2.0 cho Minecraft Java 26.3
+
+JAR `build/libs/kingdoms-of-minecraft-fabric-26.3-2.2.0.jar` có SHA-256 `192d1288aff796e786f13d6dcf25b6beb994d45b8030835177bc3a8897242575`.
+
+Đã chạy `./gradlew --stop` và `./gradlew --offline clean build --stacktrace` trên Linux bằng Gradle Wrapper 9.8.2, Fabric Loom 1.19.6 và Eclipse Temurin 25.0.5.1+2. Build sạch hoàn tất 18 tác vụ, gồm ba bộ kiểm thử lõi và `verifyReleaseJar`. Gradle báo một số API cũ và cảnh báo về tương thích Gradle 10. Quy trình Windows và yêu cầu cài đặt được ghi riêng. [Hướng dẫn cài đặt](INSTALL.md)
+
+- Minecraft **Java 26.3**, Java **25**, Fabric Loader tối thiểu **0.20.0** và Fabric API **0.167.0+26.3**. Gradle biên dịch với Loader **0.20.1**. Loader đi kèm MixinExtras **0.5.5**.
+- JAR đạt kiểm tra toàn vẹn ZIP. Manifest dùng mapping `official`, bytecode Java 25 phiên bản 69, hai entrypoint main và client, 7 cấu hình Mixin, 248 lớp và 131 texture. Recipe và model Que Chỉ Huy, sáu bộ model/texture huy hiệu cùng tài nguyên thế giới nằm trong JAR. Mã GameTest được đóng gói thành bộ thử riêng.
+- Đích xử lý gói tin di chuyển của 26.3 được xác minh trong lớp mạng khi người chơi vào server. Lượt trước sửa Xung Phong đạt 27/28 ca do Iron Golem có thể dừng sau va chạm mà chưa đánh trúng. Đã chỉnh kiểm tra mặt đất, va chạm và vật cản của cú xung phong trước khi đóng gói lại. [Kết quả kiểm thử runtime](TEST_REPORT.md)
+
+Đúng JAR 2.2.0 đã chạy 31/31 GameTest trên Fabric độc lập, báo `Done` ở hai lần chạy Dedicated Server Loader 0.20.1 và kết nối client đồ họa Loader 0.20.0 qua localhost. [Báo cáo kiểm thử](TEST_REPORT.md)
+
 ## Fabric 2.1.0 cho Minecraft Java 26.3
 
 Đã build sạch bằng Gradle Wrapper 9.8.2 với Loom 1.19.6 và Eclipse Temurin 25.0.5.1+2 trên Linux. Lệnh `./gradlew --offline clean build --stacktrace` hoàn tất 18 tác vụ. Bản đích giữ Minecraft Java 26.3, Fabric Loader tối thiểu 0.20.0 và Fabric API 0.167.0+26.3. Loader đi kèm MixinExtras 0.5.5. Các cảnh báo Gradle và API cũ xuất hiện trong log, build và các bài kiểm thử lõi đều hoàn thành.
