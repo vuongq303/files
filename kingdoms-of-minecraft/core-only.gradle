@@ -1,0 +1,2 @@
+plugins { id 'base' }
+tasks.named('check') { dependsOn(':core:check') }

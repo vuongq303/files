@@ -1,0 +1,9 @@
+# Enable player-assigned field and construction tasks.
+work = true
+# Enable military training, orders and capture.
+army = true
+# Equip ordinary zombies with a melee weapon.
+armedZombies = true
+trainingTicks = 600
+activeSoldiersPerRealm = 8
+ironZombieWeaponPercent = 2

@@ -1,0 +1,11 @@
+pluginManagement {
+    repositories {
+        gradlePluginPortal()
+        mavenCentral()
+    }
+}
+rootProject.name = 'kingdoms-of-minecraft'
+include('core')
+if (providers.gradleProperty('coreOnly').isPresent()) {
+    rootProject.buildFileName = 'core-only.gradle'
+}

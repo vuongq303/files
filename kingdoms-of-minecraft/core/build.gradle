@@ -1,0 +1,30 @@
+plugins { id 'java-library' }
+
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 21
+}
+
+tasks.named('test') { enabled = false }
+
+def testSuites = [
+    kingdomTests: 'dev.kingdomsofmc.core.KingdomsTest',
+    npcTests: 'dev.kingdomsofmc.simulation.NpcRosterTest',
+    blueprintTests: 'dev.kingdomsofmc.building.BlueprintTest'
+]
+testSuites.each { taskName, entryPoint ->
+    tasks.register(taskName, JavaExec) {
+        dependsOn(tasks.named('testClasses'))
+        classpath = sourceSets.test.runtimeClasspath
+        mainClass = entryPoint
+    }
+    tasks.named('check') { dependsOn(taskName) }
+}
+
+tasks.register('benchmarkNpc', JavaExec) {
+    dependsOn(tasks.named('testClasses'))
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.kingdomsofmc.simulation.RosterBenchmark'
+    jvmArgs('-Xms128m', '-Xmx256m')
+}

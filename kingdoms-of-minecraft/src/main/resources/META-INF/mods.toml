@@ -1,0 +1,24 @@
+modLoader="javafml"
+loaderVersion="[65,)"
+license="MIT"
+
+[[mods]]
+modId="kingdomsofmc"
+version="1.0.0"
+displayName="Kingdoms of Minecraft"
+displayTest="IGNORE_ALL_VERSION"
+description='''Build settlements, recruit citizens and contest territory using server-authoritative commands.'''
+
+[[dependencies.kingdomsofmc]]
+modId="forge"
+mandatory=true
+versionRange="[65.1.5,65.2)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.kingdomsofmc]]
+modId="minecraft"
+mandatory=true
+versionRange="[26.2]"
+ordering="NONE"
+side="BOTH"
