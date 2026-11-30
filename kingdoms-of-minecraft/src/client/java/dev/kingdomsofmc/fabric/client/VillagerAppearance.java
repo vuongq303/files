@@ -1,6 +1,7 @@
 package dev.kingdomsofmc.fabric.client;
 
 import dev.kingdomsofmc.fabric.villager.VillagerPresentation.Outfit;
+import dev.kingdomsofmc.fabric.villager.VillagerPresentation.ProfessionLook;
 
 import java.util.Locale;
 import java.util.Map;
@@ -52,7 +53,8 @@ final class VillagerAppearance {
         return biome.skins[style][variant];
     }
 
-    static Identifier outfit(Villager villager, VillagerData data, Biome biome, VillagerClientOptions options, Outfit outfit) {
+    static Identifier outfit(Villager villager, VillagerData data, Biome biome, VillagerClientOptions options,
+                             Outfit outfit, ProfessionLook job) {
         if (outfit == Outfit.WANDERER) {
             return biome.wanderer;
         }
@@ -62,7 +64,10 @@ final class VillagerAppearance {
         if (options.enableMilitary() && outfit == Outfit.ROYAL_GUARD) {
             return GUARD_TABARD;
         }
-        if (options.enableMilitary() && (outfit.military() || isArmed(villager))) {
+        if (job != null && options.enableProfessionVariants() && !job.military()) {
+            return ProfessionStyle.forJob(job).texture();
+        }
+        if (options.enableMilitary() && (outfit.military() || job != null && job.military() || isArmed(villager))) {
             return biome.military;
         }
         return options.enableProfessionVariants() ? data.profession().unwrapKey().map(OUTFITS::get).orElse(null) : null;

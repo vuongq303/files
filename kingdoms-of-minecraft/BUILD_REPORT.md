@@ -1,5 +1,17 @@
 # Báo cáo build và khởi động
 
+## Fabric 2.13.0 cho Minecraft Java 26.3
+
+`./gradlew --offline clean build --stacktrace` hoàn tất 18 tác vụ trong 34 giây. Môi trường build dùng Temurin 25.0.5.1+2, Gradle Wrapper 9.8.2 và Fabric Loom 1.19.6. `verifyReleaseJar` kiểm tra metadata Fabric, lớp đầu vào, công thức và model, tài nguyên nghề nghiệp và toàn bộ khóa giao diện mới.
+
+JAR nặng 1.908.006 byte. SHA-256 là `097f7c93ff8172df090964b37c35cc6de08fe811b7368242c9fa359a1b701bdf`. Đối chiếu ZIP với 2.12.0 cho thấy cả 142 mục kiểm tra thuộc template, lớp dựng kiến trúc và bộ thi công Blueprint khớp từng byte. Cả 13 tệp ngôn ngữ có cùng 807 khóa. [JAR 2.13.0](releases/kingdoms-of-minecraft-fabric-26.3-2.13.0.jar) · [Báo cáo kiểm thử](TEST_REPORT.md)
+
+## Fabric 2.12.0 cho Minecraft Java 26.3
+
+`./gradlew --offline clean build --stacktrace` hoàn tất 18 tác vụ, gồm các ca lõi và kiểm tra JAR phát hành bằng `verifyReleaseJar`. Môi trường build dùng Temurin 25.0.5.1+2, Gradle Wrapper 9.8.2 và Fabric Loom 1.19.6.
+
+JAR nặng 1.862.061 byte. SHA-256 là `3cab811c610e1509e3c24376b8775b29524221e946aedc7f4e002e9fa9f1d5cb`. Kiểm tra gói phát hành xác nhận công thức, model và lớp đồng bộ Xích Sắt, các điểm nạp mod máy chủ và máy khách, cùng bộ cấu trúc `kingdomsofmc:kingdoms` riêng cho bảy biome. Kho bản dịch chứa các khóa mới trong cả 13 tệp ngôn ngữ của mod. [JAR 2.12.0](releases/kingdoms-of-minecraft-fabric-26.3-2.12.0.jar) · [Báo cáo kiểm thử](TEST_REPORT.md)
+
 ## Fabric 2.11.1 cho Minecraft Java 26.3
 
 `./gradlew --offline clean build --stacktrace` hoàn tất 18 tác vụ trong 27 giây, gồm kiểm thử lõi và `verifyReleaseJar`. Bản build dùng Eclipse Temurin 25.0.5.1+2, Gradle Wrapper 9.8.2 và Fabric Loom 1.19.6.

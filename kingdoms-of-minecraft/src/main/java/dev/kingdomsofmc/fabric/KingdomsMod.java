@@ -64,6 +64,7 @@ public final class KingdomsMod implements ModInitializer {
         Settings.load(FabricLoader.getInstance().getConfigDir().resolve("kingdomsofmc.json"));
         ManagementPayloads.registerTypes();
         ManagementService.initialize();
+        IronChains.initialize();
         CommandStick.register();
         BadgePresentation.initialize();
         Wanderers.register();

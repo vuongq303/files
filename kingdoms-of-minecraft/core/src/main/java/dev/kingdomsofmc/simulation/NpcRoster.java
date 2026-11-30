@@ -176,6 +176,17 @@ public final class NpcRoster {
 
     /** Finalize a hire against its staged roles, restoring the previous profiles if delivery fails. */
     public void recruitBatch(List<UUID> citizens, Role role, int trainingTicks, Runnable deliver) {
+        recruitBatch(citizens, role, trainingTicks, deliver, true, ADULT_TICKS);
+    }
+
+    /** Admit a resident as a civilian while preserving their age and any existing family profile. */
+    public void recruitCivilian(UUID citizen, long ticksUntilAdult, Runnable deliver) {
+        long initialAge = ADULT_TICKS - Math.clamp(ticksUntilAdult, 0, ADULT_TICKS);
+        recruitBatch(List.of(citizen), Role.CIVILIAN, 0, deliver, false, initialAge);
+    }
+
+    private void recruitBatch(List<UUID> citizens, Role role, int trainingTicks, Runnable deliver,
+                              boolean adultOnly, long initialAge) {
         Objects.requireNonNull(role, "role");
         Training training = role.military() && trainingTicks != 0 ? new Training(role, trainingTicks) : null;
         var staged = new LinkedHashMap<UUID, Profile>();
@@ -186,10 +197,10 @@ public final class NpcRoster {
             Profile profile = profiles.get(id);
             previous.put(id, profile);
             if (profile == null) {
-                profile = newProfile(id, null, ADULT_TICKS, null, null);
+                profile = newProfile(id, null, initialAge, null, null);
                 added++;
             }
-            if (profile.ageTicks() < ADULT_TICKS || profile.role().military() || profile.training() != null) {
+            if ((adultOnly && profile.ageTicks() < ADULT_TICKS) || profile.role().military() || profile.training() != null) {
                 throw new IllegalStateException("Only available adult civilians can join this recruitment.");
             }
             Profile recruited = profile.withRole(training == null ? role : Role.CIVILIAN, training,

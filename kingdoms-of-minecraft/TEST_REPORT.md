@@ -1,5 +1,27 @@
 # Báo cáo kiểm thử
 
+## Fabric 2.13.0 cho Minecraft Java 26.3
+
+**113/113 GameTest đạt** trên Dedicated Server Fabric 0.20.0 độc lập, dùng đúng JAR phát hành. Bộ thử kiểm tra lưu hai góc qua dữ liệu người chơi, xử lý vùng vừa bị chiếm trước lúc xác nhận và mở thẳng trang quản lý. Giao dịch tuyển dân làng thử thiếu tiền, thiếu quyền, yêu cầu giả mạo, gửi lại yêu cầu, thu từ nhiều ô và giữ nguyên UUID cùng tuổi của cư dân. [Kết quả GameTest](docs/test-reports/2.13.0/packaged-gametest.xml)
+
+Phép thử chọn nghề kiểm tra cả 33 mục. Thợ mỏ khai thác quặng được phân công và nộp sắt vào kho. Thủ thư nhận đúng bục đọc sách. Lính nỏ chuyển nghề vẫn có vai trò chiến đấu và không phát sinh vật phẩm giáp hoặc vũ khí trong ô trang bị sau 140 tick. Phép thử Xây dựng đối chiếu 42 mã mẫu, bảy bảng vật liệu, bốn góc xoay, quyền xác nhận và dự án đã đăng ký với đúng tọa độ. Các ca thi công thực tế tiếp tục kiểm tra thợ xây đi đến công trường và tiêu thụ đúng nguyên liệu kho.
+
+Minecraft Client trên Dedicated Server độc lập dùng cùng JAR. Đã mở lại vùng đã chọn, xác nhận thành lập, chiêu mộ một nông dân Vanilla với đúng 10 Emerald và đổi nghề để xem đồng phục thợ xây và bộ binh. Đã mở thẳng thư viện Xây dựng, đặt và xoay sân thợ làm cung, rồi xác nhận để lưu đúng một dự án. Máy khách và máy chủ đều thoát mã 0. Client kiểm thử hình ảnh dùng tiếng Anh. Đã đối chiếu khóa giao diện và tham số của cả 13 bản dịch. [Báo cáo trải nghiệm trực tiếp và ảnh](docs/test-reports/2.13.0/native-management.md)
+
+Các trang tuyển mộ và chọn nghề lấy dữ liệu của cư dân được tương tác. Máy khách dựng ảnh thu nhỏ theo thẻ đang hiển thị, giữ tối đa 64 ảnh rồi giải phóng bộ nhớ đệm khi ngắt kết nối. Lượt này tập trung vào thao tác giao diện và chưa đo FPS hoặc TPS.
+
+Lượt thử lại hai thành từ bản lưu xác nhận cả 14 cư dân từng đứng cạnh chân giường nay ngủ ở đúng giường cũ. Hai thành đạt 42/42 giường đang dùng ở mốc lấy mẫu, rồi thức dậy hết khi trời sáng. [Đối chiếu sau khi khởi động lại](docs/test-reports/2.13.0/PAIRED_BED_RESTART.md)
+
+## Fabric 2.12.0 cho Minecraft Java 26.3
+
+**107/107 GameTest đạt** trên Fabric Dedicated Server độc lập với đúng JAR phát hành. Các ca mới kiểm tra dân làng không nhiệm vụ đứng tại chỗ chờ, di chuyển theo điểm làm việc và ngủ trên giường thật, ưu tiên người dẫn và lệnh tuần tra được lưu. Các ca cổng kiểm tra marker tự sinh, khe bắc qua ranh giới chunk, cỏ thấp, trạng thái tấn công và bản ghi cổng đã vỡ. [Kết quả GameTest](docs/test-reports/2.12.0/packaged-gametest.xml)
+
+GameTest Xích Sắt kiểm tra mười liên kết riêng, giới hạn quyền, hoàn trả một vật phẩm, sự kiện tử vong, đọc lại NBT cùng UUID khi người chơi kết nối lần nữa và đường vòng thực tế quanh tường. Máy khách đồ họa và Dedicated Server chạy đúng JAR phát hành. Lượt chơi Sinh tồn xác nhận xích hiển thị, giữ NPC cùng UUID qua lần tắt và mở máy chủ, rồi biến mất và trả đúng vật phẩm khi giữ Shift để tháo. [Đang nối](docs/test-reports/2.12.0/iron-chain-linked.png) · [Đã tháo](docs/test-reports/2.12.0/iron-chain-detached.png) · [Nhật ký](docs/test-reports/2.12.0/native-chain.txt)
+
+Đã mở và lưu lại bản sao một vương quốc của 2.10.0 với bản tích hợp của 2.12.0 có cùng mã sinh cấu trúc. Dữ liệu mảnh cũ giữ `Width=128`, tám mẫu block công trình trùng khớp và chunk tâm không có thêm một lần khởi tạo thành. [Đối chiếu thế giới cũ](docs/test-reports/2.12.0/legacy-world.txt)
+
+Lượt Dedicated trên seed 42 kiểm tra độc lập cấu trúc làng Vanilla, hai thành 128 × 128 block, hai chu kỳ tự đóng mở cổng và lần khởi động lại ở nửa đêm. Hai cổng chính và hai cổng hàng rào dùng fixture đăng ký cổng phụ giữ trạng thái vật lý và 500 HP. Bản 2.12.0 ghi nhận 34/42 và 36/42 cư dân có giường đã nằm ở mốc đêm thứ hai. Các cư dân còn lại đã tới phòng ngủ, nhưng một số chỉ tiếp cận được chân giường. [Nhật ký thế giới và kiểm tra NBT](docs/test-reports/2.12.0/native-world-cycle.md)
+
 ## Fabric 2.11.1 cho Minecraft Java 26.3
 
 **98/98 GameTest đạt** trên Fabric Dedicated Server độc lập với Fabric Loader 0.20.0 và đúng JAR phát hành. Máy chủ nạp dữ liệu vương quốc và thoát mã 0 sau khi lưu. [Kết quả GameTest](docs/test-reports/2.11.1/packaged-gametest.xml)

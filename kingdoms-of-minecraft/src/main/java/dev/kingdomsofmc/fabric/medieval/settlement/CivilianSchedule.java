@@ -1,5 +1,6 @@
 package dev.kingdomsofmc.fabric.medieval.settlement;
 
+import dev.kingdomsofmc.fabric.IronChains;
 import dev.kingdomsofmc.fabric.medieval.world.CityLayout;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
@@ -8,6 +9,8 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.ai.behavior.Behavior;
+import net.minecraft.world.entity.ai.behavior.BehaviorControl;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.memory.WalkTarget;
 import net.minecraft.world.entity.ai.village.poi.PoiManager;
@@ -27,6 +30,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
 
@@ -43,6 +47,8 @@ public final class CivilianSchedule {
     private static final int DESIGNATION_RANGE = 96;
     private static final AttachmentType<Boolean> ALLOW_SLEEP = AttachmentRegistry.create(
             Identifier.fromNamespaceAndPath("kingdomsofmc", "civilian_sleep_allowed"));
+    private static final AttachmentType<Boolean> AT_WORK = AttachmentRegistry.create(
+            Identifier.fromNamespaceAndPath("kingdomsofmc", "civilian_at_work"));
     private final SettlementData data;
     private final Map<BedKey, UUID> claims = new HashMap<>();
     private final Map<UUID, Resident> loaded = new HashMap<>();
@@ -70,6 +76,8 @@ public final class CivilianSchedule {
         BlockPos destination;
         BlockPos shelter;
         BlockPos lastBed;
+        GlobalPos independentAnchor;
+        WalkTarget route;
     }
 
     CivilianSchedule(SettlementData data) {
@@ -83,12 +91,39 @@ public final class CivilianSchedule {
 
     /** A missing attachment means this villager still runs unmodified vanilla sleep rules. */
     public static boolean blocksNativeSleep(Villager villager) {
+        if (IronChains.isLinked(villager)) return true;
         Boolean allowed = villager.getAttached(ALLOW_SLEEP);
         if (allowed == null) return false;
         if (!allowed || !(villager.level() instanceof ServerLevel level)) return true;
         return villager.getBrain().getMemory(MemoryModuleType.HOME)
                 .filter(home -> home.dimension().equals(level.dimension()))
                 .map(home -> !canReachBedFromHere(level, villager, home.pos())).orElse(true);
+    }
+
+    public static boolean permitsNativeWork(Villager villager) {
+        return Boolean.TRUE.equals(villager.getAttached(AT_WORK)) && !IronChains.isLinked(villager)
+                && !villager.isSleeping() && !villager.isPassenger() && !villager.isTrading()
+                && villager.level() instanceof ServerLevel level && !isNight(level);
+    }
+
+    public static BehaviorControl<Villager> nativeWork(BehaviorControl<Villager> work) {
+        return new WorkBehavior(work);
+    }
+
+    private record WorkBehavior(BehaviorControl<Villager> work) implements BehaviorControl<Villager> {
+        @Override public Behavior.Status getStatus() { return work.getStatus(); }
+        @Override public Set<MemoryModuleType<?>> getRequiredMemories() { return work.getRequiredMemories(); }
+        @Override public boolean tryStart(ServerLevel level, Villager villager, long tick) {
+            return permitsNativeWork(villager) && work.tryStart(level, villager, tick);
+        }
+        @Override public void tickOrStop(ServerLevel level, Villager villager, long tick) {
+            if (permitsNativeWork(villager)) work.tickOrStop(level, villager, tick);
+            else work.doStop(level, villager, tick);
+        }
+        @Override public void doStop(ServerLevel level, Villager villager, long tick) {
+            work.doStop(level, villager, tick);
+        }
+        @Override public String debugString() { return work.debugString(); }
     }
 
     int shortage(UUID group) {
@@ -98,11 +133,6 @@ public final class CivilianSchedule {
     boolean lackingHome(Villager villager) {
         var state = loaded.get(villager.getUUID());
         return state != null && state.needsBed;
-    }
-
-    boolean controlsMovement(Villager villager) {
-        var state = loaded.get(villager.getUUID());
-        return state != null && state.resting;
     }
 
     boolean isTracked(Villager villager) {
@@ -147,11 +177,32 @@ public final class CivilianSchedule {
 
     void update(Villager villager, UUID group, CityLayout city, BlockPos anchor,
                 Predicate<BlockPos> owns, long now, boolean alert) {
+        update(villager, group, city, anchor, owns, now, alert, false, false, null);
+    }
+
+    BlockPos independentAnchor(ServerLevel level, Villager villager) {
+        var state = loaded.computeIfAbsent(villager.getUUID(), ignored -> new Resident());
+        if (state.independentAnchor == null || !state.independentAnchor.dimension().equals(level.dimension())) {
+            var brain = villager.getBrain();
+            var anchor = brain.getMemory(MemoryModuleType.HOME)
+                    .or(() -> brain.getMemory(MemoryModuleType.MEETING_POINT))
+                    .or(() -> brain.getMemory(MemoryModuleType.JOB_SITE))
+                    .filter(pos -> pos.dimension().equals(level.dimension()))
+                    .orElseGet(() -> GlobalPos.of(level.dimension(), villager.blockPosition()));
+            state.independentAnchor = anchor;
+        }
+        return state.independentAnchor.pos();
+    }
+
+    void update(Villager villager, UUID group, CityLayout city, BlockPos anchor,
+                Predicate<BlockPos> owns, long now, boolean alert, boolean explicit,
+                boolean externalWork, BlockPos station) {
         if (!(villager.level() instanceof ServerLevel level) || !villager.isAlive()) return;
         UUID id = villager.getUUID();
         var state = loaded.computeIfAbsent(id, ignored -> new Resident());
         if (!group.equals(state.group)) {
             setShortage(state, false);
+            stopOwnRoute(villager, state);
             state.group = group;
             state.nextAssignment = 0;
             state.reconsiderShelter = 0;
@@ -163,36 +214,60 @@ public final class CivilianSchedule {
             state.reachedForecourt = false;
             state.approach = 0;
         }
+        explicit |= IronChains.isLinked(villager);
         boolean night = isNight(level);
-        boolean enteringRest = !state.resting && (night || alert);
-        state.resting = night || alert;
-        boolean panic = villager.getBrain().isActive(Activity.PANIC) || villager.getTarget() != null;
+        boolean enteringRest = !state.resting && (night || alert) && !explicit;
+        state.resting = (night || alert) && !explicit;
         boolean validHome = home != null && validBed(level, home.bed());
-        boolean canSleep = night && !alert && !panic && validHome && now >= state.retryBedroom;
+        boolean canSleep = night && !alert && !explicit && validHome && now >= state.retryBedroom;
         if (!Boolean.valueOf(canSleep).equals(villager.getAttached(ALLOW_SLEEP))) villager.setAttached(ALLOW_SLEEP, canSleep);
+        boolean nativeWork = !explicit && !night && !alert && station != null;
+        setAtWork(villager, nativeWork && station.closerToCenterThan(villager.position(), 4.0));
         setShortage(state, home == null);
         if (villager.isSleeping()) {
             if (canSleep && villager.getSleepingPos().filter(home.bed()::equals).isPresent()) return;
             villager.stopSleeping();
         }
-        if (villager.isTrading() || villager.isPassenger()) return;
-        if (panic && (!alert || villager.getBrain().getMemory(MemoryModuleType.NEAREST_HOSTILE)
-                .filter(hostile -> villager.distanceToSqr(hostile) < 16.0D).isPresent())) return;
-        if (!night && !alert) {
+        var brain = villager.getBrain();
+        if (explicit) {
             stopOwnRoute(villager, state);
             state.reachedForecourt = false;
+            brain.setActiveActivityIfPossible(Activity.IDLE);
             return;
         }
-        var brain = villager.getBrain();
+        if (villager.isTrading() || villager.isPassenger()) return;
+        if (!night && !alert) {
+            state.reachedForecourt = false;
+            if (externalWork) {
+                stopOwnRoute(villager, state);
+                brain.setActiveActivityIfPossible(permitsNativeWork(villager) ? Activity.WORK : Activity.IDLE);
+            } else if (station != null) {
+                brain.setActiveActivityIfPossible(Activity.WORK);
+                // Native farming may take short steps around the workstation.
+                if (!station.closerToCenterThan(villager.position(), 2.0)) {
+                    var approach = workApproach(level, station, owns, villager.position());
+                    if (approach != null) walk(villager, state, approach, now, false);
+                    else stopOwnRoute(villager, state);
+                } else stopOwnRoute(villager, state);
+            } else {
+                brain.setActiveActivityIfPossible(Activity.IDLE);
+                var wait = validHome ? bedroomApproach(level, home.bed(), 0) : anchor;
+                if (wait != null && owns.test(wait) && walkable(level, wait)) walk(villager, state, wait, now, false);
+                else stopOwnRoute(villager, state);
+            }
+            return;
+        }
+        if (enteringRest) {
+            stopOwnRoute(villager, state);
+            brain.eraseMemory(MemoryModuleType.WALK_TARGET);
+            villager.getNavigation().stop();
+        }
         if (alert || !validHome || now < state.retryBedroom) {
             brain.setActiveActivityIfPossible(Activity.IDLE);
             var safe = shelter(level, villager, state, city, anchor, owns, now);
             if (safe != null) {
                 walk(villager, state, safe, now, false);
-            } else if (enteringRest) {
-                brain.eraseMemory(MemoryModuleType.WALK_TARGET);
-                villager.getNavigation().stop();
-            }
+            } else stopOwnRoute(villager, state);
             return;
         }
         brain.setActiveActivityIfPossible(Activity.REST);
@@ -215,6 +290,20 @@ public final class CivilianSchedule {
         }
         BlockPos destination = homeRoute(level, villager, city, home, state);
         walk(villager, state, destination, now, true);
+    }
+
+    private static BlockPos workApproach(ServerLevel level, BlockPos station, Predicate<BlockPos> owns, Vec3 from) {
+        BlockPos closest = null;
+        double distance = Double.MAX_VALUE;
+        for (Direction side : Direction.Plane.HORIZONTAL) {
+            var spot = station.relative(side);
+            double candidate = spot.distToCenterSqr(from);
+            if (candidate < distance && owns.test(spot) && walkable(level, spot)) {
+                closest = spot;
+                distance = candidate;
+            }
+        }
+        return closest;
     }
 
     void forget(Villager villager) {
@@ -245,6 +334,7 @@ public final class CivilianSchedule {
             stopOwnRoute(villager, state);
         }
         villager.removeAttached(ALLOW_SLEEP);
+        villager.removeAttached(AT_WORK);
     }
 
     private SettlementData.Home home(ServerLevel level, Villager villager, Resident state, CityLayout city,
@@ -392,11 +482,18 @@ public final class CivilianSchedule {
     }
 
     private static boolean canReachBedFromHere(ServerLevel level, Villager villager, BlockPos bed) {
-        if (!bed.closerToCenterThan(villager.position(), 2.15)) return false;
-        var destination = Vec3.atCenterOf(bed).add(0, 0.35, 0);
+        if (!validBed(level, bed)) return false;
+        var foot = bed.relative(level.getBlockState(bed).getValue(BedBlock.FACING).getOpposite());
+        return canReachBedHalf(level, villager, bed, bed, foot)
+                || canReachBedHalf(level, villager, foot, bed, foot);
+    }
+
+    private static boolean canReachBedHalf(ServerLevel level, Villager villager, BlockPos half, BlockPos head, BlockPos foot) {
+        if (!half.closerToCenterThan(villager.position(), 2.15)) return false;
+        var destination = Vec3.atCenterOf(half).add(0, 0.35, 0);
         var hit = level.clip(new ClipContext(villager.getEyePosition(), destination,
                 ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, villager));
-        return hit.getType() == HitResult.Type.MISS || bed.equals(hit.getBlockPos());
+        return hit.getType() == HitResult.Type.MISS || head.equals(hit.getBlockPos()) || foot.equals(hit.getBlockPos());
     }
 
     private static BlockPos homeRoute(ServerLevel level, Villager villager, CityLayout city,
@@ -501,6 +598,7 @@ public final class CivilianSchedule {
     private static void walk(Villager villager, Resident state, BlockPos target, long now, boolean homeRoute) {
         if (target == null || !SettlementService.loaded((ServerLevel) villager.level(), target)) return;
         if (!target.equals(state.destination)) {
+            stopOwnRoute(villager, state);
             state.destination = target;
             state.routeStarted = now;
             state.nextMove = now;
@@ -509,20 +607,26 @@ public final class CivilianSchedule {
         if (now < state.nextMove || target.closerToCenterThan(villager.position(), 1.0)) return;
         state.nextMove = now + ROUTE_RETRY + Math.floorMod(villager.getUUID().hashCode(), 11);
         var brain = villager.getBrain();
-        if (brain.getMemory(MemoryModuleType.WALK_TARGET)
-                .filter(path -> target.equals(path.getTarget().currentBlockPosition())).isEmpty()) {
-            brain.setMemory(MemoryModuleType.WALK_TARGET, new WalkTarget(target, 0.55F, 0));
+        if (brain.getMemory(MemoryModuleType.WALK_TARGET).orElse(null) != state.route || state.route == null) {
+            state.route = new WalkTarget(target, 0.55F, 0);
+            brain.setMemory(MemoryModuleType.WALK_TARGET, state.route);
         }
     }
 
     private static void stopOwnRoute(Villager villager, Resident state) {
-        if (state.destination != null && villager.getBrain().getMemory(MemoryModuleType.WALK_TARGET)
-                .filter(path -> state.destination.equals(path.getTarget().currentBlockPosition())).isPresent()) {
+        if (state.route != null && villager.getBrain().getMemory(MemoryModuleType.WALK_TARGET).orElse(null) == state.route) {
             villager.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
-            villager.getNavigation().stop();
+            if (!IronChains.isLinked(villager)) villager.getNavigation().stop();
         }
+        state.route = null;
         state.destination = null;
         state.homeRoute = false;
+    }
+
+    private static void setAtWork(Villager villager, boolean value) {
+        if (value) {
+            if (!Boolean.TRUE.equals(villager.getAttached(AT_WORK))) villager.setAttached(AT_WORK, true);
+        } else if (villager.getAttached(AT_WORK) != null) villager.removeAttached(AT_WORK);
     }
 
     private void setShortage(Resident state, boolean value) {

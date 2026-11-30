@@ -24,6 +24,9 @@ public final class ManagementClient {
     private static boolean worldMode;
     private static boolean escapeDown;
     private static boolean blueprintWorld;
+    private static int blueprintWorldRequest;
+    private static boolean showingBlueprintSite;
+    private static boolean returnToBlueprint;
 
     private ManagementClient() {}
 
@@ -44,6 +47,10 @@ public final class ManagementClient {
             return 0;
         }
         int request = ++sequence;
+        if (action.equals("blueprint_select") || action.equals("blueprint_show")) {
+            blueprintWorldRequest = request;
+            showingBlueprintSite = action.equals("blueprint_show");
+        }
         ClientPlayNetworking.send(new Request(view.session(), view.revision(), request, action, subject,
                 arguments, confirmed));
         return request;
@@ -56,6 +63,7 @@ public final class ManagementClient {
             clearBlueprint(Minecraft.getInstance());
         }
         worldMode = false;
+        returnToBlueprint = false;
     }
 
     private static void receive(Minecraft client, Snapshot view) {
@@ -67,10 +75,12 @@ public final class ManagementClient {
         snapshot = view;
         dismissed = null;
         worldMode = false;
+        returnToBlueprint = false;
         if (!sameSession) {
             clearBlueprint(client);
             sequence = 0;
             lastResponse = 0;
+            blueprintWorldRequest = 0;
         }
         if (sameSession && client.gui.screen() instanceof ManagementScreen screen) {
             screen.update(view);
@@ -93,6 +103,8 @@ public final class ManagementClient {
         }
         if (feedback.close()) {
             worldMode = feedback.cancelOnEscape();
+            blueprintWorld = worldMode && feedback.sequence() == blueprintWorldRequest;
+            returnToBlueprint = blueprintWorld && showingBlueprintSite;
             if (client.gui.screen() instanceof ManagementScreen) {
                 client.gui.setScreen(null);
             }
@@ -113,12 +125,15 @@ public final class ManagementClient {
                 && !CommandStick.isStick(client.player.getOffhandItem());
         if ((putAway || pressed && !escapeDown) && worldMode && snapshot != null
                 && (client.gui.screen() == null || client.gui.screen() instanceof PauseScreen)) {
-            send(snapshot, "cancel", "", List.of(), false);
-            clearBlueprint(client);
             worldMode = false;
-            if (client.gui.screen() instanceof PauseScreen) {
-                client.gui.setScreen(null);
+            if (!putAway && returnToBlueprint) {
+                client.gui.setScreen(new ManagementScreen(snapshot));
+            } else {
+                send(snapshot, "cancel", "", List.of(), false);
+                clearBlueprint(client);
+                if (client.gui.screen() instanceof PauseScreen) client.gui.setScreen(null);
             }
+            returnToBlueprint = false;
         }
         escapeDown = pressed;
     }
@@ -144,11 +159,15 @@ public final class ManagementClient {
 
     private static void reset(Minecraft client) {
         clearBlueprint(client);
+        BlueprintPicture.clearCatalog(client);
         snapshot = null;
         dismissed = null;
         sequence = 0;
         lastResponse = 0;
+        blueprintWorldRequest = 0;
         worldMode = false;
         escapeDown = false;
+        showingBlueprintSite = false;
+        returnToBlueprint = false;
     }
 }

@@ -6,13 +6,14 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.kingdomsofmc.fabric.medieval.KingdomOptions;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.QuartPos;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.RandomState;
+import net.minecraft.world.level.levelgen.structure.BuiltinStructureSets;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructureType;
-import net.minecraft.world.level.levelgen.structure.TerrainAdjustment;
-import net.minecraft.world.level.levelgen.structure.structures.JigsawStructure;
+import net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement;
 
 import java.util.LinkedHashMap;
 import java.util.Optional;
@@ -20,8 +21,7 @@ import java.util.Optional;
 final class MedievalVillageStructure extends Structure {
     static final MapCodec<MedievalVillageStructure> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
             settingsCodec(instance),
-            Codec.STRING.fieldOf("province").forGetter(structure -> structure.province),
-            JigsawStructure.CODEC.codec().optionalFieldOf("vanilla").forGetter(structure -> structure.vanilla)
+            Codec.STRING.fieldOf("province").forGetter(structure -> structure.province)
     ).apply(instance, MedievalVillageStructure::new));
 
     private static final int[] CORE_SAMPLE = {-24, 0, 24};
@@ -30,26 +30,27 @@ final class MedievalVillageStructure extends Structure {
     private static final int TERRAIN_CACHE_LIMIT = 128;
     private static final LinkedHashMap<SiteKey, Boolean> TERRAIN_CACHE = new LinkedHashMap<>(32, 0.75f, true);
     private final String province;
-    private final Optional<JigsawStructure> vanilla;
 
     private record SiteKey(ChunkGenerator generator, RandomState state, long seed, int minY, int maxY,
                            BlockPos center, int width, int relief, boolean wetland) {}
 
-    private MedievalVillageStructure(StructureSettings settings, String province, Optional<JigsawStructure> vanilla) {
+    private MedievalVillageStructure(StructureSettings settings, String province) {
         super(settings);
         this.province = MedievalVillageWorld.normalizeProvince(province);
-        this.vanilla = vanilla;
     }
 
     @Override
     protected Optional<GenerationStub> findGenerationPoint(GenerationContext context) {
         KingdomOptions options = KingdomOptions.current();
-        if (!options.replaceVanillaVillages()) {
-            return vanilla.flatMap(structure -> structure.findGenerationPoint(context));
-        }
-        int width = options.profile(options.scale()).width();
+        if (!options.generateKingdoms()) return Optional.empty();
+        int width = KingdomOptions.COMPACT_CITY_WIDTH;
         var section = MedievalCityPlacement.INSTANCE.section(context.seed(), context.chunkPos().x(), context.chunkPos().z(), options, width);
         if (section == null) return Optional.empty();
+        var villageSet = context.registryAccess().lookupOrThrow(Registries.STRUCTURE_SET).getValue(BuiltinStructureSets.VILLAGES);
+        if (villageSet != null && (!(villageSet.placement() instanceof RandomSpreadStructurePlacement villages)
+                || !MedievalCityPlacement.clearsVillageCandidates(context.seed(), section.city(), width, villages))) {
+            return Optional.empty();
+        }
         BlockPos center = locateSite(context, section, width, options.cityMaxTerrainRelief());
         if (center == null) return Optional.empty();
         var layout = CityLayout.generated(center, width, options.scale(), true, CityLayout.HOUSE_VERSION);
@@ -141,14 +142,6 @@ final class MedievalVillageStructure extends Structure {
 
     private static int terrain(GenerationContext context, int x, int z, Heightmap.Types map) {
         return context.chunkGenerator().getBaseHeight(x, z, map, context.heightAccessor(), context.randomState());
-    }
-
-    @Override
-    public TerrainAdjustment terrainAdaptation() {
-        if (!KingdomOptions.current().replaceVanillaVillages() && vanilla.isPresent()) {
-            return vanilla.get().terrainAdaptation();
-        }
-        return super.terrainAdaptation();
     }
 
     @Override

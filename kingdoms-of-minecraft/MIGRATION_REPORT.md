@@ -1,5 +1,19 @@
 # Báo cáo nâng cấp dữ liệu
 
+## Từ 2.12.0 lên 2.13.0
+
+Hai góc khảo sát mới được lưu trong dữ liệu người chơi. Nghề được chọn và trang phục đồng bộ được lưu trên chính dân làng. Cư dân từ bản trước vẫn dùng hồ sơ nghề, vị trí làm việc và giường hiện có. Dự án xây dựng giữ định dạng, kho và mã Blueprint đã lưu.
+
+Đã mở bản sao thế giới 2.12.0 với JAR 2.13.0. Cả 14 dân làng trước đây đứng gần giường mà chưa ngủ đã nằm ngủ ở lần chạy lại. Tọa độ nhà và UUID của họ giữ nguyên. [Đối chiếu sau khi khởi động lại](docs/test-reports/2.13.0/PAIRED_BED_RESTART.md)
+
+## Từ 2.11.1 lên 2.12.0
+
+Kingdom dùng bộ cấu trúc `kingdomsofmc:kingdoms` khi sinh vùng mới. Minecraft tiếp tục đọc các mảnh `kingdomsofmc:medieval_city_section` đã lưu dưới khóa làng cũ. Bản sao thế giới seed 42 đã mở và lưu thành 128 × 128 cũ. Mảnh cấu trúc và tám vị trí block đối chiếu giữ nguyên. [Đối chiếu thế giới cũ](docs/test-reports/2.12.0/legacy-world.txt)
+
+Cấu hình cũ `replaceVanillaVillages` vẫn đọc được để xác định có sinh vương quốc mới hay không. Dữ liệu cổng cũ tiếp tục giữ vị trí, HP và trạng thái phá hủy. Các cổng rào tự sinh ở trạng thái đóng mặc định trong định dạng cũ dùng chế độ tự động sau khi nâng cấp.
+
+Lệnh quân đội mới lưu trong dữ liệu thế giới. Dây Xích Sắt lưu cùng thực thể dân làng. Giường, điểm làm việc và vai trò hiện có vẫn được lấy từ hồ sơ hoặc thực thể đã lưu.
+
 ## Từ 2.10.0 lên 2.11.0
 
 Công trình mới dùng tệp `world/kingdomsofmc/blueprints.dat` để lưu mã mẫu, vị trí, hướng, kho vật liệu, đội thợ và tiến độ. Dữ liệu dự án nhà nhỏ và tháp canh cũ tiếp tục được đọc từ `work.dat`. Bản lưu thiếu tệp bản thiết kế bắt đầu với danh sách công trình mới trống.

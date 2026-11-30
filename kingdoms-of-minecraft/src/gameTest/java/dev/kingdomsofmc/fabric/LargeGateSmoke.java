@@ -1,6 +1,8 @@
 package dev.kingdomsofmc.fabric;
 
 import com.mojang.authlib.GameProfile;
+import dev.kingdomsofmc.fabric.medieval.world.CityFortifications;
+import dev.kingdomsofmc.fabric.medieval.world.CityLayout;
 import dev.kingdomsofmc.fabric.territory.RealmStyle;
 import dev.kingdomsofmc.fabric.territory.Territory;
 import dev.kingdomsofmc.fabric.territory.TerritoryBounds;
@@ -22,6 +24,7 @@ import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.Marker;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.animal.golem.IronGolem;
@@ -30,7 +33,10 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
@@ -42,6 +48,149 @@ public final class LargeGateSmoke {
     private static final int HALF_WIDTH = 5;
     private static final int BODY = 6;
     private static final int LIFT = 7;
+
+    @GameTest(structure = "kingdoms_game_test:castle_arena",
+            environment = "kingdoms_game_test:overworld_natural_gate_cycle", maxTicks = 650)
+    public void naturalMainAndSideMarkersUseOneDayAndDangerSchedule(GameTestHelper test) {
+        var level = test.getLevel();
+        var session = KingdomsMod.active(level.getServer());
+        var service = GateService.active(level);
+        BlockPos anchor = test.absolutePos(new BlockPos(8, 1, 8));
+        var chunk = ChunkPos.containing(anchor);
+        BlockPos origin = new BlockPos(chunk.getMinBlockX(), anchor.getY(), chunk.getMinBlockZ());
+        BlockPos main = origin.offset(2, 0, 3);
+        BlockPos side = origin.offset(11, 0, 8);
+        BlockPos center = origin.offset(8, 0, 12);
+        for (int x = -HALF_WIDTH; x <= HALF_WIDTH; x++) {
+            level.setBlockAndUpdate(main.offset(x, -1, 0), Blocks.STONE.defaultBlockState());
+            for (int y = 0; y < BODY + LIFT; y++) {
+                level.setBlockAndUpdate(main.offset(x, y, 0), Blocks.AIR.defaultBlockState());
+            }
+        }
+        for (int z = -2; z <= 2; z++) {
+            level.setBlockAndUpdate(side.offset(0, -1, z), Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(side.offset(0, 0, z), Blocks.OAK_FENCE_GATE.defaultBlockState()
+                    .setValue(FenceGateBlock.FACING, Direction.EAST));
+            level.setBlockAndUpdate(side.offset(0, 1, z), Blocks.AIR.defaultBlockState());
+            level.setBlockAndUpdate(side.offset(0, 2, z), Blocks.AIR.defaultBlockState());
+        }
+        BlockPos grass = main.east(2);
+        BlockPos sideGrass = side.south(1).above();
+        BlockPos obstruction = main.west(1).above(3);
+        int quietUpdate = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+        level.setBlock(grass, Blocks.SHORT_GRASS.defaultBlockState(), quietUpdate);
+        level.setBlock(sideGrass, Blocks.SHORT_GRASS.defaultBlockState(), quietUpdate);
+        level.setBlockAndUpdate(obstruction, Blocks.CRAFTING_TABLE.defaultBlockState());
+        test.assertTrue(level.getBlockState(grass).is(Blocks.SHORT_GRASS)
+                        && level.getBlockState(sideGrass).is(Blocks.SHORT_GRASS),
+                "Vanilla vegetation is physically present at both natural openings before discovery");
+        var resident = EntityTypes.VILLAGER.create(level, EntitySpawnReason.COMMAND);
+        if (resident == null) throw test.assertionException("Unable to create the settlement witness");
+        resident.setNoAi(true);
+        resident.setNoGravity(true);
+        resident.snapTo(Vec3.atBottomCenterOf(center));
+        test.assertTrue(level.addFreshEntity(resident), "A real resident is present to found the marker fixture");
+        var site = session.settlements.adopt(level, center, "plains", List.of(resident));
+        var profile = new GameProfile(site.id(), "GateRealm" + site.id().toString().substring(0, 6));
+        var cookie = CommonListenerCookie.createInitial(profile, false);
+        var owner = new ServerPlayer(level.getServer(), level, profile, cookie.clientInformation());
+        var connection = new Connection(PacketFlow.SERVERBOUND);
+        new EmbeddedChannel(connection);
+        level.getServer().getPlayerList().placeNewPlayer(connection, owner, cookie);
+        owner.setGameMode(GameType.CREATIVE);
+        owner.snapTo(Vec3.atBottomCenterOf(center.west(2)), 0, 0);
+        var markers = new ArrayList<Marker>();
+        markers.add(markGate(test, main, CityFortifications.PORTCULLIS_GATE_TAG));
+        markers.add(markGate(test, side, CityLayout.GATE_ALONG_Z_TAG));
+        test.runBeforeTestEnd(() -> {
+            markers.forEach(Marker::discard);
+            resident.discard();
+            session.kingdoms.disband(site.id());
+            level.getServer().getPlayerList().remove(owner);
+        });
+
+        GateService.Gate[] registered = new GateService.Gate[2];
+        test.startSequence().thenWaitUntil(() -> gateAt(test, service, owner, side)).thenExecute(() -> {
+            test.assertTrue(service.gates(owner).stream().noneMatch(entry -> entry.shape().center().equals(main)),
+                    "The generated main gate cannot replace a foreign solid block");
+            test.assertTrue(level.getBlockState(obstruction).is(Blocks.CRAFTING_TABLE)
+                            && level.getBlockState(grass).is(Blocks.SHORT_GRASS),
+                    "An obstructed opening leaves both its construction and its vegetation untouched");
+            level.setBlockAndUpdate(obstruction, Blocks.AIR.defaultBlockState());
+        }).thenWaitUntil(() -> {
+            registered[0] = gateAt(test, service, owner, main);
+            registered[1] = gateAt(test, service, owner, side);
+            test.assertTrue(registered[0].natural() && registered[0].large() && registered[0].shape().alongX()
+                            && !ChunkPos.containing(registered[0].shape().base()).equals(ChunkPos.containing(registered[0].shape().end())),
+                    "The marked principal portcullis spans two chunks with the real aperture orientation");
+            test.assertTrue(registered[1].natural() && !registered[1].large() && !registered[1].shape().alongX(),
+                    "The secondary marker registers the intact fence row on its own axis");
+            test.assertValueEqual(registered[0].mode(), GateService.Mode.AUTO, "The principal gate defaults to daylight control");
+            test.assertValueEqual(registered[1].mode(), GateService.Mode.AUTO, "The secondary gate defaults to daylight control");
+            assertNaturalGates(test, service, owner, main, side, true);
+            test.assertTrue(level.getBlockState(grass).isAir(), "The retained marker retries and trims short grass inside the valid main sweep");
+            test.assertTrue(level.getBlockState(sideGrass).is(Blocks.SHORT_GRASS),
+                    "The existing fence gate does not clear noncolliding vegetation overhead");
+        }).thenExecute(() -> {
+            service.open(owner, registered[0].id());
+            test.setTime(18_000L);
+        }).thenWaitUntil(() -> assertNaturalGates(test, service, owner, main, side, false))
+                .thenExecute(() -> {
+                    test.assertValueEqual(gateAt(test, service, owner, main).mode(), GateService.Mode.OPEN,
+                            "Night has priority over the retained manual daytime preference");
+                    test.setTime(6_000L);
+                }).thenWaitUntil(() -> assertNaturalGates(test, service, owner, main, side, true))
+                .thenExecute(() -> {
+                    var attacker = EntityTypes.PILLAGER.create(level, EntitySpawnReason.COMMAND);
+                    if (attacker == null) throw test.assertionException("Unable to create a real threat");
+                    attacker.snapTo(Vec3.atBottomCenterOf(center));
+                    service.onHostileAttack(level, attacker, resident);
+                    attacker.discard();
+                }).thenWaitUntil(() -> assertNaturalGates(test, service, owner, main, side, false))
+                .thenExecute(() -> {
+                    test.setTime(18_000L);
+                    markers.add(markGate(test, main, CityFortifications.PORTCULLIS_GATE_TAG));
+                    markers.add(markGate(test, side, CityLayout.GATE_ALONG_Z_TAG));
+                    service.discoverLoaded();
+                }).thenIdle(180).thenExecute(() -> {
+                    assertNaturalGates(test, service, owner, main, side, false);
+                    test.assertValueEqual(gateAt(test, service, owner, main).id(), registered[0].id(), "A repeated marker cannot duplicate the main gate");
+                    test.assertValueEqual(gateAt(test, service, owner, side).id(), registered[1].id(), "A repeated marker cannot duplicate the side gate");
+                    test.setTime(6_000L);
+                }).thenWaitUntil(() -> assertNaturalGates(test, service, owner, main, side, true)).thenSucceed();
+    }
+
+    private static GateService.Gate gateAt(GameTestHelper test, GateService service, ServerPlayer owner, BlockPos center) {
+        var matching = service.gates(owner).stream().filter(entry -> entry.shape().center().equals(center)).toList();
+        test.assertValueEqual(matching.size(), 1, "Exactly one natural gate is registered at " + center);
+        return matching.getFirst();
+    }
+
+    private static void assertNaturalGates(GameTestHelper test, GateService service, ServerPlayer owner,
+                                           BlockPos main, BlockPos side, boolean open) {
+        var principal = gateAt(test, service, owner, main);
+        test.assertValueEqual(principal.lift(), open ? LIFT : 0, "The full physical portcullis follows the schedule");
+        test.assertValueEqual(principal.health(), 500, "Automatic movement leaves the shared HP intact");
+        for (int x = -HALF_WIDTH; x <= HALF_WIDTH; x++) {
+            test.assertValueEqual(test.getLevel().getBlockState(main.east(x)).isAir(), open,
+                    "Every main gate column is synchronized across the chunk boundary");
+        }
+        for (int z = -2; z <= 2; z++) {
+            test.assertValueEqual(test.getLevel().getBlockState(side.south(z)).getValue(FenceGateBlock.OPEN), open,
+                    "Every leaf in the secondary row physically follows the schedule");
+        }
+    }
+
+    private static Marker markGate(GameTestHelper test, BlockPos center, String type) {
+        var marker = EntityTypes.MARKER.create(test.getLevel(), EntitySpawnReason.STRUCTURE);
+        if (marker == null) throw test.assertionException("Unable to create the natural gate marker");
+        marker.snapTo(Vec3.atBottomCenterOf(center));
+        marker.addTag(GateService.NATURAL_MARKER);
+        marker.addTag(CityLayout.CITY_GATE_TAG);
+        marker.addTag(type);
+        test.assertTrue(test.getLevel().addFreshEntity(marker), "The server accepted the natural gate marker");
+        return marker;
+    }
 
     @GameTest(structure = "kingdoms_game_test:castle_arena",
             environment = "kingdoms_game_test:overworld_large_gate_cycle", maxTicks = 650)

@@ -1,5 +1,7 @@
 package dev.kingdomsofmc.fabric;
 
+import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Action;
+import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Request;
 import dev.kingdomsofmc.fabric.medieval.world.Blueprint;
 import dev.kingdomsofmc.fabric.medieval.world.BlueprintCatalog;
 import dev.kingdomsofmc.fabric.medieval.world.BlueprintPlan;
@@ -21,6 +23,7 @@ import java.util.stream.Collectors;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.RandomizableContainer;
@@ -39,6 +42,75 @@ public final class BlueprintConstructionSmoke {
     private static final String RESIDENCE = "house_terrace";
     private static final String WORKSHOP = "fletcher";
     private static final String ARENA = "kingdoms_game_test:royal_castle_arena";
+
+    @GameTest(structure = ARENA)
+    public void commandStickGoesFromAvailableDesignsThroughPlacementToConfirmedProject(GameTestHelper test) {
+        BlockPos origin = test.absolutePos(new BlockPos(26, 12, 33));
+        var yard = estate(test, origin, origin.offset(-20, -10, -20), origin.offset(20, 25, 20), false);
+        var session = yard.session();
+        var ruler = yard.ruler();
+        var view = new ManagementService.View(ruler, 100);
+        var legacy = new Action("field_mark", "Legacy upkeep", "", "", "", List.of());
+        var catalog = BlueprintMenu.section(session, ruler, view, yard.owner(), null, List.of(legacy));
+        test.assertValueEqual(catalog.rows().stream().map(row -> row.id()).toList(),
+                BlueprintCatalog.definitions().stream().map(definition -> definition.id().toString()).toList(),
+                "Opening construction exposes every available blueprint directly");
+        test.assertTrue(catalog.actions().stream().noneMatch(action -> action.id().equals(legacy.id())),
+                "The main catalog is not mixed with old work controls");
+        BlueprintMenu.apply(session, ruler, view, request(view, "blueprint_projects", "", List.of(), false));
+        test.assertTrue(BlueprintMenu.section(session, ruler, view, yard.owner(), null, List.of(legacy)).actions().contains(legacy),
+                "Secondary project management retains the existing work controls");
+        BlueprintMenu.apply(session, ruler, view, request(view, "blueprint_back", "", List.of(), false));
+        for (int i = 0; i < 7; i++) {
+            var palette = BlueprintMenu.section(session, ruler, view, yard.owner(), null, List.of()).actions().stream()
+                    .filter(action -> action.id().equals("blueprint_palette")).findFirst().orElseThrow();
+            BlueprintMenu.apply(session, ruler, view,
+                    request(view, palette.id(), "", List.of(palette.fields().getFirst().initial()), false));
+        }
+        var design = BlueprintMenu.section(session, ruler, view, yard.owner(), null, List.of()).rows().stream()
+                .filter(row -> row.id().equals(fullId(WORKSHOP))).findFirst().orElseThrow();
+        Action inspect = design.actions().getFirst();
+        test.assertValueEqual(inspect.fields().getFirst().choices().size(), 1, "Clicking a design has no palette form");
+        String province = inspect.fields().getFirst().initial();
+        BlueprintMenu.apply(session, ruler, view, request(view, inspect.id(), design.id(), List.of(province), false));
+        var details = BlueprintMenu.section(session, ruler, view, yard.owner(), null, List.of());
+        test.assertTrue(details.rows().size() > 1 && details.rows().getFirst().details().isEmpty(),
+                "The unplaced design shows dimensions and materials without capacity or timing statistics");
+        Action pick = details.actions().stream().filter(action -> action.id().equals("blueprint_select")).findFirst().orElseThrow();
+        test.assertTrue(pick.fields().isEmpty(), "Site choice does not open a grading form");
+        BlueprintMenu.apply(session, ruler, view, request(view, pick.id(), "", List.of(), false));
+        test.assertTrue(view.mode == ManagementService.Mode.BLUEPRINT_SITE && view.closedForWorld,
+                "Choosing the site brings the player straight into world placement");
+        for (Rotation rotation : Rotation.values()) foundation(test, origin, view.building.blueprint.rotated(rotation).bounds());
+        test.assertTrue(BlueprintMenu.pick(session, ruler, view, origin) && view.building.quote.valid(),
+                "The compass anchor yields a live server-authorized placement");
+        for (Rotation rotation : List.of(Rotation.CLOCKWISE_90, Rotation.CLOCKWISE_180, Rotation.COUNTERCLOCKWISE_90, Rotation.NONE)) {
+            BlueprintMenu.apply(session, ruler, view, request(view, "blueprint_turn", "", List.of(), false));
+            test.assertValueEqual(view.building.rotation, rotation, "The preview cycles through each of the four directions");
+            test.assertValueEqual(view.building.origin, origin, "Rotating the preview keeps the chosen entrance");
+            test.assertTrue(!view.closedForWorld && view.building.quote.valid(),
+                    "Rotation remains on the same confirmation screen with a valid quote");
+        }
+        test.assertTrue(session.blueprints.projects(yard.owner()).isEmpty(), "Picking and rotating do not start a project");
+        var review = BlueprintMenu.section(session, ruler, view, yard.owner(), null, List.of());
+        Action confirm = review.actions().stream().filter(action -> action.id().equals("blueprint_start")).findFirst().orElseThrow();
+        test.assertTrue(!confirm.confirmation().equals(Component.empty()) && confirm.fields().isEmpty(),
+                "The final confirmation is the single explicit construction commitment");
+        var request = request(view, confirm.id(), "", List.of(), true);
+        test.assertTrue(ManagementService.accepted(confirm, request)
+                        && !ManagementService.accepted(confirm, request(view, confirm.id(), "", List.of(), false)),
+                "The submitted request must explicitly confirm the build");
+        BlueprintMenu.apply(session, ruler, view, request);
+        var project = session.blueprints.projects(yard.owner()).getFirst();
+        test.assertTrue(project.origin().equals(origin) && project.blueprint().toString().equals(fullId(WORKSHOP))
+                        && project.province().equals(province) && project.stock().isEmpty() && project.completed() == 0,
+                "Confirmation queues exactly the selected site and plan with the normal empty material reserve");
+        test.succeed();
+    }
+
+    private static Request request(ManagementService.View view, String action, String subject, List<String> arguments, boolean confirm) {
+        return new Request(view.token, view.revision, 1, action, subject, arguments, confirm);
+    }
 
     @GameTest
     public void blueprintRotatesBasementAndClearance(GameTestHelper test) {

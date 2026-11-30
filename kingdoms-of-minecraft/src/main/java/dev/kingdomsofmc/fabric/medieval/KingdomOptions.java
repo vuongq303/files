@@ -3,7 +3,7 @@ package dev.kingdomsofmc.fabric.medieval;
 import java.util.Map;
 
 /** Generation and population limits shared by the world generator and settlement simulation. */
-public record KingdomOptions(boolean replaceVanillaVillages, boolean generateCastles, boolean generateKing,
+public record KingdomOptions(boolean generateKingdoms, boolean generateCastles, boolean generateKing,
                              boolean generateCityWalls, boolean generateResidentialArea,
                              boolean generateProfessionBuildings, boolean generateBlacksmith,
                              boolean generateMilitaryDistrict, boolean biomeSpecificArchitecture,
@@ -51,12 +51,12 @@ public record KingdomOptions(boolean replaceVanillaVillages, boolean generateCas
         profiles = Map.copyOf(profiles);
     }
 
-    public KingdomOptions(boolean replaceVanillaVillages, boolean generateCastles, boolean generateKing,
+    public KingdomOptions(boolean generateKingdoms, boolean generateCastles, boolean generateKing,
                           boolean generateCityWalls, boolean generateResidentialArea,
                           boolean generateProfessionBuildings, boolean generateBlacksmith,
                           boolean generateMilitaryDistrict, boolean biomeSpecificArchitecture,
                           Scale scale, int civilianCap, int guardCap, int golemCap) {
-        this(replaceVanillaVillages, generateCastles, generateKing, generateCityWalls, generateResidentialArea,
+        this(generateKingdoms, generateCastles, generateKing, generateCityWalls, generateResidentialArea,
                 generateProfessionBuildings, generateBlacksmith, generateMilitaryDistrict, biomeSpecificArchitecture,
                 scale, civilianCap, guardCap, golemCap, Map.of(), DEFAULT_CITY_SPACING,
                 DEFAULT_TERRAIN_RELIEF, DEFAULT_TREASURE_CHESTS);

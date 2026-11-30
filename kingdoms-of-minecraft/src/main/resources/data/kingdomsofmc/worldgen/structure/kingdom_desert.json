@@ -1,0 +1,8 @@
+{
+  "type": "kingdomsofmc:medieval_village",
+  "biomes": "#kingdomsofmc:has_kingdom_desert",
+  "step": "surface_structures",
+  "terrain_adaptation": "none",
+  "spawn_overrides": {},
+  "province": "desert"
+}

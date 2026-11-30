@@ -7,6 +7,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.ai.memory.WalkTarget;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Block;
@@ -17,7 +18,103 @@ import net.minecraft.world.phys.Vec3;
 import java.util.UUID;
 
 public final class CivilianScheduleSmoke {
-    @GameTest(structure = "kingdoms_game_test:castle_arena")
+    @GameTest(structure = "kingdoms_game_test:castle_arena", maxTicks = 120)
+    public void civilianFollowsDayWorkAndNightBedInsteadOfRandomRoutes(GameTestHelper test) {
+        var level = test.getLevel();
+        var data = SettlementData.TYPE.constructor().get();
+        var schedule = new CivilianSchedule(data);
+        var group = UUID.randomUUID();
+        var worker = villager(test, new BlockPos(6, 12, 10));
+        worker.setNoAi(true);
+        var bed = bedAndRoof(test, new BlockPos(8, 12, 10));
+        var localStation = new BlockPos(16, 12, 10);
+        test.setBlock(localStation, Blocks.LECTERN);
+        for (var direction : Direction.Plane.HORIZONTAL) test.setBlock(localStation.relative(direction).below(), Blocks.STONE);
+        var station = test.absolutePos(localStation);
+        whenCovered(test, () -> {
+            long originalTime = level.getDefaultClockTime();
+            long now = level.getGameTime();
+            try {
+                test.setTime(6_000);
+                schedule.update(worker, group, null, bed, pos -> true, now, false, false, false, station);
+                var brain = worker.getBrain();
+                var destination = brain.getMemory(MemoryModuleType.WALK_TARGET).orElseThrow()
+                        .getTarget().currentBlockPosition();
+                test.assertTrue(destination.distManhattan(station) == 1,
+                        "The civilian walks toward a standable waypoint beside its fixed workstation");
+                worker.snapTo(Vec3.atBottomCenterOf(destination));
+                schedule.update(worker, group, null, bed, pos -> true, now + 1, false, false, false, station);
+                test.assertTrue(CivilianSchedule.permitsNativeWork(worker) && !brain.hasMemoryValue(MemoryModuleType.WALK_TARGET),
+                        "The work goal yields to actual vanilla duties on arrival");
+                test.setTime(18_000);
+                schedule.update(worker, group, null, bed, pos -> true, now + 2, false, false, false, station);
+                test.assertTrue(!CivilianSchedule.permitsNativeWork(worker)
+                                && brain.getMemory(MemoryModuleType.WALK_TARGET).filter(target ->
+                                target.getTarget().currentBlockPosition().distManhattan(bed) <= 2).isPresent(),
+                        "Dusk replaces the daytime commute with a home route");
+                worker.snapTo(Vec3.atBottomCenterOf(bed.south()));
+                schedule.update(worker, group, null, bed, pos -> true, now + 3, false, false, false, station);
+                test.assertTrue(worker.isSleeping(), "The civilian sleeps in the assigned bed");
+
+                var escortTarget = new WalkTarget(station, 0.6F, 2);
+                brain.setMemory(MemoryModuleType.WALK_TARGET, escortTarget);
+                schedule.update(worker, group, null, bed, pos -> true, now + 4, true, true, false, station);
+                test.assertTrue(!worker.isSleeping() && CivilianSchedule.blocksNativeSleep(worker)
+                                && brain.getMemory(MemoryModuleType.WALK_TARGET).orElse(null) == escortTarget,
+                        "The explicit escort wakes the civilian and retains its route even at night during an alert");
+                worker.snapTo(Vec3.atBottomCenterOf(bed.south()));
+                schedule.update(worker, group, null, bed, pos -> true, now + 5, false, false, false, station);
+                test.assertTrue(worker.isSleeping() && data.homes.get(worker.getUUID()).bed().equals(bed),
+                        "The original assigned bed becomes active when escort ends");
+            } finally {
+                test.setTime(originalTime);
+            }
+            test.succeed();
+        }, bed.above());
+    }
+
+    @GameTest(structure = "kingdoms_game_test:castle_arena", maxTicks = 120)
+    public void unassignedVanillaVillagerStaysAtItsWaitPoint(GameTestHelper test) {
+        BlockPos position = new BlockPos(7, 12, 8);
+        test.setBlock(position.below(), Blocks.STONE);
+        var resident = villager(test, position);
+        Vec3 initial = resident.position();
+        test.runAfterDelay(100, () -> {
+            test.assertTrue(resident.distanceToSqr(initial) < 0.25
+                            && !resident.getBrain().hasMemoryValue(MemoryModuleType.WALK_TARGET),
+                    "An independent villager with no nearby home or workstation does not follow a random walk target");
+            test.succeed();
+        });
+    }
+
+    @GameTest(structure = "kingdoms_game_test:castle_arena", maxTicks = 120)
+    public void residentCanSleepFromTheAccessibleFootOfItsAssignedBed(GameTestHelper test) {
+        var level = test.getLevel();
+        var schedule = new CivilianSchedule(SettlementData.TYPE.constructor().get());
+        var group = UUID.randomUUID();
+        var bed = bedAndRoof(test, new BlockPos(8, 12, 10));
+        var resident = villager(test, new BlockPos(8, 12, 12));
+        resident.setNoAi(true);
+        resident.snapTo(Vec3.atBottomCenterOf(bed.south(2)).add(0, 0, 0.35));
+        whenCovered(test, () -> {
+            long originalTime = level.getDefaultClockTime();
+            try {
+                test.setTime(18_000);
+                test.assertTrue(!bed.closerToCenterThan(resident.position(), 2.15)
+                                && bed.south().closerToCenterThan(resident.position(), 2.15),
+                        "The bedroom walkway reaches the paired bed foot while the head is outside interaction range");
+                schedule.update(resident, group, null, bed, pos -> pos.equals(bed), level.getGameTime(), false);
+                test.assertTrue(resident.isSleeping() && resident.getSleepingPos().filter(bed::equals).isPresent()
+                                && level.getBlockState(bed).getValue(BedBlock.OCCUPIED),
+                        "The resident using the accessible foot sleeps at the canonical assigned bed head");
+            } finally {
+                test.setTime(originalTime);
+            }
+            test.succeed();
+        }, bed.above());
+    }
+
+    @GameTest(structure = "kingdoms_game_test:castle_arena", maxTicks = 120)
     public void bedsAreExclusivePersistentAndDriveNativeSleep(GameTestHelper test) {
         var level = test.getLevel();
         var data = SettlementData.TYPE.constructor().get();
@@ -26,9 +123,12 @@ public final class CivilianScheduleSmoke {
         var first = villager(test, new BlockPos(7, 12, 10));
         var second = villager(test, new BlockPos(10, 12, 10));
         var third = villager(test, new BlockPos(15, 12, 10));
+        first.setNoAi(true);
+        second.setNoAi(true);
+        third.setNoAi(true);
         var bed = bedAndRoof(test, new BlockPos(8, 12, 10));
         var another = bedAndRoof(test, new BlockPos(12, 12, 10));
-        test.runAfterDelay(4, () -> {
+        whenCovered(test, () -> {
             long originalTime = level.getDefaultClockTime();
             long now = level.getGameTime();
             try {
@@ -44,7 +144,7 @@ public final class CivilianScheduleSmoke {
                 test.assertTrue(schedule.lackingHome(third), "A third resident cannot reserve another civilian's bed");
 
                 var reloaded = new CivilianSchedule(data);
-                first.snapTo(Vec3.atBottomCenterOf(bed.south(3)));
+                first.snapTo(Vec3.atBottomCenterOf(bed.south(4)));
                 test.setTime(18_000);
                 reloaded.update(first, group, null, bed, pos -> pos.equals(bed), now + 1, false);
                 test.assertTrue(first.getBrain().getMemory(MemoryModuleType.WALK_TARGET).isPresent(),
@@ -66,10 +166,10 @@ public final class CivilianScheduleSmoke {
                 test.setTime(originalTime);
             }
             test.succeed();
-        });
+        }, bed.above(), another.above());
     }
 
-    @GameTest(structure = "kingdoms_game_test:castle_arena")
+    @GameTest(structure = "kingdoms_game_test:castle_arena", maxTicks = 120)
     public void shortagesSeekShelterAndAlertsInterruptSleep(GameTestHelper test) {
         var level = test.getLevel();
         var data = SettlementData.TYPE.constructor().get();
@@ -77,12 +177,14 @@ public final class CivilianScheduleSmoke {
         var group = UUID.randomUUID();
         var resident = villager(test, new BlockPos(8, 12, 10));
         var sleeper = villager(test, new BlockPos(18, 12, 10));
+        resident.setNoAi(true);
+        sleeper.setNoAi(true);
         var bed = bedAndRoof(test, new BlockPos(20, 12, 10));
         var shelterRelative = new BlockPos(8, 12, 9);
         var shelter = test.absolutePos(shelterRelative);
         test.setBlock(shelterRelative.below(), Blocks.STONE);
         test.setBlock(shelterRelative.above(2), Blocks.STONE);
-        test.runAfterDelay(4, () -> {
+        whenCovered(test, () -> {
             long originalTime = level.getDefaultClockTime();
             long now = level.getGameTime();
             try {
@@ -105,10 +207,10 @@ public final class CivilianScheduleSmoke {
                 test.setTime(originalTime);
             }
             test.succeed();
-        });
+        }, bed.above(), shelter);
     }
 
-    @GameTest(structure = "kingdoms_game_test:castle_arena")
+    @GameTest(structure = "kingdoms_game_test:castle_arena", maxTicks = 120)
     public void designatedBedsUseEitherHalfAndKeepTheOldHomeIfOccupied(GameTestHelper test) {
         var level = test.getLevel();
         var data = SettlementData.TYPE.constructor().get();
@@ -120,7 +222,7 @@ public final class CivilianScheduleSmoke {
         second.setNoAi(true);
         var firstBed = bedAndRoof(test, new BlockPos(8, 12, 10));
         var secondBed = bedAndRoof(test, new BlockPos(12, 12, 10));
-        test.runAfterDelay(4, () -> {
+        whenCovered(test, () -> {
             schedule.designateHome(level, first, group, null, firstBed.south(), pos -> true);
             schedule.designateHome(level, second, group, null, secondBed, pos -> true);
             test.assertTrue(data.homes.get(first.getUUID()).designated()
@@ -140,7 +242,15 @@ public final class CivilianScheduleSmoke {
             reloaded.update(first, group, null, secondBed, pos -> true, level.getGameTime(), false);
             test.assertTrue(data.homes.get(first.getUUID()).bed().equals(firstBed), "The assigned bed survives schedule rebuild");
             test.succeed();
-        });
+        }, firstBed.above(), secondBed.above());
+    }
+
+    private static void whenCovered(GameTestHelper test, Runnable checks, BlockPos... positions) {
+        test.startSequence().thenWaitUntil(() -> {
+            for (var position : positions) {
+                test.assertTrue(!test.getLevel().canSeeSky(position), "Fixture roof light has settled at " + position);
+            }
+        }).thenExecute(checks);
     }
 
     private static Villager villager(GameTestHelper test, BlockPos relative) {

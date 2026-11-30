@@ -5,6 +5,7 @@ import dev.kingdomsofmc.core.Kingdoms;
 import dev.kingdomsofmc.core.Kingdoms.Land;
 import dev.kingdomsofmc.core.Kingdoms.Realm;
 import dev.kingdomsofmc.core.Kingdoms.Resource;
+import dev.kingdomsofmc.fabric.IronChains;
 import dev.kingdomsofmc.fabric.medieval.KingdomOptions;
 import dev.kingdomsofmc.fabric.medieval.golem.GolemSupport;
 import dev.kingdomsofmc.fabric.medieval.world.CityLayout;
@@ -41,6 +42,7 @@ import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.animal.golem.IronGolem;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.entity.schedule.Activity;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
@@ -115,6 +117,7 @@ public final class SettlementService implements GolemSupport {
     private final Map<Aggression, Incidents> provocations = new HashMap<>();
     private TerritoryService territories;
     private Predicate<Villager> assignedProject = villager -> false;
+    private Predicate<Villager> manualFollow = villager -> false;
     private int cursor;
 
     public SettlementService(MinecraftServer server, Kingdoms kingdoms, NpcRoster roster) {
@@ -149,6 +152,10 @@ public final class SettlementService implements GolemSupport {
 
     public void assignedProject(Predicate<Villager> active) {
         assignedProject = Objects.requireNonNull(active);
+    }
+
+    public void manualFollow(Predicate<Villager> active) {
+        manualFollow = Objects.requireNonNull(active);
     }
 
     public void trackCivilian(Villager villager) {
@@ -321,7 +328,7 @@ public final class SettlementService implements GolemSupport {
                 continue;
             }
             UUID owner = civilianOwner(villager);
-            if (owner == null) {
+            if (owner == null && !independentCivilian(villager, unit)) {
                 if (!nearOnly) {
                     if (civilianSchedule.isTracked(villager)) civilianSchedule.forget(villager);
                     if (site != null && site.city != null && unit != null && unit.duty().military()) {
@@ -331,16 +338,52 @@ public final class SettlementService implements GolemSupport {
                 continue;
             }
             if (nearOnly && !level.hasNearbyAlivePlayer(villager.getX(), villager.getY(), villager.getZ(), 96)) continue;
-            boolean alert = danger(villager, level, site, owner);
-            BlockPos anchor = civilianAnchor(villager, level, site, owner);
-            civilianSchedule.update(villager, owner, site == null ? null : site.city, anchor,
-                    pos -> ownsHome(level, site, owner, pos), now, alert);
-            if (unit != null && !alert && !CivilianSchedule.isNight(level) && !villager.isBaby() && !villager.isSleeping()
-                    && !villager.isPassenger()
-                    && Wanderers.orders(villager) == null && Wanderers.profession(villager) == null && !assignedProject.test(villager)) {
+            var brain = villager.getBrain();
+            boolean alert = brain.hasMemoryValue(MemoryModuleType.NEAREST_HOSTILE)
+                    || brain.isActive(Activity.HIDE) || brain.isActive(Activity.RAID) || brain.isActive(Activity.PRE_RAID)
+                    || owner != null && danger(villager, level, site, owner);
+            boolean explicit = IronChains.isLinked(villager) || manualFollow.test(villager);
+            BlockPos anchor = owner == null ? civilianSchedule.independentAnchor(level, villager)
+                    : civilianAnchor(villager, level, site, owner);
+            Predicate<BlockPos> bounds = owner == null
+                    ? pos -> anchor.distSqr(pos) <= 48 * 48
+                            && (territories == null || territories.at(level, pos).isEmpty())
+                            && kingdoms.territory(land(level, pos)).isEmpty()
+                    : pos -> ownsHome(level, site, owner, pos);
+            boolean assigned = owner != null && (Wanderers.profession(villager) != null || assignedProject.test(villager));
+            boolean baseOrder = !alert && !CivilianSchedule.isNight(level) && Wanderers.orders(villager) != null
+                    && Wanderers.orders(villager).base().isPresent();
+            boolean nativeWorker = owner != null && unit != null && !site.adopted && unit.duty() != Duty.CIVILIAN
+                    && !unit.dead() && !villager.isBaby() && Wanderers.selectedCareer(villager) == null && !assigned && !baseOrder;
+            BlockPos workstation = assigned || baseOrder || villager.isBaby() ? null : workstation(level, villager, bounds);
+            civilianSchedule.update(villager, owner == null ? villager.getUUID() : owner, site == null ? null : site.city,
+                    anchor, bounds, now, alert, explicit, assigned || nativeWorker || baseOrder, workstation);
+            if (nativeWorker && !explicit && !alert && !CivilianSchedule.isNight(level)
+                    && !villager.isSleeping() && !villager.isPassenger()) {
                 SettlementWork.tickWorker(level, site, owner, kingdoms, roster, now, unit, villager);
             }
         }
+    }
+
+    private boolean independentCivilian(Villager villager, Unit unit) {
+        return (unit == null || !unit.dead() && unit.duty() != Duty.DISCHARGED && !unit.duty().military())
+                && VillageDefense.militaryRole(villager) == null
+                && roster.find(villager.getUUID()).map(profile -> profile.training() == null && !profile.role().military())
+                .orElse(true);
+    }
+
+    private static BlockPos workstation(ServerLevel level, Villager villager, Predicate<BlockPos> bounds) {
+        var brain = villager.getBrain();
+        var profession = villager.getVillagerData().profession().value();
+        return brain.getMemory(MemoryModuleType.JOB_SITE)
+                .filter(site -> inBounds(level, site, bounds) && level.getPoiManager().exists(site.pos(), profession.heldJobSite()))
+                .or(() -> brain.getMemory(MemoryModuleType.POTENTIAL_JOB_SITE)
+                        .filter(site -> inBounds(level, site, bounds) && level.getPoiManager().exists(site.pos(), profession.acquirableJobSite())))
+                .map(GlobalPos::pos).orElse(null);
+    }
+
+    private static boolean inBounds(ServerLevel level, GlobalPos site, Predicate<BlockPos> bounds) {
+        return site.dimension().equals(level.dimension()) && loaded(level, site.pos()) && bounds.test(site.pos());
     }
 
     private UUID civilianOwner(Villager villager) {
@@ -376,7 +419,7 @@ public final class SettlementService implements GolemSupport {
         if (explicit != null && explicit.station().dimension().equals(level.dimension()) && ownsHome(level, null, owner, explicit.station().pos())) {
             return explicit.station().pos();
         }
-        return villager.blockPosition();
+        return civilianSchedule.independentAnchor(level, villager);
     }
 
     public boolean managesCivilianShelter(Villager villager) {
@@ -385,9 +428,11 @@ public final class SettlementService implements GolemSupport {
 
     public boolean permitsCivilianWork(Villager villager) {
         if (!(villager.level() instanceof ServerLevel level)) return false;
+        if (IronChains.isLinked(villager) || manualFollow.test(villager)) return false;
         UUID owner = civilianOwner(villager);
         if (owner == null) return true; // Military training and travel keep their existing rules.
-        return !CivilianSchedule.isNight(level) && !danger(villager, level, members.get(villager.getUUID()), owner);
+        return !CivilianSchedule.isNight(level) && !villager.getBrain().hasMemoryValue(MemoryModuleType.NEAREST_HOSTILE)
+                && !danger(villager, level, members.get(villager.getUUID()), owner);
     }
 
     public int housingShortage(UUID owner) {

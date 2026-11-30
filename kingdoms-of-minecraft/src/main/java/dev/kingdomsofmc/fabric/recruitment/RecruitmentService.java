@@ -45,11 +45,13 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
 
-/** Server-thread Emerald purchases of adults and optional training of current citizens. */
+/** Server-thread Emerald recruitment and training. */
 public final class RecruitmentService {
+    public static final int DIRECT_VILLAGER_PRICE = 10;
     private static final int MAX_BATCH = 6;
     private static final int SPAWN_RANGE = 8;
     private static final int CANDIDATE_RANGE = 12;
+    private static final int DIRECT_INTERACTION_RANGE = 5;
     private static final int HOSTILE_CLEARANCE = 5;
 
     private final MinecraftServer server;
@@ -202,6 +204,55 @@ public final class RecruitmentService {
         return settle(player, null, player.level().dimension(), kind, quantity, preferred, 0, player.getInventory());
     }
 
+    public boolean isIndependentVillager(Villager villager) {
+        if (villager == null || !villager.isAlive() || Wanderers.isWanderer(villager)) return false;
+        UUID id = villager.getUUID();
+        return kingdoms.citizenOwner(id).isEmpty() && territories.member(id).isEmpty() && territories.combatRealm(villager) == null
+                && roster.find(id).map(profile -> !profile.role().military() && profile.training() == null).orElse(true);
+    }
+
+    public String directRecruitIssue(ServerPlayer player, Villager villager) {
+        return directRecruitIssue(player, villager, authorized(player, Permission.RECRUIT));
+    }
+
+    /** Recruit the inspected villager in place, using the fixed price from the actor's inventory. */
+    public void recruitExistingCivilian(ServerPlayer player, Villager villager) {
+        if (!server.isSameThread()) throw new IllegalStateException(key("site_changed"));
+        UUID owner = authorized(player, Permission.RECRUIT);
+        String issue = directRecruitIssue(player, villager, owner);
+        if (!issue.isEmpty()) throw new IllegalStateException(issue);
+
+        UUID id = villager.getUUID();
+        Container payment = player.getInventory();
+        kingdoms.recruit(owner, id);
+        try {
+            roster.recruitCivilian(id, -(long) villager.getAge(), () -> {
+                BadgePresentation.refresh(villager, territories);
+                if (emeralds(payment) < DIRECT_VILLAGER_PRICE) throw new IllegalStateException(key("insufficient_emerald"));
+            });
+        } catch (RuntimeException failure) {
+            kingdoms.release(owner, id);
+            BadgePresentation.refresh(villager, territories);
+            throw failure;
+        }
+        takeEmeralds(payment, DIRECT_VILLAGER_PRICE);
+        wanderers.receiveDirectCivilian(villager);
+    }
+
+    private String directRecruitIssue(ServerPlayer player, Villager villager, UUID owner) {
+        var settings = options.get();
+        if (!settings.enabled()) return key("disabled");
+        Realm realm = owner == null ? null : kingdoms.realm(owner).orElse(null);
+        if (realm == null) return key("unauthorized");
+        if (!isIndependentVillager(villager) || villager.level() != player.level()
+                || player.level().getEntity(villager.getUUID()) != villager
+                || player.distanceToSqr(villager) > DIRECT_INTERACTION_RANGE * DIRECT_INTERACTION_RANGE
+                || !player.hasLineOfSight(villager)) return key("candidate_missing");
+        if (realm.citizens().size() >= settings.populationCap()
+                || (roster.remainingCapacity() == 0 && roster.find(villager.getUUID()).isEmpty())) return key("population_limit");
+        return emeralds(player.getInventory()) < DIRECT_VILLAGER_PRICE ? key("insufficient_emerald") : "";
+    }
+
     public int trainingTicks(Kind kind, Villager villager) {
         return Wanderers.trainingTicks(villager, trainingTicks(kind));
     }
@@ -227,6 +278,7 @@ public final class RecruitmentService {
         if (!quote.affordable()) throw new IllegalStateException(key("insufficient_emerald"));
         roster.train(villager.getUUID(), kind.role, server.overworld().getGameTime(), quote.trainingTicks());
         takeEmeralds(payment, quote.totalPrice());
+        VillageDefense.clearSelfEquipped(villager);
     }
 
     private boolean availableCitizen(ServerPlayer player, UUID owner, Villager villager) {

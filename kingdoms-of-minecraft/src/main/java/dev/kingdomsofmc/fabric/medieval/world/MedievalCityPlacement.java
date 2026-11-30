@@ -10,14 +10,12 @@ import net.minecraft.world.level.levelgen.structure.placement.RandomSpreadType;
 /** One locate position per city, with native section starts within the vanilla reference radius. */
 final class MedievalCityPlacement extends RandomSpreadStructurePlacement {
     static final int SECTION = 8;
-    private static final int VANILLA_SPACING = 34;
-    private static final int VANILLA_SEPARATION = 8;
-    private static final int VANILLA_SALT = 10387312;
+    // Preserve the old kingdom anchors so a saved city is never rolled again under a different key.
+    private static final int CITY_SALT = 10387312;
     private static final int BUFFER = 3;
     private static final int MIN_OFFSET_RANGE = 4;
+    private static final int VILLAGE_PADDING_CHUNKS = 8;
     static final int PREVIOUS_DEFAULT_WIDTH = 256;
-    private static final RandomSpreadStructurePlacement VANILLA =
-            new RandomSpreadStructurePlacement(VANILLA_SPACING, VANILLA_SEPARATION, RandomSpreadType.LINEAR, VANILLA_SALT);
     static final MedievalCityPlacement INSTANCE = new MedievalCityPlacement();
     static final MapCodec<RandomSpreadStructurePlacement> CODEC = MapCodec.unit(INSTANCE);
     private static volatile Grid lastGrid;
@@ -27,7 +25,7 @@ final class MedievalCityPlacement extends RandomSpreadStructurePlacement {
     private record Grid(int spacing, int blockWidth, RandomSpreadStructurePlacement placement) {}
 
     private MedievalCityPlacement() {
-        super(VANILLA_SPACING, VANILLA_SEPARATION, RandomSpreadType.LINEAR, VANILLA_SALT);
+        super(KingdomOptions.DEFAULT_CITY_SPACING, PREVIOUS_DEFAULT_WIDTH / 16 + BUFFER - 1, RandomSpreadType.LINEAR, CITY_SALT);
     }
 
     @Override
@@ -48,13 +46,12 @@ final class MedievalCityPlacement extends RandomSpreadStructurePlacement {
     @Override
     protected boolean isPlacementChunk(ChunkGeneratorStructureState state, int x, int z) {
         var options = KingdomOptions.current();
-        return options.replaceVanillaVillages()
-                ? section(state.getLevelSeed(), x, z, options, options.profile(options.scale()).width()) != null
-                : VANILLA.isStructureChunk(state, x, z);
+        return options.generateKingdoms()
+                && section(state.getLevelSeed(), x, z, options, KingdomOptions.COMPACT_CITY_WIDTH) != null;
     }
 
     static RandomSpreadStructurePlacement activeGrid(KingdomOptions options) {
-        return options.replaceVanillaVillages() ? grid(options.citySpacingChunks(), options.profile(options.scale()).width()) : VANILLA;
+        return grid(options.citySpacingChunks(), options.profile(options.scale()).width());
     }
 
     static RandomSpreadStructurePlacement grid(int requestedSpacing, int blockWidth) {
@@ -64,7 +61,7 @@ final class MedievalCityPlacement extends RandomSpreadStructurePlacement {
         int envelope = placementEnvelope(blockWidth);
         int separation = envelope / 16 + BUFFER - 1;
         int spacing = Math.max(requestedSpacing, separation + MIN_OFFSET_RANGE);
-        var placement = new RandomSpreadStructurePlacement(spacing, separation, RandomSpreadType.LINEAR, VANILLA_SALT);
+        var placement = new RandomSpreadStructurePlacement(spacing, separation, RandomSpreadType.LINEAR, CITY_SALT);
         lastGrid = new Grid(requestedSpacing, blockWidth, placement);
         return placement;
     }
@@ -74,7 +71,8 @@ final class MedievalCityPlacement extends RandomSpreadStructurePlacement {
     }
 
     Section section(long seed, int chunkX, int chunkZ, KingdomOptions options, int blockWidth) {
-        var grid = grid(options.citySpacingChunks(), blockWidth);
+        var grid = blockWidth == KingdomOptions.COMPACT_CITY_WIDTH
+                ? activeGrid(options) : grid(options.citySpacingChunks(), blockWidth);
         int spacing = grid.spacing();
         int width = blockWidth / 16;
         int radius = width / 2;
@@ -102,6 +100,28 @@ final class MedievalCityPlacement extends RandomSpreadStructurePlacement {
             }
         }
         return null;
+    }
+
+    static boolean clearsVillageCandidates(long seed, ChunkPos city, int blockWidth, RandomSpreadStructurePlacement villages) {
+        int width = blockWidth / 16;
+        int west = city.x() - width / 2;
+        int north = city.z() - width / 2;
+        // Vanilla town centers spread 80 blocks, plus the starting pool and terrain adaptation.
+        // Reserve 128 blocks beyond the city envelope, including its south gate approach, without loading villages.
+        int minX = west - VILLAGE_PADDING_CHUNKS;
+        int minZ = north - VILLAGE_PADDING_CHUNKS;
+        int maxX = west + width - 1 + VILLAGE_PADDING_CHUNKS;
+        int maxZ = north + width - 1 + VILLAGE_PADDING_CHUNKS + Math.ceilDiv(MedievalCityPiece.GATE_APPROACH, 16);
+        int step = villages.spacing();
+        for (int regionX = Math.floorDiv(minX, step); regionX <= Math.floorDiv(maxX, step); regionX++) {
+            for (int regionZ = Math.floorDiv(minZ, step); regionZ <= Math.floorDiv(maxZ, step); regionZ++) {
+                var village = villages.getPotentialStructureChunk(seed, regionX * step, regionZ * step);
+                if (village.x() >= minX && village.x() <= maxX && village.z() >= minZ && village.z() <= maxZ) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     @Override

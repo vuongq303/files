@@ -1,6 +1,7 @@
 package dev.kingdomsofmc.fabric;
 
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.kingdomsofmc.core.Kingdoms.Resource;
 import dev.kingdomsofmc.fabric.castle.Castles;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads;
@@ -58,6 +59,14 @@ final class ManagementService {
 
     record ActionKey(String action, String subject) { }
 
+    private record FoundingSurvey(Identifier dimension, BlockPos first, BlockPos second) {
+        private static final Codec<FoundingSurvey> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                Identifier.CODEC.fieldOf("dimension").forGetter(FoundingSurvey::dimension),
+                BlockPos.CODEC.fieldOf("first").forGetter(FoundingSurvey::first),
+                BlockPos.CODEC.fieldOf("second").forGetter(FoundingSurvey::second)
+        ).apply(instance, FoundingSurvey::new));
+    }
+
     static final class View {
         final UUID token = UUID.randomUUID();
         final Identifier dimension;
@@ -71,6 +80,8 @@ final class ManagementService {
         Mode mode = Mode.NONE;
         ArmyOrders.Mode order;
         Wanderers.PastJob job;
+        Wanderers.Career careerWorkplace;
+        boolean choosingCareer;
         UUID worker;
         Kind recruitKind;
         UUID recruitCandidate;
@@ -95,12 +106,18 @@ final class ManagementService {
             if (first == null || second == null) throw new IllegalStateException("Select both corner blocks first.");
             return TerritoryBounds.between(dimension, first, second, height);
         }
+
+        boolean surveyedFounding() {
+            return mode == Mode.FOUND && first != null && second != null;
+        }
     }
 
     private static final net.fabricmc.fabric.api.attachment.v1.AttachmentType<Boolean> VIEW_BORDER =
             AttachmentRegistry.create(id("view_territory"), builder -> builder.persistent(Codec.BOOL).copyOnDeath());
     private static final net.fabricmc.fabric.api.attachment.v1.AttachmentType<List<Component>> JOURNAL =
             AttachmentRegistry.create(id("management_journal"), builder -> builder.persistent(ComponentSerialization.CODEC.listOf(0, 32)).copyOnDeath());
+    private static final net.fabricmc.fabric.api.attachment.v1.AttachmentType<FoundingSurvey> FOUNDING_SURVEY =
+            AttachmentRegistry.create(id("founding_survey"), builder -> builder.persistent(FoundingSurvey.CODEC).copyOnDeath());
 
     private final Session session;
     private final Map<UUID, View> views = new HashMap<>();
@@ -124,18 +141,37 @@ final class ManagementService {
             player.sendSystemMessage(ManagementPayloads.text("panel.client_required"), true);
             return;
         }
+        var view = openView(player, target, quick);
+        update(player, view, view.mode == Mode.BLUEPRINT_SITE ? Page.BUILDINGS
+                : quick ? Page.QUICK : target == null ? overviewPage(player, view) : contextual(player, target));
+    }
+
+    View openView(ServerPlayer player, Entity target, boolean quick) {
         var view = current(player);
-        if (view == null || view.mode == Mode.NONE) {
+        if (view == null || view.mode == Mode.NONE || view.mode == Mode.FOUND) {
             UUID selected = view == null ? null : view.selectedSoldier;
             view = new View(player, session.time() + VIEW_TICKS);
             view.selectedSoldier = selected;
             views.put(player.getUUID(), view);
+            FoundingSurvey survey = player.getAttached(FOUNDING_SURVEY);
+            if (survey != null && view.dimension.equals(survey.dimension())
+                    && session.territories.realmOf(player.getUUID()).isEmpty()) {
+                view.mode = Mode.FOUND;
+                view.first = survey.first();
+                view.second = survey.second();
+                view.selectionError = validate(player, view);
+            }
         }
         view.quick = quick;
         view.target = target == null ? null : target.getUUID();
         view.closedForWorld = false;
-        update(player, view, view.mode == Mode.BLUEPRINT_SITE ? Page.BUILDINGS
-                : quick ? Page.QUICK : target == null ? Page.OVERVIEW : contextual(player, target));
+        return view;
+    }
+
+    Page overviewPage(ServerPlayer player, View view) {
+        return !view.quick && view.target == null && (view.mode == Mode.FOUND || view.mode == Mode.NONE)
+                && session.territories.realmOf(player.getUUID()).isEmpty()
+                ? Page.FOUNDING : Page.OVERVIEW;
     }
 
     void interact(ServerPlayer player, Entity target, boolean quick) {
@@ -158,9 +194,13 @@ final class ManagementService {
     boolean block(ServerPlayer player, BlockPos pos, boolean first) {
         var view = current(player);
         if (view == null || view.mode == Mode.NONE) return false;
+        if (view.mode == Mode.FOUND && !view.closedForWorld) return false;
         if (!validClick(player, pos)) return true;
         if (view.mode == Mode.BLUEPRINT_SITE) {
-            if (!first) BlueprintMenu.pick(session, player, view, pos.above());
+            if (!first && BlueprintMenu.pick(session, player, view, pos.above())) {
+                view.closedForWorld = false;
+                update(player, view, Page.BUILDINGS);
+            }
             return true;
         }
         if (view.mode == Mode.HOME || view.mode == Mode.DEFENSE_POST || view.mode == Mode.CAPITAL_SEAT) {
@@ -185,7 +225,7 @@ final class ManagementService {
                     return true;
                 }
                 if (view.mode == Mode.WORKPLACE) {
-                    if (view.job == Wanderers.PastJob.PORTER && view.first == null) {
+                    if ((view.job == Wanderers.PastJob.PORTER || view.careerWorkplace == Wanderers.Career.PORTER) && view.first == null) {
                         view.first = pos.immutable();
                         player.sendSystemMessage(ManagementPayloads.text("panel.select_receiving_barrel"), true);
                         return true;
@@ -195,11 +235,17 @@ final class ManagementService {
                     session.actions.requireCivilianWork(worker);
                     var station = GlobalPos.of(player.level().dimension(), view.first == null ? pos : view.first);
                     var destination = view.first == null ? null : GlobalPos.of(player.level().dimension(), pos);
-                    session.wanderers.assignProfession(player, worker, view.job, station, destination);
-                    note(player, ManagementPayloads.text("panel.assigned_work",
-                            ManagementPayloads.text("recruitment.kind." + view.job.getSerializedName()), station.pos().toShortString()));
+                    boolean residentContext = view.careerWorkplace != null;
+                    if (residentContext) {
+                        session.wanderers.chooseCareerSite(player, worker, view.careerWorkplace, station, destination);
+                        note(player, ManagementPayloads.text("profession.assign_workplace"));
+                    } else {
+                        session.wanderers.assignProfession(player, worker, view.job, station, destination);
+                        note(player, ManagementPayloads.text("panel.assigned_work",
+                                ManagementPayloads.text("recruitment.kind." + view.job.getSerializedName()), station.pos().toShortString()));
+                    }
                     reset(view);
-                    update(player, view, Page.PROFESSIONS);
+                    update(player, view, residentContext ? Page.CONTEXT : Page.PROFESSIONS);
                     return true;
                 } else if (view.mode == Mode.LINK_FORGE) {
                     session.actions.requireOwner(player, Permission.MANAGE_ANIMALS);
@@ -226,6 +272,9 @@ final class ManagementService {
         } else if (view.first != null) {
             view.second = pos.immutable();
             view.selectionError = validate(player, view);
+            if (view.surveyedFounding()) {
+                player.setAttached(FOUNDING_SURVEY, new FoundingSurvey(view.dimension, view.first, view.second));
+            }
             view.closedForWorld = false;
             update(player, view, switch (view.mode) {
                 case FOUND -> Page.FOUNDING;
@@ -277,7 +326,7 @@ final class ManagementService {
                 defendCastleClaims(player, bounds);
                 session.territories.validateResize(player.level(), player.getUUID(), view.selectedTerritory, bounds);
             } else {
-                var bounds = view.bounds(false);
+                var bounds = view.mode == Mode.FOUND ? checkedBounds(player, view, "full") : view.bounds(false);
                 defendCastleClaims(player, bounds);
                 session.territories.validate(player.level(), realm, bounds);
             }
@@ -309,7 +358,7 @@ final class ManagementService {
         }
         if (request.revision() != view.revision) {
             fail(player, view, request, "kingdomsofmc.panel.stale_page");
-            update(player, view, Page.OVERVIEW);
+            update(player, view, overviewPage(player, view));
             return;
         }
         long now = session.time();
@@ -320,7 +369,7 @@ final class ManagementService {
         view.lastAttempt = now;
         if (request.action().equals("refresh") && request.subject().isEmpty() && request.arguments().isEmpty()) {
             send(player, new Feedback(view.token, request.sequence(), true, ManagementPayloads.text("panel.updated")));
-            update(player, view, Page.OVERVIEW);
+            update(player, view, overviewPage(player, view));
             return;
         }
         Action action = view.offered.get(new ActionKey(request.action(), request.subject()));
@@ -336,7 +385,8 @@ final class ManagementService {
                     case DEFENSE_WALL, DEFENSE_PATROL -> ManagementPayloads.text("defense.select_ends");
                     case DEFENSE_POST -> ManagementPayloads.text("defense.select_post");
                     case CAPITAL_SEAT -> ManagementPayloads.text("conquest.select_seat");
-                    case BLUEPRINT_SITE -> ManagementPayloads.text("blueprint.site_prompt");
+                    case BLUEPRINT_SITE -> ManagementPayloads.text(view.building.origin == null
+                            ? "blueprint.site_prompt" : "blueprint.site_review");
                     case HOME -> ManagementPayloads.text("panel.select_home_bed");
                     case NONE -> ManagementPayloads.text("recruitment.payment_open");
                     default -> ManagementPayloads.text("panel.select_target");
@@ -349,6 +399,10 @@ final class ManagementService {
             }
         } catch (IllegalArgumentException | IllegalStateException failure) {
             fail(player, view, request, safe(failure.getMessage()));
+            if (request.action().equals("found") && view.surveyedFounding()) {
+                view.selectionError = validate(player, view);
+                update(player, view, overviewPage(player, view));
+            }
         }
     }
 
@@ -376,20 +430,12 @@ final class ManagementService {
         String key = request.action().split(":", 2)[0];
         var args = request.arguments();
         return switch (key) {
-            case "begin_found" -> begin(player, view, Mode.FOUND, Permission.MANAGE_TERRITORY, null);
+            case "begin_found" -> beginFounding(player, view);
             case "begin_claim" -> begin(player, view, Mode.CLAIM, Permission.MANAGE_TERRITORY, null);
             case "begin_resize" -> begin(player, view, Mode.RESIZE, Permission.MANAGE_TERRITORY, uuid(request.subject()));
             case "begin_gate" -> begin(player, view, Mode.GATE, Permission.MANAGE_GATES, null);
             case "begin_link_forge" -> begin(player, view, Mode.LINK_FORGE, Permission.MANAGE_ANIMALS, null);
-            case "found" -> {
-                requireMode(view, Mode.FOUND);
-                var bounds = checkedBounds(player, view, args.get(3));
-                defendCastleClaims(player, bounds);
-                session.territories.found(player.level(), player.getUUID(), args.get(0), args.get(0), bounds,
-                        new RealmStyle(Integer.parseInt(args.get(1), 16), args.get(2)));
-                reset(view);
-                yield Page.OVERVIEW;
-            }
+            case "found" -> confirmFounding(player, view);
             case "claim" -> {
                 requireMode(view, Mode.CLAIM);
                 var realm = session.actions.require(player, Permission.MANAGE_TERRITORY);
@@ -422,6 +468,12 @@ final class ManagementService {
             case "transfer" -> transfer(player, request);
             case "accept_transfer" -> acceptTransfer(player, request);
             case "recruit_select" -> selectRecruitment(player, view, Kind.valueOf(request.subject()), null, false);
+            case "recruit_existing" -> {
+                UUID resident = uuid(request.subject());
+                Entity target = resident.equals(view.target) ? player.level().getEntity(resident) : null;
+                session.recruitment.recruitExistingCivilian(player, target instanceof Villager villager ? villager : null);
+                yield Page.CONTEXT;
+            }
             case "recruit_target", "train_target" -> selectRecruitment(player, view, Kind.valueOf(args.getFirst()),
                     uuid(request.subject()), key.equals("train_target"));
             case "recruit_quantity" -> {
@@ -462,6 +514,39 @@ final class ManagementService {
                 session.actions.profession(player, villager(player, request.subject(), false), Role.valueOf(args.getFirst()));
                 yield Page.PROFESSIONS;
             }
+            case "choose_resident_profession" -> {
+                var realm = session.actions.require(player, Permission.RECRUIT);
+                var resident = villager(player, request.subject(), true);
+                session.actions.requireCitizen(realm, resident);
+                if (!resident.getUUID().equals(view.target)) throw new IllegalStateException("kingdomsofmc.panel.invalid_action");
+                view.choosingCareer = true;
+                yield Page.CONTEXT;
+            }
+            case "cancel_resident_profession" -> {
+                view.choosingCareer = false;
+                yield Page.CONTEXT;
+            }
+            case "resident_profession" -> {
+                if (view.target == null || !view.choosingCareer) throw new IllegalStateException("kingdomsofmc.panel.invalid_action");
+                session.actions.changeCareer(player, villager(player, view.target.toString(), true), Wanderers.Career.valueOf(request.subject()));
+                view.choosingCareer = false;
+                yield Page.CONTEXT;
+            }
+            case "begin_resident_workplace" -> {
+                var realm = session.actions.require(player, Permission.RECRUIT);
+                var resident = villager(player, request.subject(), true);
+                session.actions.requireCitizen(realm, resident);
+                session.actions.requireCivilianWork(resident);
+                var career = session.actions.career(resident);
+                if (career == null || career.vanilla() == null && career.work() == null || !Settings.current().work()) {
+                    throw new IllegalStateException("kingdomsofmc.panel.invalid_action");
+                }
+                begin(player, view, Mode.WORKPLACE, Permission.RECRUIT, null);
+                view.worker = resident.getUUID();
+                view.careerWorkplace = career;
+                yield Page.CONTEXT;
+            }
+            case "resident_construction" -> Page.BUILDINGS;
             case "begin_armory" -> {
                 var realm = session.actions.require(player, Permission.TRAIN);
                 var soldier = villager(player, request.subject(), false);
@@ -551,11 +636,11 @@ final class ManagementService {
             case "army_order" -> {
                 ArmyOrders.Mode mode = ArmyOrders.Mode.valueOf(args.getFirst());
                 issue(player, view, mode, player.blockPosition(), null, request.subject().isEmpty() ? null : request.subject());
-                yield Page.MILITARY;
+                yield view.target != null && request.subject().equals(view.target.toString()) ? Page.CONTEXT : Page.MILITARY;
             }
             case "begin_order" -> {
-                requireArmy(player, view.selectedSoldier);
-                UUID soldier = view.selectedSoldier;
+                UUID soldier = request.subject().isEmpty() ? view.selectedSoldier : uuid(request.subject());
+                requireArmy(player, soldier);
                 reset(view);
                 view.selectedSoldier = soldier;
                 view.mode = Mode.ORDER;
@@ -630,18 +715,50 @@ final class ManagementService {
         return Page.RECRUITMENT;
     }
 
-    private Page begin(ServerPlayer player, View view, Mode mode, Permission required, UUID selection) {
-        if (mode == Mode.FOUND) {
-            if (session.territories.realmOf(player.getUUID()).isPresent()) throw new IllegalStateException("You already belong to a kingdom.");
-        } else {
-            session.actions.require(player, required);
+    private Page beginFounding(ServerPlayer player, View view) {
+        if (session.territories.realmOf(player.getUUID()).isPresent()) {
+            throw new IllegalStateException("kingdomsofmc.panel.existing_realm");
         }
+        player.removeAttached(FOUNDING_SURVEY);
+        beginSelection(view, Mode.FOUND, null);
+        view.target = null;
+        return Page.FOUNDING;
+    }
+
+    private Page confirmFounding(ServerPlayer player, View view) {
+        requireMode(view, Mode.FOUND);
+        var bounds = checkedBounds(player, view, "full");
+        defendCastleClaims(player, bounds);
+        String name = foundingName(player);
+        session.territories.found(player.level(), player.getUUID(), name, name, bounds, new RealmStyle(BLUE, "shield"));
+        player.removeAttached(FOUNDING_SURVEY);
+        reset(view);
+        view.target = null;
+        view.quick = false;
+        return Page.OVERVIEW;
+    }
+
+    private String foundingName(ServerPlayer player) {
+        String base = player.getGameProfile().name().replaceAll("[^A-Za-z0-9_-]", "_");
+        base = base.substring(0, Math.min(base.length(), 16));
+        if (base.length() < 2 || !Character.isLetterOrDigit(base.charAt(0))) base = "K-" + base;
+        String name = base;
+        for (int suffix = 2; session.kingdoms.find(name).isPresent(); suffix++) name = base + '-' + suffix;
+        return name;
+    }
+
+    private Page begin(ServerPlayer player, View view, Mode mode, Permission required, UUID selection) {
+        session.actions.require(player, required);
+        beginSelection(view, mode, selection);
+        return Page.OVERVIEW;
+    }
+
+    private static void beginSelection(View view, Mode mode, UUID selection) {
         reset(view);
         view.mode = mode;
         view.selectedTerritory = selection;
         view.closedForWorld = true;
         view.quick = false;
-        return Page.OVERVIEW;
     }
 
     private TerritoryBounds checkedBounds(ServerPlayer player, View view, String vertical) {
@@ -852,7 +969,7 @@ final class ManagementService {
         return view;
     }
 
-    private void update(ServerPlayer player, View view, Page initial) {
+    Snapshot update(ServerPlayer player, View view, Page initial) {
         view.expiry = session.time() + VIEW_TICKS;
         Snapshot snapshot = new ManagementPages(session, player, view).snapshot(++view.revision, initial);
         var actions = new HashMap<ActionKey, Action>();
@@ -861,7 +978,8 @@ final class ManagementService {
             section.rows().forEach(row -> row.actions().forEach(action -> actions.put(new ActionKey(action.id(), row.id()), action)));
         }
         view.offered = Map.copyOf(actions);
-        ServerPlayNetworking.send(player, snapshot);
+        if (ServerPlayNetworking.canSend(player, Snapshot.TYPE)) ServerPlayNetworking.send(player, snapshot);
+        return snapshot;
     }
 
     private Page contextual(ServerPlayer player, Entity actor) {
@@ -884,6 +1002,8 @@ final class ManagementService {
         view.selectedTerritory = null;
         view.order = null;
         view.job = null;
+        view.careerWorkplace = null;
+        view.choosingCareer = false;
         view.worker = null;
         view.recruitKind = null;
         view.recruitCandidate = null;

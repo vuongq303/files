@@ -81,6 +81,7 @@ final class ManagementTheme {
         private final String subtitle;
         private final boolean selected;
         private final boolean radial;
+        private BlueprintPicture.Card blueprint;
 
         Control(Font font, int x, int y, int width, int height, String caption, String subtitle,
                 String icon, boolean selected, boolean radial, String note, OnPress press) {
@@ -96,6 +97,10 @@ final class ManagementTheme {
             if (!tooltip.isBlank()) {
                 setTooltip(Tooltip.create(Component.literal(tooltip)));
             }
+        }
+
+        void preview(BlueprintPicture.Card card) {
+            blueprint = card;
         }
 
         @Override
@@ -116,17 +121,26 @@ final class ManagementTheme {
                 return;
             }
             int inset = 6;
-            if (!icon.isEmpty()) {
+            String detail = subtitle;
+            if (blueprint != null) {
+                int side = Math.min(36, getHeight() - 4);
+                if (!blueprint.draw(graphics, x + 4, y + (getHeight() - side) / 2, side)) {
+                    icon(graphics, icon, x + 4 + (side - 16) / 2, y + (getHeight() - 16) / 2, 1);
+                }
+                inset = side + 9;
+                detail = blueprint.dimensions();
+            } else if (!icon.isEmpty()) {
                 icon(graphics, icon, x + 4, y + (getHeight() - 13) / 2, .8f);
                 inset = 22;
             }
             int available = getWidth() - inset - 5;
-            if (subtitle.isBlank()) {
+            if (detail.isBlank()) {
                 graphics.text(font, fit(font, caption, available), x + inset,
                         y + (getHeight() - 8) / 2, text, false);
             } else {
-                graphics.text(font, fit(font, caption, available), x + inset, y + 4, text, false);
-                graphics.text(font, fit(font, subtitle, available), x + inset, y + 15, MUTED, false);
+                int line = y + (getHeight() - 17) / 2;
+                graphics.text(font, fit(font, caption, available), x + inset, line, text, false);
+                graphics.text(font, fit(font, detail, available), x + inset, line + 11, MUTED, false);
             }
         }
     }

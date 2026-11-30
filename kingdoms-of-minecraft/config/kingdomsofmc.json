@@ -44,7 +44,7 @@
     "enableAutomaticConstruction": true,
     "enableDiplomacy": true,
     "enableWar": true,
-    "replaceVanillaVillages": true,
+    "generateKingdoms": true,
     "generateCastles": true,
     "generateKing": true,
     "generateCityWalls": true,

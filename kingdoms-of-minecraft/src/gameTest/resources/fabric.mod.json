@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "kingdoms_game_test",
-  "version": "2.11.0",
+  "version": "2.13.0",
   "name": "Kingdoms of Minecraft GameTests",
   "environment": "*",
   "entrypoints": {
@@ -17,7 +17,9 @@
       "dev.kingdomsofmc.fabric.medieval.golem.GolemSmoke",
       "dev.kingdomsofmc.fabric.wanderer.WandererSmoke",
       "dev.kingdomsofmc.fabric.recruitment.RecruitmentSmoke",
+      "dev.kingdomsofmc.fabric.DirectRecruitmentSmoke",
       "dev.kingdomsofmc.fabric.RecruitmentOrdersSmoke",
+      "dev.kingdomsofmc.fabric.IronChainSmoke",
       "dev.kingdomsofmc.fabric.medieval.settlement.CityFormationSmoke",
       "dev.kingdomsofmc.gametest.TerritorySmoke",
       "dev.kingdomsofmc.fabric.TerritoryProtectionSmoke",

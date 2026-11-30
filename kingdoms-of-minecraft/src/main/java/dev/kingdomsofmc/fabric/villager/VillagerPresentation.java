@@ -30,6 +30,11 @@ public final class VillagerPresentation {
     private static final AttachmentType<Boolean> SHOW_NAME = AttachmentRegistry.create(
             Identifier.fromNamespaceAndPath("kingdomsofmc", "villager_show_name"), builder -> builder
                     .syncWith(ByteBufCodecs.BOOL, AttachmentSyncPredicate.all()));
+    private static final AttachmentType<ProfessionLook> PROFESSION_LOOK = AttachmentRegistry.create(
+            Identifier.fromNamespaceAndPath("kingdomsofmc", "villager_profession_look"), builder -> builder
+                    .persistent(ProfessionLook.CODEC)
+                    .syncWith(ByteBufCodecs.STRING_UTF8.map(ProfessionLook::byName, ProfessionLook::getSerializedName),
+                            AttachmentSyncPredicate.all()));
 
     private static double adultHeight = 1.85;
     private static boolean showName;
@@ -51,6 +56,32 @@ public final class VillagerPresentation {
 
         public boolean military() {
             return this != CIVILIAN && this != WANDERER && this != KING;
+        }
+    }
+
+    public enum ProfessionLook implements StringRepresentable {
+        CIVILIAN, FARMER, SMITH, MINER, LUMBERJACK, BUILDER, CARPENTER, HUNTER, RANCHER,
+        TRADER, COOK, PORTER, STOREKEEPER, HEALER, FISHERMAN, SHEPHERD, BUTCHER, LEATHERWORKER,
+        ARMORER, TOOLSMITH, WEAPONSMITH, MASON, CARTOGRAPHER, CLERIC, LIBRARIAN, FLETCHER,
+        SOLDIER, INFANTRY, GUARD, ARCHER, CROSSBOWMAN, SHIELD_GUARD, CAVALRY, ELITE;
+
+        private static final Codec<ProfessionLook> CODEC = StringRepresentable.fromEnum(ProfessionLook::values);
+        private final String name = name().toLowerCase(Locale.ROOT);
+
+        @Override
+        public String getSerializedName() {
+            return name;
+        }
+
+        private static ProfessionLook byName(String name) {
+            return valueOf(name.toUpperCase(Locale.ROOT));
+        }
+
+        public boolean military() {
+            return switch (this) {
+                case SOLDIER, INFANTRY, GUARD, ARCHER, CROSSBOWMAN, SHIELD_GUARD, CAVALRY, ELITE -> true;
+                default -> false;
+            };
         }
     }
 
@@ -104,5 +135,21 @@ public final class VillagerPresentation {
 
     public static Outfit outfit(Villager villager) {
         return ((AttachmentTarget) villager).getAttachedOrElse(OUTFIT, Outfit.CIVILIAN);
+    }
+
+    public static void setProfessionLook(Villager villager, ProfessionLook look) {
+        AttachmentTarget attachments = (AttachmentTarget) villager;
+        ProfessionLook previous = attachments.getAttached(PROFESSION_LOOK);
+        if (look == null || look == ProfessionLook.CIVILIAN) {
+            if (previous != null) {
+                attachments.removeAttached(PROFESSION_LOOK);
+            }
+        } else if (look != previous) {
+            attachments.setAttached(PROFESSION_LOOK, look);
+        }
+    }
+
+    public static ProfessionLook professionLook(Villager villager) {
+        return ((AttachmentTarget) villager).getAttached(PROFESSION_LOOK);
     }
 }

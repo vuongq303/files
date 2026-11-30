@@ -1,6 +1,7 @@
 package dev.kingdomsofmc.fabric.territory.gate;
 
 import com.mojang.authlib.GameProfile;
+import com.mojang.serialization.JsonOps;
 import dev.kingdomsofmc.core.Kingdoms;
 import dev.kingdomsofmc.fabric.KingdomsMod;
 import dev.kingdomsofmc.fabric.medieval.settlement.SettlementService;
@@ -34,15 +35,79 @@ import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 public final class GateSmoke {
+    @GameTest(structure = "kingdoms_game_test:castle_arena")
+    public void gateSavePreservesBreachAndReconcilesOnlyKnownHealthyColumns(GameTestHelper test) {
+        var level = test.getLevel();
+        BlockPos focus = test.absolutePos(new BlockPos(8, 1, 8));
+        var chunk = ChunkPos.containing(focus);
+        var shape = new GateShape(new BlockPos(chunk.getMinBlockX() - 3, focus.getY(), focus.getZ()),
+                true, GatePanel.LARGE_WIDTH, GatePanel.LARGE_HEIGHT);
+        for (int column = 0; column < shape.width(); column++) {
+            BlockPos base = shape.at(column);
+            level.setBlockAndUpdate(base.below(), Blocks.STONE.defaultBlockState());
+            for (int row = 0; row < GatePanel.rows(shape, true); row++) {
+                level.setBlockAndUpdate(base.above(row), Blocks.AIR.defaultBlockState());
+            }
+        }
+        test.assertTrue(GatePanel.write(level, shape, false), "A real panel fills this two-chunk natural opening");
+        UUID realm = UUID.randomUUID();
+        var dimension = level.dimension().identifier();
+        var large = new GateData.Entry(UUID.randomUUID(), "Panel", dimension, shape, Optional.of(realm), true);
+        large.mode = GateService.Mode.OPEN;
+        large.targetRaised = true;
+        large.health = 317;
+        large.breach = new GateData.Breach(UUID.randomUUID(), realm, UUID.randomUUID(), 48_000L);
+        var oldFence = new GateData.Entry(UUID.randomUUID(), "Fence", dimension, shape, Optional.of(realm));
+        oldFence.mode = GateService.Mode.CLOSED;
+        var destroyed = new GateData.Entry(UUID.randomUUID(), "Ruins", dimension, shape, Optional.of(realm));
+        destroyed.mode = GateService.Mode.CLOSED;
+        destroyed.health = 0;
+        var savedData = GateData.TYPE.constructor().get();
+        for (var entry : List.of(large, oldFence, destroyed)) savedData.gates.put(entry.id, entry);
+        var codec = GateData.TYPE.codec();
+        var oldFile = codec.encodeStart(JsonOps.INSTANCE, savedData).getOrThrow().getAsJsonObject();
+        oldFile.addProperty("schema", 1);
+        var restored = codec.parse(JsonOps.INSTANCE, oldFile).getOrThrow();
+        var reloaded = restored.gates.get(large.id);
+        test.assertValueEqual(reloaded.breach, large.breach, "Temporary siege access survives re-reading saved gate data");
+        test.assertValueEqual(reloaded.health, large.health, "Reload keeps the saved shared HP");
+        test.assertValueEqual(restored.gates.get(oldFence.id).mode, GateService.Mode.AUTO,
+                "An old approach-only natural fence row opts into daylight when upgraded");
+        test.assertTrue(restored.gates.get(destroyed.id).destroyed(), "Upgrading does not resurrect old destroyed gates");
+
+        // Emulate the later snapshot of one chunk by raising only its copy of the same panel.
+        for (int column = 0; column < shape.width(); column++) {
+            BlockPos base = shape.at(column);
+            if (ChunkPos.containing(base).equals(ChunkPos.containing(shape.base()))) continue;
+            var rowStates = new BlockState[shape.height()];
+            for (int row = 0; row < shape.height(); row++) rowStates[row] = level.getBlockState(base.above(row));
+            for (int row = 0; row < shape.height() + 2; row++) {
+                var state = row < 2 ? Blocks.AIR.defaultBlockState() : rowStates[row - 2];
+                level.setBlockAndUpdate(base.above(row), state);
+            }
+        }
+        test.assertValueEqual(GatePanel.observedLift(level, shape), -1, "The two chunk snapshots omit a uniform lift");
+        test.assertTrue(GatePanel.reconcile(level, reloaded) && GatePanel.intact(level, reloaded),
+                "Recognized columns are reconciled to the saved phase without inventing a second panel");
+        test.assertValueEqual(reloaded.health, 317, "Physical reconciliation leaves HP untouched");
+        test.assertValueEqual(reloaded.breach, large.breach, "Physical reconciliation leaves siege access untouched");
+        reloaded.health = 0;
+        test.assertFalse(GatePanel.reconcile(level, reloaded), "The physical reconciler rejects a destroyed gate");
+        test.succeed();
+    }
+
     @GameTest(structure = "kingdoms_game_test:castle_arena")
     public void gateKitCraftsPlacesAndMovesAllParts(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();

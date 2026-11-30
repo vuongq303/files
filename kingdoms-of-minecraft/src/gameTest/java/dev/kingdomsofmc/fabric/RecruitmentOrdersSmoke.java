@@ -1,20 +1,36 @@
 package dev.kingdomsofmc.fabric;
 
+import com.mojang.authlib.GameProfile;
+import com.mojang.serialization.JsonOps;
 import dev.kingdomsofmc.core.Kingdoms.Resource;
 import dev.kingdomsofmc.fabric.badge.BadgePresentation;
+import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Page;
 import dev.kingdomsofmc.fabric.military.VillageDefense;
 import dev.kingdomsofmc.fabric.recruitment.RecruitmentService.Kind;
 import dev.kingdomsofmc.fabric.territory.Rank;
+import dev.kingdomsofmc.fabric.villager.VillagerPresentation;
+import dev.kingdomsofmc.fabric.wanderer.Wanderers;
+import dev.kingdomsofmc.fabric.wanderer.Wanderers.Career;
 import dev.kingdomsofmc.simulation.NpcRoster.Role;
+import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.UUID;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.entity.npc.villager.VillagerProfession;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
@@ -23,6 +39,132 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 public final class RecruitmentOrdersSmoke {
+    @GameTest(structure = "kingdoms_game_test:castle_arena", maxTicks = 260)
+    public void ownedResidentCareerRunsRealWorkAndIssuesNoEquipment(GameTestHelper test) {
+        var level = test.getLevel();
+        var session = KingdomsMod.active(level.getServer());
+        var owner = UUID.randomUUID();
+        var profile = new GameProfile(owner, "Career" + owner.toString().substring(0, 7));
+        var cookie = CommonListenerCookie.createInitial(profile, false);
+        var player = new ServerPlayer(level.getServer(), level, profile, cookie.clientInformation());
+        var connection = new Connection(PacketFlow.SERVERBOUND);
+        var channel = new EmbeddedChannel(connection);
+        level.getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
+        player.setGameMode(GameType.SURVIVAL);
+        for (int x = 4; x <= 12; x++) for (int z = 4; z <= 12; z++) {
+            test.setBlock(x, 0, z, Blocks.STONE);
+            for (int y = 1; y <= 4; y++) test.setBlock(x, y, z, Blocks.AIR);
+        }
+        var center = test.absolutePos(new BlockPos(6, 1, 8));
+        player.snapTo(Vec3.atBottomCenterOf(center));
+        session.kingdoms.create(owner, "Career" + owner.toString().substring(0, 6));
+        var worker = test.spawn(EntityTypes.VILLAGER, new BlockPos(8, 1, 8));
+        var ore = test.absolutePos(new BlockPos(8, 1, 9));
+        var lectern = test.absolutePos(new BlockPos(9, 1, 8));
+        level.setBlockAndUpdate(ore, Blocks.IRON_ORE.defaultBlockState());
+        level.setBlockAndUpdate(lectern, Blocks.LECTERN.defaultBlockState());
+        for (var land : java.util.stream.Stream.of(worker.blockPosition(), ore, lectern)
+                .map(pos -> Session.land(level, pos)).distinct().toList()) session.kingdoms.claim(owner, land);
+        test.runBeforeTestEnd(() -> {
+            worker.discard();
+            session.roster.remove(worker.getUUID());
+            session.army.remove(owner);
+            session.kingdoms.disband(owner);
+            level.getServer().getPlayerList().remove(player);
+            channel.finishAndReleaseAll();
+        });
+        worker.setVillagerData(worker.getVillagerData().withProfession(level.registryAccess(), VillagerProfession.FARMER));
+        player.getInventory().setItem(0, new ItemStack(Items.EMERALD, 10));
+        session.recruitment.recruitExistingCivilian(player, worker);
+        test.assertTrue(Wanderers.careerPending(worker) && session.actions.career(worker) == null
+                        && worker.getBrain().getMemory(MemoryModuleType.JOB_SITE).isEmpty(),
+                "A hired former farmer enters career selection without its old workplace");
+        var view = session.management.openView(player, worker, false);
+        var first = new ManagementPages(session, player, view).snapshot(1, Page.CONTEXT);
+        test.assertValueEqual(first.sections().size(), 1, "The owned resident has a dedicated context");
+        test.assertValueEqual(first.sections().getFirst().rows().getFirst().actions().stream().map(action -> action.id()).toList(),
+                List.of("choose_resident_profession"), "Picking a career is the only initial action");
+        view.choosingCareer = true;
+        var choices = new ManagementPages(session, player, view).snapshot(2, Page.CONTEXT).sections().getFirst().rows();
+        test.assertValueEqual(choices.size(), Career.values().length, "All mod work, native work and military roles are offered");
+        view.choosingCareer = false;
+
+        test.startSequence().thenIdle(2).thenExecute(() -> {
+            session.actions.changeCareer(player, worker, Career.MINER);
+            session.wanderers.chooseCareerSite(player, worker, Career.MINER, GlobalPos.of(level.dimension(), ore), null);
+            test.assertValueEqual(VillagerPresentation.professionLook(worker), VillagerPresentation.ProfessionLook.MINER,
+                    "Mining equips a synchronized visual profession");
+            test.assertTrue(worker.getMainHandItem().isEmpty(), "The visual pickaxe never occupies the NPC equipment slot");
+            long time = level.getDefaultClockTime();
+            try {
+                test.setTime(6_000);
+                session.wanderers.tick(level.getGameTime());
+            } finally {
+                test.setTime(time);
+            }
+            test.assertTrue(level.getBlockState(ore).isAir()
+                            && session.kingdoms.realm(owner).orElseThrow().balance(Resource.IRON) == 1,
+                    "The miner consumes actual ore at its assigned job site and deposits iron");
+
+            session.actions.changeCareer(player, worker, Career.LIBRARIAN);
+            session.wanderers.chooseCareerSite(player, worker, Career.LIBRARIAN, GlobalPos.of(level.dimension(), lectern), null);
+            test.assertTrue(worker.getVillagerData().profession().is(VillagerProfession.LIBRARIAN)
+                            && worker.getBrain().getMemory(MemoryModuleType.JOB_SITE)
+                            .filter(job -> job.pos().equals(lectern)).isPresent(),
+                    "A native librarian gets an owned villager POI and its native work goal");
+
+            session.actions.changeCareer(player, worker, Career.CROSSBOWMAN);
+            test.assertValueEqual(VillageDefense.militaryRole(worker), VillageDefense.Role.CROSSBOWMAN,
+                    "The existing native combat service receives the new military role");
+        }).thenIdle(140).thenExecute(() -> {
+            test.assertTrue(VillageDefense.selfEquipped(worker) && worker.getMainHandItem().isEmpty()
+                            && List.of(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET)
+                            .stream().allMatch(slot -> worker.getItemBySlot(slot).isEmpty()),
+                    "A volunteer remains unarmored and holds no physical weapon after shared defense equipment maintenance");
+            test.assertTrue(level.getEntity(worker.getUUID()) == worker, "Every profession uses the original owned NPC UUID");
+        }).thenSucceed();
+    }
+
+    @GameTest(structure = "kingdoms_game_test:castle_arena", maxTicks = 350)
+    public void unassignedSoldierWaitsAndPatrolOrderRoundTrips(GameTestHelper test) {
+        var level = test.getLevel();
+        var session = KingdomsMod.active(level.getServer());
+        var player = test.makeMockServerPlayerInLevel();
+        var owner = player.getUUID();
+        var center = test.absolutePos(new BlockPos(8, 1, 8));
+        for (BlockPos pos : BlockPos.betweenClosed(center.offset(-7, -1, -7), center.offset(7, -1, 7))) {
+            level.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+        }
+        player.setGameMode(GameType.SURVIVAL);
+        player.snapTo(Vec3.atBottomCenterOf(center));
+        player.setYRot(0);
+        session.kingdoms.create(owner, "Patrol" + owner.toString().substring(0, 6));
+        test.runBeforeTestEnd(() -> {
+            session.army.remove(owner);
+            session.kingdoms.disband(owner);
+            level.getServer().getPlayerList().remove(player);
+        });
+        player.getInventory().setItem(0, new ItemStack(Items.EMERALD, 24));
+        var id = session.recruitment.recruitFromInventory(player, Kind.INFANTRY, 1, null).getFirst();
+        var soldier = (Villager) level.getEntity(id);
+        var standby = soldier.position();
+        test.runBeforeTestEnd(() -> {
+            session.roster.remove(id);
+            soldier.discard();
+        });
+        test.startSequence().thenIdle(90).thenExecute(() -> {
+            test.assertTrue(soldier.distanceToSqr(standby) <= 2.25, "The unassigned soldier stays at its standby post");
+            session.army.issue(session, player, owner, ArmyOrders.Mode.PATROL, null, center, id, null);
+            var codec = ArmyOrders.TYPE.codec();
+            var saved = codec.encodeStart(JsonOps.INSTANCE, session.army).getOrThrow();
+            var restored = codec.parse(JsonOps.INSTANCE, saved).getOrThrow();
+            test.assertValueEqual(codec.encodeStart(JsonOps.INSTANCE, restored).getOrThrow(), saved,
+                    "The native saved order retains its patrol waypoint, soldier and destination");
+        }).thenWaitUntil(() -> test.assertTrue(soldier.distanceToSqr(standby) > 3 * 3,
+                "A soldier actually walks on its new assigned patrol route from " + standby
+                        + " to " + soldier.position())).thenSucceed();
+    }
+
     @GameTest(structure = "kingdoms_game_test:castle_arena")
     public void emeraldHiresCreateCommandReadyVillagersWithoutBuildings(GameTestHelper test) {
         var level = test.getLevel();

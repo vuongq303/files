@@ -3,6 +3,7 @@ package dev.kingdomsofmc.fabric.client;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.kingdomsofmc.fabric.villager.VillagerPresentation;
 import dev.kingdomsofmc.fabric.villager.VillagerPresentation.Outfit;
+import dev.kingdomsofmc.fabric.villager.VillagerPresentation.ProfessionLook;
 import net.minecraft.client.model.HumanoidModel.ArmPose;
 import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.model.geom.ModelPart;
@@ -16,6 +17,7 @@ import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.HumanoidMobRenderer;
 import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
+import net.minecraft.client.renderer.item.ItemModelResolver;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.entity.state.HumanoidRenderState;
 import net.minecraft.resources.Identifier;
@@ -24,6 +26,7 @@ import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.CrossbowItem;
+import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.Map;
@@ -35,11 +38,13 @@ final class KingdomVillagerRenderer
     private static final float CHILD_MODEL_HEIGHT = 18 / 16.0F;
 
     private final VillagerClientOptions options;
+    private final ItemModelResolver itemModels;
     private final Map<Villager, VillagerMotion> motionByVillager = new WeakHashMap<>();
 
     KingdomVillagerRenderer(EntityRendererProvider.Context context, VillagerClientOptions options) {
         super(context, KingdomVillagerModel.create(false), KingdomVillagerModel.create(true), 0.5F);
         this.options = options;
+        this.itemModels = context.getItemModelResolver();
         var adultArmor = ArmorModelSet.bake(ModelLayers.PLAYER_ARMOR, context.getModelSet(), KingdomVillagerModel::new);
         var childArmor = ArmorModelSet.bake(ModelLayers.ZOMBIE_BABY_ARMOR, context.getModelSet(), KingdomVillagerModel::new);
         addLayer(new ProfessionLayer(this));
@@ -59,12 +64,14 @@ final class KingdomVillagerRenderer
         var biome = VillagerAppearance.biome(data, options.biomeAppearance());
         state.skin = VillagerAppearance.skin(villager.getUUID(), biome, state.isBaby, options.enableGender());
         Outfit outfit = VillagerPresentation.outfit(villager);
-        state.outfit = state.isBaby ? null : VillagerAppearance.outfit(villager, data, biome, options, outfit);
+        ProfessionLook job = state.isBaby ? null : VillagerPresentation.professionLook(villager);
+        state.outfit = state.isBaby ? null : VillagerAppearance.outfit(villager, data, biome, options, outfit, job);
         state.royal = !state.isBaby && outfit == Outfit.KING;
+        renderProfessionTool(villager, state, job);
         VillagerMotion motion = motionByVillager.computeIfAbsent(villager, ignored -> new VillagerMotion());
         state.poseMemory = motion.pose;
         state.poseGeneration = ++motion.pose.generation;
-        if (outfit.military() && !state.hasPose(Pose.SLEEPING)) {
+        if ((outfit.military() || job != null && job.military()) && !state.hasPose(Pose.SLEEPING)) {
             if (motion.arms == null) {
                 motion.arms = new KingdomVillagerModel.ArmMotion();
             }
@@ -74,6 +81,27 @@ final class KingdomVillagerRenderer
         }
         state.unhappy = villager.getUnhappyCounter() > 0;
         state.standingHeight = villager.getDimensions(Pose.STANDING).height();
+    }
+
+    private void renderProfessionTool(Villager villager, State state, ProfessionLook job) {
+        if (job == null || state.royal || state.isUsingItem || state.hasPose(Pose.SLEEPING)) {
+            return;
+        }
+        if (job.military() ? !options.enableMilitary() || !villager.getMainHandItem().isEmpty()
+                : !options.enableProfessionVariants()) {
+            return;
+        }
+        ItemStack prop = ProfessionStyle.forJob(job).tool();
+        if (prop.isEmpty()) {
+            return;
+        }
+        if (state.mainArm == HumanoidArm.RIGHT) {
+            itemModels.updateForLiving(state.rightHandItemState, prop, ItemDisplayContext.THIRD_PERSON_RIGHT_HAND, villager);
+            state.rightArmPose = ArmPose.ITEM;
+        } else {
+            itemModels.updateForLiving(state.leftHandItemState, prop, ItemDisplayContext.THIRD_PERSON_LEFT_HAND, villager);
+            state.leftArmPose = ArmPose.ITEM;
+        }
     }
 
     @Override

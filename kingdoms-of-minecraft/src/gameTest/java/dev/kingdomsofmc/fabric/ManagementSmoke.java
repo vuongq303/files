@@ -1,5 +1,6 @@
 package dev.kingdomsofmc.fabric;
 
+import com.mojang.authlib.GameProfile;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Action;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Page;
 import dev.kingdomsofmc.fabric.territory.Permission;
@@ -19,12 +20,17 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
+import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.phys.Vec3;
 
 public final class ManagementSmoke {
@@ -59,6 +65,87 @@ public final class ManagementSmoke {
         test.assertTrue(!ManagementService.accepted(permit,
                 new Request(view.token, 1, 2, "permit", "", List.of("walk"), false)), "Confirmation is required");
         test.getLevel().getServer().getPlayerList().remove(player);
+        test.succeed();
+    }
+
+    @GameTest(structure = "kingdoms_game_test:castle_arena")
+    public void commandStickRestoresAndConfirmsFoundingSurvey(GameTestHelper test) {
+        var level = test.getLevel();
+        var server = level.getServer();
+        var session = KingdomsMod.active(server);
+        var management = new ManagementService(session);
+        var player = test.makeMockServerPlayerInLevel();
+        var owner = player.getUUID();
+        test.runBeforeTestEnd(() -> {
+            if (session.kingdoms.hasRealm(owner)) TestManagement.dissolve(player);
+            server.getPlayerList().remove(player);
+        });
+        BlockPos first = test.absolutePos(new BlockPos(3, 0, 3));
+        BlockPos second = test.absolutePos(new BlockPos(8, 0, 7));
+        player.snapTo(test.absoluteVec(new Vec3(5.5, 1, 5.5)));
+        player.setGameMode(GameType.SURVIVAL);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(CommandStick.ITEM));
+
+        var initial = management.openView(player, null, false);
+        var opening = management.update(player, initial, management.overviewPage(player, initial));
+        test.assertTrue(opening.initial() == Page.FOUNDING && opening.sections().size() == 1
+                        && opening.sections().getFirst().rows().isEmpty()
+                        && opening.sections().getFirst().actions().stream().map(Action::id).toList().equals(List.of("begin_found")),
+                "The unclaimed opening offers only two-corner selection");
+        management.request(player, new Request(initial.token, initial.revision, 1, "begin_found", "", List.of(), false));
+        test.assertTrue(management.block(player, first, true) && management.block(player, second, false),
+                "The Command Stick's server block handlers record the corners");
+        test.assertTrue(!management.block(player, second.north(), false), "Reopening on a block does not replace the second corner");
+
+        var reopened = management.openView(player, null, false);
+        var preview = management.update(player, reopened, management.overviewPage(player, reopened));
+        var section = preview.sections().getFirst();
+        test.assertTrue(!reopened.token.equals(initial.token) && !preview.cancelOnEscape()
+                        && preview.initial() == Page.FOUNDING && preview.sections().size() == 1
+                        && section.actions().stream().map(Action::id).toList().equals(List.of("found"))
+                        && section.actions().getFirst().fields().isEmpty()
+                        && section.actions().getFirst().confirmation().getString().isEmpty()
+                        && section.rows().getFirst().details().size() == 3,
+                "Reopening provides both coordinates, area and one direct confirmation in a fresh menu session");
+
+        var saved = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, level.registryAccess());
+        player.saveWithoutId(saved);
+        management.disconnect(owner);
+        // A detached player must not take ownership of the live player's advancement tracker.
+        var reloaded = new ServerPlayer(server, level, new GameProfile(UUID.randomUUID(), "SurveyReload"),
+                player.clientInformation());
+        reloaded.load(TagValueInput.create(ProblemReporter.DISCARDING, level.registryAccess(), saved.buildResult()));
+        var restored = management.openView(reloaded, null, false);
+        var expected = TerritoryBounds.between(level.dimension().identifier(), first, second, false);
+        test.assertTrue(first.equals(restored.first) && second.equals(restored.second) && expected.equals(restored.bounds(false)),
+                "Player-data serialization restores both corners and the same full-height bounds after clearing the view");
+
+        management.disconnect(owner);
+        var pending = management.openView(player, null, false);
+        management.update(player, pending, management.overviewPage(player, pending));
+        UUID other = UUID.randomUUID();
+        session.territories.found(level, other, "Survey" + other.toString().substring(0, 7), "Competing plot", expected, RealmStyle.DEFAULT);
+        try {
+            management.request(player, new Request(pending.token, pending.revision, 1, "found", "", List.of(), false));
+            test.assertTrue(!session.kingdoms.hasRealm(owner) && !pending.selectionError.isEmpty()
+                            && pending.offered.containsKey(new ManagementService.ActionKey("begin_found", ""))
+                            && !pending.offered.containsKey(new ManagementService.ActionKey("found", "")),
+                    "A new overlap rejects stale confirmation and restores only the reselect action");
+        } finally {
+            session.territories.removeRealm(other);
+            session.kingdoms.disband(other);
+        }
+
+        var finalView = management.openView(player, null, false);
+        management.update(player, finalView, management.overviewPage(player, finalView));
+        management.request(player, new Request(finalView.token, finalView.revision, 1, "found", "", List.of(), false));
+        test.assertTrue(session.territories.list(owner).stream().anyMatch(territory -> territory.bounds().equals(expected)),
+                "The server claims exactly the saved bounds when the only confirmation action is selected");
+        var managed = management.openView(player, null, false);
+        var destination = management.update(player, managed, management.overviewPage(player, managed));
+        test.assertTrue(destination.initial() == Page.OVERVIEW && destination.sections().stream().anyMatch(page -> page.page() == Page.TERRITORY)
+                        && destination.sections().stream().noneMatch(page -> page.page() == Page.FOUNDING) && managed.first == null,
+                "Successful confirmation consumes the draft and opens the existing kingdom management");
         test.succeed();
     }
 

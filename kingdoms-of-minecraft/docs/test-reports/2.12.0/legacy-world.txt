@@ -1,0 +1,24 @@
+Kiểm thử mở và lưu lại một bản sao thành 2.10.0
+Minecraft Java 26.3, seed 42, Dedicated Fabric Loader 0.20.1, Fabric API 0.167.0+26.3, Java 25.
+Bản chạy kiểm thử 2.12.0 có SHA-256 b38f4f0ee9c3fc4c62ded0652404edbce2c6fafc98f465d388d4ce56bdd39f46
+
+[14:29:57] [Server thread/INFO]: Loading 144 persistent chunks...
+[14:30:32] [Server thread/INFO]: Done (36.994s)! For help, type "help"
+[14:30:44] [Server thread/INFO]: Stopping server
+[14:30:44] [Server thread/INFO]: Saving worlds
+
+Mốc lưu của chunk (31, -47) thay từ 1796040799 thành 1796049037 sau lần chạy.
+Tâm (496, 77, -752) giữ start minecraft:village_plains và toàn bộ NBT của một mảnh kingdomsofmc:medieval_city_section rộng 128 block.
+Số start kingdomsofmc:kingdom_* mới trong chunk tâm là 0.
+
+Mẫu block giữ đúng trạng thái sau khi máy chủ lưu và thoát
+Sân (497, 76, -751) minecraft:cobblestone
+Đường (500, 76, -748) minecraft:coarse_dirt
+Cung điện (496, 76, -780) minecraft:blue_wool
+Cung điện (491, 85, -780) minecraft:oak_planks
+Tường tây (432, 82, -750) minecraft:stone_bricks
+Cổng nam (487, 78, -689) minecraft:stone_bricks
+Cổng nam (493, 93, -685) minecraft:oak_planks
+Cổng nam (487, 91, -689) minecraft:stone_bricks
+
+Bộ điều khiển thử nghiệm xếp lệnh dừng lúc hết hạn chờ 120 giây trước thông báo Done. Máy chủ sau đó đạt Done, lưu và dừng bình thường.

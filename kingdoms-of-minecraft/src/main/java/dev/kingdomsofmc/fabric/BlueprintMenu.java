@@ -20,9 +20,11 @@ import java.util.Map;
 import java.util.UUID;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Rotation;
@@ -37,11 +39,6 @@ final class BlueprintMenu {
     private static final int PAGE_SIZE = 72;
     private static final Identifier EMPTY_ID = Identifier.fromNamespaceAndPath("kingdomsofmc", "none");
     private static final List<String> PROVINCES = List.of("plains", "desert", "savanna", "taiga", "snow", "swamp", "jungle");
-    private static final Field PROVINCE = new Field(text("blueprint.palette"), EMPTY, "plains", 16,
-            PROVINCES.stream().map(id -> new Choice(id, text("blueprint.region." + id), "", 0)).toList());
-    private static final Field GRADE = new Field(text("blueprint.grading"), EMPTY, "keep", 8, List.of(
-            new Choice("keep", text("blueprint.keep_ground"), "", 0),
-            new Choice("level", text("blueprint.level_ground"), "", 0)));
 
     private BlueprintMenu() {}
 
@@ -51,8 +48,8 @@ final class BlueprintMenu {
         String province;
         BlockPos origin;
         Rotation rotation = Rotation.NONE;
-        boolean grade;
         BlueprintConstruction.Quote quote;
+        boolean projectsOpen;
         UUID project;
         int page;
         long surveyedAt = Long.MIN_VALUE / 2;
@@ -63,10 +60,11 @@ final class BlueprintMenu {
             province = null;
             origin = null;
             rotation = Rotation.NONE;
-            grade = false;
             quote = null;
+            projectsOpen = false;
             project = null;
             page = 0;
+            surveyedAt = Long.MIN_VALUE / 2;
         }
     }
 
@@ -76,49 +74,56 @@ final class BlueprintMenu {
         var rows = new ArrayList<Row>();
         var actions = new ArrayList<Action>();
         Component lock = restriction(session, player, owner);
-        var projects = owner == null ? List.<BlueprintConstruction.View>of() : session.blueprints.projects(owner);
-        var project = projects.stream().filter(p -> p.id().equals(selection.project)).findFirst().orElse(null);
-        if (project != null) {
-            projectRows(rows, actions, selection, project, lock);
+        if (selection.projectsOpen) {
+            var projects = owner == null ? List.<BlueprintConstruction.View>of() : session.blueprints.projects(owner);
+            var project = projects.stream().filter(p -> p.id().equals(selection.project)).findFirst().orElse(null);
+            if (project != null) {
+                projectRows(rows, actions, selection, project, lock);
+            } else {
+                actions.add(action("blueprint_back", "library", "minecraft:bookshelf", EMPTY, EMPTY));
+                actions.addAll(legacyActions);
+                if (legacy != null) rows.add(legacy);
+                var entries = new ArrayList<Row>();
+                for (var job : projects) {
+                    entries.add(row(job.id().toString(), title(job.blueprint()), state(job.status()),
+                            List.of(progress(job)), List.of(action("blueprint_project", "manage", "minecraft:bricks", EMPTY, EMPTY))));
+                }
+                page(entries, rows, actions, selection.page);
+            }
         } else if (selection.blueprint != null) {
-            designRows(player, view, rows, actions, lock);
+            designRows(view, rows, actions, lock);
         } else {
-            if (legacy != null) rows.add(legacy);
-            actions.addAll(legacyActions);
-            var entries = new ArrayList<Row>();
+            String province = selection.province == null ? localProvince(player) : selection.province;
+            var selectedPalette = palette(province);
             for (var design : BlueprintCatalog.definitions()) {
-                entries.add(row(design.id().toString(), title(design.id()), text("blueprint.category." + design.category()),
-                        List.of(), List.of(action("blueprint_inspect", "inspect", icon(design.category()), EMPTY, EMPTY, PROVINCE))));
+                rows.add(row(design.id().toString(), title(design.id()), EMPTY, List.of(),
+                        List.of(action("blueprint_inspect", "inspect", icon(design.category()), EMPTY, EMPTY, selectedPalette))));
             }
-            for (var job : projects) {
-                entries.add(row(job.id().toString(), title(job.blueprint()), state(job.status()),
-                        List.of(progress(job)), List.of(action("blueprint_project", "manage", "minecraft:bricks", EMPTY, EMPTY))));
-            }
-            page(entries, rows, actions, selection.page);
+            if (owner != null) actions.add(action("blueprint_projects", "manage", "minecraft:bricks", EMPTY, EMPTY));
+            String next = PROVINCES.get((PROVINCES.indexOf(province) + 1) % PROVINCES.size());
+            actions.add(new Action("blueprint_palette", text("blueprint.palette").copy().append(" · ").append(provinceName(province)),
+                    "minecraft:oak_planks", EMPTY, EMPTY, List.of(palette(next))));
         }
-        return new Section(Page.BUILDINGS, text("blueprint.hint"), rows, actions);
+        return new Section(Page.BUILDINGS, EMPTY, rows, actions);
     }
 
-    private static void designRows(ServerPlayer player, ManagementService.View view, List<Row> rows, List<Action> actions, Component lock) {
+    private static void designRows(ManagementService.View view, List<Row> rows, List<Action> actions, Component lock) {
         var selection = view.building;
         var design = selection.blueprint;
         var quote = selection.quote;
         boolean picked = selection.origin != null && quote != null;
         var bounds = picked ? quote.blueprint().bounds() : design.bounds();
         var details = new ArrayList<Component>();
-        details.add(text("blueprint.size", bounds.getXSpan(), bounds.getZSpan(), Math.max(1, bounds.maxY() + 1)));
-        details.add(text("blueprint.basement", Math.max(0, -bounds.minY())));
-        details.add(text("blueprint.capacity", design.beds(), design.beds(), design.workstations()));
-        details.add(text("blueprint.estimate", Math.max(1, (13 * selection.plan.steps().size() + 1199) / 1200), selection.plan.steps().size(), 1, 8));
         if (picked) {
-            details.add(text("blueprint.point", selection.origin.toShortString(), degrees(selection.rotation)));
+            details.add(text("blueprint.direction", degrees(selection.rotation)));
             details.add(quote.valid() ? text("blueprint.valid") : reason(quote.reasonKey()));
-            details.add(text("blueprint.cut", quote.grading()));
+            if (quote.grading() > 0) details.add(text("blueprint.cut", quote.grading()));
         }
-        rows.add(row(design.id().toString(), title(design.id()), text("blueprint.region." + selection.province),
+        rows.add(row(design.id().toString(), title(design.id()),
+                text("blueprint.size", bounds.getXSpan(), bounds.getZSpan(), bounds.getYSpan()),
                 details, List.of()));
         actions.add(action("blueprint_back", "library", "minecraft:bookshelf", EMPTY, EMPTY));
-        actions.add(action("blueprint_select", picked ? "reselect" : "select", "minecraft:compass", lock, EMPTY, GRADE));
+        actions.add(action("blueprint_select", picked ? "reselect" : "select", "minecraft:compass", lock, EMPTY));
         if (picked && view.mode == ManagementService.Mode.BLUEPRINT_SITE) {
             actions.add(action("blueprint_turn", "rotate", "minecraft:compass", lock, EMPTY));
             actions.add(action("blueprint_show", "show", "minecraft:spyglass", lock, EMPTY));
@@ -126,10 +131,8 @@ final class BlueprintMenu {
                     quote.valid() ? lock : reason(quote.reasonKey()), CONFIRM));
         }
         var materials = new ArrayList<Row>();
-        (picked ? quote.required() : selection.plan.required()).forEach((item, need) -> {
-            int available = GameplayActions.count(player, item);
-            materials.add(material(item, text("blueprint.estimate_material", need, available, Math.max(0, need - available))));
-        });
+        (picked ? quote.required() : selection.plan.required()).forEach((item, need) ->
+                materials.add(material(item, Component.literal(Integer.toString(need)))));
         page(materials, rows, actions, selection.page);
     }
 
@@ -143,7 +146,7 @@ final class BlueprintMenu {
         if (project.phase() != null) details.add(text("blueprint.phase." + project.phase().name().toLowerCase(Locale.ROOT)));
         if (project.reasonKey() != null && !project.reasonKey().isBlank()) details.add(reason(project.reasonKey()));
         rows.add(row(project.id().toString(), title(project.blueprint()), state(state), details, List.of()));
-        actions.add(action("blueprint_back", "library", "minecraft:bookshelf", EMPTY, EMPTY));
+        actions.add(action("blueprint_projects", "manage", "minecraft:bricks", EMPTY, EMPTY));
         String status = state.name();
         boolean cancelled = status.equals("CANCELLED");
         boolean complete = status.equals("COMPLETE") || status.equals("COMPLETED");
@@ -184,11 +187,15 @@ final class BlueprintMenu {
                 selection.plan = plan;
                 show(player, view, BlueprintVisuals.Mode.THUMBNAIL, selection.blueprint, BlockPos.ZERO, true);
             }
-            case "blueprint_back" -> {
+            case "blueprint_back", "blueprint_projects" -> {
                 clear(player, view);
+                String province = selection.province;
                 selection.reset();
+                selection.province = province;
+                selection.projectsOpen = request.action().equals("blueprint_projects");
                 view.mode = ManagementService.Mode.NONE;
             }
+            case "blueprint_palette" -> selection.province = request.arguments().getFirst();
             case "blueprint_previous" -> selection.page = Math.max(0, selection.page - 1);
             case "blueprint_next" -> selection.page++;
             case "blueprint_project" -> {
@@ -198,7 +205,10 @@ final class BlueprintMenu {
                 if (session.blueprints.projects(realm.owner()).stream().noneMatch(job -> job.id().equals(id))) {
                     throw denied("project_missing");
                 }
+                String province = selection.province;
                 selection.reset();
+                selection.province = province;
+                selection.projectsOpen = true;
                 selection.project = id;
                 view.mode = ManagementService.Mode.NONE;
             }
@@ -215,7 +225,6 @@ final class BlueprintMenu {
             case "blueprint_select" -> {
                 requireDesign(selection);
                 clear(player, view);
-                selection.grade = request.arguments().getFirst().equals("level");
                 selection.origin = null;
                 selection.quote = null;
                 view.mode = ManagementService.Mode.BLUEPRINT_SITE;
@@ -232,14 +241,17 @@ final class BlueprintMenu {
                     };
                 }
                 survey(session, player, realm, view);
-                view.closedForWorld = true;
+                view.closedForWorld = request.action().equals("blueprint_show");
             }
             case "blueprint_start" -> {
                 requireSite(view);
+                String province = selection.province;
                 UUID project = session.blueprints.start(session, player, realm, selection.blueprint.id().toString(),
-                        selection.province, selection.origin, selection.rotation, selection.grade);
+                        province, selection.origin, selection.rotation, selection.quote.grading() > 0);
                 clear(player, view);
                 selection.reset();
+                selection.province = province;
+                selection.projectsOpen = true;
                 selection.project = project;
                 view.mode = ManagementService.Mode.NONE;
             }
@@ -260,19 +272,19 @@ final class BlueprintMenu {
         if (!changed) throw denied("no_change");
     }
 
-    static void pick(Session session, ServerPlayer player, ManagementService.View view, BlockPos origin) {
+    static boolean pick(Session session, ServerPlayer player, ManagementService.View view, BlockPos origin) {
         var selection = view.building;
-        if (session.time() - selection.surveyedAt < 8) return;
+        if (session.time() - selection.surveyedAt < 8) return false;
         try {
             UUID realm = session.actions.require(player, Permission.BUILD).owner();
             requireDesign(selection);
             selection.origin = origin.immutable();
             survey(session, player, realm, view);
             view.expiry = session.time() + ManagementService.VIEW_TICKS;
-            player.sendSystemMessage(selection.quote.valid() ? text("blueprint.site_review")
-                    : reason(selection.quote.reasonKey()), true);
+            return true;
         } catch (IllegalArgumentException | IllegalStateException failure) {
             player.sendSystemMessage(reason(failure.getMessage()), true);
+            return false;
         }
     }
 
@@ -280,7 +292,7 @@ final class BlueprintMenu {
         var selection = view.building;
         selection.surveyedAt = session.time();
         selection.quote = session.blueprints.quote(session, player, realm, selection.blueprint.id().toString(),
-                selection.province, selection.origin, selection.rotation, selection.grade);
+                selection.province, selection.origin, selection.rotation, true);
         show(player, view, BlueprintVisuals.Mode.PLACEMENT, selection.quote.blueprint(),
                 selection.origin, selection.quote.valid());
     }
@@ -302,7 +314,8 @@ final class BlueprintMenu {
 
     static boolean transientAction(String id) {
         return switch (id) {
-            case "blueprint_inspect", "blueprint_project", "blueprint_select", "blueprint_back", "blueprint_previous",
+            case "blueprint_inspect", "blueprint_project", "blueprint_projects", "blueprint_palette", "blueprint_select",
+                 "blueprint_back", "blueprint_previous",
                  "blueprint_next", "blueprint_show", "blueprint_turn" -> true;
             default -> false;
         };
@@ -314,7 +327,8 @@ final class BlueprintMenu {
 
     private static void requireSite(ManagementService.View view) {
         requireDesign(view.building);
-        if (view.mode != ManagementService.Mode.BLUEPRINT_SITE || view.building.origin == null) throw denied("select_first");
+        if (view.mode != ManagementService.Mode.BLUEPRINT_SITE || view.building.origin == null
+                || view.building.quote == null) throw denied("select_first");
     }
 
     private static IllegalStateException denied(String key) {
@@ -368,6 +382,26 @@ final class BlueprintMenu {
 
     private static Action action(String id, String label, String icon, Component lock, Component confirmation, Field... fields) {
         return new Action(id, text("blueprint.action." + label), icon, lock, confirmation, List.of(fields));
+    }
+
+    private static Field palette(String province) {
+        return new Field(text("blueprint.palette"), EMPTY, province, 16,
+                List.of(new Choice(province, provinceName(province), "", 0)));
+    }
+
+    private static Component provinceName(String province) {
+        return text("blueprint.region." + province);
+    }
+
+    private static String localProvince(ServerPlayer player) {
+        var biome = player.level().getBiome(player.blockPosition());
+        for (String province : PROVINCES) {
+            String tag = province.equals("snow") ? "snowy" : province;
+            if (biome.is(TagKey.create(Registries.BIOME, Identifier.fromNamespaceAndPath("kingdomsofmc", "has_kingdom_" + tag)))) {
+                return province;
+            }
+        }
+        return "plains";
     }
 
     private static int degrees(Rotation rotation) {

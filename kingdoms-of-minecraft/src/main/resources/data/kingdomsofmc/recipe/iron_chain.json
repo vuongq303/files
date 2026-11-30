@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": ["NIN"],
+  "key": {"N": "minecraft:iron_nugget", "I": "minecraft:iron_ingot"},
+  "result": {"id": "kingdomsofmc:iron_chain", "count": 1}
+}

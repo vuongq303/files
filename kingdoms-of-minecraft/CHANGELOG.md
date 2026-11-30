@@ -1,5 +1,21 @@
 # Nhật ký thay đổi
 
+## 2.13.0 cho Fabric 26.3
+
+- Que Chỉ Huy lưu hai góc đã khảo sát. Mở lại để xác nhận từ diện tích đã chọn. Sau khi thành lập, giao diện chuyển thẳng sang quản lý vương quốc.
+- Nhấp phải dân làng độc lập để chiêu mộ trực tiếp với giá 10 ngọc lục bảo. Giao dịch cập nhật chính dân làng đó và cấp huy hiệu Đồng.
+- Mục tương tác cư dân mở thẳng danh sách nghề hoặc hiển thị nghề hiện tại và các lệnh liên quan. Trang phục và công cụ theo nghề dùng dữ liệu đồng bộ khi đổi nghề. Việc chuyển sang nghề quân sự dùng quân phục và để người quản lý tự cấp giáp.
+- Mục Xây dựng mở thư viện mẫu ngay. Sau khi chọn chỗ đặt, có thể xoay hoặc xác nhận từ cùng luồng. Quản lý tiến độ và kho công trình nằm trong mục dự án.
+- Cư dân có thể dùng cả hai nửa giường đã phân để bắt đầu ngủ khi đứng phía chân giường và bị khuất đầu giường.
+
+## 2.12.0 cho Fabric 26.3
+
+- Làng Vanilla dùng lại bộ sinh gốc. Các vương quốc NPC 128 × 128 block sinh qua bộ cấu trúc riêng với bảy mã theo vùng. Bộ sinh xét các ứng viên làng gần đó để tránh chồng lấn.
+- Dừng sinh Wanderer ngẫu nhiên. Wanderer đã lưu vẫn có thể gia nhập và nhận nhiệm vụ. Người chơi có thể tuyển Wanderer qua Que Chỉ Huy.
+- Thêm Xích Sắt làm từ hai hạt sắt và một thỏi sắt đặt ngang. Dân làng đi theo bằng đường đi Minecraft. Giữ Shift và nhấp phải để tháo xích. Liên kết còn trong bản lưu và tạm dừng khi hai bên ở khác dimension.
+- Cư dân ưu tiên lệnh di chuyển trực tiếp, về nơi trú khi cần và làm việc ở trạm vào ban ngày. Lệnh quân đội được lưu theo lính hoặc đội đã chỉ định, cùng đích và điểm tuần tra hiện tại.
+- Cổng chính và cổng phụ tự sinh dùng lịch ngày đêm và báo động cùng Cánh Cổng Lớn. Ban ngày an toàn mới tự mở. Cổng tiếp tục lưu HP và trạng thái khi chunk được tải lại.
+
 ## 2.11.1 cho Fabric 26.3
 
 - Xem báo giá tuyển mộ ngay khi chọn NPC. Máy chủ tìm chỗ an toàn gần người tuyển cho tất cả người trong lô.

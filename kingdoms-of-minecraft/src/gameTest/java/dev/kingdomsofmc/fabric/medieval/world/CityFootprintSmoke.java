@@ -3,8 +3,10 @@ package dev.kingdomsofmc.fabric.medieval.world;
 import dev.kingdomsofmc.fabric.medieval.KingdomOptions;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.levelgen.structure.BuiltinStructureSets;
 import net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement;
 import net.minecraft.world.level.levelgen.structure.placement.RandomSpreadType;
 
@@ -71,15 +73,42 @@ public final class CityFootprintSmoke {
         }
         helper.assertTrue(MedievalCityPlacement.grid(50, 256).spacing() == 50,
                 "A custom candidate spacing changes the grid");
-        var fallback = new KingdomOptions(false, true, true, true, true, true, true, true, true,
-                KingdomOptions.Scale.MEDIUM, 30, 18, 3);
-        var vanilla = new RandomSpreadStructurePlacement(34, 8, RandomSpreadType.LINEAR, 10387312);
-        for (int x : new int[]{-67, 0, 512}) {
-            var former = MedievalCityPlacement.activeGrid(fallback);
-            helper.assertTrue(former.getPotentialStructureChunk(seed, x, -251)
-                            .equals(vanilla.getPotentialStructureChunk(seed, x, -251)),
-                    "Disabling the city override retains the exact Vanilla seed placement");
+        helper.succeed();
+    }
+
+    @GameTest(structure = "kingdoms_game_test:castle_arena")
+    public void kingdomStartsKeepTheirGridAndAvoidNativeVillages(GameTestHelper helper) {
+        var registry = helper.getLevel().registryAccess().lookupOrThrow(Registries.STRUCTURE_SET);
+        var villages = registry.getValueOrThrow(BuiltinStructureSets.VILLAGES);
+        if (!(villages.placement() instanceof RandomSpreadStructurePlacement villageGrid)) {
+            throw helper.assertionException("Native village placement is not RandomSpread");
         }
+        var historical = new RandomSpreadStructurePlacement(28, 18, RandomSpreadType.LINEAR, 10387312);
+        var kingdomGrid = MedievalCityPlacement.activeGrid(KingdomOptions.defaults());
+        helper.assertTrue(kingdomGrid.spacing() == historical.spacing() && kingdomGrid.separation() == historical.separation(),
+                "The default historical kingdom lattice parameters are unchanged");
+        int clear = 0;
+        int excluded = 0;
+        for (long seed : new long[] {42L, -17_731L}) {
+            for (int x = -6; x <= 6; x++) {
+                for (int z = -6; z <= 6; z++) {
+                    int atX = x * historical.spacing();
+                    int atZ = z * historical.spacing();
+                    var city = historical.getPotentialStructureChunk(seed, atX, atZ);
+                    helper.assertValueEqual(kingdomGrid.getPotentialStructureChunk(seed, atX, atZ), city,
+                            "The migrated kingdom set does not reroll old anchors");
+                    if (MedievalCityPlacement.clearsVillageCandidates(seed, city, 128, villageGrid)) clear++;
+                    else excluded++;
+                }
+            }
+            var village = villageGrid.getPotentialStructureChunk(seed, -34, 34);
+            helper.assertFalse(MedievalCityPlacement.clearsVillageCandidates(seed, village, 128, villageGrid),
+                    "A kingdom cannot use a native village's exact center");
+            helper.assertFalse(MedievalCityPlacement.clearsVillageCandidates(seed,
+                    new ChunkPos(village.x(), village.z() - 12), 128, villageGrid),
+                    "The south gate approach is included in the village exclusion envelope");
+        }
+        helper.assertTrue(clear > 0 && excluded > 0, "Some historical candidates remain available and village-adjacent ones are excluded");
         helper.succeed();
     }
 

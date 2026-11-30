@@ -1,0 +1,35 @@
+{
+  "placement": {
+    "type": "kingdomsofmc:medieval_city"
+  },
+  "structures": [
+    {
+      "structure": "kingdomsofmc:kingdom_plains",
+      "weight": 1
+    },
+    {
+      "structure": "kingdomsofmc:kingdom_desert",
+      "weight": 1
+    },
+    {
+      "structure": "kingdomsofmc:kingdom_savanna",
+      "weight": 1
+    },
+    {
+      "structure": "kingdomsofmc:kingdom_snowy",
+      "weight": 1
+    },
+    {
+      "structure": "kingdomsofmc:kingdom_taiga",
+      "weight": 1
+    },
+    {
+      "structure": "kingdomsofmc:kingdom_swamp",
+      "weight": 1
+    },
+    {
+      "structure": "kingdomsofmc:kingdom_jungle",
+      "weight": 1
+    }
+  ]
+}

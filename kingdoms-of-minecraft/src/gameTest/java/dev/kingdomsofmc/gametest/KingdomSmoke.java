@@ -22,6 +22,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.permissions.PermissionSet;
 import net.minecraft.server.permissions.Permissions;
+import net.minecraft.tags.StructureTags;
 import net.minecraft.world.entity.DropChances;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
@@ -34,6 +35,11 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.levelgen.structure.BuiltinStructureSets;
+import net.minecraft.world.level.levelgen.structure.StructureType;
+import net.minecraft.world.level.levelgen.structure.TerrainAdjustment;
+import net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement;
+import net.minecraft.world.level.levelgen.structure.placement.RandomSpreadType;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -114,15 +120,42 @@ public final class KingdomSmoke {
     }
 
     @GameTest
-    public void medievalVillageRegistry(GameTestHelper helper) {
-        var structures = helper.getLevel().registryAccess().lookupOrThrow(Registries.STRUCTURE);
-        for (String path : List.of("minecraft:village_plains", "minecraft:village_desert", "minecraft:village_taiga",
-                "minecraft:village_snowy", "minecraft:village_savanna", "kingdomsofmc:medieval_swamp", "kingdomsofmc:medieval_jungle")) {
-            var key = ResourceKey.create(Registries.STRUCTURE, Identifier.parse(path));
-            var structure = structures.getOrThrow(key).value();
-            var type = BuiltInRegistries.STRUCTURE_TYPE.getKey(structure.type());
-            helper.assertTrue(type != null && type.getNamespace().equals("kingdomsofmc"),
-                    "The village slot uses the medieval structure type: " + path);
+    public void vanillaVillageAndKingdomRegistriesAreIndependent(GameTestHelper helper) {
+        var access = helper.getLevel().registryAccess();
+        var structures = access.lookupOrThrow(Registries.STRUCTURE);
+        var villageNames = List.of("plains", "desert", "savanna", "snowy", "taiga");
+        for (String name : villageNames) {
+            var key = ResourceKey.create(Registries.STRUCTURE, Identifier.withDefaultNamespace("village_" + name));
+            var holder = structures.getOrThrow(key);
+            helper.assertTrue(holder.value().type() == StructureType.JIGSAW
+                            && holder.value().terrainAdaptation() == TerrainAdjustment.BEARD_THIN
+                            && holder.is(StructureTags.VILLAGE),
+                    "The Vanilla village keeps its native generator, terrain and tag: " + name);
+        }
+        var sets = access.lookupOrThrow(Registries.STRUCTURE_SET);
+        var villages = sets.getValueOrThrow(BuiltinStructureSets.VILLAGES);
+        helper.assertTrue(villages.placement().getClass() == RandomSpreadStructurePlacement.class
+                        && villages.structures().size() == villageNames.size(),
+                "The Vanilla village set keeps its own five native entries and RandomSpread placement");
+        var placement = (RandomSpreadStructurePlacement) villages.placement();
+        helper.assertTrue(placement.spacing() == 34 && placement.separation() == 8,
+                "The Vanilla village spacing and separation stay unchanged");
+        var original = new RandomSpreadStructurePlacement(34, 8, RandomSpreadType.LINEAR, 10387312);
+        for (int x : new int[] {-209, 0, 145}) {
+            helper.assertValueEqual(placement.getPotentialStructureChunk(42L, x, -35),
+                    original.getPotentialStructureChunk(42L, x, -35), "The Vanilla village seed lattice stays unchanged");
+        }
+        var kingdomSetKey = ResourceKey.create(Registries.STRUCTURE_SET, Identifier.fromNamespaceAndPath("kingdomsofmc", "kingdoms"));
+        var kingdoms = sets.getValueOrThrow(kingdomSetKey);
+        var cityPlacement = BuiltInRegistries.STRUCTURE_PLACEMENT.getKey(kingdoms.placement().codec());
+        helper.assertValueEqual(cityPlacement, Identifier.fromNamespaceAndPath("kingdomsofmc", "medieval_city"),
+                "Kingdoms use a separately registered placement");
+        helper.assertValueEqual(kingdoms.structures().size(), 7, "The kingdom set covers all seven authored provinces");
+        for (var entry : kingdoms.structures()) {
+            var holder = entry.structure();
+            var type = BuiltInRegistries.STRUCTURE_TYPE.getKey(holder.value().type());
+            helper.assertTrue(!holder.is(StructureTags.VILLAGE) && type != null && type.getNamespace().equals("kingdomsofmc"),
+                    "Every kingdom structure is separate from the Vanilla village tag and generator");
         }
         helper.succeed();
     }

@@ -19,7 +19,9 @@
     "kingdomsofmc.gates.mixins.json",
     "kingdomsofmc.command-stick.mixins.json",
     "kingdomsofmc.command-stick.client.mixins.json",
-    "kingdomsofmc.badge.client.mixins.json"
+    "kingdomsofmc.badge.client.mixins.json",
+    "kingdomsofmc.iron-chains.mixins.json",
+    "kingdomsofmc.iron-chains.client.mixins.json"
   ],
   "depends": {
     "fabricloader": ">=0.20.0",

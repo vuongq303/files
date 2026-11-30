@@ -1,0 +1,57 @@
+Kiểm tra hiển thị Xích Sắt trong Minecraft Java 26.3
+Dedicated Fabric Loader 0.20.1, client 0.20.0, Fabric API 0.167.0+26.3 và Java 25.
+Kết nối localhost với thế giới Flat thử nghiệm.
+
+Bản tích hợp lưu liên kết: b38f4f0ee9c3fc4c62ded0652404edbce2c6fafc98f465d388d4ce56bdd39f46
+Bản nạp lại ở cả client và server: 3cab811c610e1509e3c24376b8775b29524221e946aedc7f4e002e9fa9f1d5cb
+
+Nhấp phải trong Sinh tồn sử dụng đúng một Xích Sắt. Server lưu đích, người dẫn và
+xích đã nộp. Dừng server, nạp lại cùng save, cùng UUID dân làng, rồi kiểm tra
+dữ liệu liên kết. Giữ Shift và nhấp phải bằng tay trống để tháo. Server trả
+lại đúng một xích và xóa liên kết. Ảnh và thao tác bàn phím, chuột dùng client thật.
+Dân làng thử giữ nguyên chỗ đứng để so sánh hai khung hình. Máy chủ lưu rồi thoát.
+
+Ảnh tháo chụp lúc mở lại save và thao tác tháo. Ảnh nối chụp trong lượt nối lại trên cùng JAR sau khi tải xong địa hình. Cả hai ảnh dùng đúng JAR có SHA-256 ghi ở trên.
+Ảnh 1024 × 768
+d561901b3536cc13821b5aa252bd915fffe82d9bd8f83c7a5e582ad51db81ad8  iron-chain-linked.png
+dc3ee89bc4bc95ddfa3beedbf4422835f8bf0260202950c443ea7d10012aa358  iron-chain-detached.png
+
+Trích log trước khi mở lại
+[14:32:51] [Server thread/INFO]: System chat: Villager has the following entity data: {"kingdomsofmc:iron_chain_link": {holder: [I; -439721705, 339619936, -1782831046, 1510762783], payment: {count: 1, id: "kingdomsofmc:iron_chain"}}}
+[14:32:51] [Server thread/INFO]: [Not Secure] [Server] CHAIN_QA survival chain consumed
+[14:33:02] [Server thread/INFO]: [Not Secure] [Server] CHAIN_QA survival chain returned
+[14:33:51] [Server thread/INFO]: System chat: Villager has the following entity data: [I; -476971743, 865356874, -2114905647, 524919688]
+[14:33:51] [Server thread/INFO]: System chat: Villager has the following entity data: {"kingdomsofmc:iron_chain_link": {holder: [I; -439721705, 339619936, -1782831046, 1510762783], payment: {count: 1, id: "kingdomsofmc:iron_chain"}}}
+[14:33:51] [Server thread/INFO]: [Not Secure] [Server] CHAIN_QA reattached before save
+[14:33:53] [Server thread/INFO]: System chat: Saved the game
+[14:33:53] [Server thread/INFO]: Stopping server
+
+Trích Dedicated sau khi mở lại
+[14:34:23] [main/INFO]: Loading Minecraft 26.3 with Fabric Loader 0.20.1
+	- kingdomsofmc 2.12.0
+[14:35:00] [Server thread/INFO]: Done (0.944s)! For help, type "help"
+[14:36:20] [Server thread/INFO]: KingdomsQA[IP hidden] logged in with entity id 2 at (0.5, -60.0, 0.5)
+[14:36:21] [Server thread/INFO]: [Not Secure] [Server] CHAIN_QA exact saved link loaded
+[14:36:21] [Server thread/INFO]: System chat: Villager has the following entity data: [I; -476971743, 865356874, -2114905647, 524919688]
+[14:36:21] [Server thread/INFO]: System chat: Villager has the following entity data: {"kingdomsofmc:iron_chain_link": {holder: [I; -439721705, 339619936, -1782831046, 1510762783], payment: {count: 1, id: "kingdomsofmc:iron_chain"}}}
+[14:36:21] [Server thread/INFO]: [Not Secure] [Server] CHAIN_QA paid chain remains stored in saved link
+[14:36:41] [Server thread/INFO]: [Not Secure] [Server] CHAIN_QA survival chain returned after exact reopen
+[14:36:41] [Server thread/INFO]: System chat: Found no elements matching fabric:attachments
+[14:36:46] [Server thread/INFO]: System chat: Saved the game
+[14:36:46] [Server thread/INFO]: Stopping server
+
+Trích thao tác nối lại trên cùng JAR mới
+[14:38:30] [Server thread/INFO]: Done (0.334s)! For help, type "help"
+[14:39:33] [Server thread/INFO]: KingdomsQA[IP hidden] logged in with entity id 2 at (0.5, -60.0, 0.5)
+[14:39:59] [Server thread/INFO]: System chat: Villager has the following entity data: {"kingdomsofmc:iron_chain_link": {holder: [I; -439721705, 339619936, -1782831046, 1510762783], payment: {count: 1, id: "kingdomsofmc:iron_chain"}}}
+[14:39:59] [Server thread/INFO]: [Not Secure] [Server] CHAIN_QA survival chain consumed
+[14:40:12] [Server thread/INFO]: System chat: Villager has the following entity data: {"kingdomsofmc:iron_chain_link": {holder: [I; -439721705, 339619936, -1782831046, 1510762783], payment: {count: 1, id: "kingdomsofmc:iron_chain"}}}
+[14:40:19] [Server thread/INFO]: System chat: Saved the game
+[14:40:19] [Server thread/INFO]: Stopping server
+
+Trích máy khách sau khi mở lại
+[14:35:04] [main/INFO]: Loading Minecraft 26.3 with Fabric Loader 0.20.0
+	- kingdomsofmc 2.12.0
+[14:35:48] [Render thread/INFO]: Using graphics backend OpenGL, using drivers: 4.5 (Core Profile) Mesa 25.0.7-2+deb13u1
+[14:36:13] [Render thread/INFO]: Connecting to 127.0.0.1, 37585
+[14:36:48] [Render thread/INFO]: Stopping!

@@ -2,6 +2,7 @@ package dev.kingdomsofmc.fabric.military;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import dev.kingdomsofmc.fabric.IronChains;
 import dev.kingdomsofmc.fabric.KingdomsMod;
 import dev.kingdomsofmc.fabric.military.GuardEquipment.Weapon;
 import dev.kingdomsofmc.fabric.territory.defense.BorderDefense;
@@ -15,6 +16,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -66,6 +68,10 @@ public final class VillageDefense {
             Identifier.fromNamespaceAndPath("kingdomsofmc", "village_defense"), Assignment.CODEC);
     private static final AttachmentType<Boolean> CAVALRY_MOUNT_ISSUED = AttachmentRegistry.createPersistent(
             Identifier.fromNamespaceAndPath("kingdomsofmc", "cavalry_mount_issued"), Codec.BOOL);
+    private static final AttachmentType<Boolean> SELF_EQUIPPED = AttachmentRegistry.createPersistent(
+            Identifier.fromNamespaceAndPath("kingdomsofmc", "voluntary_military_service"), Codec.BOOL);
+    private static final AttachmentType<GlobalPos> STANDBY_POST = AttachmentRegistry.createPersistent(
+            Identifier.fromNamespaceAndPath("kingdomsofmc", "soldier_standby_post"), GlobalPos.CODEC);
     private static final Map<MinecraftServer, Defense> SERVERS = new IdentityHashMap<>();
     private static volatile Options options = Options.defaults();
     private static Function<Villager, Role> configuredRole = villager -> null;
@@ -245,8 +251,28 @@ public final class VillageDefense {
     }
 
     public static void equipRecruit(ServerLevel level, Villager villager, Role role) {
+        clearSelfEquipped(villager);
         var defense = state(level);
         defense.equipment.equip(level, villager, role, options);
+    }
+
+    public static boolean selfEquipped(Villager villager) {
+        return ((AttachmentTarget) villager).getAttachedOrElse(SELF_EQUIPPED, false);
+    }
+
+    public static void clearSelfEquipped(Villager villager) {
+        ((AttachmentTarget) villager).removeAttached(SELF_EQUIPPED);
+    }
+
+    public static void chooseService(Villager villager, Role role, boolean currentlyServing) {
+        if (!currentlyServing) ((AttachmentTarget) villager).setAttached(SELF_EQUIPPED, true);
+        if (selfEquipped(villager)) villager.setCanPickUpLoot(false);
+        var post = assignment(villager);
+        if (post != null && post.role().military()) {
+            assignGuard(villager, post.settlement(), role, post.station(), post.patrol(), post.kind());
+        } else if (post != null) {
+            clearAssignment(villager);
+        }
     }
 
     public static Role militaryRole(Villager villager) {
@@ -310,7 +336,8 @@ public final class VillageDefense {
 
     /** Order validation belongs to the caller's diplomacy/capture checks. */
     public static void attackOrdered(Villager soldier, LivingEntity target, Runnable onHit) {
-        if (soldier.isBaby() || !(soldier.level() instanceof ServerLevel level) || target.level() != level) {
+        if (soldier.isBaby() || IronChains.isLinked(soldier)
+                || !(soldier.level() instanceof ServerLevel level) || target.level() != level) {
             return;
         }
         Defense defense = state(level);
@@ -323,7 +350,7 @@ public final class VillageDefense {
 
     /** March and combat share the same navigation owner as generated and ordinary patrols. */
     public static void moveOrdered(Villager soldier, Vec3 destination) {
-        if (soldier.isBaby() || !(soldier.level() instanceof ServerLevel level)) return;
+        if (soldier.isBaby() || IronChains.isLinked(soldier) || !(soldier.level() instanceof ServerLevel level)) return;
         Defense defense = state(level);
         Duty duty = defense.track(soldier);
         if (duty.commandDestination == null || duty.commandUntil < defense.clock) duty.nextMovement = 0;
@@ -335,6 +362,7 @@ public final class VillageDefense {
 
     public static boolean controlsMovement(Mob actor) {
         if (!(actor instanceof Villager villager) || !(actor.level() instanceof ServerLevel level)) return false;
+        if (IronChains.isLinked(villager)) return true;
         Defense defense = SERVERS.get(level.getServer());
         Duty duty = defense == null ? null : defense.loaded.get(villager);
         return duty != null && duty.controlsNavigation;
@@ -443,6 +471,7 @@ public final class VillageDefense {
         private long nextDistanceCheck;
         private boolean nearPlayers = true;
         private boolean controlsNavigation;
+        private boolean linked;
         private Path mirroredPath;
         private ChaseArea chaseArea;
     }
@@ -524,6 +553,18 @@ public final class VillageDefense {
         }
 
         void update(ServerLevel level, Villager villager, Duty duty, Function<Villager, Role> trainedRole) {
+            if (IronChains.isLinked(villager)) {
+                if (!duty.linked) {
+                    releaseTarget(level, villager, duty);
+                    duty.combat.disengage(villager);
+                    duty.linked = true;
+                }
+                return;
+            }
+            if (duty.linked) {
+                duty.linked = false;
+                duty.nextMovement = 0;
+            }
             var assignment = assignment(villager);
             Role role = assignment == null ? trainedRole.apply(villager) : assignment.role();
             if (villager.isBaby() || role == Role.CIVILIAN) {
@@ -533,8 +574,7 @@ public final class VillageDefense {
                 role = Role.GATE_GUARD;
             }
             boolean marching = duty.commandUntil >= clock && duty.commandDestination != null;
-            boolean controlled = role != null && (assignment != null || marching
-                    || duty.commandUntil >= clock && duty.commandTarget != null);
+            boolean controlled = role != null;
             if (duty.controlsNavigation && !controlled) GuardCombat.stopMovement(villager);
             duty.controlsNavigation = controlled;
             if (role != duty.role || clock >= duty.reviewEquipment) {
@@ -544,7 +584,7 @@ public final class VillageDefense {
                     equipment.disarmCivilian(level, villager, options.civilianArmor());
                     releaseTarget(level, villager, duty);
                     duty.combat.disengage(villager);
-                } else {
+                } else if (!selfEquipped(villager)) {
                     equipment.equip(level, villager, role, options);
                 }
                 duty.reviewEquipment = clock + EQUIPMENT_INTERVAL;
@@ -556,7 +596,7 @@ public final class VillageDefense {
                 }
                 return;
             }
-            if (role == Role.CAVALRY && clock >= duty.nextMount) {
+            if (role == Role.CAVALRY && !selfEquipped(villager) && clock >= duty.nextMount) {
                 duty.nextMount = clock + 60;
                 equipMount(level, villager);
             }
@@ -593,6 +633,7 @@ public final class VillageDefense {
             if (assignment == null) {
                 duty.combat.disengage(villager);
                 if (marching) march(level, villager, duty);
+                else holdStandby(level, villager, duty);
                 return;
             }
             var border = BorderDefense.active(level);
@@ -618,6 +659,18 @@ public final class VillageDefense {
             } else {
                 patrol(level, villager, duty, assignment, role, managed ? border : null);
             }
+        }
+
+        private void holdStandby(ServerLevel level, Villager villager, Duty duty) {
+            var post = villager.getAttached(STANDBY_POST);
+            if (post == null || !post.dimension().equals(level.dimension())) {
+                post = GlobalPos.of(level.dimension(), villager.blockPosition().immutable());
+                villager.setAttached(STANDBY_POST, post);
+            }
+            BlockPos stand = post.pos();
+            if (distance(villager, stand) <= 4D || !level.hasChunkAt(stand) || clock < duty.nextMovement) return;
+            duty.nextMovement = clock + 20 + Math.floorMod(villager.getUUID().hashCode(), 7);
+            GuardCombat.goTo(villager, Vec3.atBottomCenterOf(stand), 0.75F);
         }
 
         private static ChaseArea chaseArea(ServerLevel level, Duty duty, GeneratedPatrolMovement movement,

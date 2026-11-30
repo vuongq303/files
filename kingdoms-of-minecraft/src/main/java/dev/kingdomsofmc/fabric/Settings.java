@@ -94,8 +94,10 @@ record Settings(boolean work, boolean families, boolean army, boolean recruitmen
                 bool(villagers, "showName", false), bool(villagers, "generatePersonalName", false));
         var world = group(values, "kingdom");
         var defaultsWorld = KingdomOptions.defaults();
+        boolean generateKingdoms = world.has("generateKingdoms")
+                ? bool(world, "generateKingdoms", true) : bool(world, "replaceVanillaVillages", true);
         KingdomOptions.configure(new KingdomOptions(
-                bool(world, "replaceVanillaVillages", true), bool(world, "generateCastles", true),
+                generateKingdoms, bool(world, "generateCastles", true),
                 bool(world, "generateKing", true), bool(world, "generateCityWalls", true),
                 bool(world, "generateResidentialArea", true), bool(world, "generateProfessionBuildings", true),
                 bool(world, "generateBlacksmith", true), bool(world, "generateMilitaryDistrict", true),
@@ -140,7 +142,7 @@ record Settings(boolean work, boolean families, boolean army, boolean recruitmen
         villagers.addProperty("adultHeight", 1.85);
         root.add("villager", villagers);
         var world = flags("enableCastles", true, "enableTerritoryCapture", true, "enableAutomaticConstruction", true,
-                "enableDiplomacy", true, "enableWar", true, "replaceVanillaVillages", true, "generateCastles", true,
+                "enableDiplomacy", true, "enableWar", true, "generateKingdoms", true, "generateCastles", true,
                 "generateKing", true, "generateCityWalls", true, "generateResidentialArea", true,
                 "generateProfessionBuildings", true, "generateBlacksmith", true, "generateMilitaryDistrict", true,
                 "biomeSpecificArchitecture", true);

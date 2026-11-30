@@ -41,7 +41,7 @@ final class Session {
     final NpcRoster roster;
     final WorldTasks work;
     final BlueprintConstruction blueprints;
-    final ArmyOrders army = new ArmyOrders();
+    final ArmyOrders army;
     final Castles castles = new Castles();
     final SettlementService settlements;
     final TerritoryService territories;
@@ -64,6 +64,7 @@ final class Session {
 
     Session(MinecraftServer server) throws IOException {
         this.server = server;
+        army = server.overworld().getDataStorage().computeIfAbsent(ArmyOrders.TYPE);
         storage = server.getWorldPath(LevelResource.ROOT).resolve("kingdomsofmc");
         kingdoms = Kingdoms.load(storage.resolve("realms.dat"));
         roster = NpcRoster.load(storage.resolve("citizens.dat"));
@@ -82,7 +83,8 @@ final class Session {
         territories.setAllies(campaigns::allied);
         defense = new BorderDefense(server, territories, () -> Settings.current().defense());
         gates = new GateService(server, kingdoms, roster, territories, settlements, () -> Settings.current().gates());
-        wanderers = new Wanderers(server, kingdoms, roster, () -> Settings.current().recruitment());
+        wanderers = new Wanderers(server, kingdoms, roster);
+        settlements.manualFollow(wanderers::hasActiveFollow);
         actions = new GameplayActions(this);
         recruitment = new RecruitmentService(server, kingdoms, roster, wanderers, territories,
                 () -> Settings.current().recruiting());
@@ -98,9 +100,6 @@ final class Session {
             }
             @Override public boolean withinWorkHours(Villager actor) {
                 return settlements.permitsCivilianWork(actor);
-            }
-            @Override public boolean permitsSpawn(ServerLevel level, BlockPos pos) {
-                return territories.at(level, pos).isEmpty();
             }
             @Override public boolean ownsWorksite(UUID owner, ServerLevel level, BlockPos pos) {
                 return territories.owns(level, pos, owner);
@@ -240,7 +239,6 @@ final class Session {
             // The completion handler already logged the I/O failure.
         } finally {
             disk.shutdown();
-            army.clear();
         }
     }
 }

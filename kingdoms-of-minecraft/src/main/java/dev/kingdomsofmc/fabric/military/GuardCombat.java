@@ -111,6 +111,11 @@ final class GuardCombat {
         ItemStack weapon = guard.getMainHandItem();
         boolean bow = weapon.is(Items.BOW);
         boolean crossbow = weapon.is(Items.CROSSBOW);
+        boolean practiceWeapon = weapon.isEmpty() && VillageDefense.selfEquipped(guard);
+        if (practiceWeapon) {
+            bow = role.weapon() == GuardEquipment.Weapon.BOW;
+            crossbow = role.weapon() == GuardEquipment.Weapon.CROSSBOW;
+        }
         if (bow || crossbow) {
             return shoot(level, guard, target, weapon, crossbow, holdRangedPost, now, chaseArea);
         }
@@ -176,10 +181,10 @@ final class GuardCombat {
             return true;
         }
         if (drawStarted < 0) {
-            guard.startUsingItem(InteractionHand.MAIN_HAND);
+            if (!weapon.isEmpty()) guard.startUsingItem(InteractionHand.MAIN_HAND);
             drawStarted = now;
         }
-        int drawTime = crossbow ? Math.max(8, CrossbowItem.getChargeDuration(weapon, guard)) : 20;
+        int drawTime = crossbow ? weapon.isEmpty() ? 25 : Math.max(8, CrossbowItem.getChargeDuration(weapon, guard)) : 20;
         if (now - drawStarted < drawTime) {
             return true;
         }
@@ -193,16 +198,17 @@ final class GuardCombat {
         ItemStack ammunition = new ItemStack(Items.ARROW);
         ammunition.set(DataComponents.INTANGIBLE_PROJECTILE, Unit.INSTANCE);
         // A crossbow creates a single ordinary arrow. Aim the shot independently of the visible body rotation.
-        if (crossbow) weapon.set(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.EMPTY);
+        if (crossbow && !weapon.isEmpty()) weapon.set(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.EMPTY);
+        ItemStack launcher = weapon.isEmpty() ? new ItemStack(crossbow ? Items.CROSSBOW : Items.BOW) : weapon;
         AbstractArrow arrow = crossbow
-                ? ((ArrowItem) ammunition.getItem()).createArrow(level, ammunition, guard, weapon)
-                : ProjectileUtil.getMobArrow(guard, ammunition, 1F, weapon);
-        if (!crossbow) arrow.pickup = AbstractArrow.Pickup.DISALLOWED;
+                ? ((ArrowItem) ammunition.getItem()).createArrow(level, ammunition, guard, launcher)
+                : ProjectileUtil.getMobArrow(guard, ammunition, 1F, launcher);
+        if (!crossbow || weapon.isEmpty()) arrow.pickup = AbstractArrow.Pickup.DISALLOWED;
         Vec3 aim = aimAtTarget(arrow.position(), target, velocity);
-        Projectile.spawnProjectileUsingShoot(arrow, level, crossbow ? ammunition : weapon, aim.x, aim.y, aim.z, velocity, 0F);
+        Projectile.spawnProjectileUsingShoot(arrow, level, crossbow ? ammunition : launcher, aim.x, aim.y, aim.z, velocity, 0F);
         if (crossbow) guard.playSound(SoundEvents.CROSSBOW_SHOOT, 1F, 1F);
         else guard.playSound(SoundEvents.SKELETON_SHOOT, 0.9F, 1.08F);
-        weapon.hurtAndBreak(1, guard, EquipmentSlot.MAINHAND);
+        if (!weapon.isEmpty()) weapon.hurtAndBreak(1, guard, EquipmentSlot.MAINHAND);
         nextStrike = now + (crossbow ? 30 : 22);
         return true;
     }

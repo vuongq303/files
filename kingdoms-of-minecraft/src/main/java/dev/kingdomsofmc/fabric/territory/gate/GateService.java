@@ -11,6 +11,7 @@ import dev.kingdomsofmc.fabric.territory.TerritoryStatus;
 import dev.kingdomsofmc.fabric.undead.ZombieTactics;
 import dev.kingdomsofmc.fabric.undead.ZombieCycle;
 import dev.kingdomsofmc.simulation.NpcRoster;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
@@ -34,6 +35,7 @@ import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.entity.EntityTypeTest;
@@ -140,10 +142,11 @@ public final class GateService {
     private final Map<GateData.Entry, Runtime> runtime = new IdentityHashMap<>();
     private final Map<GateData.Entry, Capture> captures = new LinkedHashMap<>();
     private final LinkedHashSet<GateData.Entry> moving = new LinkedHashSet<>();
+    private final LinkedHashSet<GateData.Entry> recheck = new LinkedHashSet<>();
     private final Map<UUID, Marker> markers = new LinkedHashMap<>();
     private final Map<WardKey, Ward> wards = new HashMap<>();
     private final Map<WardKey, Ward> realmWards = new HashMap<>();
-    private final Map<WardKey, List<GateData.Entry>> largeByTerritory = new HashMap<>();
+    private final Map<WardKey, List<GateData.Entry>> scheduledByTerritory = new HashMap<>();
     private long wardRevision = Long.MIN_VALUE;
     private GateData.Entry editing;
     private int cursor;
@@ -162,6 +165,14 @@ public final class GateService {
 
     public static void install(Function<MinecraftServer, GateService> service) {
         getService = service;
+        ServerChunkEvents.CHUNK_LOAD.register((level, chunk, generated) -> {
+            var gates = active(level);
+            if (gates != null) gates.chunkChanged(level, chunk.getPos(), true);
+        });
+        ServerChunkEvents.CHUNK_UNLOAD.register((level, chunk) -> {
+            var gates = active(level);
+            if (gates != null) gates.chunkChanged(level, chunk.getPos(), false);
+        });
     }
 
     public static GateService active(ServerLevel level) {
@@ -239,11 +250,11 @@ public final class GateService {
             gate.raised = false;
             gate.lift = 0;
             gate.targetRaised = false;
-            gate.largeAlertUntil = 0;
+            gate.alertUntil = 0;
             moving.remove(gate);
             gate.health = GateData.MAX_HEALTH;
             gate.breach = null;
-            gate.mode = gate.large ? Mode.AUTO : Mode.CLOSED;
+            gate.mode = gate.scheduled() ? Mode.AUTO : Mode.CLOSED;
             gate.staff.forEach(staff -> guardPosts.put(staff.id(), gate));
             runtime.put(gate, new Runtime());
             lock(gate);
@@ -323,14 +334,14 @@ public final class GateService {
                 || attacker instanceof ServerPlayer player && player.isCreative()) return;
         var territory = territories.at(level, victim.blockPosition()).orElse(null);
         if (territory == null || !territories.belongsTo(victim, territory)) return;
-        var hostileRealm = territories.realmOf(attacker).orElse(null);
-        if (hostileRealm == null ? !(attacker instanceof Enemy) || attacker instanceof NeutralMob
-                : !atWar(hostileRealm, territory.realmId())) return;
+        UUID hostileRealm = territories.combatRealm(attacker);
+        if (territories.shareCombatAlliance(hostileRealm, territory.realmId())) return;
+        if (!(attacker instanceof ServerPlayer) && !(attacker instanceof Enemy && !(attacker instanceof NeutralMob))
+                && (hostileRealm == null || !atWar(hostileRealm, territory.realmId()))) return;
         refreshWards();
         long now = clock();
-        for (var gate : largeByTerritory.getOrDefault(wardKey(level, territory), List.of())) {
-            rememberLargeAlert(gate, runtime.get(gate), now);
-            if (!breachActive(gate, territory, now)) requestLarge(gate, false);
+        for (var gate : scheduledByTerritory.getOrDefault(wardKey(level, territory), List.of())) {
+            alertGate(level, gate, territory, now);
         }
     }
 
@@ -350,7 +361,7 @@ public final class GateService {
             return true;
         }
         long now = clock();
-        if (gate.large) alertLarge(level, gate, now);
+        if (gate.scheduled()) alertGate(level, gate, owner, now);
         if (attackReady.getOrDefault(actor.getUUID(), 0L) > now) return true;
         attackReady.put(actor.getUUID(), now + ATTACK_COOLDOWN);
         ItemStack weapon = actor.getMainHandItem();
@@ -417,7 +428,7 @@ public final class GateService {
                 || gate.large && !onLargePanel(gate, part)
                 || !clearZombieStrike(level, zombie, part)) return false;
         long now = clock();
-        if (gate.large) alertLarge(level, gate, now);
+        if (gate.scheduled()) territories.at(level, gate.shape.center()).ifPresent(owner -> alertGate(level, gate, owner, now));
         if (attackReady.getOrDefault(zombie.getUUID(), 0L) > now) return false;
         attackReady.put(zombie.getUUID(), now + 20);
         return hurt(level, gate, 10);
@@ -502,18 +513,21 @@ public final class GateService {
         Territory territory = managedTerritory(actor, gate);
         ServerLevel level = actor.level();
         if (gate.destroyed()) throw failure("destroyed_manage");
-        if (mode == Mode.AUTO && !gate.large) throw failure("kit_unavailable");
+        if (mode == Mode.AUTO && !gate.scheduled()) throw failure("kit_unavailable");
         if (!intact(level, gate)) throw failure("restore_opening");
         if (breachActive(gate, territory, clock())) throw failure("siege_control");
         Runtime status = runtime.get(gate);
-        if (mode == Mode.OPEN && (blocked(territory) || (gate.large ? threatened(status, clock()) : alertCloses(status, clock())))) {
+        if (mode == Mode.OPEN && (gate.scheduled() ? danger(territory, status, clock())
+                : blocked(territory) || alertCloses(status, clock()))) {
             throw failure("hold_locked");
         }
         gate.mode = mode;
         status.openUntil = 0;
         status.manualCloseUntil = mode == Mode.CLOSED ? clock() + 60 : 0;
         data.setDirty();
-        setOpen(level, gate, gate.large ? largeOpen(level, gate, territory, clock()) : mode == Mode.OPEN);
+        boolean open = gate.scheduled() ? scheduledOpen(level, gate, territory, clock()) && !ZombieCycle.isNight(level)
+                : mode == Mode.OPEN;
+        setOpen(level, gate, open);
     }
 
     public void remove(ServerPlayer actor, UUID id) {
@@ -539,6 +553,7 @@ public final class GateService {
         queue.remove(gate);
         captures.remove(gate);
         moving.remove(gate);
+        recheck.remove(gate);
         runtime.remove(gate);
         cells(gate, key -> {
             var entries = nearby.get(key);
@@ -601,7 +616,8 @@ public final class GateService {
         var status = runtime.get(gate);
         if (breachActive(gate, territory, now)) {
             message(actor, "capture_open");
-        } else if (gate.mode == Mode.LOCKDOWN || blocked(territory) || alertCloses(status, now)) {
+        } else if (gate.scheduled() ? ZombieCycle.isNight(level) || !scheduledOpen(level, gate, territory, now)
+                : gate.mode == Mode.LOCKDOWN || blocked(territory) || alertCloses(status, now)) {
             message(actor, "locked");
         } else if (territories.mayOpenGate(actor, territory)) {
             if (gate.panel && gate.raised && position.equals(gate.shape.center().below())
@@ -658,14 +674,16 @@ public final class GateService {
     public void discoverLoaded() {
         for (ServerLevel level : server.getAllLevels()) {
             var found = new ArrayList<Marker>();
-            level.getEntities(EntityTypes.MARKER, marker -> marker.entityTags().contains(NATURAL_MARKER), found, 128);
+            level.getEntities(EntityTypes.MARKER, marker -> marker.entityTags().contains(NATURAL_MARKER), found);
             for (Marker marker : found) onLoad(marker, level);
         }
     }
 
     public void onLoad(Entity entity, ServerLevel level) {
-        if (entity instanceof Marker marker && marker.entityTags().contains(NATURAL_MARKER) && markers.size() < 128) {
-            markers.putIfAbsent(marker.getUUID(), marker);
+        if (entity instanceof Marker marker && marker.entityTags().contains(NATURAL_MARKER)) {
+            if (!data.gates.containsKey(naturalGateId(level, naturalCenter(marker)))) {
+                markers.putIfAbsent(marker.getUUID(), marker);
+            }
         } else if (entity instanceof Villager guard) {
             var gate = guardPosts.get(guard.getUUID());
             if (gate != null && gate.dimension.equals(level.dimension().identifier())) {
@@ -684,6 +702,21 @@ public final class GateService {
         if (entity instanceof Marker marker) markers.remove(marker.getUUID(), marker);
     }
 
+    private void chunkChanged(ServerLevel level, ChunkPos chunk, boolean loaded) {
+        var entries = nearby.getOrDefault(new Chunk(level.dimension().identifier(), chunk.x(), chunk.z()), List.of());
+        for (var gate : entries) {
+            if (!gate.scheduled() || gate.destroyed() || !gate.shape.touches(chunk)) continue;
+            var status = runtime.get(gate);
+            status.sampledDaylight = false;
+            status.nextValidation = 0;
+            status.nextThreatScan = 0;
+            status.nextLift = 0;
+            moving.remove(gate);
+            if (loaded) recheck.add(gate);
+            else recheck.remove(gate);
+        }
+    }
+
     public void onDeath(LivingEntity entity) {
         var gate = guardPosts.remove(entity.getUUID());
         if (gate != null) {
@@ -698,27 +731,26 @@ public final class GateService {
             discoverNatural();
             attackReady.values().removeIf(ready -> ready <= now);
         }
-        int budget = Math.min(queue.size(), MAX_UPDATES_PER_TICK);
+        int refreshed = Math.min(recheck.size(), MAX_UPDATES_PER_TICK / 2);
+        for (int index = 0; index < refreshed; index++) updateGate(recheck.removeFirst(), now);
+        int budget = Math.min(queue.size(), MAX_UPDATES_PER_TICK - refreshed);
         for (int index = 0; index < budget; index++) {
             if (cursor >= queue.size()) cursor = 0;
-            var gate = queue.get(cursor++);
-            var level = level(gate.dimension);
-            if (level == null || gate.destroyed() || !gate.shape.loaded(level)) continue;
-            var territory = territories.at(level, gate.shape.center()).orElse(null);
-            if (territory != null) tickLoaded(level, gate, territory, now);
+            updateGate(queue.get(cursor++), now);
         }
         advanceLargeGates(now);
     }
 
+    private void updateGate(GateData.Entry gate, long now) {
+        var level = level(gate.dimension);
+        if (level == null || gate.destroyed() || !gate.shape.loaded(level)) return;
+        var territory = territories.at(level, gate.shape.center()).orElse(null);
+        if (territory != null) tickLoaded(level, gate, territory, now);
+    }
+
     private void tickLoaded(ServerLevel level, GateData.Entry gate, Territory territory, long now) {
         var status = runtime.get(gate);
-        if (!(gate.large ? verifyLarge(level, gate, status, now) : intact(level, gate))) {
-            if (gate.breach != null) {
-                gate.breach = null;
-                data.setDirty();
-            }
-            return;
-        }
+        if (!(gate.large ? verifyLarge(level, gate, status, now) : intact(level, gate))) return;
         if (gate.breach != null && !breachActive(gate, territory, now)) {
             gate.breach = null;
             data.setDirty();
@@ -743,20 +775,22 @@ public final class GateService {
         }
         if (now >= status.nextThreatScan) {
             status.nextThreatScan = now + 10;
-            if (gate.large || active(level, gate.shape.center(), 48)) {
+            if (gate.scheduled() || active(level, gate.shape.center(), 48)) {
                 var threat = nearbyThreat(level, gate, territory, config.threatRadius());
                 if (threat != null) {
-                    if (gate.large) rememberLargeAlert(gate, status, now);
+                    if (gate.scheduled()) rememberAlert(gate, status, now);
                     else status.alertUntil = now + 100;
                     VillageDefense.raiseAlarm(level, territory.realmId(), threat);
                 }
-                if (!gate.large && gate.mode != Mode.LOCKDOWN && !blocked(territory) && !alertCloses(status, now)
+                if (!gate.scheduled() && gate.mode != Mode.LOCKDOWN && !blocked(territory) && !alertCloses(status, now)
                         && now >= status.manualCloseUntil
                         && shouldOpenForApproach(level, gate, territory)) status.openUntil = now + 35;
             }
         }
-        if (gate.large) {
-            requestLarge(gate, largeOpen(level, gate, territory, now));
+        if (gate.scheduled()) {
+            boolean open = scheduledOpen(level, gate, territory, now);
+            if (gate.large) requestLarge(gate, open);
+            else setOpen(level, gate, open);
             return;
         }
         boolean open = gate.mode != Mode.LOCKDOWN && !blocked(territory)
@@ -806,12 +840,11 @@ public final class GateService {
             boolean alongX = !city || !marker.entityTags().contains(CITY_GATE_ALONG_Z);
             boolean grand = city && marker.entityTags().contains(CityFortifications.GRAND_GATE_TAG);
             boolean large = city && marker.entityTags().contains(CityFortifications.PORTCULLIS_GATE_TAG);
-            var center = city ? marker.blockPosition() : marker.blockPosition().south(2);
+            var center = naturalCenter(marker);
             int width = large ? GatePanel.LARGE_WIDTH : grand ? CityFortifications.GATE_WIDTH : 5;
             var shape = new GateShape(alongX ? center.west(width / 2) : center.north(width / 2),
                     alongX, width, large ? GatePanel.LARGE_HEIGHT : grand ? CityFortifications.GATE_CLEARANCE : 3);
-            UUID id = UUID.nameUUIDFromBytes(("native_gate:" + level.dimension().identifier() + ":"
-                    + center.asLong()).getBytes(StandardCharsets.UTF_8));
+            UUID id = naturalGateId(level, center);
             if (data.gates.containsKey(id)) continue;
             if (!shape.loaded(level)) {
                 markers.put(markerId, marker);
@@ -828,14 +861,30 @@ public final class GateService {
             var gate = new GateData.Entry(id, large ? LARGE_NAME : "City gate", level.dimension().identifier(),
                     shape, Optional.of(site.id()), large);
             if (large) {
-                if (!GatePanel.canBuild(level, shape, true, null)
-                        || !edit(gate, () -> GatePanel.write(level, shape, false))) {
+                int observed = GatePanel.observedLift(level, shape);
+                if (observed >= 0) {
+                    gate.lift = observed;
+                    gate.raised = observed == GatePanel.LIFT;
+                    gate.targetRaised = gate.raised;
+                } else if (!edit(gate, () -> GatePanel.initializeNatural(level, shape))) {
                     markers.put(markerId, marker);
                     continue;
                 }
-            } else if (!shape.intact(level)) continue;
+            } else if (!shape.intact(level)) {
+                markers.put(markerId, marker);
+                continue;
+            }
             add(gate);
         }
+    }
+
+    private static BlockPos naturalCenter(Marker marker) {
+        return marker.entityTags().contains(CITY_GATE_MARKER) ? marker.blockPosition() : marker.blockPosition().south(2);
+    }
+
+    private static UUID naturalGateId(ServerLevel level, BlockPos center) {
+        return UUID.nameUUIDFromBytes(("native_gate:" + level.dimension().identifier() + ":"
+                + center.asLong()).getBytes(StandardCharsets.UTF_8));
     }
 
     private void seedNaturalStaff(ServerLevel level, GateData.Entry gate, Territory territory, int count) {
@@ -974,18 +1023,18 @@ public final class GateService {
         var threats = new ArrayList<LivingEntity>();
         level.getEntities(EntityTypeTest.forClass(LivingEntity.class), gate.shape.opening().inflate(radius),
                 entity -> entity.isAlive() && !entity.isSpectator() && close(entity, gate.shape.center(), radius)
-                        && hostile(entity, territory, gate.large), threats, 8);
+                        && hostile(entity, territory, gate.scheduled()), threats, 8);
         return threats.stream().min(Comparator.comparingDouble(entity -> entity.distanceToSqr(
                 Vec3.atCenterOf(gate.shape.center())))).orElse(null);
     }
 
-    private boolean hostile(LivingEntity actor, Territory territory, boolean large) {
+    private boolean hostile(LivingEntity actor, Territory territory, boolean scheduled) {
         if (actor instanceof ServerPlayer player && player.isCreative()) return false;
         boolean dangerousMob = actor instanceof Enemy && !(actor instanceof NeutralMob);
         boolean soldier = territories.realmOf(actor).filter(realm -> territories.defendingUnit(actor, realm)).isPresent();
         if (!(actor instanceof ServerPlayer) && !dangerousMob && !soldier) return false;
         return switch (territories.access(territory.realmId(), actor, territory.id())) {
-            case UNAUTHORIZED -> !large || dangerousMob;
+            case UNAUTHORIZED -> !scheduled || dangerousMob;
             case ENEMY -> true;
             case MEMBER, APPROVED, TEMPORARY -> false;
         };
@@ -1011,7 +1060,7 @@ public final class GateService {
         else if (gate.moving()) state = gate.targetRaised ? State.OPENING : State.CLOSING;
         else if (gate.mode == Mode.LOCKDOWN || blocked(territory)) state = State.LOCKDOWN;
         else if (threatened(status, now)) state = State.ALERT;
-        else if (gate.panel ? gate.raised : gate.mode == Mode.OPEN || status.openUntil > now) state = State.OPEN;
+        else if (gate.panel ? gate.raised : gate.shape.open(level)) state = State.OPEN;
         else state = State.CLOSED;
         return new Gate(gate.id, gate.name, gate.dimension, gate.shape, territory.id(), territory.realmId(),
                 gate.naturalSite.isPresent(), gate.mode, state, gate.staff.stream().map(GateData.Staff::id).toList(),
@@ -1173,26 +1222,34 @@ public final class GateService {
         else moving.remove(gate);
     }
 
-    private void alertLarge(ServerLevel level, GateData.Entry gate, long now) {
-        rememberLargeAlert(gate, runtime.get(gate), now);
-        var owner = territories.at(level, gate.shape.center()).orElse(null);
-        if (owner != null && !breachActive(gate, owner, now)) requestLarge(gate, false);
+    private void alertGate(ServerLevel level, GateData.Entry gate, Territory owner, long now) {
+        if (!rememberAlert(gate, runtime.get(gate), now) || breachActive(gate, owner, now)) return;
+        if (gate.large) requestLarge(gate, false);
+        else setOpen(level, gate, false);
     }
 
-    private void rememberLargeAlert(GateData.Entry gate, Runtime status, long now) {
+    private boolean rememberAlert(GateData.Entry gate, Runtime status, long now) {
         long until = now + LARGE_ALERT_HOLD;
-        if (until <= status.alertUntil) return;
+        if (until <= status.alertUntil) return false;
         status.alertUntil = until;
-        gate.largeAlertUntil = until;
+        gate.alertUntil = until;
         data.setDirty();
+        return true;
     }
 
-    private boolean largeOpen(ServerLevel level, GateData.Entry gate, Territory territory, long now) {
+    private boolean scheduledOpen(ServerLevel level, GateData.Entry gate, Territory territory, long now) {
         var status = runtime.get(gate);
         boolean day = stableDaylight(level, status, now);
-        if (blocked(territory) || threatened(status, now)
-                || territory.status() == TerritoryStatus.WAR || territory.status() == TerritoryStatus.SIEGE) return false;
-        return gate.mode == Mode.OPEN || gate.mode == Mode.AUTO && day;
+        if (!day || gate.mode != Mode.OPEN && gate.mode != Mode.AUTO || danger(territory, status, now)) return false;
+        if (status.observedDaylight) return true;
+        // A short clock correction can hold an existing opening but cannot create one after dark.
+        if (gate.large) return gate.targetRaised;
+        return gate.panel ? gate.raised : gate.shape.open(level);
+    }
+
+    private static boolean danger(Territory territory, Runtime status, long now) {
+        return blocked(territory) || threatened(status, now) || territory.status() == TerritoryStatus.WAR
+                || territory.status() == TerritoryStatus.SIEGE;
     }
 
     private static boolean stableDaylight(ServerLevel level, Runtime status, long now) {
@@ -1224,6 +1281,8 @@ public final class GateService {
                 requestLarge(gate, gate.targetRaised);
                 status.clearance = true;
                 data.setDirty();
+            } else {
+                status.clearance = edit(gate, () -> GatePanel.reconcile(level, gate));
             }
         }
         return status.clearance;
@@ -1268,8 +1327,9 @@ public final class GateService {
         gate.raised = false;
         gate.lift = 0;
         gate.targetRaised = false;
-        gate.largeAlertUntil = 0;
+        gate.alertUntil = 0;
         moving.remove(gate);
+        recheck.remove(gate);
         gate.breach = null;
         gate.mode = Mode.CLOSED;
         captures.remove(gate);
@@ -1286,7 +1346,7 @@ public final class GateService {
         if (wardRevision == revision) return;
         wards.clear();
         realmWards.clear();
-        largeByTerritory.clear();
+        scheduledByTerritory.clear();
         for (var gate : queue) {
             var level = level(gate.dimension);
             if (level == null) continue;
@@ -1296,7 +1356,9 @@ public final class GateService {
             var key = wardKey(level, territory);
             wards.merge(key, state, GateService::mergeWard);
             realmWards.merge(new WardKey(gate.dimension, territory.realmId(), true), state, GateService::mergeWard);
-            if (gate.large && !gate.destroyed()) largeByTerritory.computeIfAbsent(key, ignored -> new ArrayList<>()).add(gate);
+            if (gate.scheduled() && !gate.destroyed()) {
+                scheduledByTerritory.computeIfAbsent(key, ignored -> new ArrayList<>()).add(gate);
+            }
         }
         wardRevision = revision;
     }
@@ -1326,12 +1388,12 @@ public final class GateService {
     private void index(GateData.Entry gate) {
         queue.add(gate);
         var status = new Runtime();
-        status.alertUntil = gate.largeAlertUntil;
+        status.alertUntil = gate.alertUntil;
         runtime.put(gate, status);
         for (var staff : gate.staff) guardPosts.putIfAbsent(staff.id(), gate);
         cells(gate, key -> nearby.computeIfAbsent(key, ignored -> new ArrayList<>()).add(gate));
         if (!gate.destroyed()) lock(gate);
-        if (gate.moving()) moving.add(gate);
+        if (gate.scheduled() && !gate.destroyed()) recheck.add(gate);
     }
 
     private void lock(GateData.Entry gate) {

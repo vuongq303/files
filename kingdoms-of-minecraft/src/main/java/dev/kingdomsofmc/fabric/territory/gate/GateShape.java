@@ -6,6 +6,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.phys.AABB;
@@ -84,11 +85,16 @@ public record GateShape(BlockPos base, boolean alongX, int width, int height) {
     }
 
     boolean loaded(ServerLevel level) {
-        for (int index = 0; index < width; index++) {
-            var pos = at(index);
-            if (!loaded(level, pos)) return false;
-        }
-        return true;
+        // The straight aperture is at most eleven blocks wide, so its ends cover every touched chunk.
+        BlockPos last = at(width - 1);
+        return loaded(level, base) && ((base.getX() >> 4) == (last.getX() >> 4)
+                && (base.getZ() >> 4) == (last.getZ() >> 4) || loaded(level, last));
+    }
+
+    boolean touches(ChunkPos chunk) {
+        BlockPos last = at(width - 1);
+        return chunk.x() >= (base.getX() >> 4) && chunk.x() <= (last.getX() >> 4)
+                && chunk.z() >= (base.getZ() >> 4) && chunk.z() <= (last.getZ() >> 4);
     }
 
     boolean intact(ServerLevel level) {
@@ -127,6 +133,13 @@ public record GateShape(BlockPos base, boolean alongX, int width, int height) {
         if (!open && !level.getEntities((Entity) null, sill.inflate(0.05),
                 entity -> entity.isAlive() && !entity.noPhysics).isEmpty()) return false;
         return GatePanel.toggleFence(level, this, open);
+    }
+
+    boolean open(ServerLevel level) {
+        for (int index = 0; index < width; index++) {
+            if (!level.getBlockState(at(index)).getValue(FenceGateBlock.OPEN)) return false;
+        }
+        return true;
     }
 
     static boolean loaded(ServerLevel level, BlockPos pos) {

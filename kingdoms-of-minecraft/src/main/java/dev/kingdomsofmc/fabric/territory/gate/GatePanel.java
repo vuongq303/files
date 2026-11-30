@@ -52,15 +52,38 @@ final class GatePanel {
     }
 
     static boolean canBuild(ServerLevel level, GateShape shape, boolean large, GateData.Entry replacing) {
+        return canBuild(level, shape, large, replacing, false);
+    }
+
+    private static boolean canBuild(ServerLevel level, GateShape shape, boolean large, GateData.Entry replacing,
+                                    boolean clearNaturalGrowth) {
         if (!usable(level, shape, large) || occupied(level, shape.opening())) return false;
         for (int column = 0; column < shape.width(); column++) {
             for (int row = 0; row < rows(shape, large); row++) {
                 var state = level.getBlockState(shape.at(column).above(row));
-                if (state.isAir()) continue;
+                if (state.isAir() || clearNaturalGrowth && shortGrowth(state)) continue;
                 if (replacing == null || !matches(replacing, state, column, row)) return false;
             }
         }
         return true;
+    }
+
+    /** Generated terrain may decorate the otherwise clear opening after its structure runs. */
+    static boolean initializeNatural(ServerLevel level, GateShape shape) {
+        if (!canBuild(level, shape, true, null, true)) return false;
+        var changes = new ArrayList<Change>(shape.width() * rows(shape, true));
+        for (int column = 0; column < shape.width(); column++) {
+            BlockPos base = shape.at(column);
+            for (int row = 0; row < rows(shape, true); row++) {
+                var state = row < shape.height() ? segment(shape, column, row) : Blocks.AIR.defaultBlockState();
+                if (!replace(level, changes, base.above(row), state)) return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean shortGrowth(BlockState state) {
+        return state.getFluidState().isEmpty() && (state.is(Blocks.SHORT_GRASS) || state.is(Blocks.FERN));
     }
 
     static boolean intact(ServerLevel level, GateData.Entry gate) {
@@ -95,14 +118,20 @@ final class GatePanel {
 
     private static boolean matchesLift(ServerLevel level, GateShape shape, int lift) {
         for (int column = 0; column < shape.width(); column++) {
-            for (int row = 0; row < rows(shape, true); row++) {
-                var state = level.getBlockState(shape.at(column).above(row));
-                int segment = row - lift;
-                if (segment < 0 || segment >= shape.height()) {
-                    if (!state.isAir()) return false;
-                } else if (!state.is(segment(shape, column, segment).getBlock()) || !state.getFluidState().isEmpty()) {
-                    return false;
-                }
+            if (!matchesColumn(level, shape, column, lift)) return false;
+        }
+        return true;
+    }
+
+    private static boolean matchesColumn(ServerLevel level, GateShape shape, int column, int lift) {
+        BlockPos base = shape.at(column);
+        for (int row = 0; row < rows(shape, true); row++) {
+            var state = level.getBlockState(base.above(row));
+            int segment = row - lift;
+            if (segment < 0 || segment >= shape.height()) {
+                if (!state.isAir()) return false;
+            } else if (!state.is(segment(shape, column, segment).getBlock()) || !state.getFluidState().isEmpty()) {
+                return false;
             }
         }
         return true;
@@ -116,6 +145,24 @@ final class GatePanel {
         return -1;
     }
 
+    /** Chunk saves can retain different stages of one move. Match every column before changing any of them. */
+    static boolean reconcile(ServerLevel level, GateData.Entry gate) {
+        GateShape shape = gate.shape;
+        if (gate.destroyed() || !usable(level, shape, true) || occupied(level, swept(shape, true))) return false;
+        int[] observed = new int[shape.width()];
+        for (int column = 0; column < shape.width(); column++) {
+            int lift = 0;
+            while (lift <= LIFT && !matchesColumn(level, shape, column, lift)) lift++;
+            if (lift > LIFT) return false;
+            observed[column] = lift;
+        }
+        var changes = new ArrayList<Change>();
+        for (int column = 0; column < shape.width(); column++) {
+            if (!shiftColumn(level, shape, observed[column], gate.lift, column, changes)) return false;
+        }
+        return true;
+    }
+
     static boolean stepAvailable(ServerLevel level, GateData.Entry gate, int destination) {
         if (destination < gate.lift) return !occupied(level, swept(gate.shape, true));
         return !occupied(level, row(gate.shape, destination + gate.shape.height() - 1))
@@ -127,16 +174,23 @@ final class GatePanel {
     }
 
     static boolean shift(ServerLevel level, GateShape shape, int from, int to) {
+        var changes = new ArrayList<Change>(shape.width() * (shape.height() + Math.abs(to - from)));
+        for (int column = 0; column < shape.width(); column++) {
+            if (!shiftColumn(level, shape, from, to, column, changes)) return false;
+        }
+        return true;
+    }
+
+    private static boolean shiftColumn(ServerLevel level, GateShape shape, int from, int to, int column,
+                                       List<Change> changes) {
         int bottom = Math.min(from, to);
         int top = Math.max(from, to) + shape.height();
-        var changes = new ArrayList<Change>(shape.width() * (top - bottom));
-        for (int column = 0; column < shape.width(); column++) {
-            for (int row = bottom; row < top; row++) {
-                int relative = row - to;
-                var state = relative < 0 || relative >= shape.height() ? Blocks.AIR.defaultBlockState()
-                        : segment(shape, column, relative);
-                if (!replace(level, changes, shape.at(column).above(row), state)) return false;
-            }
+        BlockPos base = shape.at(column);
+        for (int row = bottom; row < top; row++) {
+            int relative = row - to;
+            var state = relative < 0 || relative >= shape.height() ? Blocks.AIR.defaultBlockState()
+                    : segment(shape, column, relative);
+            if (!replace(level, changes, base.above(row), state)) return false;
         }
         return true;
     }
