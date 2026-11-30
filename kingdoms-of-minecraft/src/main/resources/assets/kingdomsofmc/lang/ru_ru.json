@@ -623,5 +623,16 @@
   "kingdomsofmc.gate.management_hint": "Установите комплект ворот на прочном основании или зарегистрируйте ряд существующих ворот.",
   "kingdomsofmc.action.repair_gate": "Отремонтировать ворота",
   "kingdomsofmc.action.rebuild_gate": "Восстановить ворота",
-  "kingdomsofmc.status.destroyed": "Разрушены"
+  "kingdomsofmc.status.destroyed": "Разрушены",
+  "item.kingdomsofmc.large_gate_kit": "Большие ворота королевства",
+  "kingdomsofmc.action.gate_automatic": "Включить автоматическое управление",
+  "kingdomsofmc.gate.automatic_hint": "Ворота открываются днём, если нет угрозы, и закрываются ночью или при нападении.",
+  "kingdomsofmc.gate.automatic_override": "Включено ручное управление. При нападении оборона имеет приоритет.",
+  "kingdomsofmc.gate.rebuild_large_hint": "Для восстановления требуются одни большие ворота королевства.",
+  "kingdomsofmc.status.opening": "Открываются",
+  "kingdomsofmc.status.closing": "Закрываются",
+  "kingdomsofmc.gate.repair_large_material": "Возьмите железный слиток для ремонта или большие ворота королевства для восстановления.",
+  "kingdomsofmc.gate.restore_opening": "Сначала восстановите ворота и расчистите проём.",
+  "kingdomsofmc.gate.siege_control": "Эти ворота контролируют осаждающие.",
+  "kingdomsofmc.gate.hold_locked": "Снимите блокаду или обезопасьте ворота, прежде чем оставить их открытыми."
 }

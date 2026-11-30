@@ -17,6 +17,8 @@
     "kingdomsofmc.golem.mixins.json",
     "kingdomsofmc.territory-protection.mixins.json",
     "kingdomsofmc.gates.mixins.json",
+    "kingdomsofmc.command-stick.mixins.json",
+    "kingdomsofmc.command-stick.client.mixins.json",
     "kingdomsofmc.badge.client.mixins.json"
   ],
   "depends": {

@@ -1,5 +1,11 @@
 # Báo cáo build và khởi động
 
+## Fabric 2.7.0 cho Minecraft Java 26.3
+
+Lệnh `./gradlew --offline clean build --stacktrace` trên Linux hoàn tất 18 tác vụ trong 26 giây, gồm kiểm thử lõi và `verifyReleaseJar`. Máy build dùng Java 25, Gradle Wrapper 9.8.2 và Loom 1.19.6.
+
+JAR nặng 1.563.008 byte và có SHA-256 `16d7ca85bf7afbfeea001123ed7984c32a3f89fb717e806377e328b1c6a57952`. Đối chiếu ZIP và metadata xác nhận hai entrypoint, chín cấu hình Mixin, 13 bản dịch có đúng 636 khóa mỗi tệp, 315 lớp Java 25 và 25 lớp lõi Java 21. GameTest chạy từ gói kiểm thử riêng. Máy khách và máy chủ cần Java 25, Fabric Loader từ 0.20.0 và Fabric API 0.167.0+26.3 hoặc bản tương thích. [JAR 2.7.0](releases/kingdoms-of-minecraft-fabric-26.3-2.7.0.jar) · [Báo cáo kiểm thử](TEST_REPORT.md)
+
 ## Fabric 2.6.0 cho Minecraft Java 26.3
 
 Lệnh `./gradlew --offline clean build --stacktrace` hoàn tất 18 tác vụ trong 58 giây, gồm kiểm thử lõi và kiểm định `verifyReleaseJar`. Môi trường build dùng Java 25, Gradle Wrapper 9.8.2 và Loom 1.19.6.

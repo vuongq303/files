@@ -623,5 +623,16 @@
   "kingdomsofmc.gate.management_hint": "足場のある場所に城門キットを設置するか、既存のゲートの列を登録します。",
   "kingdomsofmc.action.repair_gate": "城門を修理",
   "kingdomsofmc.action.rebuild_gate": "城門を再建",
-  "kingdomsofmc.status.destroyed": "破壊済み"
+  "kingdomsofmc.status.destroyed": "破壊済み",
+  "item.kingdomsofmc.large_gate_kit": "王国の大門",
+  "kingdomsofmc.action.gate_automatic": "自動制御を有効にする",
+  "kingdomsofmc.gate.automatic_hint": "安全な昼間は開き、夜間や襲撃時に閉じます。",
+  "kingdomsofmc.gate.automatic_override": "手動制御中です。襲撃時は防衛を優先します。",
+  "kingdomsofmc.gate.rebuild_large_hint": "再建には王国の大門を1個消費します。",
+  "kingdomsofmc.status.opening": "開門中",
+  "kingdomsofmc.status.closing": "閉門中",
+  "kingdomsofmc.gate.repair_large_material": "修理には鉄インゴットを、再建には王国の大門を持ってきてください。",
+  "kingdomsofmc.gate.restore_opening": "先に門を修復し、開口部を空けてください。",
+  "kingdomsofmc.gate.siege_control": "この門は包囲軍の支配下にあります。",
+  "kingdomsofmc.gate.hold_locked": "開門を維持するには、封鎖を解除するか門の安全を確保してください。"
 }

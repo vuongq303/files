@@ -26,12 +26,16 @@ import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.item.ItemStack;
 
+import java.util.Map;
+import java.util.WeakHashMap;
+
 final class KingdomVillagerRenderer
         extends HumanoidMobRenderer<Villager, KingdomVillagerRenderer.State, KingdomVillagerModel> {
     private static final float ADULT_MODEL_HEIGHT = 32 / 16.0F;
     private static final float CHILD_MODEL_HEIGHT = 18 / 16.0F;
 
     private final VillagerClientOptions options;
+    private final Map<Villager, KingdomVillagerModel.ArmMotion> militaryMotion = new WeakHashMap<>();
 
     KingdomVillagerRenderer(EntityRendererProvider.Context context, VillagerClientOptions options) {
         super(context, KingdomVillagerModel.create(false), KingdomVillagerModel.create(true), 0.5F);
@@ -57,6 +61,8 @@ final class KingdomVillagerRenderer
         Outfit outfit = VillagerPresentation.outfit(villager);
         state.outfit = state.isBaby ? null : VillagerAppearance.outfit(villager, data, biome, options, outfit);
         state.royal = !state.isBaby && outfit == Outfit.KING;
+        state.armMotion = outfit.military()
+                ? militaryMotion.computeIfAbsent(villager, ignored -> new KingdomVillagerModel.ArmMotion()) : null;
         state.unhappy = villager.getUnhappyCounter() > 0;
         state.standingHeight = villager.getDimensions(Pose.STANDING).height();
     }
@@ -111,6 +117,7 @@ final class KingdomVillagerRenderer
         boolean unhappy;
         boolean royal;
         float standingHeight;
+        KingdomVillagerModel.ArmMotion armMotion;
     }
 
     private static final class ProfessionLayer extends RenderLayer<State, KingdomVillagerModel> {

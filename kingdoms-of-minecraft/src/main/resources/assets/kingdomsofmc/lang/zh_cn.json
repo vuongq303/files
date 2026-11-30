@@ -623,5 +623,16 @@
   "kingdomsofmc.gate.management_hint": "在有支撑的地点放置城门套件，或登记一排现有的门。",
   "kingdomsofmc.action.repair_gate": "修复城门",
   "kingdomsofmc.action.rebuild_gate": "重建城门",
-  "kingdomsofmc.status.destroyed": "已摧毁"
+  "kingdomsofmc.status.destroyed": "已摧毁",
+  "item.kingdomsofmc.large_gate_kit": "王国大门",
+  "kingdomsofmc.action.gate_automatic": "启用自动控制",
+  "kingdomsofmc.gate.automatic_hint": "安全时白天开启，夜间或遭袭时关闭。",
+  "kingdomsofmc.gate.automatic_override": "当前为手动控制。遭袭时优先防御。",
+  "kingdomsofmc.gate.rebuild_large_hint": "重建需要消耗一个王国大门。",
+  "kingdomsofmc.status.opening": "正在开启",
+  "kingdomsofmc.status.closing": "正在关闭",
+  "kingdomsofmc.gate.repair_large_material": "携带铁锭修理大门，或携带一个王国大门进行重建。",
+  "kingdomsofmc.gate.restore_opening": "请先修复大门并清空门洞。",
+  "kingdomsofmc.gate.siege_control": "此门正由围攻方控制。",
+  "kingdomsofmc.gate.hold_locked": "请先解除封锁或确保大门安全，再让它保持开启。"
 }

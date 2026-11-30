@@ -623,5 +623,16 @@
   "kingdomsofmc.gate.management_hint": "Pasang Perangkat Gerbang di landasan yang kokoh atau daftarkan satu baris gerbang yang sudah ada.",
   "kingdomsofmc.action.repair_gate": "Perbaiki gerbang",
   "kingdomsofmc.action.rebuild_gate": "Bangun kembali gerbang",
-  "kingdomsofmc.status.destroyed": "Hancur"
+  "kingdomsofmc.status.destroyed": "Hancur",
+  "item.kingdomsofmc.large_gate_kit": "Gerbang Besar Kerajaan",
+  "kingdomsofmc.action.gate_automatic": "Aktifkan kendali otomatis",
+  "kingdomsofmc.gate.automatic_hint": "Terbuka pada siang hari jika aman dan tertutup pada malam hari atau saat diserang.",
+  "kingdomsofmc.gate.automatic_override": "Kendali manual aktif. Pertahanan diutamakan saat diserang.",
+  "kingdomsofmc.gate.rebuild_large_hint": "Membangun kembali membutuhkan satu Gerbang Besar Kerajaan.",
+  "kingdomsofmc.status.opening": "Membuka",
+  "kingdomsofmc.status.closing": "Menutup",
+  "kingdomsofmc.gate.repair_large_material": "Bawa batangan besi untuk memperbaiki gerbang atau Gerbang Besar Kerajaan untuk membangunnya kembali.",
+  "kingdomsofmc.gate.restore_opening": "Pulihkan gerbang dan kosongkan bukaannya terlebih dahulu.",
+  "kingdomsofmc.gate.siege_control": "Gerbang ini sedang dikuasai pengepung.",
+  "kingdomsofmc.gate.hold_locked": "Akhiri blokade atau amankan gerbang sebelum menahannya tetap terbuka."
 }

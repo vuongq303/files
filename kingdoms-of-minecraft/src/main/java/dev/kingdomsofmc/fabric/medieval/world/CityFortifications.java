@@ -9,9 +9,12 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.level.block.LanternBlock;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.WallBannerBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 
 import java.util.ArrayList;
@@ -21,9 +24,14 @@ import java.util.stream.IntStream;
 /** Deterministic fortification columns, routes and evidence markers shared by generated city sections. */
 public final class CityFortifications {
     public static final String GRAND_GATE_TAG = "kingdomsofmc.medieval_station.gate.grand";
+    public static final String PORTCULLIS_GATE_TAG = "kingdomsofmc.medieval_station.gate.portcullis";
     public static final int GATE_WIDTH = 11;
     public static final int GATE_CLEARANCE = 12;
+    public static final int PORTCULLIS_HEIGHT = 6;
+    public static final int PORTCULLIS_LIFT = 7;
     public static final int WALL_HEIGHT = 13;
+    static final int FENCE_GATEHOUSE = 1;
+    static final int PORTCULLIS_GATEHOUSE = 2;
     private static final int THICKNESS = 6;
     private static final int TOWER_RADIUS = 6;
     private static final int TOWER_DEPTH = 12;
@@ -31,7 +39,10 @@ public final class CityFortifications {
     private static final int GATEHOUSE_RADIUS = 16;
     private static final int GATEHOUSE_DEPTH = 16;
     private static final int[] GATE_ARCH_RISE = {20, 20, 19, 19, 18, 17, 15};
+    private static final int[] BRIDGE_ARCH_RISE = {12, 12, 11, 10, 9, 8};
     private static final int TOWER_ROOF = 23;
+    private static final int GATE_EAVES = 28;
+    private static final int SWEEP_TOP = PORTCULLIS_HEIGHT + PORTCULLIS_LIFT;
     private static final int WALL_MARKER_SPAN = 8;
     private static final int LIGHT_INTERVAL = 8;
     private static final int PATROL_INSET = 2;
@@ -41,6 +52,12 @@ public final class CityFortifications {
     private static final int NONE = Integer.MIN_VALUE;
     private static final String DEFENSE_WALL = "kingdomsofmc.border_wall";
     private static final BlockState LANTERN = Blocks.LANTERN.defaultBlockState();
+    private static final BlockState HANGING_LANTERN = LANTERN.setValue(LanternBlock.HANGING, true);
+    private static final BlockState DARK_MASONRY = Blocks.DEEPSLATE_BRICKS.defaultBlockState();
+    private static final BlockState ROOF_TILE = Blocks.DEEPSLATE_TILES.defaultBlockState();
+    private static final BlockState SLIT_LINTEL = Blocks.DEEPSLATE_BRICK_SLAB.defaultBlockState()
+            .setValue(BlockStateProperties.SLAB_TYPE, SlabType.TOP);
+    private static final BlockState AIR = Blocks.AIR.defaultBlockState();
     private static final List<Direction> SIDES = List.of(Direction.NORTH, Direction.EAST,
             Direction.SOUTH, Direction.WEST);
 
@@ -65,7 +82,7 @@ public final class CityFortifications {
         return floor(layout) + WALL_HEIGHT + 1;
     }
 
-    static boolean place(Columns column, CityLayout layout, Palette material) {
+    static boolean place(Columns column, CityLayout layout, Palette material, int gatehouseVersion) {
         int west = column.x - layout.minX();
         int east = layout.maxX() - column.x;
         int north = column.z - layout.minZ();
@@ -87,7 +104,7 @@ public final class CityFortifications {
         var gate = gate(layout, edge.face());
         int gateOffset = gate == null ? NONE : edge.along() - along(gate);
         if (gateOffset != NONE && Math.abs(gateOffset) <= GATEHOUSE_RADIUS && inset <= GATEHOUSE_DEPTH) {
-            gatehouse(column, edge, material, floor, gateOffset);
+            gatehouse(column, edge, material, floor, gateOffset, gatehouseVersion >= PORTCULLIS_GATEHOUSE);
             return true;
         }
         int tower = nearestTower(layout, edge.face(), edge.along());
@@ -187,12 +204,16 @@ public final class CityFortifications {
         if (z == 7) upperStairLight(column, material, floor, x - 6);
     }
 
-    private static void gatehouse(Columns column, Edge edge, Palette material, int floor, int signedOffset) {
+    private static void gatehouse(Columns column, Edge edge, Palette material, int floor, int signedOffset, boolean portcullis) {
         int inset = edge.inset();
         int lateral = Math.abs(signedOffset);
         boolean inOpening = lateral <= GATE_WIDTH / 2;
-        pad(column, material, floor, inOpening ? material.road() : material.trim(), TOWER_ROOF + 3);
+        pad(column, material, floor, inOpening ? material.road() : material.trim(), portcullis ? GATE_EAVES + 12 : TOWER_ROOF + 3);
         if (inOpening) {
+            if (portcullis) {
+                portcullisPassage(column, edge, material, floor, lateral);
+                return;
+            }
             if (inset == 0) column.put(floor + 1, material.gate().defaultBlockState()
                     .setValue(FenceGateBlock.FACING, edge.face()).setValue(FenceGateBlock.OPEN, false));
             if (inset <= 12) {
@@ -226,11 +247,166 @@ public final class CityFortifications {
         if (lateral == 15 && inset == 5) column.put(floor + WALL_HEIGHT + 1, LANTERN);
         if (lateral == 13 && (inset == 3 || inset == 12)) column.put(floor + TOWER_ROOF + 1, LANTERN);
         if (lateral == 8) upperStairLight(column, material, floor, inset - 5);
-        if (inset == 0) gateTowerFace(column, edge.face(), material, floor, lateral);
-        if (inset == 1 && (lateral >= 10 && lateral <= 12)) {
+        if (portcullis) portcullisTower(column, edge, material, floor, signedOffset);
+        else if (inset == 0) gateTowerFace(column, edge.face(), material, floor, lateral);
+        if (!portcullis && inset == 1 && (lateral >= 10 && lateral <= 12)) {
             column.fill(floor + 5, floor + 9, material.brick());
             if (lateral == 11) column.fill(floor + 17, floor + 20, Blocks.IRON_BARS.defaultBlockState());
         }
+    }
+
+    private static void portcullisPassage(Columns column, Edge edge, Palette material, int floor, int lateral) {
+        int inset = edge.inset();
+        if (inset == 0) {
+            // The moving panel owns every cell from the sill to the top of its lift.
+            column.put(floor + SWEEP_TOP + 1, paleStone(material));
+            column.fill(floor + SWEEP_TOP + 2, floor + SWEEP_TOP + 4, material.brick());
+            if (lateral == 3) {
+                column.put(floor + SWEEP_TOP + 1, AIR);
+                column.put(floor + SWEEP_TOP + 2, SLIT_LINTEL);
+            }
+            if (((column.x + column.z) & 1) == 0) column.put(floor + SWEEP_TOP + 5, material.trim());
+            return;
+        }
+        if (inset <= 12) {
+            column.put(floor + WALL_HEIGHT, material.trim());
+            if (inset == 1) column.fill(floor + PORTCULLIS_HEIGHT + 1, floor + SWEEP_TOP - 1, DARK_MASONRY);
+            if (inset <= 5) rails(column, edge, material, floor, false);
+        }
+        if (lateral == 4 && (inset == 6 || inset == 10)) {
+            column.put(floor + 12, material.wood());
+            column.put(floor + 11, HANGING_LANTERN);
+        }
+    }
+
+    /** The visible bridge and arch sit outside the vertical track that the panel traverses. */
+    static void portcullisBridge(Columns column, Palette material, int floor, int outward, int offset) {
+        int lateral = Math.abs(offset);
+        if (outward < 1 || outward > 4 || lateral > 8) return;
+        if (lateral <= GATE_WIDTH / 2) {
+            column.pad(floor, material.wood(), 22);
+            // Combined with the inner lintel, this prevents crossing above a closed panel.
+            if (outward == 1) column.fill(floor + PORTCULLIS_HEIGHT + 1, floor + SWEEP_TOP, DARK_MASONRY);
+        }
+
+        if (outward == 2 && lateral >= 6) {
+            column.fill(floor + 1, floor + (lateral == 8 ? 9 : 15), paleStone(material));
+            if (lateral == 7) {
+                column.put(floor + 2, material.trim());
+                column.put(floor + 10, material.trim());
+            }
+        }
+        if (outward == 2 && lateral <= GATE_WIDTH / 2) {
+            int spring = floor + BRIDGE_ARCH_RISE[lateral];
+            column.fill(spring, floor + 15, paleStone(material));
+            column.put(spring + 1, material.trim());
+            if (lateral == 0) column.put(spring, gateKeystone(material));
+            if (lateral == 3) {
+                column.fill(floor + 13, floor + 14, AIR);
+                column.put(floor + 15, SLIT_LINTEL);
+            }
+        }
+        if (outward >= 2 && lateral <= 7) {
+            int roof = floor + 16 + (7 - lateral) / 2;
+            column.put(roof - 1, lateral == 7 ? paleStone(material) : material.wood());
+            column.put(roof, lateral == 0 ? Blocks.DEEPSLATE_TILE_SLAB.defaultBlockState()
+                    : stairs(Blocks.DEEPSLATE_TILE_STAIRS, offset < 0 ? Direction.EAST : Direction.WEST));
+        }
+        if (outward >= 3 && lateral == 6) {
+            column.put(floor + 1, Blocks.STONE_BRICK_WALL.defaultBlockState());
+            if (outward == 4) {
+                column.put(floor + 1, paleStone(material));
+                column.put(floor + 2, LANTERN);
+            }
+        }
+    }
+
+    private static void portcullisTower(Columns column, Edge edge, Palette material, int floor, int signedOffset) {
+        int lateral = Math.abs(signedOffset);
+        int inset = edge.inset();
+        int bay = Math.abs(lateral - 11);
+        if (inset == 0) {
+            if (lateral == 6 || lateral == 8 || lateral == 14 || lateral == 16) {
+                column.fill(floor + 1, floor + TOWER_ROOF, paleStone(material));
+                column.put(floor + 10, material.trim());
+            }
+            if (bay <= 2) {
+                lancet(column, material, floor + 3, bay);
+                lancet(column, material, floor + 17, bay);
+            }
+        } else if (bay <= 1 && inset == 2) {
+            column.fill(floor + 4, floor + 10, DARK_MASONRY);
+            column.fill(floor + 18, floor + 23, DARK_MASONRY);
+        } else if (bay == 0 && inset == 1) {
+            column.put(floor + 4, paleStone(material));
+            column.put(floor + 5, LANTERN);
+            column.put(floor + 18, paleStone(material));
+            column.put(floor + 19, LANTERN);
+        }
+
+        boolean outside = lateral == 6 || lateral == GATEHOUSE_RADIUS || inset == 0 || inset == GATEHOUSE_DEPTH;
+        if (outside) {
+            boolean end = inset == 0 || inset == GATEHOUSE_DEPTH;
+            int bayIndex = Math.floorMod(end ? lateral : inset, 3);
+            column.put(floor + TOWER_ROOF + 1, paleStone(material));
+            if (bayIndex == 1) {
+                column.put(floor + TOWER_ROOF + 2, towerBars(edge));
+            } else {
+                column.fill(floor + TOWER_ROOF + 2, floor + GATE_EAVES - 2, towerTimber(material));
+                if (bayIndex == 0) column.put(floor + GATE_EAVES - 2, stairs(material, edge.face().getOpposite()));
+            }
+            column.put(floor + GATE_EAVES - 1, paleStone(material));
+        } else if (lateral == 12 && (inset == 6 || inset == 11)) {
+            column.put(floor + GATE_EAVES - 1, material.wood());
+            column.put(floor + GATE_EAVES - 2, HANGING_LANTERN);
+        }
+        hipRoof(column, edge, floor, signedOffset);
+    }
+
+    private static void lancet(Columns column, Palette material, int base, int distance) {
+        column.put(base, paleStone(material));
+        if (distance == 2) {
+            column.fill(base + 1, base + 7, paleStone(material));
+            return;
+        }
+        int top = distance == 0 ? 7 : 5;
+        column.fill(base + 1, base + top, AIR);
+        column.fill(base + top + 1, base + 8, paleStone(material));
+    }
+
+    private static void hipRoof(Columns column, Edge edge, int floor, int signedOffset) {
+        int lateral = Math.abs(signedOffset);
+        int fromSide = Math.min(lateral - 6, GATEHOUSE_RADIUS - lateral);
+        int fromEnd = Math.min(edge.inset(), GATEHOUSE_DEPTH - edge.inset());
+        int rise = Math.min(fromSide, fromEnd);
+        int height = floor + GATE_EAVES + rise * 2;
+        column.fill(floor + GATE_EAVES, height - 1, ROOF_TILE);
+        Direction uphill = fromEnd < fromSide
+                ? edge.inset() <= GATEHOUSE_DEPTH / 2 ? edge.face().getOpposite() : edge.face()
+                : (lateral < 11) == (signedOffset > 0) ? edge.increase() : edge.increase().getOpposite();
+        column.put(height, rise == 5 ? Blocks.DEEPSLATE_TILE_SLAB.defaultBlockState()
+                : stairs(Blocks.DEEPSLATE_TILE_STAIRS, uphill));
+        if (rise == 5 && edge.inset() == GATEHOUSE_DEPTH / 2) column.put(height + 1, Blocks.DEEPSLATE_TILE_WALL.defaultBlockState());
+    }
+
+    private static BlockState towerBars(Edge edge) {
+        return Blocks.IRON_BARS.defaultBlockState()
+                .setValue(BlockStateProperties.EAST, edge.alongX()).setValue(BlockStateProperties.WEST, edge.alongX())
+                .setValue(BlockStateProperties.NORTH, !edge.alongX()).setValue(BlockStateProperties.SOUTH, !edge.alongX());
+    }
+
+    private static BlockState towerTimber(Palette material) {
+        return switch (material.province()) {
+            case "desert" -> Blocks.STRIPPED_BIRCH_LOG.defaultBlockState();
+            case "savanna" -> Blocks.STRIPPED_ACACIA_LOG.defaultBlockState();
+            case "swamp" -> Blocks.STRIPPED_MANGROVE_LOG.defaultBlockState();
+            case "jungle" -> Blocks.STRIPPED_JUNGLE_LOG.defaultBlockState();
+            default -> Blocks.STRIPPED_SPRUCE_LOG.defaultBlockState();
+        };
+    }
+
+    private static BlockState paleStone(Palette material) {
+        return "plains".equals(material.province()) ? Blocks.SMOOTH_STONE.defaultBlockState() : material.trim();
     }
 
     private static void gateArch(Columns column, Palette material, int floor, int lateral) {
@@ -238,13 +414,16 @@ public final class CityFortifications {
         int next = lateral == 0 ? spring : GATE_ARCH_RISE[lateral - 1];
         column.fill(floor + spring, floor + next + 1, material.trim());
         if (lateral == 0) {
-            Block keystone = switch (material.province()) {
-                case "desert" -> Blocks.CHISELED_SANDSTONE;
-                case "savanna" -> Blocks.CHISELED_RED_SANDSTONE;
-                default -> Blocks.CHISELED_STONE_BRICKS;
-            };
-            column.fill(floor + spring, floor + next + 2, keystone.defaultBlockState());
+            column.fill(floor + spring, floor + next + 2, gateKeystone(material));
         }
+    }
+
+    private static BlockState gateKeystone(Palette material) {
+        return switch (material.province()) {
+            case "desert" -> Blocks.CHISELED_SANDSTONE.defaultBlockState();
+            case "savanna" -> Blocks.CHISELED_RED_SANDSTONE.defaultBlockState();
+            default -> Blocks.CHISELED_STONE_BRICKS.defaultBlockState();
+        };
     }
 
     private static void gateTowerFace(Columns column, Direction outward, Palette material, int floor, int lateral) {
@@ -323,6 +502,10 @@ public final class CityFortifications {
             case "jungle" -> Blocks.MOSSY_COBBLESTONE_STAIRS;
             default -> Blocks.STONE_BRICK_STAIRS;
         };
+        return stairs(block, facing);
+    }
+
+    private static BlockState stairs(Block block, Direction facing) {
         return block.defaultBlockState().setValue(StairBlock.FACING, facing);
     }
 

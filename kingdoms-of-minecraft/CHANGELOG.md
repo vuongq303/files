@@ -1,5 +1,13 @@
 # Nhật ký thay đổi
 
+## 2.7.0 cho Fabric 26.3
+
+- Cổng thành mới có hai tháp đá sáng với mái chóp sẫm, hốc đèn, cầu nối và vòm xây nhiều lớp. Cánh gỗ và song sắt rộng 11 block, cao 6 block và nâng hạ từng hàng.
+- Cánh Cổng Lớn chế tạo được và dùng chung 500 HP. Chế độ tự động mở ban ngày khi an toàn và đóng ban đêm hoặc khi có nguy hiểm. Người có quyền quản lý có thể mở, đóng và chuyển về tự động bằng Que Chỉ Huy. Cổng chờ khi lối chuyển động vướng thực thể.
+- Máy chủ giữ Que Chỉ Huy khi người chơi bấm phím thả, kéo que ra ngoài túi đồ hoặc chết. Khi hồi sinh với túi đồ đầy, que được trả lại lúc có ô trống.
+- Lính giữ vị trí ổn định hơn ở rìa tầm đánh. Cung thủ dò đường bắn và tìm chỗ đứng khác khi có đồng minh chắn trước mục tiêu. Máy khách nội suy chuyển động tay của lính giữa tư thế chạy, đánh và dùng vũ khí.
+- Máy chủ chặn sát thương và hiệu ứng bất lợi có nguồn xác định từ thành viên cùng vương quốc hoặc đồng minh. Kiểm tra áp dụng cả khi đạn đến đích sau khi người bắn đã rời vùng tải.
+
 ## 2.6.0 cho Fabric 26.3
 
 - Thành tự sinh mặc định rộng 128 × 128 block, với lưới ứng viên cũ, 80 lính, 8 Iron Golem và khu nghề đầy đủ. Thành đã lưu dùng kích thước và mẫu công trình đã ghi.

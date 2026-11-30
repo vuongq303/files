@@ -89,6 +89,7 @@ final class MedievalCityPiece extends StructurePiece {
     private final Palette palette;
     private final int treasureChests;
     private final int castleVersion;
+    private final int gatehouseVersion;
 
     MedievalCityPiece(GenerationContext context, MedievalCityPlacement.Section section, CityLayout layout,
                        String province, KingdomOptions options) {
@@ -100,6 +101,7 @@ final class MedievalCityPiece extends StructurePiece {
         palette = Palette.forProvince(materialProvince);
         treasureChests = options.royalTreasureChests();
         castleVersion = RoyalCastle.KEEP_VERSION;
+        gatehouseVersion = CityFortifications.PORTCULLIS_GATEHOUSE;
         features = (options.generateCastles() ? CASTLES : 0) | (options.generateCityWalls() ? WALLS : 0)
                 | (options.generateResidentialArea() ? HOMES : 0) | (options.generateProfessionBuildings() ? PROFESSIONS : 0)
                 | (options.generateBlacksmith() ? FORGE : 0) | (options.generateMilitaryDistrict() ? MILITARY : 0);
@@ -124,6 +126,7 @@ final class MedievalCityPiece extends StructurePiece {
         features = tag.getIntOr("Features", 0);
         treasureChests = tag.getIntOr("TreasureChests", KingdomOptions.DEFAULT_TREASURE_CHESTS);
         castleVersion = tag.getIntOr("CastleVersion", 1);
+        gatehouseVersion = tag.getIntOr("GatehouseVersion", CityFortifications.FENCE_GATEHOUSE);
         layout = new CityLayout(new BlockPos(tag.getIntOr("X", 0), tag.getIntOr("Y", 64), tag.getIntOr("Z", 0)),
                 tag.getIntOr("Width", scale.defaults().width()), scale, tag.getIntOr("LayoutVersion", 1) >= 2);
         gradeColumns = samples(getBoundingBox().getXSpan());
@@ -166,6 +169,7 @@ final class MedievalCityPiece extends StructurePiece {
             tag.putInt("LayoutVersion", 2);
             tag.putInt("TreasureChests", treasureChests);
             tag.putInt("CastleVersion", castleVersion);
+            tag.putInt("GatehouseVersion", gatehouseVersion);
         }
         tag.putIntArray("Grades", grades);
     }
@@ -211,7 +215,7 @@ final class MedievalCityPiece extends StructurePiece {
             int floor = CityFortifications.floor(layout);
             c.fill(floor + 1, c.level.getHeight(Heightmap.Types.WORLD_SURFACE_WG, c.x, c.z) - 1, AIR);
         }
-        if (enabled(WALLS) && CityFortifications.place(c, layout, palette)) return;
+        if (enabled(WALLS) && CityFortifications.place(c, layout, palette, gatehouseVersion)) return;
         if (enabled(CASTLES) && RoyalCastle.place(c, layout, palette, treasureChests, castleVersion)) return;
         if (layout.compact()) {
             compactColumn(c);
@@ -276,6 +280,9 @@ final class MedievalCityPiece extends StructurePiece {
         if (offset == 2 && lateral == 10) {
             c.put(y + 1, Blocks.STONE_BRICK_WALL.defaultBlockState());
             c.put(y + 2, Blocks.LANTERN.defaultBlockState());
+        }
+        if (gatehouseVersion >= CityFortifications.PORTCULLIS_GATEHOUSE) {
+            CityFortifications.portcullisBridge(c, palette, gateFloor, offset, c.x - layout.center().getX());
         }
     }
 
@@ -544,7 +551,12 @@ final class MedievalCityPiece extends StructurePiece {
                     CityLayout.SECTION_TAG, layout.siteTag(), CityLayout.WIDTH_TAG + layout.width(),
                     MedievalVillageWorld.BIOME_TAG + province, MedievalVillageWorld.SCALE_TAG + scale.name().toLowerCase(Locale.ROOT)));
             if (gate.outward().getAxis() == Direction.Axis.X) tags.add(CityLayout.GATE_ALONG_Z_TAG);
-            if (layout.modern()) tags.add(CityFortifications.GRAND_GATE_TAG);
+            if (layout.modern()) {
+                tags.add(CityFortifications.GRAND_GATE_TAG);
+                if (gatehouseVersion >= CityFortifications.PORTCULLIS_GATEHOUSE) {
+                    tags.add(CityFortifications.PORTCULLIS_GATE_TAG);
+                }
+            }
             cityMarker(level, feet, tags.toArray(String[]::new));
         }
         if (layout.modern()) {

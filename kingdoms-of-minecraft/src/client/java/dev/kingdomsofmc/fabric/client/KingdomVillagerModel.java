@@ -42,5 +42,63 @@ final class KingdomVillagerModel extends HumanoidModel<KingdomVillagerRenderer.S
                 hand.yRot = arm == HumanoidArm.RIGHT ? -0.37F : 0.37F;
             }
         }
+        if (state.armMotion != null) state.armMotion.apply(state, rightArm, leftArm);
+    }
+
+    /** Eases the switch between item poses. Entity movement, aim and swings still use vanilla tracking. */
+    static final class ArmMotion {
+        private static final float BLEND_TICKS = 2.5F;
+
+        private final ArmRotation right = new ArmRotation();
+        private final ArmRotation left = new ArmRotation();
+        private ArmPose previousRight;
+        private ArmPose previousLeft;
+        private float lastFrame = Float.NEGATIVE_INFINITY;
+        private float blendStarted = Float.NEGATIVE_INFINITY;
+
+        void apply(KingdomVillagerRenderer.State state, ModelPart rightArm, ModelPart leftArm) {
+            float now = state.ageInTicks;
+            boolean continuous = now >= lastFrame && now - lastFrame <= 5F;
+            if (!continuous || state.swingAnimation > 0F) {
+                blendStarted = Float.NEGATIVE_INFINITY;
+            } else if (previousRight != state.rightArmPose || previousLeft != state.leftArmPose) {
+                blendStarted = now;
+                right.beginBlend();
+                left.beginBlend();
+            }
+            float blend = Math.clamp((now - blendStarted) / BLEND_TICKS, 0F, 1F);
+            float fraction = blend * blend * (3F - 2F * blend);
+            right.apply(rightArm, fraction);
+            left.apply(leftArm, fraction);
+            lastFrame = now;
+            previousRight = state.rightArmPose;
+            previousLeft = state.leftArmPose;
+        }
+
+        private static final class ArmRotation {
+            private float x;
+            private float y;
+            private float z;
+            private float startX;
+            private float startY;
+            private float startZ;
+
+            void beginBlend() {
+                startX = x;
+                startY = y;
+                startZ = z;
+            }
+
+            void apply(ModelPart arm, float fraction) {
+                if (fraction < 1F) {
+                    arm.xRot = Mth.rotLerpRad(fraction, startX, arm.xRot);
+                    arm.yRot = Mth.rotLerpRad(fraction, startY, arm.yRot);
+                    arm.zRot = Mth.rotLerpRad(fraction, startZ, arm.zRot);
+                }
+                x = arm.xRot;
+                y = arm.yRot;
+                z = arm.zRot;
+            }
+        }
     }
 }

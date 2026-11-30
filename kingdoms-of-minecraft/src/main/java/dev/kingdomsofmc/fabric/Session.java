@@ -72,6 +72,7 @@ final class Session {
         territories.configure(Settings.current().territoryLimits());
         settlements.territories(territories);
         territories.setNpcIdentity(settlements::npcIdentity);
+        territories.setCombatNpcIdentity(settlements::npcIdentity);
         territories.setNativeArmy(settlements::militaryIds);
         campaigns = new Campaigns(this);
         territories.setAllies(campaigns::allied);

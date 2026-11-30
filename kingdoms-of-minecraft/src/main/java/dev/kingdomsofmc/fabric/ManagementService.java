@@ -559,7 +559,7 @@ final class ManagementService {
                 yield Page.WAR;
             }
             case "build", "build_cancel", "field_mark", "field_clear" -> build(player, request);
-            case "gate_register", "gate_open", "gate_close", "gate_lock", "gate_siege", "gate_guard", "gate_unassign",
+            case "gate_register", "gate_open", "gate_close", "gate_auto", "gate_lock", "gate_siege", "gate_guard", "gate_unassign",
                  "gate_remove", "gate_repair" -> gate(player, view, request);
             case "golem_repair", "register_animal" -> entityAction(player, request);
             case "view_border" -> {
@@ -766,6 +766,7 @@ final class ManagementService {
         switch (request.action()) {
             case "gate_open" -> session.gates.open(player, id);
             case "gate_close" -> session.gates.close(player, id);
+            case "gate_auto" -> session.gates.automatic(player, id);
             case "gate_lock" -> session.gates.setLockdown(player, id, Boolean.parseBoolean(request.arguments().getFirst()));
             case "gate_siege" -> session.gates.beginCapture(player, id);
             case "gate_remove" -> session.gates.remove(player, id);

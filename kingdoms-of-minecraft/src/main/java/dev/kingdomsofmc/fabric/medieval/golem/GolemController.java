@@ -1,5 +1,6 @@
 package dev.kingdomsofmc.fabric.medieval.golem;
 
+import dev.kingdomsofmc.fabric.territory.protection.FriendlyFire;
 import dev.kingdomsofmc.fabric.undead.mixin.MobGoalsAccess;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentTarget;
@@ -154,6 +155,7 @@ public final class GolemController {
     }
 
     public static boolean blocksVanillaTarget(IronGolem golem, LivingEntity target) {
+        if (friendly(golem, target)) return true;
         GolemController controller = controller(golem);
         if (controller == null || !controller.options.get().enabled()) {
             return false;
@@ -222,8 +224,13 @@ public final class GolemController {
     }
 
     static boolean hostile(GolemSupport support, IronGolem golem, LivingEntity living) {
-        return living.isAlive() && living != golem && !protectedEntity(support, golem, living)
+        return living.isAlive() && living != golem && !friendly(golem, living)
+                && !protectedEntity(support, golem, living)
                 && (living instanceof Enemy || support.enemyOf(golem, living)) && golem.canAttack(living);
+    }
+
+    private static boolean friendly(IronGolem golem, LivingEntity target) {
+        return golem.level() instanceof ServerLevel level && FriendlyFire.blocks(level, golem, target);
     }
 
     private static boolean protectedEntity(GolemSupport support, IronGolem golem, LivingEntity living) {
@@ -295,6 +302,8 @@ public final class GolemController {
 
     private void sample(Watch watch, GolemOptions settings, GolemSupport support, long now) {
         IronGolem golem = watch.golem;
+        LivingEntity currentTarget = golem.getTarget();
+        if (currentTarget != null && friendly(golem, currentTarget)) golem.setTarget(null);
         applyAttributes(watch, settings);
         boolean guardian = settings.enabled() && settings.guardianModeEnabled() && memory(golem).guardianUntil() > now;
         modifier(golem, Attributes.ATTACK_DAMAGE, GUARD_ATTACK, 0.25, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL,

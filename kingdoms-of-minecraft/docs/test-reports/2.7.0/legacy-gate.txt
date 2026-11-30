@@ -1,0 +1,11 @@
+upgrade [17:03:31] [Server thread/INFO]: Done (0.410s)! For help, type "help"
+[17:03:33] [Server thread/INFO]: System chat: Marked 4 chunks in minecraft:overworld from [30, -44] to [31, -43] to be force loaded
+upgrade 11 physical oak gate leaves remain closed at clock 6000
+upgrade 11 physical oak gate leaves remain closed at clock 18000
+upgrade existing gate UUID, coordinates, closed mode, 500 HP and eight staff UUIDs unchanged
+restart [17:03:58] [Server thread/INFO]: Done (0.410s)! For help, type "help"
+[17:04:00] [Server thread/INFO]: System chat: Marked 4 chunks in minecraft:overworld from [30, -44] to [31, -43] to be force loaded
+restart 11 physical oak gate leaves remain closed at clock 6000
+restart 11 physical oak gate leaves remain closed at clock 18000
+restart existing gate UUID, coordinates, closed mode, 500 HP and eight staff UUIDs unchanged
+exact SHA256 26495367765a53594dbe22bccff2f5b81b0e8b2ddaabbf0bf5b490954a1c7d42

@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'dev.kingdomsofmc'
-version = '2.6.0'
+version = '2.7.0'
 
 base {
     archivesName = 'kingdoms-of-minecraft-fabric-26.3'
@@ -140,12 +140,18 @@ tasks.register('verifyReleaseJar') {
                 requireEntry("data/kingdomsofmc/structure/medieval/${province}/wall.nbt")
             }
             ['items/command_stick.json', 'models/item/command_stick.json', 'items/gate_kit.json',
-             'models/item/gate_kit.json', 'textures/item/gate_kit.png', 'lang/en_us.json', 'lang/vi_vn.json'].each {
+             'models/item/gate_kit.json', 'textures/item/gate_kit.png', 'items/large_gate_kit.json',
+             'models/item/large_gate_kit.json', 'textures/item/large_gate_kit.png', 'lang/en_us.json', 'lang/vi_vn.json'].each {
                 requireEntry("assets/kingdomsofmc/${it}")
             }
             def requiredLocales = ['en_us', 'vi_vn', 'zh_cn', 'zh_tw', 'ja_jp', 'ko_kr', 'ru_ru',
                                    'fr_fr', 'de_de', 'es_es', 'pt_br', 'th_th', 'id_id']
-            def essentialLocaleKeys = ['item.kingdomsofmc.command_stick', 'item.kingdomsofmc.gate_kit', 'kingdomsofmc.gate.management_hint',
+            def essentialLocaleKeys = ['item.kingdomsofmc.command_stick', 'item.kingdomsofmc.gate_kit', 'item.kingdomsofmc.large_gate_kit',
+                                       'kingdomsofmc.action.gate_automatic', 'kingdomsofmc.gate.automatic_hint',
+                                       'kingdomsofmc.gate.automatic_override', 'kingdomsofmc.gate.rebuild_large_hint',
+                                       'kingdomsofmc.gate.repair_large_material', 'kingdomsofmc.gate.restore_opening',
+                                       'kingdomsofmc.gate.siege_control', 'kingdomsofmc.gate.hold_locked',
+                                       'kingdomsofmc.status.opening', 'kingdomsofmc.status.closing', 'kingdomsofmc.gate.management_hint',
                                        'kingdomsofmc.action.repair_gate', 'kingdomsofmc.status.destroyed', 'kingdomsofmc.recruitment.hint',
                                        'kingdomsofmc.defense.hint', 'kingdomsofmc.access.hint']
             ['army', 'construction', 'defense', 'diplomacy', 'kingdom', 'people', 'resources', 'settings', 'territory'].each {
@@ -160,6 +166,7 @@ tasks.register('verifyReleaseJar') {
             }
             requireEntry('data/kingdomsofmc/recipe/command_stick.json')
             requireEntry('data/kingdomsofmc/recipe/gate_kit.json')
+            requireEntry('data/kingdomsofmc/recipe/large_gate_kit.json')
             ['copper', 'silver', 'gold', 'emerald', 'diamond', 'ruby'].each { rank ->
                 requireEntry("assets/kingdomsofmc/models/badge/${rank}.json")
                 requireEntry("assets/kingdomsofmc/textures/block/badge/${rank}.png")

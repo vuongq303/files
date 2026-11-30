@@ -122,6 +122,7 @@ public final class TerritoryService {
     private final LongSupplier clock;
     private Limits limits = Limits.DEFAULT;
     private Function<Entity, Optional<NpcIdentity>> npcIdentity = entity -> Optional.empty();
+    private Function<UUID, Optional<NpcIdentity>> combatNpcIdentity = id -> Optional.empty();
     private Function<UUID, List<UUID>> nativeArmy = realm -> List.of();
     private BiPredicate<UUID, UUID> allies = (one, two) -> false;
     private final Map<UUID, Territory> records = new LinkedHashMap<>();
@@ -201,6 +202,10 @@ public final class TerritoryService {
 
     public void setNpcIdentity(Function<Entity, Optional<NpcIdentity>> provider) {
         npcIdentity = Objects.requireNonNull(provider);
+    }
+
+    public void setCombatNpcIdentity(Function<UUID, Optional<NpcIdentity>> provider) {
+        combatNpcIdentity = Objects.requireNonNull(provider);
     }
 
     public void setAllies(BiPredicate<UUID, UUID> alliedRealms) {
@@ -302,6 +307,24 @@ public final class TerritoryService {
         var credential = member(actor.getUUID());
         if (credential.isPresent() && !credential.orElseThrow().badge().active()) return Optional.empty();
         return assigned.map(NpcIdentity::realmId).or(() -> realmOf(actor.getUUID()));
+    }
+
+    /** Combat allegiance survives revocation of a badge's privileges until the member is expelled. */
+    public UUID combatRealm(Entity actor) {
+        UUID realm = affiliation(actor);
+        return kingdomExists(realm) ? realm : null;
+    }
+
+    public UUID combatRealm(UUID holder) {
+        return combatNpcIdentity.apply(holder).map(NpcIdentity::realmId).filter(this::kingdomExists)
+                .orElseGet(() -> {
+                    UUID realm = affiliation(holder);
+                    return kingdomExists(realm) ? realm : null;
+                });
+    }
+
+    public boolean shareCombatAlliance(UUID first, UUID second) {
+        return first != null && second != null && (first.equals(second) || allies.test(first, second));
     }
 
     public boolean belongsTo(Entity actor, Territory territory) {

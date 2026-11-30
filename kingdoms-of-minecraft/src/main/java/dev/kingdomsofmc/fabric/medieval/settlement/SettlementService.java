@@ -590,7 +590,10 @@ public final class SettlementService implements GolemSupport {
 
     public Optional<NpcIdentity> npcIdentity(Entity entity) {
         if (!(entity instanceof Villager) && !(entity instanceof IronGolem)) return Optional.empty();
-        UUID id = entity.getUUID();
+        return npcIdentity(entity.getUUID());
+    }
+
+    public Optional<NpcIdentity> npcIdentity(UUID id) {
         Site site = members.get(id);
         if (site == null) {
             Link link = data.links.get(id);

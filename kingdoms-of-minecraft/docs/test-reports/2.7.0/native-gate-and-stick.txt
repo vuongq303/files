@@ -1,0 +1,75 @@
+Kiểm thử đồ họa cổng thành và Que Chỉ Huy
+Minecraft Java 26.3, máy khách Fabric Loader 0.20.0, Dedicated 0.20.1,
+Fabric API 0.167.0+26.3 và Java 25. Hai phía dùng JAR có SHA-256:
+  16d7ca85bf7afbfeea001123ed7984c32a3f89fb717e806377e328b1c6a57952
+
+Kết nối localhost vào thành đồng bằng tự sinh seed 42 ở (496, 77, −752).
+Save được tạo trên bản tích hợp 6ea802957eb377da1faaa6a153f103eb772cf891ce156a2ad4065f38414f2b2a.
+Đã đối chiếu 29 lớp sinh công trình giống từng byte giữa các bản.
+Góc chụp tháp (487.5, 117.2, −662.5, yaw 199.1, pitch 30.9).
+Góc chụp cánh cổng (496.5, 78, −681.5, yaw 180, pitch −8).
+
+Máy chủ chỉnh đồng hồ để kiểm tra thực tế cánh cổng ở giữa trưa,
+nửa đêm và giữa trưa lần hai. Block tâm ở (496, 77, −689)
+và (496, 84, −689) đổi giữa không khí và ván gỗ theo độ nâng.
+Cổng giữ UUID, kích thước 11 × 6 và 500 HP khi mở lại save.
+Tệp lưu sau khi đóng máy chủ ghi Auto, nâng 7 hàng, 500 HP.
+
+Nhân vật thử dùng Sinh tồn, giữ đồ khi chết tắt.
+Máy khách bấm Q, Ctrl+Q, rồi nhân vật chết và hồi sinh.
+Sau mỗi bước, ô đang cầm vẫn có đúng một Que Chỉ Huy.
+Kiểm tra thực thể trong 32 block thấy khối đất đối chứng rơi khi chết
+và không thấy Que Chỉ Huy dưới đất.
+Máy chủ lưu thế giới và cả hai tiến trình thoát mã 0.
+
+c66f2397fbb04499c33cf93e2533ab5402e186e5ebc2460cff9a790e39f82712  gate-towers.png
+9d0704ff6c7a9020ce4b6fa0e602d24dc6ec26fcd335bc0ded18c0607793e9cb  gate-day.png
+5348830c775b8a83a265bc953bacc5850750f74c45918efe34eb801d20b3c81e  gate-night.png
+
+Trích Dedicated
+[17:26:26] [main/INFO]: Loading Minecraft 26.3 with Fabric Loader 0.20.1
+	- kingdomsofmc 2.7.0
+[17:26:50] [Server thread/INFO]: Starting Minecraft server on 127.0.0.1:25730
+[17:26:51] [Server thread/INFO]: Done (0.582s)! For help, type "help"
+[17:26:51] [Server thread/INFO]: Saving chunks for level 'ServerLevel[plains-gate-qa]'/minecraft:overworld
+[17:26:51] [Server thread/INFO]: Saving chunks for level 'ServerLevel[plains-gate-qa]'/minecraft:the_nether
+[17:26:51] [Server thread/INFO]: Saving chunks for level 'ServerLevel[plains-gate-qa]'/minecraft:the_end
+[17:27:07] [Server thread/INFO]: KingdomsQA[IP hidden] logged in with entity id 28 at (-38.5, 84.0, 0.5)
+[17:27:08] [Server thread/INFO]: System chat: Clock minecraft:overworld is already at time marker minecraft:noon
+[17:27:08] [Server thread/INFO]: System chat: Teleported KingdomsQA to 487.500000, 117.200000, -662.500000
+[17:27:22] [Server thread/INFO]: System chat: Teleported KingdomsQA to 496.500000, 78.000000, -681.500000
+[17:27:30] [Server thread/INFO]: [Not Secure] [Server] GATE_QA release calm noon
+[17:27:30] [Server thread/INFO]: [Not Secure] [Server] GATE_QA portcullis up, air y77, planks y84
+[17:27:32] [Server thread/INFO]: System chat: Set minecraft:overworld to time marker minecraft:midnight
+[17:27:40] [Server thread/INFO]: [Not Secure] [Server] GATE_QA release midnight
+[17:27:40] [Server thread/INFO]: [Not Secure] [Server] GATE_QA portcullis down, planks y77, air y84
+[17:27:40] [Server thread/INFO]: System chat: Set minecraft:overworld to time marker minecraft:noon
+[17:27:45] [Server thread/INFO]: [Not Secure] [Server] GATE_QA release second noon
+[17:27:45] [Server thread/INFO]: [Not Secure] [Server] GATE_QA portcullis up, air y77, planks y84
+[17:27:45] [Server thread/INFO]: System chat: Teleported KingdomsQA to -39.500000, 84.000000, -0.500000
+[17:27:47] [Server thread/INFO]: [Not Secure] [Server] GATE_QA release stick after Q
+[17:27:48] [Server thread/INFO]: System chat: KingdomsQA has the following entity data: {count: 1, id: "kingdomsofmc:command_stick"}
+[17:27:48] [Server thread/INFO]: [Not Secure] [Server] GATE_QA no dropped command stick
+[17:27:50] [Server thread/INFO]: [Not Secure] [Server] GATE_QA release stick after Ctrl+Q
+[17:27:50] [Server thread/INFO]: System chat: KingdomsQA has the following entity data: {count: 1, id: "kingdomsofmc:command_stick"}
+[17:27:50] [Server thread/INFO]: [Not Secure] [Server] GATE_QA no dropped command stick
+[17:27:50] [Server thread/INFO]: System chat: KingdomsQA was killed
+[17:27:54] [Server thread/INFO]: [Not Secure] [Server] GATE_QA release stick after death and automatic respawn
+[17:27:54] [Server thread/INFO]: System chat: KingdomsQA has the following entity data: {count: 1, id: "kingdomsofmc:command_stick"}
+[17:27:54] [Server thread/INFO]: [Not Secure] [Server] GATE_QA no dropped command stick
+[17:27:54] [Server thread/INFO]: [Not Secure] [Server] GATE_QA ordinary dirt dropped on death
+[17:27:56] [Server thread/INFO]: System chat: Saved the game
+[17:27:56] [Server thread/INFO]: Stopping server
+[17:27:57] [Server thread/INFO]: Saving chunks for level 'ServerLevel[plains-gate-qa]'/minecraft:overworld
+[17:27:59] [Server thread/INFO]: Saving chunks for level 'ServerLevel[plains-gate-qa]'/minecraft:the_nether
+[17:27:59] [Server thread/INFO]: Saving chunks for level 'ServerLevel[plains-gate-qa]'/minecraft:the_end
+
+Trích máy khách
+[17:26:27] [main/INFO]: Loading Minecraft 26.3 with Fabric Loader 0.20.0
+	- kingdomsofmc 2.7.0
+[17:26:50] [Render thread/INFO]: Using graphics device: llvmpipe (LLVM 19.1.7, 256 bits) (Mesa)
+[17:27:04] [Render thread/INFO]: Connecting to 127.0.0.1, 25730
+[17:28:01] [Render thread/INFO]: Stopping!
+
+Khung hình cổng đang hạ ở giây 4,375 của bản quay thật 8 FPS:
+1e84888a43a36264561e355b0d28f490a7f4fcd5150161e39c5ff0894bd7e7ec  gate-descending.png

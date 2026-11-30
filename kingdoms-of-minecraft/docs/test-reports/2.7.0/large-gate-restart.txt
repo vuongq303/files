@@ -1,0 +1,5 @@
+Pre-combat 2.7.0 build SHA-256 26495367765a53594dbe22bccff2f5b81b0e8b2ddaabbf0bf5b490954a1c7d42
+Minecraft Java 26.3, Fabric Dedicated Server, individual stop/save/restart.
+[17:02:21] [Server thread/INFO]: [STDOUT]: LARGE_RESTART_CHECKPOINT uuid=39dc0b90-a5d1-442d-88fb-cf53a04f5246 lift=3 state=OPENING hp=500
+[17:03:14] [Server thread/INFO]: [STDOUT]: LARGE_RESTART_RELOADED uuid=39dc0b90-a5d1-442d-88fb-cf53a04f5246 lift=3 state=OPENING hp=500
+[17:03:14] [Server thread/INFO]: [STDOUT]: LARGE_RESTART_COMPLETE uuid=39dc0b90-a5d1-442d-88fb-cf53a04f5246 lift=7 state=OPEN hp=500

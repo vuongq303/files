@@ -623,5 +623,16 @@
   "kingdomsofmc.gate.management_hint": "วางชุดสร้างประตูเมืองบนพื้นที่ที่มีฐานรอง หรือลงทะเบียนประตูที่เรียงอยู่แล้วหนึ่งแถว",
   "kingdomsofmc.action.repair_gate": "ซ่อมประตูเมือง",
   "kingdomsofmc.action.rebuild_gate": "สร้างประตูเมืองใหม่",
-  "kingdomsofmc.status.destroyed": "ถูกทำลาย"
+  "kingdomsofmc.status.destroyed": "ถูกทำลาย",
+  "item.kingdomsofmc.large_gate_kit": "ประตูใหญ่อาณาจักร",
+  "kingdomsofmc.action.gate_automatic": "เปิดการควบคุมอัตโนมัติ",
+  "kingdomsofmc.gate.automatic_hint": "เปิดในเวลากลางวันเมื่อปลอดภัย และปิดในเวลากลางคืนหรือเมื่อถูกโจมตี",
+  "kingdomsofmc.gate.automatic_override": "กำลังควบคุมด้วยตนเอง เมื่อถูกโจมตีจะให้ความสำคัญกับการป้องกันก่อน",
+  "kingdomsofmc.gate.rebuild_large_hint": "การสร้างใหม่ใช้ประตูใหญ่อาณาจักร 1 ชิ้น",
+  "kingdomsofmc.status.opening": "กำลังเปิด",
+  "kingdomsofmc.status.closing": "กำลังปิด",
+  "kingdomsofmc.gate.repair_large_material": "พกแท่งเหล็กเพื่อซ่อมประตู หรือประตูใหญ่อาณาจักรเพื่อสร้างใหม่",
+  "kingdomsofmc.gate.restore_opening": "ซ่อมประตูและเคลียร์ช่องเปิดก่อน",
+  "kingdomsofmc.gate.siege_control": "ประตูนี้อยู่ภายใต้การควบคุมของฝ่ายปิดล้อม",
+  "kingdomsofmc.gate.hold_locked": "ยกเลิกการปิดล้อมหรือรักษาความปลอดภัยของประตูก่อนเปิดค้างไว้"
 }

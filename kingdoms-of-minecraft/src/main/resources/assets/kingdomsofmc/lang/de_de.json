@@ -623,5 +623,16 @@
   "kingdomsofmc.gate.management_hint": "Platziere einen Torbausatz auf festem Untergrund oder registriere eine vorhandene Torreihe.",
   "kingdomsofmc.action.repair_gate": "Tor reparieren",
   "kingdomsofmc.action.rebuild_gate": "Tor wiederaufbauen",
-  "kingdomsofmc.status.destroyed": "Zerstört"
+  "kingdomsofmc.status.destroyed": "Zerstört",
+  "item.kingdomsofmc.large_gate_kit": "Großes Königreichstor",
+  "kingdomsofmc.action.gate_automatic": "Automatik einschalten",
+  "kingdomsofmc.gate.automatic_hint": "Öffnet tagsüber bei Frieden und schließt nachts oder bei einem Angriff.",
+  "kingdomsofmc.gate.automatic_override": "Manuelle Steuerung aktiv. Ein Angriff hat Vorrang.",
+  "kingdomsofmc.gate.rebuild_large_hint": "Der Wiederaufbau verbraucht ein Großes Königreichstor.",
+  "kingdomsofmc.status.opening": "Öffnet sich",
+  "kingdomsofmc.status.closing": "Schließt sich",
+  "kingdomsofmc.gate.repair_large_material": "Halte einen Eisenbarren zur Reparatur oder ein Großes Königreichstor zum Wiederaufbau bereit.",
+  "kingdomsofmc.gate.restore_opening": "Stelle zuerst das Tor und seine freie Öffnung wieder her.",
+  "kingdomsofmc.gate.siege_control": "Dieses Tor steht unter Kontrolle der Belagerer.",
+  "kingdomsofmc.gate.hold_locked": "Beende die Blockade oder sichere das Tor, bevor du es offen hältst."
 }

@@ -1,5 +1,31 @@
 # Báo cáo hiệu năng
 
+## Fabric 2.7.0 so với 2.6.0
+
+### Trận chiến có máy khách đồ họa
+
+Hai JAR phát hành chạy lần lượt trên Minecraft Java 26.3, bằng Dedicated Server Fabric Loader 0.20.1 và một máy khách 0.20.0 qua localhost, cùng Fabric API 0.167.0+26.3. Máy ảo Linux dùng quota 4 vCPU trên Intel Xeon Platinum 8573C, Java Temurin 25.0.5.1+2 và trình kết xuất phần mềm Mesa llvmpipe ở 1.024 × 768. Khoảng nhìn và khoảng mô phỏng máy chủ đều là 5 chunk.
+
+Sân Flat seed 42 có sáu vật cản, 80 bộ binh và 80 Zombie với cùng UUID, vị trí xuất phát, điểm nhìn và trang bị. Bộ binh có kiểu hiển thị lính, dùng kiếm kim cương thường. Zombie dùng kiếm sắt thường. Mỗi lượt khóa thời gian ở nửa đêm, tắt sinh quái ngẫu nhiên, làm nóng 240 tick rồi đo 400 tick thực. TPS dùng thời gian trôi, MSPT dùng thời gian xử lý từng tick và FPS dùng số do Minecraft báo trong cùng cửa sổ đo. Nhóm bộ binh được gán vai trò trực tiếp trên sân thử.
+
+| JAR phát hành | Lính và Zombie | TPS | MSPT trung bình | P95 (ms) | P99 (ms) | FPS trung vị |
+|---|---:|---:|---:|---:|---:|---:|
+| 2.6.0 `417e698b` | 80 + 80 | 20,067 | 19,271 | 39,422 | 57,237 | 11 (19 mẫu) |
+| 2.7.0 `16d7ca85` | 80 + 80 | 20,008 | 12,793 | 18,968 | 47,359 | 11 (19 mẫu) |
+
+MSPT trung bình giảm khoảng 34% và P95 giảm khoảng 52% trong cặp lượt này. FPS trung vị giữ ở 11, với khoảng 8–13 ở 2.6.0 và 9–14 ở 2.7.0. Hai bản giữ đủ 160 thực thể và trang bị ở đầu và cuối mẫu. Cả hai cửa sổ đều có 0/202 kỳ bị giới hạn bởi quota CPU. Mốc 20,067 TPS được ghi trong cửa sổ ngắn, với nhịp mục tiêu 20 TPS. Phạm vi đo đồ họa là một trận và một máy khách kết xuất phần mềm. [SHA-256, số đo tick và các mẫu FPS](docs/test-reports/2.7.0/graphics-battle.txt)
+
+### Trận chiến trên Dedicated Server
+
+Phép đo riêng dùng 80 bộ binh đã qua luồng tuyển mộ và bổ nhiệm trong một vương quốc cùng 80 Zombie. Cả hai phe có thể gây sát thương. Hai lượt dùng cùng thiết lập, cùng trang bị, 240 tick làm nóng và 400 tick đo trên Dedicated Server Java 25, Loader 0.20.1. Người chơi thử kết nối nhúng trong máy chủ. Cả hai lượt giữ nguyên quân số ở hai đầu mẫu và quota CPU không giới hạn trong 201 kỳ quan sát mỗi lượt.
+
+| JAR phát hành | Lính và Zombie | TPS | MSPT trung bình | P50 (ms) | P95 (ms) | P99 (ms) |
+|---|---:|---:|---:|---:|---:|---:|
+| 2.6.0 `417e698b` | 80 + 80 | 19,997 | 10,781 | 10,086 | 16,142 | 21,130 |
+| 2.7.0 `16d7ca85` | 80 + 80 | 20,002 | 10,856 | 8,817 | 21,168 | 50,040 |
+
+Hai lượt gần mức mục tiêu 20 TPS. MSPT trung bình tăng khoảng 0,7%, P50 giảm khoảng 13%, còn P95 và P99 tăng. Số lính có đường đi đang hoạt động đồng thời đạt đỉnh 76 ở 2.6.0 và 19 ở 2.7.0. Đây là số đo của một trận bộ binh đã tải trên Dedicated Server. [Số liệu gốc và mức sử dụng CPU](docs/test-reports/2.7.0/dedicated-battle.txt)
+
 ## Fabric 2.6.0 so với 2.5.1 trong trận chiến
 
 Hai lượt chạy tuần tự trên Minecraft Java 26.3. Mỗi lượt dùng một Dedicated Server Loader 0.20.1 và một máy khách đồ họa Loader 0.20.0 cùng Fabric API 0.167.0+26.3. Cả hai tiến trình trong mỗi lượt nạp cùng JAR phát hành. Máy ảo Linux dùng quota 4 vCPU trên Intel Xeon Platinum 8573C, Temurin 25.0.5.1+2 và Mesa OpenGL kết xuất bằng phần mềm ở 1.024 × 768. Máy khách và máy chủ đều dùng tầm nhìn 5 chunk, máy chủ mô phỏng 5 chunk.

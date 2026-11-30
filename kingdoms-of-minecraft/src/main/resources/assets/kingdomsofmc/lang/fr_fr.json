@@ -623,5 +623,16 @@
   "kingdomsofmc.gate.management_hint": "Placez un kit de porte sur un sol solide ou enregistrez une rangée de portes existantes.",
   "kingdomsofmc.action.repair_gate": "Réparer la porte",
   "kingdomsofmc.action.rebuild_gate": "Reconstruire la porte",
-  "kingdomsofmc.status.destroyed": "Détruite"
+  "kingdomsofmc.status.destroyed": "Détruite",
+  "item.kingdomsofmc.large_gate_kit": "Grande porte du royaume",
+  "kingdomsofmc.action.gate_automatic": "Activer le mode automatique",
+  "kingdomsofmc.gate.automatic_hint": "S’ouvre le jour si les lieux sont sûrs et se ferme la nuit ou en cas d’attaque.",
+  "kingdomsofmc.gate.automatic_override": "Le mode manuel est actif. La défense est prioritaire en cas d’attaque.",
+  "kingdomsofmc.gate.rebuild_large_hint": "La reconstruction consomme une grande porte du royaume.",
+  "kingdomsofmc.status.opening": "Ouverture",
+  "kingdomsofmc.status.closing": "Fermeture",
+  "kingdomsofmc.gate.repair_large_material": "Prévoyez un lingot de fer pour réparer la porte ou une grande porte du royaume pour la reconstruire.",
+  "kingdomsofmc.gate.restore_opening": "Restaurez d’abord la porte et dégagez son ouverture.",
+  "kingdomsofmc.gate.siege_control": "Les assiégeants contrôlent cette porte.",
+  "kingdomsofmc.gate.hold_locked": "Levez le blocus ou sécurisez la porte avant de la maintenir ouverte."
 }

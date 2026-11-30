@@ -623,5 +623,16 @@
   "kingdomsofmc.gate.management_hint": "Đặt Cổng Thành trên nền có chỗ đỡ hoặc đăng ký một hàng cổng có sẵn.",
   "kingdomsofmc.action.repair_gate": "Sửa cổng",
   "kingdomsofmc.action.rebuild_gate": "Dựng lại cổng",
-  "kingdomsofmc.status.destroyed": "Đã bị phá hủy"
+  "kingdomsofmc.status.destroyed": "Đã bị phá hủy",
+  "item.kingdomsofmc.large_gate_kit": "Cánh Cổng Lớn",
+  "kingdomsofmc.action.gate_automatic": "Bật điều khiển tự động",
+  "kingdomsofmc.gate.automatic_hint": "Cổng mở ban ngày khi an toàn và đóng vào ban đêm hoặc khi bị tấn công.",
+  "kingdomsofmc.gate.automatic_override": "Đang điều khiển thủ công. Cổng ưu tiên phòng thủ khi bị tấn công.",
+  "kingdomsofmc.gate.rebuild_large_hint": "Dựng lại tiêu tốn một Cánh Cổng Lớn.",
+  "kingdomsofmc.status.opening": "Đang mở",
+  "kingdomsofmc.status.closing": "Đang đóng",
+  "kingdomsofmc.gate.repair_large_material": "Mang thỏi sắt để sửa hoặc một Cánh Cổng Lớn để dựng lại.",
+  "kingdomsofmc.gate.restore_opening": "Hãy khôi phục cổng và dọn trống lối mở trước.",
+  "kingdomsofmc.gate.siege_control": "Cổng này đang do bên công thành kiểm soát.",
+  "kingdomsofmc.gate.hold_locked": "Hãy dỡ phong tỏa hoặc bảo đảm cổng an toàn trước khi giữ cổng mở."
 }

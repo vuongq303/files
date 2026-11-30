@@ -22,7 +22,7 @@ abstract class ProjectileProtectionMixin {
             return;
         }
         boolean allowed = switch (hit) {
-            case EntityHitResult entity -> TerritoryProtection.mayAttackEntity(level, projectile.getOwner(), entity.getEntity());
+            case EntityHitResult entity -> TerritoryProtection.mayProjectileHitEntity(level, projectile, entity.getEntity());
             case BlockHitResult block -> block.getType() == HitResult.Type.MISS
                     || TerritoryProtection.mayProjectileHitBlock(level, projectile, block.getBlockPos());
             default -> true;

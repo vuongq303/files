@@ -22,6 +22,8 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.npc.villager.AbstractVillager;
 import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.entity.projectile.throwableitemprojectile.AbstractThrownPotion;
+import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownExperienceBottle;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.level.block.ButtonBlock;
 import net.minecraft.world.level.block.ChestBlock;
@@ -88,8 +90,8 @@ public final class TerritoryProtection {
                         || !isGatePanel(serverLevel, position) && (mayDamageStructure(serverLevel, player, position)
                         || blockEntity == null && mayExcavate(serverLevel, position, state)));
         ServerLivingEntityEvents.ALLOW_DAMAGE.register(
-                (victim, source, amount) -> amount <= 0 || !(victim.level() instanceof ServerLevel level)
-                        || mayDamage(level, victim, source));
+                (victim, source, amount) -> !(victim.level() instanceof ServerLevel level)
+                        || (amount <= 0 ? !FriendlyFire.blocks(service(level), source, victim) : mayDamage(level, victim, source)));
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> MENUS.remove(handler.getPlayer()));
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
             MENUS.clear();
@@ -232,6 +234,7 @@ public final class TerritoryProtection {
 
     public static boolean mayDamage(ServerLevel level, Entity victim, DamageSource source) {
         TerritoryService service = service(level);
+        if (FriendlyFire.blocks(service, source, victim)) return false;
         if (!options.get().protectAssets() || service == null) {
             return true;
         }
@@ -244,25 +247,40 @@ public final class TerritoryProtection {
         if (attacker == victim || attacker == null && !source.is(DamageTypeTags.IS_EXPLOSION)) {
             return true;
         }
-        return mayAttackVictim(level, service, attacker, victim, land);
+        return mayAttackVictim(level, service, attacker, victim, land, true);
     }
 
     public static boolean mayAttackEntity(ServerLevel level, Entity attacker, Entity victim) {
         TerritoryService service = service(level);
+        if (FriendlyFire.blocks(service, attacker, victim)) return false;
+        return mayAttackInTerritory(level, service, attacker, victim, true);
+    }
+
+    public static boolean mayProjectileHitEntity(ServerLevel level, Projectile projectile, Entity victim) {
+        TerritoryService service = service(level);
+        // A potion or experience bottle can break on an ally. Evaluate the resulting effects individually.
+        boolean friendly = FriendlyFire.blocks(service, projectile, victim);
+        if (!(projectile instanceof AbstractThrownPotion || projectile instanceof ThrownExperienceBottle)
+                && friendly) return false;
+        return mayAttackInTerritory(level, service, projectile.getOwner(), victim, !friendly);
+    }
+
+    private static boolean mayAttackInTerritory(ServerLevel level, TerritoryService service, Entity attacker, Entity victim,
+                                                boolean report) {
         if (!options.get().protectAssets() || service == null) {
             return true;
         }
         BlockPos at = victim.blockPosition();
         Territory territory = service.at(level, at).orElse(null);
-        return territory == null || mayAttackVictim(level, service, attacker, victim, territory);
+        return territory == null || mayAttackVictim(level, service, attacker, victim, territory, report);
     }
 
     private static boolean mayAttackVictim(ServerLevel level, TerritoryService service, Entity attacker, Entity victim,
-                                           Territory territory) {
+                                           Territory territory, boolean report) {
         if (attacker == null || attacker.level() != level) {
             return false;
         }
-        if (attacker != victim && victim instanceof LivingEntity living && service.belongsTo(victim, territory)) {
+        if (report && attacker != victim && victim instanceof LivingEntity living && service.belongsTo(victim, territory)) {
             combat.attempted(level, attacker, living);
         }
         if (service.belongsTo(attacker, territory)) return true;
@@ -326,7 +344,7 @@ public final class TerritoryProtection {
         return source == target || source != null && target != null && source.realmId().equals(target.realmId());
     }
 
-    private static TerritoryService service(ServerLevel level) {
+    static TerritoryService service(ServerLevel level) {
         return territories.apply(level.getServer());
     }
 

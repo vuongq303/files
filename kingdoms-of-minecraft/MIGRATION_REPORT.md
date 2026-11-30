@@ -1,5 +1,13 @@
 # Báo cáo nâng cấp dữ liệu
 
+## Từ 2.6.0 lên 2.7.0
+
+Các cổng thành đã có tiếp tục đọc bằng vị trí, kiểu cổng, HP, quyền và đội gác đã lưu. Các mảnh thành 2.6.0 thiếu trường `GatehouseVersion` dùng thiết kế cũ, kể cả khi phần công trình còn lại nằm ở chunk chưa sinh. Thành bắt đầu sinh từ 2.7.0 lưu phiên bản cổng mới và đăng ký Cánh Cổng Lớn. Dữ liệu cổng mới ghi thêm loại cánh, độ cao hiện tại và đích chuyển động để tiếp tục đúng trạng thái sau khi mở lại thế giới.
+
+Que Chỉ Huy đã có dùng cùng mã vật phẩm. Khi người chơi chết, phần dữ liệu giữ que được lưu cùng nhân vật nếu que chưa thể trả về túi đồ. Sao lưu cả thư mục thế giới và dữ liệu người chơi trước khi cập nhật, nhất là khi cần quay về 2.6.0.
+
+Trong bản kiểm thử riêng phần cổng 2.7.0, một bản sao thành 2.6.0 giữ nguyên cổng gỗ, 500 HP và UUID của cả tám lính gác sau hai lần mở và lưu. Một cổng lớn được lưu giữa lúc nâng ở hàng 3, sau đó giữ đúng UUID và 500 HP rồi tự nâng tiếp đến hàng 7 khi máy chủ khởi động lại. [Cổng cũ](docs/test-reports/2.7.0/legacy-gate.txt) · [Chuyển động sau khởi động lại](docs/test-reports/2.7.0/large-gate-restart.txt)
+
 ## Từ 2.5.1 lên 2.6.0
 
 Các thành sinh mới dùng bề rộng 128 block theo mặc định và cung điện phiên bản 4. Vị trí, kích thước, thiết kế và dữ liệu của thành đã lưu tiếp tục dùng định dạng cũ. Cấu hình 2.5.1 có cả ba hồ sơ rộng 256 block nhận mặc định 128 cho lần sinh mới. Hồ sơ với bề rộng tùy chỉnh vẫn đọc được.

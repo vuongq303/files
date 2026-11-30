@@ -352,7 +352,10 @@ final class ManagementPages {
         for (var gate : indexed.values()) {
             boolean own = gate.realmId().equals(owner);
             boolean destroyed = gate.health() == 0;
-            Component reason = own ? lockText(Permission.MANAGE_GATES) : text("panel.foreign_gate");
+            Component reason = !own ? text("panel.foreign_gate")
+                    : session.territories.territory(gate.territoryId())
+                            .filter(area -> session.territories.may(player.getUUID(), area, Permission.MANAGE_GATES)).isPresent()
+                            ? Component.empty() : lockText(Permission.MANAGE_GATES);
             Component controls = destroyed ? text("gate.destroyed_manage") : reason;
             var buttons = new ArrayList<Action>();
             var details = new ArrayList<>(List.of(gateHealth(gate), text("panel.guards", gate.guards().size(), gate.requiredGuards()),
@@ -360,8 +363,16 @@ final class ManagementPages {
             if (own) {
                 buttons.add(localizedAction("gate_open", "action.open_gate", "oak_fence_gate", controls, Component.empty()));
                 buttons.add(localizedAction("gate_close", "action.close_gate", "oak_fence_gate", controls, Component.empty()));
+                if (gate.large() && !destroyed) {
+                    boolean automatic = gate.mode() == GateService.Mode.AUTO;
+                    details.add(text(automatic ? "gate.automatic_hint" : "gate.automatic_override"));
+                    if (!automatic) {
+                        buttons.add(localizedAction("gate_auto", "action.gate_automatic", "clock", controls, Component.empty()));
+                    }
+                }
                 buttons.add(localizedAction("gate_lock", "action.blockade", "iron_door", controls, RISK, BOOLEAN));
-                if (gate.health() < gate.maxHealth()) details.add(text(destroyed ? "gate.rebuild_hint" : "gate.repair_hint"));
+                if (destroyed) details.add(text(gate.large() ? "gate.rebuild_large_hint" : "gate.rebuild_hint"));
+                else if (gate.health() < gate.maxHealth()) details.add(text("gate.repair_hint"));
                 buttons.add(localizedAction("gate_repair", destroyed ? "action.rebuild_gate" : "action.repair_gate",
                         destroyed ? "oak_fence_gate" : "iron_ingot", gate.health() >= gate.maxHealth()
                                 ? text("gate.full_health") : reason, RISK));

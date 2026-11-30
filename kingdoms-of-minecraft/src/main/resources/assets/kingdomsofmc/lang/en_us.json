@@ -623,5 +623,16 @@
   "kingdomsofmc.gate.management_hint": "Place a Gate Kit on a supported site or register an existing row of gates.",
   "kingdomsofmc.action.repair_gate": "Repair gate",
   "kingdomsofmc.action.rebuild_gate": "Rebuild gate",
-  "kingdomsofmc.status.destroyed": "Destroyed"
+  "kingdomsofmc.status.destroyed": "Destroyed",
+  "item.kingdomsofmc.large_gate_kit": "Large Kingdom Gate",
+  "kingdomsofmc.action.gate_automatic": "Enable automatic control",
+  "kingdomsofmc.gate.automatic_hint": "Opens by day when safe and closes at night or under attack.",
+  "kingdomsofmc.gate.automatic_override": "Manual control is active. Defense takes priority during an attack.",
+  "kingdomsofmc.gate.rebuild_large_hint": "Rebuilding consumes one Large Kingdom Gate.",
+  "kingdomsofmc.status.opening": "Opening",
+  "kingdomsofmc.status.closing": "Closing",
+  "kingdomsofmc.gate.repair_large_material": "Carry an iron ingot to repair the gate or a Large Kingdom Gate to rebuild it.",
+  "kingdomsofmc.gate.restore_opening": "Restore the gate and clear its opening first.",
+  "kingdomsofmc.gate.siege_control": "This gate is under active siege control.",
+  "kingdomsofmc.gate.hold_locked": "Lift the blockade or secure the gate before holding it open."
 }

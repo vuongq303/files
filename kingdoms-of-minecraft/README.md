@@ -1,15 +1,15 @@
 # Kingdoms of Minecraft
 
-Kingdoms of Minecraft 2.6.0 là mod quản lý vương quốc cho Minecraft Java Edition 26.3 chạy Fabric. Cầm **Que Chỉ Huy** để quản lý lãnh thổ, dân cư, quân đội và kho trong game. Máy chủ kiểm tra quyền và lưu dữ liệu. JAR chứa cả giao diện, model dân làng và huy hiệu.
+Kingdoms of Minecraft 2.7.0 là mod quản lý vương quốc cho Minecraft Java Edition 26.3 chạy Fabric. Cầm **Que Chỉ Huy** để quản lý lãnh thổ, dân cư, quân đội và kho trong game. Máy chủ kiểm tra quyền và lưu dữ liệu. JAR chứa cả giao diện, model dân làng và huy hiệu.
 
 - Minecraft Java 26.3 · Java 25 · Fabric Loader từ 0.20.0, khuyến nghị 0.20.1 · Fabric API 0.167.0+26.3
-- Cài cùng bản trên client và Dedicated Server. [JAR 2.6.0](releases/kingdoms-of-minecraft-fabric-26.3-2.6.0.jar) · [Cài đặt, build và quản trị](INSTALL.md)
+- Cài cùng bản trên client và Dedicated Server. [JAR 2.7.0](releases/kingdoms-of-minecraft-fabric-26.3-2.7.0.jar) · [Cài đặt, build và quản trị](INSTALL.md)
 - [Nhật ký thay đổi](CHANGELOG.md) · [Báo cáo build](BUILD_REPORT.md) · [Báo cáo kiểm thử](TEST_REPORT.md) · [Hiệu năng](PERFORMANCE_REPORT.md) · [Báo cáo chuyển đổi dữ liệu](MIGRATION_REPORT.md)
 - [JAR 2.4.0 cho thế giới chưa nâng cấp](releases/kingdoms-of-minecraft-fabric-26.3-2.4.0.jar)
 
 ## Que Chỉ Huy
 
-Vào thế giới lần đầu với bản này để nhận một que. Có thể chế tạo thêm bằng một gậy và một ngọc lục bảo, đặt ở bất kỳ hai ô nào trong bàn chế tạo. Que có tên màu vàng và hiệu ứng ánh tím. Quyền được xác định bằng UUID, cấp bậc và nhiệm vụ của nhân vật trên máy chủ, nên người nhặt được que không nhận quyền của chủ cũ.
+Vào thế giới lần đầu với bản này để nhận một que. Có thể chế tạo thêm bằng một gậy và một ngọc lục bảo, đặt ở bất kỳ hai ô nào trong bàn chế tạo. Que có tên màu vàng và hiệu ứng ánh tím. Que được giữ khi chết và hồi sinh, kể cả khi tùy chọn giữ đồ đang tắt. Phím thả đồ và thao tác kéo que ra ngoài túi đồ đều bị chặn. Quyền vẫn do UUID, cấp bậc và nhiệm vụ của nhân vật trên máy chủ xác định.
 
 | Thao tác khi cầm que | Kết quả |
 |---|---|
@@ -35,7 +35,9 @@ Bảng điều khiển chia thành chín nhóm vương quốc, lãnh thổ, dân
 
 - Để đăng ký tường, mở **Phòng thủ → Thêm tường**, rồi chọn hai đầu một đoạn tường thẳng bằng Que Chỉ Huy. Xác nhận tên đoạn. Các đoạn tường vật lý của thành tự sinh được nhận diện khi chunk liên quan được tải.
 - Chọn một lính trong nhóm **Quân đội**, mở **Phòng thủ** và giao chốt. Nhấp phải lên nền để chỉ định vị trí đứng. Với tuần tra bên ngoài, chọn hai điểm. Chỉnh khoảng cách nhận diện trong nhóm này hoặc qua cấu hình server. Mặc định lính phát hiện trong 10 block tính từ tường và có giới hạn truy đuổi 32 block từ chốt.
-- Chế tạo **Cổng Thành** bằng bốn thỏi sắt, ba song sắt và hai ván gỗ. Đặt vật phẩm lên mặt khối đặc ở tâm một nền rộng bảy block trong lãnh thổ để dựng cổng 7 × 5 block. Trang **Cổng** của Que Chỉ Huy cho mở, đóng, xem thanh HP chung và sửa bằng thỏi sắt. Khi cổng hết HP, dùng một Cổng Thành khác để dựng lại tại vị trí cũ. Bạn cũng có thể đăng ký hàng 3–11 cổng hàng rào cùng hướng bằng cách chọn hai đầu hàng.
+- Chế tạo **Cánh Cổng Lớn** trong bàn 3 × 3. Hàng trên đặt song sắt giữa hai thỏi sắt. Hàng giữa đặt vật phẩm Cổng Thành giữa hai song sắt. Hàng dưới đặt ba ván gỗ. Khi lắp thủ công, nhấp mặt trên của khối nền giữa khung cổng, quay mặt vuông góc lối đi. Cánh cổng rộng 11 block, thân cánh cao 6 block và cần rãnh nâng trống đến hàng thứ 13. Thành tự sinh mới có sẵn khung này giữa hai tháp canh.
+- Trang **Cổng** của Que Chỉ Huy hiển thị thanh HP chung và có các nút mở, đóng, sửa bằng thỏi sắt. Ở chế độ tự động, Cánh Cổng Lớn nâng lên ban ngày khi an toàn, hạ xuống ban đêm hoặc khi có tấn công. Người có quyền có thể điều khiển thủ công và chọn **Bật điều khiển tự động** để quay lại lịch. Khi cổng hết HP, cần một vật phẩm cùng loại để dựng lại tại vị trí cũ.
+- Có thể chế tạo **Cổng Thành** 7 × 5 block bằng bốn thỏi sắt, ba song sắt và hai ván gỗ, hoặc đăng ký một hàng 3–11 cổng hàng rào bằng cách chọn hai đầu hàng.
 - Khi giao chiến, đội tấn công phải phá cổng để gây hại cho dân cư và tài sản trong vùng cổng bảo vệ. Cơ chế chiếm cổng vẫn có thể mở lối đi tạm thời. Dựng lại cổng khôi phục lớp bảo vệ cho vùng đó.
 - Trong **Quyền ra vào**, chọn người chơi, NPC hoặc quân đoàn đủ điều kiện rồi chọn phạm vi và thời hạn. Cấp Vàng đề xuất, Lục bảo được ủy quyền có thể cấp theo thời hạn, Kim cương được ủy quyền và Ruby có thể cấp lâu dài. Thu hồi tại cùng trang. Lính canh dùng quyền để nhận diện khách và vẫn phản ứng nếu khách tấn công cư dân.
 - **Cấp bậc và huy hiệu** quản lý cấp bậc, bổ nhiệm và quyền được giao. Sáu cấp Copper, Silver, Gold, Emerald, Diamond và Ruby vẫn hiện trước ngực người và NPC trên mô hình hỗ trợ.
@@ -52,6 +54,7 @@ Xem vị trí tương ứng cho từng nghề trong hướng dẫn cài đặt. 
 ## Ngoại giao và chiếm đóng
 
 - Vào **Ngoại giao** để đề nghị liên minh, chấp nhận từ phía còn lại, tuyên chiến hoặc thương lượng hòa bình.
+- Máy chủ xác định đồng minh theo vương quốc và quan hệ ngoại giao hiện tại. Đòn đánh có nguồn từ đồng minh bị chặn. Cung thủ sẽ tìm góc bắn khác nếu đồng minh chắn đường.
 - Với thành NPC, hạ vua và lực lượng bảo vệ ngai, rồi chọn đúng địch thủ trong **Chiến tranh** và giữ ngai qua thời gian quy định. Với vương quốc người chơi, giữ điểm chỉ huy thực ở thủ đô cùng ít nhất một lính đã huấn luyện. Điểm chỉ huy có thể gắn vào chuông, bục đọc sách hoặc lodestone.
 - Lượt chiếm giữ thành công có thể nhận một số dân thường đủ điều kiện hoặc chỉ nhận vùng làm căn cứ. Vùng đất và kho được chuyển một lần. Lính bại trận được giải ngũ trước khi có thể tiếp nhận riêng.
 - **Iron Golem** có liên kết lò rèn, yêu cầu sửa chữa và đăng ký cho lãnh thổ. Gia đình và việc sinh dân vẫn dùng giường, thức ăn và điều kiện an toàn. [Điều kiện và phần chưa hỗ trợ](TEST_REPORT.md)
@@ -66,4 +69,4 @@ Xem vị trí tương ứng cho từng nghề trong hướng dẫn cài đặt. 
 
 ## English overview
 
-Kingdoms of Minecraft 2.6.0 runs on Fabric for Minecraft Java 26.3. Use the Command Stick to manage server-authorized territories, residents, troops, gates, visitor permits, and badges. Install the same mod JAR and Fabric API on both client and server. [Installation and administration](INSTALL.md) · [Test coverage](TEST_REPORT.md)
+Kingdoms of Minecraft 2.7.0 runs on Fabric for Minecraft Java 26.3. Use the Command Stick to manage server-authorized territories, residents, troops, gates, visitor permits, and badges. Install the same mod JAR and Fabric API on both client and server. [Installation and administration](INSTALL.md) · [Test coverage](TEST_REPORT.md)

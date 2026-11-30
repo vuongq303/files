@@ -85,11 +85,11 @@ final class GeneratedPatrolMovement {
         }
 
         if (destination != null) {
+            var navigation = GuardCombat.navigation(guard);
             if (near(guard, destination)) {
                 var finished = destination;
                 int finishedIndex = destinationIndex;
                 pause();
-                GuardCombat.stopMovement(guard);
                 if (finishedIndex >= 0) {
                     anchor = finished;
                     previousIndex = finishedIndex;
@@ -97,25 +97,34 @@ final class GeneratedPatrolMovement {
                 } else if (!route.wall()) {
                     anchor = finished;
                 }
-                nextAttempt = now + 3 + Math.floorMod(guard.getUUID().hashCode(), 5);
-                return;
+                nextAttempt = now;
+            } else {
+                if (guard.position().distanceToSqr(lastPosition) > 0.16) {
+                    lastPosition = guard.position();
+                    lastProgress = now;
+                }
+                var current = navigation.getPath();
+                if (current != null && current != path && current.getTarget().equals(path.getTarget())) {
+                    if (validPath(level, guard, current, route.wall() && onDeck, current.getNextNodeIndex())) {
+                        path = current;
+                    } else {
+                        navigation.stop();
+                        obstructedWaypoint = destinationIndex;
+                        avoidUntil = now + NO_PROGRESS;
+                    }
+                }
+                if (current == path) {
+                    if (!navigation.isDone() && !navigation.isStuck() && now - lastProgress < NO_PROGRESS) return;
+                    obstructedWaypoint = destinationIndex;
+                    avoidUntil = now + NO_PROGRESS;
+                    navigation.stop();
+                }
+                pause();
             }
-            if (guard.position().distanceToSqr(lastPosition) > 0.16) {
-                lastPosition = guard.position();
-                lastProgress = now;
-            }
-            var navigation = guard.getNavigation();
-            if (navigation.getPath() == path) {
-                if (!navigation.isDone() && now - lastProgress < NO_PROGRESS) return;
-                obstructedWaypoint = destinationIndex;
-                avoidUntil = now + NO_PROGRESS;
-            }
-            pause();
-            GuardCombat.stopMovement(guard);
         }
 
         if (now < nextAttempt) return;
-        nextAttempt = now + STEP_RETRY;
+        nextAttempt = now + STEP_RETRY + Math.floorMod(guard.getUUID().hashCode(), 5);
         if (!onDeck) {
             climb(level, guard, now, speed);
             return;
@@ -190,7 +199,7 @@ final class GeneratedPatrolMovement {
 
     private boolean beginPath(ServerLevel level, Villager guard, BlockPos goal, int waypoint, long now,
                               float speed, boolean wall, boolean allowPartial) {
-        var navigation = guard.getNavigation();
+        var navigation = GuardCombat.navigation(guard);
         var candidate = navigation.createPath(goal, 0);
         if (candidate == null || candidate.getNodeCount() == 0) return false;
         BlockPos end = candidate.getNodePos(candidate.getNodeCount() - 1);
@@ -198,13 +207,7 @@ final class GeneratedPatrolMovement {
         if (!complete && (!allowPartial || guard.blockPosition().distSqr(goal) < PARTIAL_JOIN_DISTANCE * PARTIAL_JOIN_DISTANCE
                 || end.distSqr(goal) + 16 >= guard.blockPosition().distSqr(goal))) return false;
 
-        BlockPos previous = guard.blockPosition();
-        for (int i = 0; i < candidate.getNodeCount(); i++) {
-            BlockPos node = candidate.getNodePos(i);
-            if (!level.hasChunkAt(node) || Math.abs(node.getY() - previous.getY()) > 1
-                    || wall && !safeDeck(level, node)) return false;
-            previous = node;
-        }
+        if (!validPath(level, guard, candidate, wall, 0)) return false;
         if (guard.isSleeping()) guard.stopSleeping();
         guard.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
         if (!navigation.moveTo(candidate, speed)) return false;
@@ -213,6 +216,17 @@ final class GeneratedPatrolMovement {
         destinationIndex = complete ? waypoint : -1;
         lastPosition = guard.position();
         lastProgress = now;
+        return true;
+    }
+
+    private boolean validPath(ServerLevel level, Villager guard, Path candidate, boolean wall, int next) {
+        BlockPos previous = guard.blockPosition();
+        for (int i = next; i < candidate.getNodeCount(); i++) {
+            BlockPos node = candidate.getNodePos(i);
+            if (!level.hasChunkAt(node) || Math.abs(node.getY() - previous.getY()) > 1
+                    || wall && !safeDeck(level, node)) return false;
+            previous = node;
+        }
         return true;
     }
 

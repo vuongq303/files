@@ -67,7 +67,10 @@ public final class KingdomsMod implements ModInitializer {
         BorderDefense.install(server -> active(server) == null ? null : active(server).defense);
         TerritoryProtection.register(KingdomsMod::territories, (level, attacker, victim) -> {
             var running = active(level.getServer());
-            if (running != null) running.defense.onAttackAttempt(level, attacker, victim);
+            if (running != null) {
+                running.defense.onAttackAttempt(level, attacker, victim);
+                running.gates.onHostileAttack(level, attacker, victim);
+            }
         }, () -> Settings.current().protection(), (level, territory, attacker) -> {
             GateService gates = GateService.active(level);
             if (gates == null) return TerritoryProtection.SiegeWard.NONE;
@@ -131,6 +134,9 @@ public final class KingdomsMod implements ModInitializer {
             if (!blocked && damageTaken > 0 && session != null
                     && entity.level() instanceof ServerLevel level && session.server == level.getServer()) {
                 session.defense.onDamage(entity, source);
+                if (!Settings.current().protection().protectAssets()) {
+                    session.gates.onHostileAttack(level, source.getEntity(), entity);
+                }
                 if (Settings.current().war()) session.settlements.onDamage(entity, source);
             }
         });

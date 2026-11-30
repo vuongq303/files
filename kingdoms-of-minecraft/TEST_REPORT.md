@@ -1,5 +1,19 @@
 # Báo cáo kiểm thử
 
+## Fabric 2.7.0 cho Minecraft Java 26.3
+
+**76/76 GameTest đạt** với Fabric Loader 0.20.0. Bộ thử chạy bên cạnh JAR phát hành có SHA-256 `16d7ca85bf7afbfeea001123ed7984c32a3f89fb717e806377e328b1c6a57952`. Các ca kiểm tra cánh cổng nâng từng hàng, lịch ngày đêm, chờ khi có thực thể, 500 HP dùng chung, dựng lại cổng và quyền quản lý. Kiểm thử Que Chỉ Huy bao gồm phím thả, menu, hồi sinh và túi đồ đầy sau khi mở lại.
+
+Bộ thử giao tranh dùng đòn cận chiến và đòn quét, cung thủ đổi vị trí khi đồng minh chắn đường, đạn và TNT sau khi người bắn rời máy chủ, thuốc ném và đám mây thuốc, cùng vụ nổ neo hồi sinh. Đường tuần tra và cửa gỗ sồi cũng được kiểm tra bằng điều hướng Minecraft. [XML GameTest](docs/test-reports/2.7.0/packaged-gametest.xml)
+
+Máy khách Loader 0.20.0 và Dedicated Loader 0.20.1 nạp đúng JAR phát hành qua localhost. Hai bên mở lại thành đồng bằng 128 × 128 seed 42. Thành được tạo bằng bản tích hợp có 29 lớp sinh công trình khớp từng byte với bản phát hành. Cánh cổng nâng lúc giữa trưa, hạ từng hàng sau khi chuyển tới nửa đêm và nâng lại khi trở về giữa trưa. Phép đối chiếu block và dữ liệu lưu xác nhận cổng giữ UUID, 500 HP và chế độ tự động. [Hai tháp](docs/test-reports/2.7.0/gate-towers.png) · [Cổng ban ngày](docs/test-reports/2.7.0/gate-day.png) · [Cổng đang hạ](docs/test-reports/2.7.0/gate-descending.png) · [Cổng ban đêm](docs/test-reports/2.7.0/gate-night.png)
+
+Trong cùng phiên, nhân vật ở Sinh tồn giữ đúng một Que Chỉ Huy sau Q, Ctrl+Q và hồi sinh khi `keep_inventory=false`. Kiểm tra dưới đất trong 32 block xác nhận khối đất đối chứng rơi và Que Chỉ Huy vẫn nằm trong túi. Máy chủ lưu thế giới và cả hai tiến trình thoát mã 0. [Nhật ký cổng và Que Chỉ Huy](docs/test-reports/2.7.0/native-gate-and-stick.txt)
+
+Phép thử chuyển đổi riêng mở lại bản sao thành 2.6.0 hai lần, đối chiếu 500 HP và UUID của tám lính gác. Ca lưu khi cổng lớn đang nâng ở hàng 3 giữ UUID, tiếp tục đến hàng 7 và giữ 500 HP sau khi mở lại. Nhật ký kèm mã SHA của bản kiểm thử phần cổng. [Cổng cũ](docs/test-reports/2.7.0/legacy-gate.txt) · [Khởi động lại giữa chuyển động](docs/test-reports/2.7.0/large-gate-restart.txt)
+
+Hai phép đo so sánh JAR phát hành 2.6.0 và 2.7.0 trong trận 80 bộ binh đấu 80 Zombie. Trên máy khách Linux kết xuất phần mềm, FPS trung vị là 11 ở cả hai bản, còn MSPT trung bình giảm từ 19,271 xuống 12,793 ms. Phép đo Dedicated riêng giữ khoảng 20 TPS, với MSPT trung bình từ 10,781 lên 10,856 ms và P95 tăng. [Phương pháp và số liệu](PERFORMANCE_REPORT.md) · [Trận có máy khách](docs/test-reports/2.7.0/graphics-battle.txt) · [Trận Dedicated](docs/test-reports/2.7.0/dedicated-battle.txt)
+
 ## Fabric 2.6.0 cho Minecraft Java 26.3
 
 **63/63 GameTest đạt** trên Minecraft Java 26.3 bằng JAR phát hành có SHA-256 `417e698b4e7227509af4d3526e7b759a79b08c6304faf64242b93b2d33ccfe55`. Các ca kiểm tra thành 128 block, phiên bản lâu đài cũ, quái mang trang bị gốc, ba Zombie đánh vào HP chung của cổng từ các vị trí khác nhau, hỗ trợ vượt vật cản và đổi mục tiêu hợp lệ của lính. [XML GameTest](docs/test-reports/2.6.0/packaged-gametest.xml)

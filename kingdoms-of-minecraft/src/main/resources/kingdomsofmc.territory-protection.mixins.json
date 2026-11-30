@@ -7,9 +7,12 @@
     "AssetEntityDamageMixin",
     "BlockItemMixin",
     "BucketProtectionMixin",
+    "CombatEffectMixin",
+    "CombatOwnerAccessor",
     "ExplosionProtectionMixin",
     "FluidProtectionMixin",
     "ItemUseOnMixin",
+    "LingeringPotionOwnerMixin",
     "NaturalSpawnMixin",
     "ProjectileProtectionMixin",
     "ProtectedGameModeMixin",
@@ -17,7 +20,8 @@
     "ProtectedMenuPacketsMixin",
     "ProtectedPickupMixin",
     "ProtectedPistonMixin",
-    "ProtectedPlayerActionsMixin"
+    "ProtectedPlayerActionsMixin",
+    "RespawnBlastOwnerMixin"
   ],
   "injectors": {
     "defaultRequire": 1

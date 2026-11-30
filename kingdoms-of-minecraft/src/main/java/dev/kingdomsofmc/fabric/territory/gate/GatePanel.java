@@ -1,5 +1,6 @@
 package dev.kingdomsofmc.fabric.territory.gate;
 
+import dev.kingdomsofmc.fabric.medieval.world.CityFortifications;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -11,6 +12,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.phys.AABB;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -20,21 +22,26 @@ import java.util.function.Consumer;
 final class GatePanel {
     static final int WIDTH = 7;
     static final int HEIGHT = 5;
+    static final int LARGE_WIDTH = CityFortifications.GATE_WIDTH;
+    static final int LARGE_HEIGHT = CityFortifications.PORTCULLIS_HEIGHT;
+    static final int LIFT = CityFortifications.PORTCULLIS_LIFT;
     private static final int UPDATE = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
 
     private record Change(BlockPos position, BlockState previous) {}
 
     private GatePanel() {}
 
-    static GateShape above(BlockPos support, Direction face) {
+    static GateShape above(BlockPos support, Direction face, boolean large) {
         boolean alongX = face.getAxis() == Direction.Axis.Z;
-        return new GateShape(support.above().relative(alongX ? Direction.WEST : Direction.NORTH, WIDTH / 2),
-                alongX, WIDTH, HEIGHT);
+        int width = large ? LARGE_WIDTH : WIDTH;
+        return new GateShape(support.above().relative(alongX ? Direction.WEST : Direction.NORTH, width / 2),
+                alongX, width, large ? LARGE_HEIGHT : HEIGHT);
     }
 
-    static boolean usable(ServerLevel level, GateShape shape) {
+    private static boolean usable(ServerLevel level, GateShape shape, boolean large) {
         if (!shape.loaded(level) || !level.isInsideBuildHeight(shape.base().below())
-                || !level.isInsideBuildHeight(shape.end()) || !level.getWorldBorder().isWithinBounds(shape.opening())) {
+                || !level.isInsideBuildHeight(shape.end().above(large ? LIFT : 0))
+                || !level.getWorldBorder().isWithinBounds(swept(shape, large))) {
             return false;
         }
         for (int column = 0; column < shape.width(); column++) {
@@ -44,10 +51,10 @@ final class GatePanel {
         return true;
     }
 
-    static boolean canBuild(ServerLevel level, GateShape shape, GateData.Entry replacing) {
-        if (!usable(level, shape) || occupied(level, shape)) return false;
+    static boolean canBuild(ServerLevel level, GateShape shape, boolean large, GateData.Entry replacing) {
+        if (!usable(level, shape, large) || occupied(level, shape.opening())) return false;
         for (int column = 0; column < shape.width(); column++) {
-            for (int row = 0; row < shape.height(); row++) {
+            for (int row = 0; row < rows(shape, large); row++) {
                 var state = level.getBlockState(shape.at(column).above(row));
                 if (state.isAir()) continue;
                 if (replacing == null || !matches(replacing, state, column, row)) return false;
@@ -57,7 +64,8 @@ final class GatePanel {
     }
 
     static boolean intact(ServerLevel level, GateData.Entry gate) {
-        if (!usable(level, gate.shape)) return false;
+        if (!usable(level, gate.shape, gate.large)) return false;
+        if (gate.large) return matchesLift(level, gate.shape, gate.lift);
         for (int column = 0; column < gate.shape.width(); column++) {
             for (int row = 0; row < gate.shape.height(); row++) {
                 var state = level.getBlockState(gate.shape.at(column).above(row));
@@ -68,9 +76,69 @@ final class GatePanel {
     }
 
     static boolean occupied(ServerLevel level, GateShape shape) {
-        return !level.getEntities((Entity) null, shape.opening().deflate(0.01),
+        return occupied(level, shape.opening());
+    }
+
+    private static boolean occupied(ServerLevel level, AABB area) {
+        return !level.getEntities((Entity) null, area.deflate(0.01),
                 entity -> (entity instanceof LivingEntity || entity instanceof VehicleEntity)
                         && entity.isAlive() && !entity.noPhysics).isEmpty();
+    }
+
+    static int rows(GateShape shape, boolean large) {
+        return shape.height() + (large ? LIFT : 0);
+    }
+
+    static AABB swept(GateShape shape, boolean large) {
+        return shape.opening().expandTowards(0, large ? LIFT : 0, 0);
+    }
+
+    private static boolean matchesLift(ServerLevel level, GateShape shape, int lift) {
+        for (int column = 0; column < shape.width(); column++) {
+            for (int row = 0; row < rows(shape, true); row++) {
+                var state = level.getBlockState(shape.at(column).above(row));
+                int segment = row - lift;
+                if (segment < 0 || segment >= shape.height()) {
+                    if (!state.isAir()) return false;
+                } else if (!state.is(segment(shape, column, segment).getBlock()) || !state.getFluidState().isEmpty()) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    static int observedLift(ServerLevel level, GateShape shape) {
+        if (!usable(level, shape, true)) return -1;
+        for (int lift = 0; lift <= LIFT; lift++) {
+            if (matchesLift(level, shape, lift)) return lift;
+        }
+        return -1;
+    }
+
+    static boolean stepAvailable(ServerLevel level, GateData.Entry gate, int destination) {
+        if (destination < gate.lift) return !occupied(level, swept(gate.shape, true));
+        return !occupied(level, row(gate.shape, destination + gate.shape.height() - 1))
+                && !occupied(level, row(gate.shape, destination + 1));
+    }
+
+    private static AABB row(GateShape shape, int offset) {
+        return AABB.encapsulatingFullBlocks(shape.base().above(offset), shape.at(shape.width() - 1).above(offset));
+    }
+
+    static boolean shift(ServerLevel level, GateShape shape, int from, int to) {
+        int bottom = Math.min(from, to);
+        int top = Math.max(from, to) + shape.height();
+        var changes = new ArrayList<Change>(shape.width() * (top - bottom));
+        for (int column = 0; column < shape.width(); column++) {
+            for (int row = bottom; row < top; row++) {
+                int relative = row - to;
+                var state = relative < 0 || relative >= shape.height() ? Blocks.AIR.defaultBlockState()
+                        : segment(shape, column, relative);
+                if (!replace(level, changes, shape.at(column).above(row), state)) return false;
+            }
+        }
+        return true;
     }
 
     static boolean write(ServerLevel level, GateShape shape, boolean open) {
@@ -89,7 +157,7 @@ final class GatePanel {
         if (!gate.shape.loaded(level)) return false;
         var changes = new ArrayList<Change>();
         for (int column = 0; column < gate.shape.width(); column++) {
-            for (int row = 0; row < (gate.panel ? gate.shape.height() : 1); row++) {
+            for (int row = 0; row < (gate.panel ? rows(gate.shape, gate.large) : 1); row++) {
                 BlockPos pos = gate.shape.at(column).above(row);
                 if (matches(gate, level.getBlockState(pos), column, row)
                         && !replace(level, changes, pos, Blocks.AIR.defaultBlockState())) return false;
@@ -122,7 +190,7 @@ final class GatePanel {
         for (int column = 0; column < gate.shape.width(); column++) {
             var base = gate.shape.at(column);
             consumer.accept(base.below());
-            for (int row = 0; row < (gate.panel ? gate.shape.height() : 1); row++) {
+            for (int row = 0; row < (gate.panel ? rows(gate.shape, gate.large) : 1); row++) {
                 consumer.accept(base.above(row));
             }
         }
@@ -130,6 +198,11 @@ final class GatePanel {
 
     private static boolean matches(GateData.Entry gate, BlockState state, int column, int row) {
         if (!state.getFluidState().isEmpty()) return false;
+        if (gate.large) {
+            int relative = row - gate.lift;
+            return relative >= 0 && relative < gate.shape.height()
+                    && state.is(segment(gate.shape, column, relative).getBlock());
+        }
         if (gate.panel) return state.is(segment(gate.shape, column, row).getBlock());
         return row == 0 && state.getBlock() instanceof FenceGateBlock
                 && state.getValue(FenceGateBlock.FACING).getAxis() == gate.shape.normal();

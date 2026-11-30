@@ -25,6 +25,84 @@ import java.util.HashSet;
 import java.util.List;
 
 public final class CityFortificationSmoke {
+    @GameTest(structure = "kingdoms_game_test:royal_castle_arena", maxTicks = 150)
+    public void portcullisGatehouseKeepsTheLiftAndNavigationClear(GameTestHelper test) {
+        var level = test.getLevel();
+        var gate = test.absolutePos(new BlockPos(29, 6, 38));
+        var layout = new CityLayout(gate.north(63), KingdomOptions.COMPACT_CITY_WIDTH, KingdomOptions.Scale.SMALL, true);
+        var material = MedievalCityPiece.Palette.forProvince("plains");
+        var column = columns(test, layout, CityFortifications.PORTCULLIS_GATEHOUSE);
+        for (int x = -16; x <= 16; x++) {
+            column.x = gate.getX() + x;
+            for (int inside = 0; inside <= 16; inside++) {
+                column.z = gate.getZ() - inside;
+                test.assertTrue(CityFortifications.place(column, layout, material, CityFortifications.PORTCULLIS_GATEHOUSE),
+                        "The original gatehouse plot owns the new architecture");
+            }
+            for (int outside = 1; outside <= 4; outside++) {
+                column.z = gate.getZ() + outside;
+                CityFortifications.portcullisBridge(column, material, gate.getY() - 1, outside, x);
+            }
+        }
+
+        int height = CityFortifications.PORTCULLIS_HEIGHT;
+        int sweep = height + CityFortifications.PORTCULLIS_LIFT;
+        for (int x = -5; x <= 5; x++) {
+            for (int dy = 0; dy < sweep; dy++) {
+                var at = gate.offset(x, dy, 0);
+                test.assertTrue(level.getBlockState(at).isAir(), "The entire vertical lift track has no architectural block");
+                test.assertTrue(open(test, at.north()) == (dy < height) && open(test, at.south()) == (dy < height),
+                        "The matching lintels keep the lower opening clear and seal off any path over the closed panel");
+            }
+            for (int lane = 1; lane <= 4; lane++) {
+                walkable(test, gate.offset(x, CityFortifications.WALL_HEIGHT, -lane), "Four old wallwalk lanes connect across the new gatehouse");
+            }
+        }
+
+        for (int side : new int[]{-1, 1}) {
+            int tower = 11 * side;
+            test.assertTrue(level.getBlockState(gate.offset(tower, 4, 0)).isAir()
+                            && level.getBlockState(gate.offset(tower, 4, -1)).is(Blocks.LANTERN)
+                            && level.getBlockState(gate.offset(tower, 4, -2)).is(Blocks.DEEPSLATE_BRICKS)
+                            && level.getBlockState(gate.offset(tower, 18, -1)).is(Blocks.LANTERN),
+                    "Both tall tower bays recess twin lights against dark stone");
+            test.assertTrue(level.getBlockState(gate.offset(12 * side, 24, 0)).is(Blocks.STRIPPED_SPRUCE_LOG)
+                            && level.getBlockState(gate.offset(tower, 37, -8)).is(Blocks.DEEPSLATE_TILE_SLAB),
+                    "Each stone tower has a timber lookout and a steep native hipped roof");
+            var eye = Vec3.atBottomCenterOf(gate.offset(3 * side, CityFortifications.WALL_HEIGHT, -1)).add(0, 1.62, 0);
+            var aim = Vec3.atBottomCenterOf(gate.offset(3 * side, 0, 20)).add(0, 1.62, 0);
+            var line = new ClipContext(eye, eye.lerp(aim, 0.23), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE,
+                    CollisionContext.empty());
+            test.assertTrue(level.clip(line).getType() == HitResult.Type.MISS, "The side firing slit clears the arch and the bridge canopy");
+        }
+        test.assertTrue(level.getBlockState(gate.offset(0, 11, 2)).is(Blocks.CHISELED_STONE_BRICKS)
+                        && level.getBlockState(gate.offset(0, 18, 3)).is(Blocks.DEEPSLATE_TILE_SLAB)
+                        && level.getBlockState(gate.offset(0, -1, 3)).is(Blocks.OAK_PLANKS)
+                        && level.getBlockState(gate.offset(6, 1, 4)).is(Blocks.LANTERN),
+                "The outer bridge keeps a layered pale arch, dark pitched canopy, wooden deck and low lanterns");
+        for (var post : CityFortifications.gatePosts(layout)) walkable(test, post, "The eight old gate stations remain safe");
+
+        // Model the raised panel volume. The gate runtime has separate movement and obstruction tests.
+        for (int x = -5; x <= 5; x++) {
+            for (int row = 0; row < height; row++) {
+                level.setBlock(gate.offset(x, CityFortifications.PORTCULLIS_LIFT + row, 0), Blocks.IRON_BARS.defaultBlockState(), 2);
+            }
+        }
+        var golem = EntityTypes.IRON_GOLEM.create(level, EntitySpawnReason.COMMAND);
+        if (golem == null) throw test.assertionException("Could not create the native Iron Golem");
+        try {
+            var from = gate.south(3);
+            var to = gate.north(7);
+            golem.snapTo(Vec3.atBottomCenterOf(from));
+            golem.setOnGround(true);
+            var route = golem.getNavigation().createPath(to, 0);
+            test.assertTrue(route != null && route.canReach(), "A native Iron Golem beneath the raised panel can walk from the bridge into the city");
+        } finally {
+            golem.discard();
+        }
+        test.succeed();
+    }
+
     @GameTest(structure = "kingdoms_game_test:castle_arena", maxTicks = 150)
     public void grandGateUsesRealElevenWideOpeningAndConnectedWallWalk(GameTestHelper test) {
         BlockPos anchor = test.absolutePos(new BlockPos(8, 1, 12));
@@ -234,7 +312,7 @@ public final class CityFortificationSmoke {
             for (int z = -2; z <= depth + 2; z++) {
                 columns.x = minX + shift.getX() + x;
                 columns.z = minZ + shift.getZ() + z;
-                CityFortifications.place(columns, localized, palette);
+                CityFortifications.place(columns, localized, palette, CityFortifications.FENCE_GATEHOUSE);
             }
         }
         var guard = EntityTypes.VILLAGER.create(test.getLevel(), EntitySpawnReason.COMMAND);
@@ -265,6 +343,10 @@ public final class CityFortificationSmoke {
     }
 
     private static MedievalCityPiece.Columns columns(GameTestHelper test, CityLayout layout) {
+        return columns(test, layout, CityFortifications.FENCE_GATEHOUSE);
+    }
+
+    private static MedievalCityPiece.Columns columns(GameTestHelper test, CityLayout layout, int gatehouseVersion) {
         var section = new CompoundTag();
         var box = new BoundingBox(layout.minX(), test.getLevel().getMinY(), layout.minZ(),
                 layout.minX() + 15, test.getLevel().getMaxY() - 1, layout.minZ() + 15);
@@ -272,13 +354,17 @@ public final class CityFortificationSmoke {
         section.putInt("O", -1);
         section.putString("Scale", "SMALL");
         section.putInt("LayoutVersion", 2);
+        if (gatehouseVersion > CityFortifications.FENCE_GATEHOUSE) section.putInt("GatehouseVersion", gatehouseVersion);
         section.putInt("Width", layout.width());
         section.putInt("X", layout.center().getX());
         section.putInt("Y", layout.center().getY());
         section.putInt("Z", layout.center().getZ());
         section.putIntArray("Grades", new int[]{layout.center().getY() - 1, layout.center().getY() - 1,
                 layout.center().getY() - 1, layout.center().getY() - 1});
-        var piece = new MedievalCityPiece(StructurePieceSerializationContext.fromLevel(test.getLevel()), section);
+        var context = StructurePieceSerializationContext.fromLevel(test.getLevel());
+        var piece = new MedievalCityPiece(context, section);
+        test.assertValueEqual(piece.createTag(context).getIntOr("GatehouseVersion", 0), gatehouseVersion,
+                "The gatehouse geometry version persists in native structure data");
         return piece.new Columns(test.getLevel(), List.of());
     }
 
@@ -286,7 +372,8 @@ public final class CityFortificationSmoke {
                               MedievalCityPiece.Palette material, BlockPos point) {
         column.x = point.getX();
         column.z = point.getZ();
-        test.assertTrue(CityFortifications.place(column, layout, material), "The real fortification builder owns this column");
+        test.assertTrue(CityFortifications.place(column, layout, material, CityFortifications.FENCE_GATEHOUSE),
+                "The original fortification builder owns this column");
     }
 
     private static boolean open(GameTestHelper test, BlockPos at) {

@@ -17,17 +17,55 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 final class ArmyOrders {
     enum Mode { FOLLOW, HOLD, DEFEND, ATTACK, RETREAT, CAPTURE, PATROL, GUARD_GATE, GUARD_KING, GUARD_GOLEM, BARRACKS }
-    private record Order(Mode mode, Land land, BlockPos point, String rival, UUID commander, UUID soldier, UUID tracked) { }
+    private record Order(Mode mode, Land land, BlockPos point, String rival, UUID commander, UUID soldier, UUID tracked,
+                         Formation formation) { }
 
     private record Unit(UUID realm, UUID soldier) { }
+
+    private static final class Formation {
+        private final Map<UUID, Integer> slots = new HashMap<>();
+        private double yaw;
+        private Vec3 facingOrigin;
+
+        Formation(float heading, Vec3 origin) {
+            yaw = Math.toRadians(heading);
+            facingOrigin = origin;
+        }
+
+        void faceTravel(Vec3 position) {
+            Vec3 advance = position.subtract(facingOrigin);
+            if (advance.horizontalDistanceSqr() < 16D) return;
+            double desired = Math.atan2(-advance.x, advance.z);
+            double turn = Math.IEEEremainder(desired - yaw, Math.TAU);
+            yaw += Math.clamp(turn, -Math.PI / 6D, Math.PI / 6D);
+            facingOrigin = position;
+        }
+
+        void update(List<Villager> soldiers) {
+            var active = new HashSet<UUID>();
+            for (Villager soldier : soldiers) active.add(soldier.getUUID());
+            slots.keySet().retainAll(active);
+            var taken = new BitSet();
+            for (int slot : slots.values()) taken.set(slot);
+            for (Villager soldier : soldiers) {
+                UUID id = soldier.getUUID();
+                if (slots.containsKey(id)) continue;
+                int slot = taken.nextClearBit(0);
+                taken.set(slot);
+                slots.put(id, slot);
+            }
+        }
+    }
 
     private final Map<Unit, Order> orders = new HashMap<>();
 
@@ -72,7 +110,8 @@ final class ArmyOrders {
             rival = defender.id();
         }
         if (soldier == null) session.kingdoms.cancelCapture(owner);
-        orders.put(new Unit(owner, soldier), new Order(mode, land, point.immutable(), rival, player.getUUID(), soldier, tracked));
+        orders.put(new Unit(owner, soldier), new Order(mode, land, point.immutable(), rival, player.getUUID(), soldier,
+                tracked, new Formation(player.getYRot(), player.position())));
     }
 
     void remove(UUID owner) {
@@ -150,12 +189,12 @@ final class ArmyOrders {
 
             boolean defending = defendsPosition(order.mode());
             List<LivingEntity> candidates = soldiers.isEmpty() ? List.of() : candidates(session, level, order, destination, defending);
-            for (int i = 0; i < soldiers.size(); i++) {
-                Villager npc = soldiers.get(i);
+            order.formation().update(soldiers);
+            if (order.mode() == Mode.FOLLOW || order.mode() == Mode.ATTACK) order.formation().faceTravel(player.position());
+            for (Villager npc : soldiers) {
                 LivingEntity target = selectTarget(npc, destination, defending, candidates);
                 if (target == null) {
-                    VillageDefense.clearOrderedAttack(npc);
-                    rally(player, npc, order, destination, i);
+                    rally(player, npc, order, destination);
                 } else {
                     VillageDefense.attackOrdered(npc, target, () -> session.roster.addExperience(npc.getUUID(), 1));
                 }
@@ -174,7 +213,7 @@ final class ArmyOrders {
                 result.add(npc);
             }
         }
-        result.sort(Comparator.comparingDouble(npc -> npc.distanceToSqr(player)));
+        result.sort(Comparator.comparingDouble((Villager npc) -> npc.distanceToSqr(player)).thenComparing(Villager::getUUID));
         return result.subList(0, Math.min(result.size(), Settings.current().activeSoldiers()));
     }
 
@@ -241,25 +280,17 @@ final class ArmyOrders {
         return nearby == null ? npc.distanceToSqr(target) < 12 * 12 : nearby.intersects(target.getBoundingBox());
     }
 
-    private static void rally(ServerPlayer player, Villager npc, Order order, BlockPos destination, int index) {
+    private static void rally(ServerPlayer player, Villager npc, Order order, BlockPos destination) {
         Vec3 center = switch (order.mode()) {
             case FOLLOW, ATTACK -> player.position();
             case HOLD, DEFEND, RETREAT, CAPTURE, PATROL, GUARD_GATE, GUARD_KING, GUARD_GOLEM, BARRACKS -> Vec3.atBottomCenterOf(destination);
         };
-        double rotation = Math.toRadians(player.getYRot());
+        double rotation = order.formation().yaw;
+        int index = order.formation().slots.get(npc.getUUID());
         double sideways = (index % 4 - 1.5) * 1.5;
         double back = 2 + (index / 4) * 1.5;
         double x = center.x + Math.cos(rotation) * sideways + Math.sin(rotation) * back;
         double z = center.z + Math.sin(rotation) * sideways - Math.cos(rotation) * back;
-        var navigation = npc.getNavigation();
-        if (npc.distanceToSqr(x, center.y, z) > 3.0) {
-            BlockPos prior = navigation.getTargetPos();
-            if (navigation.isDone() || navigation.isStuck() || prior == null
-                    || prior.distSqr(BlockPos.containing(x, center.y, z)) >= 4D) {
-                navigation.moveTo(x, center.y, z, 1.05);
-            }
-        } else if (!navigation.isDone()) {
-            navigation.stop();
-        }
+        VillageDefense.moveOrdered(npc, new Vec3(x, center.y, z));
     }
 }

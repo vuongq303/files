@@ -1,0 +1,44 @@
+Đối chiếu trận chiến trên máy chủ riêng Minecraft Java 26.3
+
+JAR đối chứng 2.6.0, SHA-256
+417e698b4e7227509af4d3526e7b759a79b08c6304faf64242b93b2d33ccfe55
+JAR phát hành 2.7.0, SHA-256
+16d7ca85bf7afbfeea001123ed7984c32a3f89fb717e806377e328b1c6a57952
+JAR thu thập số đo dùng chung, SHA-256
+99150ba7a1c4fe0d4f7b566dddf01cc14860520747549bb770ed9c0b8e0c8c8e
+Cấu hình mod dùng chung, SHA-256
+b4046cd2d424e2e600a90912a40cda7e9e3fbae83f54afaeac792ca99afd8437
+
+Hai lần chạy nối tiếp trên máy chủ gốc chạy localhost với Fabric Loader
+0.20.1, Java 25, 2 bộ xử lý JVM, heap 1200–2400 MiB. Hai thế giới phẳng
+mới cùng seed 42, độ khó Normal, trời quang và khóa giờ ở nửa đêm. Cùng
+sáu vật cản đá cao ba khối, cùng UUID và vị trí ban đầu. Mỗi trận có 80
+lính bộ binh đã huấn luyện, thuộc vương quốc có lãnh thổ, cầm kiếm kim
+cương, đấu với 80 Zombie cầm kiếm sắt. Mỗi đơn vị được cấp 1.024 HP để
+duy trì số lượng trong cửa sổ đo. Cả hai dùng borderProtection.protectAssets=false
+để hai phe có thể gây sát thương cho nhau.
+
+Làm nóng 240 tick sau khi bố trí đội hình, sau đó đo 400 tick. TPS là số
+tick chia thời gian thực. MSPT đo từ đầu đến cuối mỗi tick máy chủ bằng
+đồng hồ đơn điệu. Lấy mẫu mục tiêu tấn công và đường dẫn đang hoạt động
+mỗi 20 tick. Cgroup không giới hạn CPU trong cả hai cửa sổ đo (0 trên
+201 chu kỳ, 0 µs bị giới hạn mỗi lần chạy).
+
+Chỉ số                            2.6.0         2.7.0
+TPS                              19,997        20,002
+MSPT trung bình                  10,781        10,856
+MSPT p50                         10,086         8,817
+MSPT p95                         16,142        21,168
+MSPT p99                         21,130        50,040
+Zombie có mục tiêu, đỉnh             78            80
+Lính theo đường dẫn, đỉnh            76            19
+Số mẫu hoạt động                     20            20
+HP lính giảm                      992,0       2.712,0
+HP Zombie giảm                  2.121,5       5.909,9
+
+Cả hai lần chạy có đủ 80 lính và 80 Zombie ở đầu và cuối cửa sổ đo, có
+sát thương hai chiều và dừng máy chủ sạch. MSPT trung bình tăng 0,70%,
+p50 giảm 12,58%, p95 tăng 31,14% và p99 tăng 136,82%. Đỉnh số lính đang
+đi theo đường dẫn giảm từ 76 xuống 19 qua các mẫu, chỉ số này đo số
+đường dẫn đang hoạt động đồng thời. Một cặp chạy kiểm soát trên địa
+hình phẳng mô tả trận thử này, với HP thử nghiệm và cấu hình nêu trên.

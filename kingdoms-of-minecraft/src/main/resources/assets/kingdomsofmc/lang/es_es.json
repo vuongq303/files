@@ -623,5 +623,16 @@
   "kingdomsofmc.gate.management_hint": "Coloca un kit de puerta en un lugar con base sólida o registra una fila de puertas existentes.",
   "kingdomsofmc.action.repair_gate": "Reparar puerta",
   "kingdomsofmc.action.rebuild_gate": "Reconstruir puerta",
-  "kingdomsofmc.status.destroyed": "Destruida"
+  "kingdomsofmc.status.destroyed": "Destruida",
+  "item.kingdomsofmc.large_gate_kit": "Gran portón del reino",
+  "kingdomsofmc.action.gate_automatic": "Activar control automático",
+  "kingdomsofmc.gate.automatic_hint": "Se abre de día si no hay peligro y se cierra de noche o durante un ataque.",
+  "kingdomsofmc.gate.automatic_override": "El control manual está activo. La defensa tiene prioridad durante un ataque.",
+  "kingdomsofmc.gate.rebuild_large_hint": "Reconstruir consume un gran portón del reino.",
+  "kingdomsofmc.status.opening": "Abriéndose",
+  "kingdomsofmc.status.closing": "Cerrándose",
+  "kingdomsofmc.gate.repair_large_material": "Lleva un lingote de hierro para reparar el portón o un gran portón del reino para reconstruirlo.",
+  "kingdomsofmc.gate.restore_opening": "Restaura el portón y despeja primero su abertura.",
+  "kingdomsofmc.gate.siege_control": "Los sitiadores controlan este portón.",
+  "kingdomsofmc.gate.hold_locked": "Levanta el bloqueo o asegura el portón antes de mantenerlo abierto."
 }

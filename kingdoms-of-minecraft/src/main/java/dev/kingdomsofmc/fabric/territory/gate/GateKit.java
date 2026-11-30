@@ -17,12 +17,20 @@ import net.minecraft.world.item.context.UseOnContext;
 
 public final class GateKit extends Item {
     public static final Identifier ID = Identifier.fromNamespaceAndPath("kingdomsofmc", "gate_kit");
-    private static final ResourceKey<Item> KEY = ResourceKey.create(Registries.ITEM, ID);
-    public static final Item ITEM = Registry.register(BuiltInRegistries.ITEM, KEY,
-            new GateKit(new Properties().setId(KEY).stacksTo(16)));
+    public static final Identifier LARGE_ID = Identifier.fromNamespaceAndPath("kingdomsofmc", "large_gate_kit");
+    public static final Item ITEM = item(ID, false);
+    public static final Item LARGE_ITEM = item(LARGE_ID, true);
+    private final boolean large;
 
-    private GateKit(Properties properties) {
+    private GateKit(Properties properties, boolean large) {
         super(properties);
+        this.large = large;
+    }
+
+    private static Item item(Identifier id, boolean large) {
+        var key = ResourceKey.create(Registries.ITEM, id);
+        return Registry.register(BuiltInRegistries.ITEM, key,
+                new GateKit(new Properties().setId(key).stacksTo(large ? 8 : 16), large));
     }
 
     public static void register() {
@@ -34,7 +42,7 @@ public final class GateKit extends Item {
             return InteractionResult.PASS;
         });
         UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
-            if (!player.isSpectator() && !player.getItemInHand(hand).is(ITEM)
+            if (!player.isSpectator() && !(player.getItemInHand(hand).getItem() instanceof GateKit)
                     && level instanceof ServerLevel server && player instanceof ServerPlayer actor) {
                 var gates = GateService.active(server);
                 if (gates != null && gates.interactPanel(actor, hit.getBlockPos())) return InteractionResult.SUCCESS;
@@ -54,7 +62,8 @@ public final class GateKit extends Item {
                 return InteractionResult.FAIL;
             }
             try {
-                gates.place(actor, context.getClickedPos(), context.getHorizontalDirection());
+                if (large) gates.placeLarge(actor, context.getClickedPos(), context.getHorizontalDirection());
+                else gates.place(actor, context.getClickedPos(), context.getHorizontalDirection());
             } catch (IllegalArgumentException | IllegalStateException failure) {
                 String detail = failure.getMessage();
                 var reason = detail != null && detail.startsWith("kingdomsofmc.gate.")

@@ -623,5 +623,16 @@
   "kingdomsofmc.gate.management_hint": "받침대가 있는 장소에 성문 설치 키트를 사용하거나 기존 울타리 문을 한 줄로 등록하세요.",
   "kingdomsofmc.action.repair_gate": "성문 수리",
   "kingdomsofmc.action.rebuild_gate": "성문 재건",
-  "kingdomsofmc.status.destroyed": "파괴됨"
+  "kingdomsofmc.status.destroyed": "파괴됨",
+  "item.kingdomsofmc.large_gate_kit": "왕국의 대문",
+  "kingdomsofmc.action.gate_automatic": "자동 제어 활성화",
+  "kingdomsofmc.gate.automatic_hint": "안전한 낮에는 열리고 밤이나 공격을 받을 때는 닫힙니다.",
+  "kingdomsofmc.gate.automatic_override": "수동 제어 중입니다. 공격받는 동안에는 방어가 우선입니다.",
+  "kingdomsofmc.gate.rebuild_large_hint": "재건할 때 왕국의 대문 1개를 소모합니다.",
+  "kingdomsofmc.status.opening": "여는 중",
+  "kingdomsofmc.status.closing": "닫는 중",
+  "kingdomsofmc.gate.repair_large_material": "수리하려면 철괴를, 다시 지으려면 왕국의 대문을 가져오세요.",
+  "kingdomsofmc.gate.restore_opening": "먼저 문을 복구하고 통로를 비우세요.",
+  "kingdomsofmc.gate.siege_control": "이 문은 포위군이 통제하고 있습니다.",
+  "kingdomsofmc.gate.hold_locked": "문을 계속 열어 두려면 봉쇄를 해제하거나 문을 확보하세요."
 }

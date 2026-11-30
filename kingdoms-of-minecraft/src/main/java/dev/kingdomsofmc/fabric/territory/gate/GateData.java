@@ -67,7 +67,11 @@ final class GateData extends SavedData {
                 Breach.CODEC.optionalFieldOf("siege_lane").forGetter(gate -> Optional.ofNullable(gate.breach)),
                 Codec.intRange(0, MAX_HEALTH).optionalFieldOf("health", MAX_HEALTH).forGetter(gate -> gate.health),
                 Codec.BOOL.optionalFieldOf("panel", false).forGetter(gate -> gate.panel),
-                Codec.BOOL.optionalFieldOf("raised", false).forGetter(gate -> gate.raised)
+                Codec.BOOL.optionalFieldOf("raised", false).forGetter(gate -> gate.raised),
+                Codec.BOOL.optionalFieldOf("large", false).forGetter(gate -> gate.large),
+                Codec.intRange(0, GatePanel.LIFT).optionalFieldOf("lift", 0).forGetter(gate -> gate.lift),
+                Codec.BOOL.optionalFieldOf("target_raised", false).forGetter(gate -> gate.targetRaised),
+                Codec.LONG.optionalFieldOf("large_alert_until", 0L).forGetter(gate -> gate.largeAlertUntil)
         ).apply(instance, Entry::new));
 
         final UUID id;
@@ -82,15 +86,24 @@ final class GateData extends SavedData {
         int health;
         boolean panel;
         boolean raised;
+        final boolean large;
+        int lift;
+        boolean targetRaised;
+        long largeAlertUntil;
 
         Entry(UUID id, String name, Identifier dimension, GateShape shape, Optional<UUID> naturalSite) {
-            this(id, name, dimension, shape, naturalSite, GateService.Mode.CLOSED, List.of(), 0,
-                    Optional.empty(), MAX_HEALTH, false, false);
+            this(id, name, dimension, shape, naturalSite, false);
+        }
+
+        Entry(UUID id, String name, Identifier dimension, GateShape shape, Optional<UUID> naturalSite, boolean large) {
+            this(id, name, dimension, shape, naturalSite, large ? GateService.Mode.AUTO : GateService.Mode.CLOSED,
+                    List.of(), 0, Optional.empty(), MAX_HEALTH, large, false, large, 0, false, 0);
         }
 
         private Entry(UUID id, String name, Identifier dimension, GateShape shape, Optional<UUID> naturalSite,
                       GateService.Mode mode, List<Staff> staff, int initialStaff, Optional<Breach> breach,
-                      int health, boolean panel, boolean raised) {
+                      int health, boolean panel, boolean raised, boolean large, int lift, boolean targetRaised,
+                      long largeAlertUntil) {
             this.id = id;
             this.name = name;
             this.dimension = dimension;
@@ -101,12 +114,20 @@ final class GateData extends SavedData {
             this.initialStaff = initialStaff;
             this.breach = breach.orElse(null);
             this.health = health;
-            this.panel = panel;
-            this.raised = raised;
+            this.panel = panel || large;
+            this.raised = large ? lift == GatePanel.LIFT : raised;
+            this.large = large;
+            this.lift = lift;
+            this.targetRaised = targetRaised;
+            this.largeAlertUntil = largeAlertUntil;
         }
 
         boolean destroyed() {
             return health == 0;
+        }
+
+        boolean moving() {
+            return large && !destroyed() && lift != (targetRaised ? GatePanel.LIFT : 0);
         }
     }
 }

@@ -1,7 +1,11 @@
 package dev.kingdomsofmc.fabric;
 
 import com.mojang.serialization.Codec;
+import java.util.ArrayList;
+import java.util.List;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
+import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
@@ -16,20 +20,26 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.util.Prediction;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.ItemStackWithSlot;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractCraftingMenu;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.gamerules.GameRules;
 
-final class CommandStick extends Item {
+public final class CommandStick extends Item {
     static final Identifier ID = Identifier.fromNamespaceAndPath("kingdomsofmc", "command_stick");
     private static final ResourceKey<Item> KEY = ResourceKey.create(Registries.ITEM, ID);
     static final Item ITEM = Registry.register(BuiltInRegistries.ITEM, KEY,
             new CommandStick(new Properties().setId(KEY).stacksTo(1)
                     .component(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true)));
+    private static final int NO_SLOT = 255;
+    private static final AttachmentType<List<ItemStackWithSlot>> PENDING = AttachmentRegistry.createPersistent(
+            Identifier.fromNamespaceAndPath("kingdomsofmc", "command_sticks_pending"),
+            ItemStackWithSlot.CODEC.listOf());
 
     private CommandStick(Properties properties) {
         super(properties);
@@ -41,11 +51,13 @@ final class CommandStick extends Item {
         ServerPlayConnectionEvents.JOIN.register((connection, sender, server) -> {
             ServerPlayer player = connection.player;
             if (!player.getAttachedOrElse(grant, false)) {
-                player.getInventory().placeItemBackInInventory(new ItemStack(ITEM), Prediction.SERVER_ONLY);
+                retain(player, new ItemStack(ITEM));
                 player.setAttached(grant, true);
             }
+            deliver(player);
             if (KingdomsMod.active(server) != null) player.sendSystemMessage(Component.translatable("kingdomsofmc.loaded"));
         });
+        ServerTickEvents.END_SERVER_TICK.register(server -> server.getPlayerList().getPlayers().forEach(CommandStick::deliver));
         ServerPlayConnectionEvents.DISCONNECT.register((connection, server) -> {
             var session = KingdomsMod.active(server);
             if (session != null) session.management.disconnect(connection.player.getUUID());
@@ -82,6 +94,90 @@ final class CommandStick extends Item {
 
     static boolean held(ServerPlayer player) {
         return player.getMainHandItem().is(ITEM) || player.getOffhandItem().is(ITEM);
+    }
+
+    public static boolean isStick(ItemStack stack) {
+        return stack.is(ITEM);
+    }
+
+    public static void retain(ServerPlayer player, ItemStack stack) {
+        enqueue(player, List.of(new ItemStackWithSlot(NO_SLOT, stack)));
+        deliver(player);
+    }
+
+    public static void beforeDeath(ServerPlayer player) {
+        saveTransient(player);
+        if (player.isSpectator() || player.level().getGameRules().get(GameRules.KEEP_INVENTORY)) return;
+
+        var retained = new ArrayList<ItemStackWithSlot>();
+        var inventory = player.getInventory();
+        for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
+            if (isStick(inventory.getItem(slot))) {
+                retained.add(new ItemStackWithSlot(slot, inventory.removeItemNoUpdate(slot)));
+            }
+        }
+        enqueue(player, retained);
+    }
+
+    public static void saveTransient(ServerPlayer player) {
+        var retained = new ArrayList<ItemStackWithSlot>();
+        var menu = player.containerMenu;
+        var carried = menu.getCarried();
+        if (isStick(carried)) {
+            menu.setCarried(ItemStack.EMPTY);
+            retained.add(new ItemStackWithSlot(NO_SLOT, carried));
+        }
+        retainCrafting(player.inventoryMenu, retained);
+        if (menu != player.inventoryMenu && menu instanceof AbstractCraftingMenu crafting) retainCrafting(crafting, retained);
+        enqueue(player, retained);
+    }
+
+    private static void retainCrafting(AbstractCraftingMenu menu, List<ItemStackWithSlot> retained) {
+        for (var slot : menu.getInputGridSlots()) {
+            if (isStick(slot.getItem())) {
+                retained.add(new ItemStackWithSlot(NO_SLOT, slot.container.removeItemNoUpdate(slot.getContainerSlot())));
+            }
+        }
+    }
+
+    public static void restore(ServerPlayer oldPlayer, ServerPlayer newPlayer) {
+        saveTransient(oldPlayer);
+        var retained = oldPlayer.removeAttached(PENDING);
+        if (retained != null) enqueue(newPlayer, retained);
+        deliver(newPlayer);
+    }
+
+    private static void enqueue(ServerPlayer player, List<ItemStackWithSlot> newStacks) {
+        if (newStacks.isEmpty()) return;
+        var pending = new ArrayList<>(player.getAttachedOrElse(PENDING, List.of()));
+        pending.addAll(newStacks);
+        player.setAttached(PENDING, List.copyOf(pending));
+    }
+
+    static void deliver(ServerPlayer player) {
+        var pending = player.getAttached(PENDING);
+        if (pending == null || !player.isAlive()) return;
+
+        var inventory = player.getInventory();
+        var displaced = new ArrayList<ItemStackWithSlot>();
+        for (var entry : pending) {
+            int slot = entry.slot();
+            if (slot < inventory.getContainerSize() && inventory.getItem(slot).isEmpty()) {
+                inventory.setItem(slot, entry.stack());
+            } else {
+                displaced.add(entry);
+            }
+        }
+        var overflow = new ArrayList<ItemStackWithSlot>();
+        for (var entry : displaced) {
+            int slot = inventory.getFreeSlot();
+            if (slot < 0) overflow.add(entry);
+            else inventory.setItem(slot, entry.stack());
+        }
+        if (overflow.size() == pending.size()) return;
+        if (overflow.isEmpty()) player.removeAttached(PENDING);
+        else player.setAttached(PENDING, List.copyOf(overflow));
+        inventory.setChanged();
     }
 
     @Override

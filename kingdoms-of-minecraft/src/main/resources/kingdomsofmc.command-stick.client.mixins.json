@@ -1,0 +1,8 @@
+{
+  "required": true,
+  "minVersion": "0.8.7",
+  "package": "dev.kingdomsofmc.fabric.commandstick.client.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": ["CommandStickCreativeScreenMixin"],
+  "injectors": {"defaultRequire": 1}
+}
