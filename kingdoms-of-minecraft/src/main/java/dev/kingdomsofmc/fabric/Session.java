@@ -84,7 +84,7 @@ final class Session {
         gates = new GateService(server, kingdoms, roster, territories, settlements, () -> Settings.current().gates());
         wanderers = new Wanderers(server, kingdoms, roster, () -> Settings.current().recruitment());
         actions = new GameplayActions(this);
-        recruitment = new RecruitmentService(server, kingdoms, roster, wanderers, territories, gates, work,
+        recruitment = new RecruitmentService(server, kingdoms, roster, wanderers, territories,
                 () -> Settings.current().recruiting());
         management = new ManagementService(this);
         wanderers.access(new Wanderers.Access() {

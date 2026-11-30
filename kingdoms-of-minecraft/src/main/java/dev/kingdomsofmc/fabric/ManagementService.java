@@ -53,8 +53,8 @@ final class ManagementService {
     static final int RED = 0xf15656;
     static final int BLUE = 0x51a3f1;
 
-    enum Mode { NONE, FOUND, CLAIM, RESIZE, GATE, ORDER, LINK_FORGE, WORKPLACE, ARMORY,
-        RECRUIT_SITE, DEFENSE_WALL, DEFENSE_POST, DEFENSE_PATROL, CAPITAL_SEAT, BLUEPRINT_SITE }
+    enum Mode { NONE, FOUND, CLAIM, RESIZE, GATE, ORDER, LINK_FORGE, WORKPLACE, HOME, ARMORY,
+        DEFENSE_WALL, DEFENSE_POST, DEFENSE_PATROL, CAPITAL_SEAT, BLUEPRINT_SITE }
 
     record ActionKey(String action, String subject) { }
 
@@ -74,7 +74,6 @@ final class ManagementService {
         UUID worker;
         Kind recruitKind;
         UUID recruitCandidate;
-        BlockPos recruitSite;
         int recruitQuantity = 1;
         boolean trainCitizen;
         PostKind post;
@@ -164,7 +163,7 @@ final class ManagementService {
             if (!first) BlueprintMenu.pick(session, player, view, pos.above());
             return true;
         }
-        if (view.mode == Mode.RECRUIT_SITE || view.mode == Mode.DEFENSE_POST || view.mode == Mode.CAPITAL_SEAT) {
+        if (view.mode == Mode.HOME || view.mode == Mode.DEFENSE_POST || view.mode == Mode.CAPITAL_SEAT) {
             if (!first) {
                 try {
                     var page = finishPointSelection(player, view, pos);
@@ -241,11 +240,13 @@ final class ManagementService {
     }
 
     private Page finishPointSelection(ServerPlayer player, View view, BlockPos point) {
-        if (view.mode == Mode.RECRUIT_SITE) {
-            view.recruitSite = point.immutable();
-            view.mode = Mode.NONE;
-            view.closedForWorld = false;
-            return Page.RECRUITMENT;
+        if (view.mode == Mode.HOME) {
+            var resident = villager(player, view.worker.toString(), false);
+            session.settlements.designateHome(player, resident, point);
+            note(player, ManagementPayloads.text("panel.assigned_home", point.toShortString()));
+            var page = resident.getUUID().equals(view.target) ? Page.CONTEXT : Page.POPULATION;
+            reset(view);
+            return page;
         }
         if (view.mode == Mode.CAPITAL_SEAT) {
             session.campaigns.registerSeat(player, point);
@@ -332,11 +333,11 @@ final class ManagementService {
             Page next = apply(player, view, request);
             if (view.closedForWorld) {
                 var prompt = switch (view.mode) {
-                    case RECRUIT_SITE -> ManagementPayloads.text("recruitment.requirement." + view.recruitKind.key());
                     case DEFENSE_WALL, DEFENSE_PATROL -> ManagementPayloads.text("defense.select_ends");
                     case DEFENSE_POST -> ManagementPayloads.text("defense.select_post");
                     case CAPITAL_SEAT -> ManagementPayloads.text("conquest.select_seat");
                     case BLUEPRINT_SITE -> ManagementPayloads.text("blueprint.site_prompt");
+                    case HOME -> ManagementPayloads.text("panel.select_home_bed");
                     case NONE -> ManagementPayloads.text("recruitment.payment_open");
                     default -> ManagementPayloads.text("panel.select_target");
                 };
@@ -439,6 +440,14 @@ final class ManagementService {
                 yield Page.WANDERERS;
             }
             case "wanderer_base" -> sendWandererToBase(player, request);
+            case "begin_home" -> {
+                var realm = session.actions.require(player, Permission.RECRUIT);
+                var resident = villager(player, request.subject(), false);
+                session.actions.requireCitizen(realm, resident);
+                var page = begin(player, view, Mode.HOME, Permission.RECRUIT, null);
+                view.worker = resident.getUUID();
+                yield page;
+            }
             case "begin_workplace" -> {
                 var realm = session.actions.require(player, Permission.RECRUIT);
                 var worker = villager(player, request.subject(), false);
@@ -587,8 +596,12 @@ final class ManagementService {
     private Page selectRecruitment(ServerPlayer player, View view, Kind kind, UUID candidate, boolean training) {
         var required = training ? Permission.TRAIN : Permission.RECRUIT;
         if (candidate != null) villager(player, candidate.toString(), false);
-        if (training && !kind.military()) throw new IllegalArgumentException("Select a military unit for training.");
-        begin(player, view, Mode.RECRUIT_SITE, required, null);
+        if (training && (candidate == null || !kind.military())) {
+            throw new IllegalArgumentException("kingdomsofmc.panel.invalid_action");
+        }
+        session.actions.require(player, required);
+        reset(view);
+        view.quick = false;
         view.recruitKind = kind;
         view.recruitCandidate = candidate;
         view.trainCitizen = training;
@@ -596,8 +609,8 @@ final class ManagementService {
     }
 
     private static void requireRecruitmentQuote(View view) {
-        if (view.recruitKind == null || view.recruitSite == null) {
-            throw new IllegalStateException("Select the recruitment or training site with the Command Stick.");
+        if (view.recruitKind == null) {
+            throw new IllegalStateException("kingdomsofmc.panel.invalid_action");
         }
     }
 
@@ -606,11 +619,11 @@ final class ManagementService {
         if (view.trainCitizen) {
             if (escrow) throw new IllegalArgumentException("Use the explicit inventory payment for a current citizen.");
             session.recruitment.trainExisting(player, villager(player, view.recruitCandidate.toString(), false),
-                    view.recruitKind, view.recruitSite);
+                    view.recruitKind);
         } else if (escrow) {
-            session.recruitment.openPayment(player, view.recruitKind, view.recruitSite, view.recruitQuantity, view.recruitCandidate);
+            session.recruitment.openPayment(player, view.recruitKind, view.recruitQuantity, view.recruitCandidate);
         } else {
-            session.recruitment.recruitFromInventory(player, view.recruitKind, view.recruitSite, view.recruitQuantity, view.recruitCandidate);
+            session.recruitment.recruitFromInventory(player, view.recruitKind, view.recruitQuantity, view.recruitCandidate);
         }
         reset(view);
         if (escrow) view.closedForWorld = true;
@@ -874,7 +887,6 @@ final class ManagementService {
         view.worker = null;
         view.recruitKind = null;
         view.recruitCandidate = null;
-        view.recruitSite = null;
         view.recruitQuantity = 1;
         view.trainCitizen = false;
         view.post = null;

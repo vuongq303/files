@@ -215,9 +215,11 @@ final class ManagementPages {
         var wanderer = Wanderers.profile(villager);
         boolean own = owns(villager);
         boolean free = session.kingdoms.citizenOwner(villager.getUUID()).isEmpty();
+        var plannedWork = own ? Wanderers.intendedProfession(villager) : null;
         var details = new ArrayList<Component>();
         details.add(text("panel.health", Math.round(villager.getHealth()), Math.round(villager.getMaxHealth())));
         if (own && session.settlements.lackingHome(villager)) details.add(text("panel.home_missing"));
+        if (plannedWork != null) details.add(text("panel.planned_work", text("recruitment.kind." + plannedWork.getSerializedName())));
         if (profile != null) {
             details.add(text("panel.profile", enumText(profile.sex()), enumText(profile.stage()), profile.experience()));
             if (profile.training() != null) details.add(text("panel.training", enumText(profile.training().role()), profile.training().remainingTicks()));
@@ -235,7 +237,10 @@ final class ManagementPages {
             buttons.add(localizedAction("profession", "action.assign_civilian_job", "iron_hoe", civilianWork, Component.empty(),
                     enums("field.job", Role.CIVILIAN, Role.CIVILIAN, Role.FARMER, Role.BUILDER)));
             buttons.add(localizedAction("begin_workplace", "action.designate_workplace", "smithing_table", civilianWork, Component.empty(),
-                    enums("field.job", Wanderers.PastJob.SMITH, Wanderers.PastJob.values())));
+                    enums("field.job", plannedWork == null ? Wanderers.PastJob.SMITH : plannedWork, Wanderers.PastJob.values())));
+            if (!serving) {
+                buttons.add(localizedAction("begin_home", "action.assign_home", "red_bed", lockText(Permission.RECRUIT), Component.empty()));
+            }
             buttons.add(labelAction("train_target", "recruitment.train_existing", "minecraft:iron_sword",
                     villager.isBaby() || serving || profile != null && profile.training() != null
                             ? text("recruitment.eligible_civilian") : lockText(Permission.TRAIN),
@@ -533,11 +538,11 @@ final class ManagementPages {
             int price = session.recruitment.price(kind);
             entries.add(new Row(kind.name(), kindName(kind), text("recruitment.price", price),
                     text(kind.military() ? "recruitment.military" : "recruitment.civilian"),
-                    List.of(text("recruitment.requirement." + kind.key()), text("recruitment.equipment." + kind.key()),
-                            text("recruitment.stats", kind.hp(), session.recruitment.trainingTicks(kind) / 20, kind.food(), kind.iron())),
+                    List.of(text("recruitment.arrival"), text("recruitment.equipment." + kind.key()),
+                            text("recruitment.hired_health", kind.hp())),
                     List.of(labelAction("recruit_select", "recruitment.select_site", kind.icon(), reason, Component.empty()))));
         }
-        if (view.recruitSite == null || view.recruitKind == null) {
+        if (view.recruitKind == null) {
             return new Section(Page.RECRUITMENT, text("recruitment.hint", emeralds), entries, List.of());
         }
         var kind = view.recruitKind;
@@ -545,12 +550,13 @@ final class ManagementPages {
         var quote = view.trainCitizen
                 ? session.recruitment.quoteExistingTraining(player,
                         player.level().getEntity(view.recruitCandidate) instanceof Villager citizen ? citizen : null,
-                        kind, view.recruitSite)
-                : session.recruitment.quote(player, kind, view.recruitSite, view.recruitQuantity, view.recruitCandidate);
+                        kind)
+                : session.recruitment.quote(player, kind, view.recruitQuantity, view.recruitCandidate);
         Component blocked = quote.ready() ? Component.empty() : message(quote.issue());
-        List<Component> details = List.of(text("recruitment.summary", quote.quantity(), quote.totalPrice(), quote.emeralds(),
-                        quote.available(), quote.room()), text("recruitment.site", view.recruitSite.toShortString()),
-                text("recruitment.stats", kind.hp(), quote.trainingTicks() / 20, kind.food() * quote.quantity(), kind.iron() * quote.quantity()));
+        Component summary = view.trainCitizen ? text("recruitment.price", quote.totalPrice())
+                : text("recruitment.summary", quote.quantity(), quote.totalPrice(), quote.emeralds(), quote.available(), quote.room());
+        List<Component> details = List.of(summary, text("recruitment.hired_health", kind.hp()),
+                view.trainCitizen ? text("recruitment.training_time", quote.trainingTicks() / 20) : text("recruitment.arrival"));
         if (!view.trainCitizen) {
             if (view.recruitCandidate == null) actions.add(labelAction("recruit_quantity", "recruitment.set_quantity",
                     "minecraft:paper", Component.empty(), Component.empty(), new Field(text("recruitment.quantity"),
@@ -560,7 +566,7 @@ final class ManagementPages {
         }
         if (quote.ready() && !quote.affordable()) blocked = text("recruitment.insufficient_emerald");
         actions.add(labelAction("recruit_inventory", "recruitment.pay_inventory", "minecraft:emerald", blocked,
-                text("recruitment.confirm_inventory", session.recruitment.price(kind) * view.recruitQuantity)));
+                text("recruitment.confirm_inventory", quote.totalPrice())));
         entries.addFirst(new Row("selected_recruitment", kindName(kind), text("recruitment.offer"), Component.empty(), details, List.of()));
         return new Section(Page.RECRUITMENT, text("recruitment.hint", emeralds), entries, actions);
     }

@@ -1,5 +1,11 @@
 # Nhật ký thay đổi
 
+## 2.11.1 cho Fabric 26.3
+
+- Xem báo giá tuyển mộ ngay khi chọn NPC. Máy chủ tìm chỗ an toàn gần người tuyển cho tất cả người trong lô.
+- Dân thường và quân tuyển mới chỉ trả Emerald theo giá hiện có. Quân tuyển mới mang huy hiệu Bạc, nhận trang bị và có thể nhận lệnh ngay.
+- Cư dân được mời trực tiếp giữ nguyên UUID. Có thể chỉ định nghề, nơi làm việc và giường sau khi tuyển. Huấn luyện một cư dân hiện có giữ thời gian theo cấu hình và chỉ trả Emerald.
+
 ## 2.11.0 cho Fabric 26.3
 
 - Mục Xây dựng có thư viện mẫu sinh thành NPC, ảnh thu nhỏ, danh sách vật liệu và mô hình trong thế giới có thể xoay bốn hướng.

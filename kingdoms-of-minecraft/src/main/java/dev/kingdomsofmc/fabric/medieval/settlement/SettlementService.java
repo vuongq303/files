@@ -10,6 +10,7 @@ import dev.kingdomsofmc.fabric.medieval.golem.GolemSupport;
 import dev.kingdomsofmc.fabric.medieval.world.CityLayout;
 import dev.kingdomsofmc.fabric.medieval.world.CityFortifications;
 import dev.kingdomsofmc.fabric.military.VillageDefense;
+import dev.kingdomsofmc.fabric.territory.Permission;
 import dev.kingdomsofmc.fabric.territory.Rank;
 import dev.kingdomsofmc.fabric.territory.TerritoryBounds;
 import dev.kingdomsofmc.fabric.territory.TerritoryService;
@@ -395,6 +396,25 @@ public final class SettlementService implements GolemSupport {
 
     public boolean lackingHome(Villager villager) {
         return civilianSchedule.lackingHome(villager);
+    }
+
+    /** Used by the Command Stick after the manager chooses a bed for a civilian. */
+    public void designateHome(ServerPlayer player, Villager villager, BlockPos clickedBed) {
+        ServerLevel level = player.level();
+        UUID owner = civilianOwner(villager);
+        if (!server.isSameThread() || territories == null || owner == null || villager.level() != level
+                || !player.isAlive() || player.isSpectator() || !villager.isAlive() || villager.isNoAi()
+                || territories.realmOf(villager).filter(owner::equals).isEmpty()
+                || !territories.mayRealm(player.getUUID(), owner, Permission.RECRUIT)) {
+            throw new IllegalStateException("kingdomsofmc.recruitment.home_authority");
+        }
+        if (!clickedBed.closerToCenterThan(player.position(), 12.0D) || !level.isInsideBuildHeight(clickedBed)
+                || !level.getWorldBorder().isWithinBounds(clickedBed)) {
+            throw new IllegalStateException("kingdomsofmc.recruitment.invalid_home");
+        }
+        Site site = members.get(villager.getUUID());
+        civilianSchedule.designateHome(level, villager, owner, site == null ? null : site.city, clickedBed,
+                pos -> ownsHome(level, site, owner, pos));
     }
 
     public Optional<Summary> settlementAt(ServerLevel level, BlockPos position) {

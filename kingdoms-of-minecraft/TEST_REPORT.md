@@ -1,5 +1,15 @@
 # Báo cáo kiểm thử
 
+## Fabric 2.11.1 cho Minecraft Java 26.3
+
+**98/98 GameTest đạt** trên Fabric Dedicated Server độc lập với Fabric Loader 0.20.0 và đúng JAR phát hành. Máy chủ nạp dữ liệu vương quốc và thoát mã 0 sau khi lưu. [Kết quả GameTest](docs/test-reports/2.11.1/packaged-gametest.xml)
+
+- Mua một dân thường và hai lính nỏ trên nền trống, với kho lương thực và sắt bằng 0. Dân thường có huy hiệu Đồng. Hai lính có huy hiệu Bạc, vũ khí và giáp, nhận được lệnh đi theo ngay. Phép thử chỉ có một ô trống từ chối lô hai người và giữ nguyên Emerald, dân số và hồ sơ NPC.
+- Cửa sổ thanh toán trả lại Emerald khi hủy, trả đúng tiền thừa và chỉ thu phí một lần. Mời trực tiếp giữ UUID của NPC. Huấn luyện riêng một cư dân hiện có dùng giá Emerald hiện hành và giữ thời gian huấn luyện.
+- Phân giường chấp nhận cả hai nửa giường, giữ giường cũ khi giường mới đã có người và đọc lại đúng quyền dùng giường từ bản lưu. Bộ thử cũng chạy lại các ca tự tìm giường và lịch sinh hoạt dân làng.
+
+Đã kiểm tra cửa sổ thanh toán bằng thao tác container gốc trên máy chủ. Lượt này chưa chạy lại máy khách đồ họa.
+
 ## Fabric 2.11.0 cho Minecraft Java 26.3
 
 **96/96 GameTest đạt** khi chạy JAR phát hành trên Fabric Dedicated Loader 0.20.0. Đã đối chiếu 1.176 kế hoạch vật liệu của 42 mẫu, bảy vùng và bốn hướng xoay bằng registry Minecraft. Các ca Blueprint xác nhận kiểm tra quyền ở tầng hầm, chồng lấn và chunk chưa tải, dùng đúng lượng vật liệu đã nộp, thợ xây trực tiếp làm việc, giữ tiến độ và hoàn phần nguyên liệu chưa dùng. Lượt đầu dùng bối cảnh chung ghi nhận một lỗi tải khu vực lâu đài và một ca thi công dừng khi lịch ban ngày bị đổi. Lượt đạt dùng môi trường ban ngày riêng cho hai ca thi công, với cùng JAR phát hành. [Kết quả GameTest](docs/test-reports/2.11.0/packaged-gametest.xml)

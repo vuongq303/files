@@ -62,6 +62,8 @@ public final class Wanderers {
 
     private static final AttachmentType<WorkAssignment> JOB = AttachmentRegistry.createPersistent(
             id("wanderer_work"), WorkAssignment.CODEC);
+    private static final AttachmentType<PastJob> INTENDED_JOB = AttachmentRegistry.createPersistent(
+            id("recruited_profession"), PastJob.CODEC);
     private static final AttachmentType<ItemStack> CARGO = AttachmentRegistry.createPersistent(
             id("wanderer_cargo"), ItemStack.CODEC);
 
@@ -192,6 +194,10 @@ public final class Wanderers {
         return attachments(villager).getAttached(JOB);
     }
 
+    public static PastJob intendedProfession(Villager villager) {
+        return attachments(villager).getAttached(INTENDED_JOB);
+    }
+
     public static boolean isWanderer(Villager villager) {
         return profile(villager) != null || villager.entityTags().contains(WANDERER_TAG);
     }
@@ -233,7 +239,7 @@ public final class Wanderers {
 
     private static boolean managed(Villager villager) {
         return isWanderer(villager) || profession(villager) != null || orders(villager) != null
-                || attachments(villager).getAttached(CARGO) != null;
+                || intendedProfession(villager) != null || attachments(villager).getAttached(CARGO) != null;
     }
 
     public void onUnload(Villager villager) {
@@ -291,6 +297,41 @@ public final class Wanderers {
         }
         attachments(villager).setAttached(ORDER, new Order(Optional.empty(), Optional.of(arrival)));
         track(villager);
+    }
+
+    /** A paid hire is already inside the realm and can settle before receiving a worksite. */
+    public void receiveHire(Villager villager, PastJob intendedJob, boolean wanderer) {
+        clearOrder(villager);
+        clearProfession(villager);
+        if (wanderer && !isWanderer(villager)) {
+            villager.addTag(WANDERER_TAG);
+            attachments(villager).setAttached(PROFILE, Profile.fromId(villager.getUUID()));
+        }
+        VillagerPresentation.setOutfit(villager, VillagerPresentation.Outfit.CIVILIAN);
+        if (villager.getVillagerData().profession().is(VillagerProfession.NITWIT)) {
+            villager.setVillagerData(villager.getVillagerData()
+                    .withProfession(villager.level().registryAccess(), VillagerProfession.NONE));
+        }
+        UUID owner = kingdoms.citizenOwner(villager.getUUID()).orElse(null);
+        if (owner != null && villager.level() instanceof ServerLevel level) {
+            clearForeignPoi(level, villager, owner, MemoryModuleType.HOME);
+            clearForeignPoi(level, villager, owner, MemoryModuleType.JOB_SITE);
+            clearForeignPoi(level, villager, owner, MemoryModuleType.POTENTIAL_JOB_SITE);
+        }
+        villager.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
+        villager.getNavigation().stop();
+        if (intendedJob != null && intendedJob != PastJob.BUILDER) {
+            attachments(villager).setAttached(INTENDED_JOB, intendedJob);
+        }
+        if (managed(villager)) track(villager);
+    }
+
+    private void clearForeignPoi(ServerLevel level, Villager villager, UUID owner, MemoryModuleType<GlobalPos> memory) {
+        var brain = villager.getBrain();
+        var point = brain.getMemory(memory).orElse(null);
+        if (point == null || point.dimension().equals(level.dimension()) && ownsWorksite(owner, level, point.pos())) return;
+        villager.releasePoi(memory);
+        brain.eraseMemory(memory);
     }
 
     public void setFollowing(ServerPlayer player, Villager villager, boolean following) {
@@ -441,7 +482,7 @@ public final class Wanderers {
         var job = profession(villager);
         UUID owner = kingdoms.citizenOwner(villager.getUUID()).orElse(null);
         if (owner == null) {
-            if (order != null || job != null || !isWanderer(villager)
+            if (order != null || job != null || intendedProfession(villager) != null || !isWanderer(villager)
                     || VillagerPresentation.outfit(villager) != VillagerPresentation.Outfit.WANDERER) onRelease(villager);
             return;
         }
@@ -548,6 +589,7 @@ public final class Wanderers {
             if (returned || villager.spawnAtLocation(level, cargo) != null) attachments(villager).removeAttached(CARGO);
         }
         attachments(villager).removeAttached(JOB);
+        attachments(villager).removeAttached(INTENDED_JOB);
         nextWork.remove(villager.getUUID());
         stopWalking(villager);
     }

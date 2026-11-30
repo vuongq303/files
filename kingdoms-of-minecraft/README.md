@@ -1,9 +1,9 @@
 # Kingdoms of Minecraft
 
-Kingdoms of Minecraft 2.11.0 là mod quản lý vương quốc cho Minecraft Java Edition 26.3 chạy Fabric. Cầm **Que Chỉ Huy** để quản lý lãnh thổ, dân cư, quân đội và kho trong game. Máy chủ kiểm tra quyền và lưu dữ liệu. JAR chứa cả giao diện, model dân làng và huy hiệu.
+Kingdoms of Minecraft 2.11.1 là mod quản lý vương quốc cho Minecraft Java Edition 26.3 chạy Fabric. Cầm **Que Chỉ Huy** để quản lý lãnh thổ, dân cư, quân đội và kho trong game. Máy chủ kiểm tra quyền và lưu dữ liệu. JAR chứa cả giao diện, model dân làng và huy hiệu.
 
 - Minecraft Java 26.3 · Java 25 · Fabric Loader từ 0.20.0, khuyến nghị 0.20.1 · Fabric API 0.167.0+26.3
-- Cài cùng bản trên client và Dedicated Server. [JAR 2.11.0](releases/kingdoms-of-minecraft-fabric-26.3-2.11.0.jar) · [Cài đặt, build và quản trị](INSTALL.md)
+- Cài cùng bản trên client và Dedicated Server. [JAR 2.11.1](releases/kingdoms-of-minecraft-fabric-26.3-2.11.1.jar) · [Cài đặt, build và quản trị](INSTALL.md)
 - [Nhật ký thay đổi](CHANGELOG.md) · [Báo cáo build](BUILD_REPORT.md) · [Báo cáo kiểm thử](TEST_REPORT.md) · [Hiệu năng](PERFORMANCE_REPORT.md) · [Báo cáo chuyển đổi dữ liệu](MIGRATION_REPORT.md)
 - [JAR 2.4.0 cho thế giới chưa nâng cấp](releases/kingdoms-of-minecraft-fabric-26.3-2.4.0.jar)
 
@@ -44,10 +44,10 @@ Bảng điều khiển chia thành chín nhóm vương quốc, lãnh thổ, dân
 
 ## Dân cư, nghề và quân đội
 
-1. Mở **Dân số và tuyển mộ → Tuyển mộ**, chọn loại người. Có thể nhấp phải trực tiếp vào Wanderer hoặc dân cư đủ điều kiện để chọn NPC đã có trong thế giới.
-2. Nhấp phải lên điểm tiếp nhận phù hợp. Dân thường dùng cổng đã đăng ký hoặc giường khu dân cư. Nghề có điểm làm việc cần chọn block tương ứng. Quân đội dùng chuông doanh trại trong lãnh thổ, có hai giường và thùng quân khí ở gần.
-3. Xem số người sẵn sàng, giá, lượng Emerald hiện có và chi phí huấn luyện. Chọn số lượng, mở ô thanh toán Emerald hoặc xác nhận lấy Emerald từ túi đồ. Hủy giao dịch trả phần Emerald trong ô. Lính cần thêm lương thực và sắt từ kho.
-4. NPC đã tuyển giữ UUID. Chọn **Điểm làm việc** để đổi nghề đã có, **Quân đội** để chỉ huy, hoặc yêu cầu giải ngũ và chọn thùng quân khí. Công dân trưởng thành có thể huấn luyện từ hồ sơ của mình.
+1. Mở **Dân số và tuyển mộ → Tuyển mộ** rồi chọn loại và số lượng. Nhấp phải trực tiếp vào Wanderer hoặc dân cư đủ điều kiện để mời NPC đang có trong thế giới bằng cùng giao diện.
+2. Xem giá Emerald và xác nhận trả từ túi đồ hoặc qua ô thanh toán. Máy chủ tìm chỗ an toàn gần bạn và thu Emerald sau khi giao dịch thành công. Hủy cửa sổ thanh toán trả lại số Emerald đã nộp.
+3. Dân thường gia nhập với huy hiệu Đồng. Binh lính gia nhập với huy hiệu Bạc, trang bị sẵn và nhận lệnh qua trang **Quân đội**. Khi mời cư dân đã có, họ giữ UUID.
+4. Nhấp phải cư dân của vương quốc để phân công nghề hoặc chọn giường. Cư dân có thể tự nhận giường trống, đi ngủ ban đêm và làm việc vào ban ngày. Huấn luyện một cư dân hiện có là thao tác riêng với thời gian huấn luyện theo cấu hình.
 
 Xem vị trí tương ứng cho từng nghề trong hướng dẫn cài đặt. [Điểm làm việc](INSTALL.md#điểm-làm-việc)
 
@@ -73,4 +73,4 @@ Xem vị trí tương ứng cho từng nghề trong hướng dẫn cài đặt. 
 
 ## English overview
 
-Kingdoms of Minecraft 2.11.0 runs on Fabric for Minecraft Java 26.3. Use the Command Stick to manage server-authorized territories, residents, troops, gates, visitor permits, and badges. Install the same mod JAR and Fabric API on both client and server. [Installation and administration](INSTALL.md) · [Test coverage](TEST_REPORT.md)
+Kingdoms of Minecraft 2.11.1 runs on Fabric for Minecraft Java 26.3. Use the Command Stick to manage server-authorized territories, residents, troops, gates, visitor permits, and badges. Install the same mod JAR and Fabric API on both client and server. [Installation and administration](INSTALL.md) · [Test coverage](TEST_REPORT.md)

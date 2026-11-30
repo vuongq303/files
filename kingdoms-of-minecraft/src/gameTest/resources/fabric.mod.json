@@ -17,6 +17,7 @@
       "dev.kingdomsofmc.fabric.medieval.golem.GolemSmoke",
       "dev.kingdomsofmc.fabric.wanderer.WandererSmoke",
       "dev.kingdomsofmc.fabric.recruitment.RecruitmentSmoke",
+      "dev.kingdomsofmc.fabric.RecruitmentOrdersSmoke",
       "dev.kingdomsofmc.fabric.medieval.settlement.CityFormationSmoke",
       "dev.kingdomsofmc.gametest.TerritorySmoke",
       "dev.kingdomsofmc.fabric.TerritoryProtectionSmoke",

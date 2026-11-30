@@ -169,15 +169,22 @@ public final class NpcRoster {
         return MAX_PROFILES - profiles.size();
     }
 
-    /** Validate every incoming profile before updating the roster. Existing civilian records keep their history. */
+    /** Validate all profiles before updating. A zero training duration commissions a ready military hire. */
     public void recruitBatch(List<UUID> citizens, Role role, int trainingTicks) {
+        recruitBatch(citizens, role, trainingTicks, () -> {});
+    }
+
+    /** Finalize a hire against its staged roles, restoring the previous profiles if delivery fails. */
+    public void recruitBatch(List<UUID> citizens, Role role, int trainingTicks, Runnable deliver) {
         Objects.requireNonNull(role, "role");
-        Training training = role.military() ? new Training(role, trainingTicks) : null;
+        Training training = role.military() && trainingTicks != 0 ? new Training(role, trainingTicks) : null;
         var staged = new LinkedHashMap<UUID, Profile>();
+        var previous = new LinkedHashMap<UUID, Profile>();
         int added = 0;
         for (UUID id : citizens) {
             Objects.requireNonNull(id, "citizen");
             Profile profile = profiles.get(id);
+            previous.put(id, profile);
             if (profile == null) {
                 profile = newProfile(id, null, ADULT_TICKS, null, null);
                 added++;
@@ -191,6 +198,15 @@ public final class NpcRoster {
         }
         if (added > remainingCapacity()) throw new IllegalStateException("NPC roster is full.");
         staged.values().forEach(this::update);
+        try {
+            deliver.run();
+        } catch (RuntimeException failure) {
+            previous.forEach((id, profile) -> {
+                if (profile == null) profiles.remove(id);
+                else profiles.put(id, profile);
+            });
+            throw failure;
+        }
     }
 
     public void standDown(UUID id) {

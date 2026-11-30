@@ -244,6 +244,11 @@ public final class VillageDefense {
         return ((AttachmentTarget) villager).getAttached(DUTY);
     }
 
+    public static void equipRecruit(ServerLevel level, Villager villager, Role role) {
+        var defense = state(level);
+        defense.equipment.equip(level, villager, role, options);
+    }
+
     public static Role militaryRole(Villager villager) {
         if (villager.isBaby()) return null;
         var assignment = assignment(villager);

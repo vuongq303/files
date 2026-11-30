@@ -108,6 +108,41 @@ public final class CivilianScheduleSmoke {
         });
     }
 
+    @GameTest(structure = "kingdoms_game_test:castle_arena")
+    public void designatedBedsUseEitherHalfAndKeepTheOldHomeIfOccupied(GameTestHelper test) {
+        var level = test.getLevel();
+        var data = SettlementData.TYPE.constructor().get();
+        var schedule = new CivilianSchedule(data);
+        var group = UUID.randomUUID();
+        var first = villager(test, new BlockPos(7, 12, 10));
+        var second = villager(test, new BlockPos(11, 12, 10));
+        first.setNoAi(true);
+        second.setNoAi(true);
+        var firstBed = bedAndRoof(test, new BlockPos(8, 12, 10));
+        var secondBed = bedAndRoof(test, new BlockPos(12, 12, 10));
+        test.runAfterDelay(4, () -> {
+            schedule.designateHome(level, first, group, null, firstBed.south(), pos -> true);
+            schedule.designateHome(level, second, group, null, secondBed, pos -> true);
+            test.assertTrue(data.homes.get(first.getUUID()).designated()
+                            && data.homes.get(first.getUUID()).bed().equals(firstBed),
+                    "Selecting the bed foot persists an explicit assignment to its native home POI");
+            try {
+                schedule.designateHome(level, first, group, null, secondBed, pos -> true);
+                throw test.assertionException("An occupied bed was reassigned");
+            } catch (IllegalStateException expected) {
+                test.assertTrue(expected.getMessage().equals("kingdomsofmc.recruitment.home_occupied"),
+                        "Concurrent housemates cannot receive the same bed");
+            }
+            test.assertTrue(data.homes.get(first.getUUID()).bed().equals(firstBed)
+                            && first.getBrain().getMemory(MemoryModuleType.HOME).orElseThrow().pos().equals(firstBed),
+                    "Failed reassignment preserves the previous home and native ticket");
+            var reloaded = new CivilianSchedule(data);
+            reloaded.update(first, group, null, secondBed, pos -> true, level.getGameTime(), false);
+            test.assertTrue(data.homes.get(first.getUUID()).bed().equals(firstBed), "The assigned bed survives schedule rebuild");
+            test.succeed();
+        });
+    }
+
     private static Villager villager(GameTestHelper test, BlockPos relative) {
         test.setBlock(relative.below(), Blocks.STONE);
         return test.spawn(EntityTypes.VILLAGER, relative);

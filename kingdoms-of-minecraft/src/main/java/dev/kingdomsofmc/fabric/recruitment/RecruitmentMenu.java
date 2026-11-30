@@ -1,8 +1,8 @@
 package dev.kingdomsofmc.fabric.recruitment;
 
-import net.minecraft.core.GlobalPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
@@ -14,6 +14,7 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemLore;
+import net.minecraft.world.level.Level;
 
 import java.util.List;
 import java.util.UUID;
@@ -30,7 +31,8 @@ final class RecruitmentMenu extends AbstractContainerMenu {
     private final SimpleContainer payment = new SimpleContainer(PAYMENT_SLOTS);
     private final SimpleContainer display = new SimpleContainer(3);
     private final RecruitmentService service;
-    private final GlobalPos site;
+    private final UUID owner;
+    private final ResourceKey<Level> dimension;
     private final RecruitmentService.Quote quote;
     private final UUID preferred;
     private final UUID customer;
@@ -39,11 +41,12 @@ final class RecruitmentMenu extends AbstractContainerMenu {
     private int lastBalance = -1;
     private boolean completed;
 
-    RecruitmentMenu(int id, Inventory inventory, RecruitmentService service, GlobalPos site,
+    RecruitmentMenu(int id, Inventory inventory, RecruitmentService service, UUID owner, ResourceKey<Level> dimension,
                     RecruitmentService.Quote quote, UUID preferred) {
         super(MenuType.GENERIC_9x1, id);
         this.service = service;
-        this.site = site;
+        this.owner = owner;
+        this.dimension = dimension;
         this.quote = quote;
         this.preferred = preferred;
         this.customer = inventory.player.getUUID();
@@ -76,7 +79,7 @@ final class RecruitmentMenu extends AbstractContainerMenu {
     @Override
     public boolean stillValid(Player player) {
         return !completed && player instanceof ServerPlayer serverPlayer && customer.equals(player.getUUID())
-                && service.canUsePayment(serverPlayer, site);
+                && service.canUsePayment(serverPlayer, owner, dimension);
     }
 
     @Override
@@ -94,7 +97,7 @@ final class RecruitmentMenu extends AbstractContainerMenu {
 
     private void confirm(ServerPlayer player) {
         try {
-            service.settle(player, site, quote.kind(), quote.quantity(), preferred, quote.totalPrice(), payment);
+            service.settle(player, owner, dimension, quote.kind(), quote.quantity(), preferred, quote.totalPrice(), payment);
         } catch (IllegalArgumentException | IllegalStateException failure) {
             String message = failure.getMessage();
             player.sendOverlayMessage(message != null && message.startsWith("kingdomsofmc.")

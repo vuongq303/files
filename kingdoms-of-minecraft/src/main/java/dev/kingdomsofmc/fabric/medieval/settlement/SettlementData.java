@@ -184,13 +184,14 @@ final class SettlementData extends SavedData {
         ).apply(instance, Link::new));
     }
 
-    record Home(UUID resident, UUID group, Identifier dimension, BlockPos entrance, BlockPos bed) {
+    record Home(UUID resident, UUID group, Identifier dimension, BlockPos entrance, BlockPos bed, boolean designated) {
         private static final Codec<Home> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 UUIDUtil.CODEC.fieldOf("resident").forGetter(Home::resident),
                 UUIDUtil.CODEC.fieldOf("group").forGetter(Home::group),
                 Identifier.CODEC.fieldOf("dimension").forGetter(Home::dimension),
                 BlockPos.CODEC.fieldOf("entrance").forGetter(Home::entrance),
-                BlockPos.CODEC.fieldOf("bed").forGetter(Home::bed)
+                BlockPos.CODEC.fieldOf("bed").forGetter(Home::bed),
+                Codec.BOOL.optionalFieldOf("designated", false).forGetter(Home::designated)
         ).apply(instance, Home::new));
     }
 }

@@ -1,5 +1,11 @@
 # Báo cáo build và khởi động
 
+## Fabric 2.11.1 cho Minecraft Java 26.3
+
+`./gradlew --offline clean build --stacktrace` hoàn tất 18 tác vụ trong 27 giây, gồm kiểm thử lõi và `verifyReleaseJar`. Bản build dùng Eclipse Temurin 25.0.5.1+2, Gradle Wrapper 9.8.2 và Fabric Loom 1.19.6.
+
+JAR phát hành nặng 1.816.634 byte. SHA-256 là `f6180975ba11566f68eb14570c5c60948dab4560e7e2f73d898377b48799cc04`. Fabric Dedicated Server độc lập dùng đúng JAR này và hoàn tất 98 GameTest. [JAR 2.11.1](releases/kingdoms-of-minecraft-fabric-26.3-2.11.1.jar) · [Báo cáo kiểm thử](TEST_REPORT.md)
+
 ## Fabric 2.11.0 cho Minecraft Java 26.3
 
 Lệnh `./gradlew --offline clean build --stacktrace` hoàn tất 18 tác vụ trong 34 giây trên Linux, gồm kiểm thử lõi và `verifyReleaseJar`. Môi trường dùng Eclipse Temurin 25.0.5.1+2, Gradle Wrapper 9.8.2 và Fabric Loom 1.19.6.
