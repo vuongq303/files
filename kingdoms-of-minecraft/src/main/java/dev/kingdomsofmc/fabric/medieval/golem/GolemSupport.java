@@ -36,6 +36,10 @@ public interface GolemSupport {
 
     boolean friendOf(IronGolem golem, Entity other);
 
+    default boolean kingdomGuard(IronGolem golem) {
+        return false;
+    }
+
     default boolean enemyOf(IronGolem golem, Entity other) {
         return false;
     }

@@ -1,5 +1,10 @@
 # Nhật ký thay đổi
 
+## 2.14.0 cho Fabric 26.3
+
+- Thêm dạng Warden Golem với 297 khối mô hình, texture gốc và sáu hoạt ảnh từ tệp Blockbench. Warden có thêm cử động khi trúng đòn. Golem vương quốc cùng các golem được đăng ký hoặc liên kết lò rèn giữ UUID và dùng cấu hình chiến đấu, kỹ năng, nhiệm vụ và sửa chữa hiện có.
+- Đổi vật phẩm Xích Sắt của mod thành Dây Xích, làm từ ba Xích Sắt Vanilla đặt dọc. Dây dẫn được dân làng và golem thuộc vương quốc theo quyền của người chơi. Tháo dây bằng Shift và nhấp phải, kể cả khi đang cầm món khác.
+
 ## 2.13.0 cho Fabric 26.3
 
 - Que Chỉ Huy lưu hai góc đã khảo sát. Mở lại để xác nhận từ diện tích đã chọn. Sau khi thành lập, giao diện chuyển thẳng sang quản lý vương quốc.

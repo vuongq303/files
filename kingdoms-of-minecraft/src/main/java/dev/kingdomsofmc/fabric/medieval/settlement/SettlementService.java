@@ -7,7 +7,9 @@ import dev.kingdomsofmc.core.Kingdoms.Realm;
 import dev.kingdomsofmc.core.Kingdoms.Resource;
 import dev.kingdomsofmc.fabric.IronChains;
 import dev.kingdomsofmc.fabric.medieval.KingdomOptions;
+import dev.kingdomsofmc.fabric.medieval.golem.GolemController;
 import dev.kingdomsofmc.fabric.medieval.golem.GolemSupport;
+import dev.kingdomsofmc.fabric.medieval.golem.WardenGolem;
 import dev.kingdomsofmc.fabric.medieval.world.CityLayout;
 import dev.kingdomsofmc.fabric.medieval.world.CityFortifications;
 import dev.kingdomsofmc.fabric.military.VillageDefense;
@@ -844,6 +846,7 @@ public final class SettlementService implements GolemSupport {
                 || golem.level() != level || smith.level() != level || !close(owner, smithingBlock, 12)
                 || !close(golem, smithingBlock, 12) || !close(smith, smithingBlock, 12)
                 || old != null && !old.owner().equals(ownerId)
+                || territories != null && territories.realmOf(golem).filter(existing -> !existing.equals(ownerId)).isPresent()
                 || !loaded(level, smithingBlock) || !forgeBlock(level, smithingBlock)) {
             throw new IllegalStateException("Use a nearby player-built golem and adult citizen at a smithing block on your land.");
         }
@@ -851,18 +854,13 @@ public final class SettlementService implements GolemSupport {
                 || data.links.values().stream().filter(link -> link.owner().equals(ownerId)).count() >= KingdomOptions.current().golemCap())) {
             throw new IllegalStateException("This realm has reached its linked golem limit.");
         }
-        BlockPos station = null;
-        for (Direction direction : Direction.Plane.HORIZONTAL) {
-            BlockPos candidate = smithingBlock.relative(direction);
-            if (clear(level, candidate, 3) && ownedStation(kingdoms, level, ownerId, candidate)) {
-                station = candidate;
-                break;
-            }
-        }
+        BlockPos station = golemStand(level, smithingBlock,
+                pos -> ownedStation(kingdoms, level, ownerId, pos));
         if (station == null) throw new IllegalStateException("Leave clear space beside the smithing block for the golem.");
         data.links.put(golem.getUUID(), new Link(golem.getUUID(), ownerId, smith.getUUID(),
                 level.dimension().identifier(), smithingBlock.immutable()));
         data.setDirty();
+        GolemController.refreshOwnership(golem);
     }
 
     public boolean isSovereignRealm(UUID owner) {
@@ -902,12 +900,8 @@ public final class SettlementService implements GolemSupport {
                 && ownedStation(kingdoms, level, link.owner(), link.forge())
                 && kingdoms.citizenRealm(link.smith()).map(Realm::owner).filter(link.owner()::equals).isPresent()
                 && level.getEntity(link.smith()) instanceof Villager smith && GolemSupport.isRepairSmith(smith)) {
-            for (Direction direction : Direction.Plane.HORIZONTAL) {
-                BlockPos stand = link.forge().relative(direction);
-                if (clear(level, stand, 3) && ownedStation(kingdoms, level, link.owner(), stand)) {
-                    return Optional.of(new RepairSite(link.owner(), stand, link.smith()));
-                }
-            }
+            BlockPos stand = golemStand(level, link.forge(), pos -> ownedStation(kingdoms, level, link.owner(), pos));
+            if (stand != null) return Optional.of(new RepairSite(link.owner(), stand, link.smith()));
         }
         Site site = members.get(golem.getUUID());
         if (site == null || site.adopted || !site.dimension.equals(level.dimension().identifier())
@@ -920,8 +914,9 @@ public final class SettlementService implements GolemSupport {
                         || !(level.getEntity(unit.id()) instanceof Villager smith) || !GolemSupport.isRepairSmith(smith)) continue;
                 var plot = modern ? CityPopulation.occupation(site.city, unit.duty()) : null;
                 BlockPos entry = plot == null ? CityPopulation.forge(site.city, smith.blockPosition()) : plot.entrance(site.center.getY());
-                BlockPos work = CityPopulation.surface(level, entry);
-                if (close(smith, work, 20) && close(golem, work, 56) && clear(level, work, 3) && nearForgeBlock(level, work)) {
+                BlockPos work = golemStand(level, CityPopulation.surface(level, entry),
+                        pos -> site.city.contains(pos.getX(), pos.getZ(), 0) && nearForgeBlock(level, pos));
+                if (work != null && close(smith, work, 20) && close(golem, work, 56)) {
                     var candidate = new RepairSite(site.id, work, unit.id());
                     if (!modern) return Optional.of(candidate);
                     if (!smith.isSleeping()) candidates.add(candidate);
@@ -930,8 +925,8 @@ public final class SettlementService implements GolemSupport {
             candidates.sort(Comparator.comparingDouble(candidate -> golem.distanceToSqr(Vec3.atBottomCenterOf(candidate.station()))));
             return candidates.stream().filter(candidate -> reachableForge(golem, candidate.station())).findFirst();
         }
-        BlockPos station = station(site, Duty.SMITH);
-        if (!clear(level, station, 3) || !nearForgeBlock(level, station)) return Optional.empty();
+        BlockPos station = golemStand(level, station(site, Duty.SMITH), pos -> nearForgeBlock(level, pos));
+        if (station == null) return Optional.empty();
         return site.units.values().stream().filter(unit -> unit.duty() == Duty.SMITH && !unit.dead())
                 .filter(unit -> level.getEntity(unit.id()) instanceof Villager smith && GolemSupport.isRepairSmith(smith))
                 .map(unit -> new RepairSite(site.id, station, unit.id())).findFirst();
@@ -977,6 +972,11 @@ public final class SettlementService implements GolemSupport {
     public boolean friendOf(IronGolem golem, Entity other) {
         Optional<UUID> owner = factionOwner(golem);
         return other == golem || owner.isPresent() && owner.equals(factionOwner(other));
+    }
+
+    @Override
+    public boolean kingdomGuard(IronGolem golem) {
+        return territories != null && territories.realmOf(golem).isPresent();
     }
 
     @Override
@@ -1047,6 +1047,10 @@ public final class SettlementService implements GolemSupport {
 
     private Optional<UUID> factionOwner(Entity entity) {
         if (entity instanceof ServerPlayer player) return kingdoms.realm(player.getUUID()).map(Realm::owner);
+        if (entity instanceof IronGolem && territories != null) {
+            UUID registered = territories.combatRealm(entity);
+            if (registered != null) return Optional.of(registered);
+        }
         Link link = data.links.get(entity.getUUID());
         if (link != null) return Optional.of(link.owner());
         Site site = members.get(entity.getUUID());
@@ -1291,7 +1295,8 @@ public final class SettlementService implements GolemSupport {
     private static boolean suitableSpawn(ServerLevel level, Mob actor, BlockPos pos, int height) {
         if (!clear(level, pos, height)) return false;
         actor.snapTo(Vec3.atBottomCenterOf(pos));
-        return level.noCollision(actor) && level.getEntitiesOfClass(LivingEntity.class, actor.getBoundingBox(),
+        var area = actor instanceof IronGolem ? WardenGolem.shape().makeBoundingBox(actor.position()) : actor.getBoundingBox();
+        return level.noCollision(actor, area) && level.getEntitiesOfClass(LivingEntity.class, area,
                 Entity::isAlive).isEmpty();
     }
 
@@ -1328,6 +1333,7 @@ public final class SettlementService implements GolemSupport {
         }
         site.units.put(id, new Unit(id, duty, false, now, modern ? Optional.of(assignedPost.immutable()) : Optional.empty(), mobile));
         members.put(id, site);
+        if (actor instanceof IronGolem golem) GolemController.refreshOwnership(golem);
         if (duty == Duty.KING) {
             site.ruler = id;
             site.vacantSince = -1;
@@ -1742,6 +1748,15 @@ public final class SettlementService implements GolemSupport {
             if (!block.getCollisionShape(level, above).isEmpty() || !block.getFluidState().isEmpty()) return false;
         }
         return true;
+    }
+
+    private static BlockPos golemStand(ServerLevel level, BlockPos origin, Predicate<BlockPos> permitted) {
+        for (BlockPos candidate : BlockPos.withinBoxByManhattanDistance(origin, 3, 0, 3)) {
+            if (clear(level, candidate, 4)
+                    && level.noBlockCollision(null, WardenGolem.shape().makeBoundingBox(Vec3.atBottomCenterOf(candidate)))
+                    && permitted.test(candidate)) return candidate.immutable();
+        }
+        return null;
     }
 
     static boolean close(Entity entity, BlockPos pos, double distance) {

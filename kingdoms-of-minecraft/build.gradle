@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'dev.kingdomsofmc'
-version = '2.13.0'
+version = '2.14.0'
 
 base {
     archivesName = 'kingdoms-of-minecraft-fabric-26.3'
@@ -144,6 +144,13 @@ tasks.register('verifyReleaseJar') {
             }
             requireEntry('dev/kingdomsofmc/fabric/territory/gate/GateKit.class')
             requireEntry('dev/kingdomsofmc/fabric/medieval/settlement/CivilianSchedule.class')
+            requireEntry('dev/kingdomsofmc/fabric/client/golem/RunestoneWardenRenderer.class')
+            requireEntry('assets/kingdomsofmc/textures/entity/runestone_warden.png')
+            def warden = readJson('assets/kingdomsofmc/models/entity/runestone_warden.json')
+            if (warden.format != 1 || warden.bones.size() != 31 || warden.bones.sum { it.quads.size() } != 1782
+                    || warden.animations.keySet() != (['idle', 'walk', 'attack_1', 'attack_2', 'special', 'death'] as Set)) {
+                throw new GradleException('Release JAR has an incomplete Runestone Warden model')
+            }
             requireEntry('dev/kingdomsofmc/fabric/BlueprintConstruction.class')
             requireEntry('dev/kingdomsofmc/fabric/medieval/world/BlueprintCatalog.class')
             requireEntry('dev/kingdomsofmc/fabric/client/blueprint/BlueprintPreview.class')
@@ -176,6 +183,7 @@ tasks.register('verifyReleaseJar') {
             def requiredLocales = ['en_us', 'vi_vn', 'zh_cn', 'zh_tw', 'ja_jp', 'ko_kr', 'ru_ru',
                                    'fr_fr', 'de_de', 'es_es', 'pt_br', 'th_th', 'id_id']
             def essentialLocaleKeys = ['item.kingdomsofmc.command_stick', 'item.kingdomsofmc.gate_kit', 'item.kingdomsofmc.large_gate_kit',
+                                       'entity.kingdomsofmc.warden_golem', 'item.kingdomsofmc.chain_rope',
                                        'kingdomsofmc.action.gate_automatic', 'kingdomsofmc.gate.automatic_hint',
                                        'kingdomsofmc.gate.automatic_override', 'kingdomsofmc.gate.rebuild_large_hint',
                                        'kingdomsofmc.gate.repair_large_material', 'kingdomsofmc.gate.restore_opening',
@@ -200,9 +208,12 @@ tasks.register('verifyReleaseJar') {
                 }
             }
             requireEntry('data/kingdomsofmc/recipe/command_stick.json')
-            requireEntry('data/kingdomsofmc/recipe/iron_chain.json')
-            requireEntry('assets/kingdomsofmc/items/iron_chain.json')
+            requireEntry('data/kingdomsofmc/recipe/chain_rope.json')
+            requireEntry('assets/kingdomsofmc/items/chain_rope.json')
+            requireEntry('assets/kingdomsofmc/models/item/chain_rope.json')
+            requireEntry('assets/kingdomsofmc/textures/item/chain_rope.png')
             requireEntry('dev/kingdomsofmc/fabric/IronChains.class')
+            requireEntry('dev/kingdomsofmc/fabric/chain/mixin/ChainRopeItemMigrationMixin.class')
             requireEntry('data/kingdomsofmc/recipe/gate_kit.json')
             requireEntry('data/kingdomsofmc/recipe/large_gate_kit.json')
             ['copper', 'silver', 'gold', 'emerald', 'diamond', 'ruby'].each { rank ->

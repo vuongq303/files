@@ -10,7 +10,6 @@ import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 
@@ -19,7 +18,7 @@ public final class IronChainRender {
     private static final int SEGMENTS = 8;
     private static final int MAX_LINKS = 128;
     private static final RenderStateDataKey<Span> SPAN =
-            RenderStateDataKey.create(() -> "kingdomsofmc:iron_chain");
+            RenderStateDataKey.create(() -> "kingdomsofmc:chain_rope");
     private static final double[] COSINE = new double[SEGMENTS];
     private static final double[] SINE = new double[SEGMENTS];
 
@@ -34,16 +33,16 @@ public final class IronChainRender {
     private IronChainRender() {}
 
     public static void extract(Entity entity, EntityRenderState state, float frame) {
-        if (!(entity instanceof Villager villager) || !(entity.level() instanceof ClientLevel level)) return;
+        if (!(entity.level() instanceof ClientLevel level)) return;
         var renderState = (FabricRenderState) state;
-        int id = IronChains.holderEntityId(villager);
+        int id = IronChains.holderEntityId(entity);
         if (id < 0 || !(level.getEntity(id) instanceof Player holder) || !holder.isAlive()) {
             renderState.setData(SPAN, null);
             return;
         }
         Vec3 origin = new Vec3(state.x, state.y, state.z);
         Vec3 end = holder.getRopeHoldPosition(frame).subtract(origin);
-        Vec3 start = new Vec3(0, villager.getBbHeight() * 0.73, 0);
+        Vec3 start = new Vec3(0, entity.getBbHeight() * 0.73, 0);
         renderState.setData(SPAN, new Span(start, end));
     }
 

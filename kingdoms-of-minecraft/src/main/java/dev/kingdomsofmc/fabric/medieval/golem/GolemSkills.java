@@ -53,6 +53,7 @@ final class GolemSkills {
 
     static void slam(IronGolem golem, GolemOptions options, GolemSupport support, long now) {
         GolemController.update(golem, GolemController.memory(golem).slam(now + 12 * 20));
+        WardenGolem.special(golem);
         ServerLevel level = (ServerLevel) golem.level();
         level.broadcastEntityEvent(golem, (byte) 4);
         golem.playSound(SoundEvents.IRON_GOLEM_ATTACK, 1.6F, 0.62F);
@@ -90,6 +91,7 @@ final class GolemSkills {
             }
         }
         GolemController.update(golem, GolemController.memory(golem).charge(now + 18 * 20));
+        WardenGolem.special(golem);
         golem.getNavigation().stop();
         watch.charge = new Charge(primary.getUUID(), start, direction, now + 25, new HashSet<>());
         advanceCharge(golem, direction.scale(CHARGE_SPEED));
@@ -179,6 +181,7 @@ final class GolemSkills {
 
     static void startGuardian(IronGolem golem, GolemSupport support, long now) {
         GolemController.update(golem, GolemController.memory(golem).guardian(now + 45 * 20, now + 10 * 20));
+        WardenGolem.special(golem);
         golem.playSound(SoundEvents.IRON_GOLEM_REPAIR, 1.4F, 0.72F);
         guardianTick(golem, support);
     }

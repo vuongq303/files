@@ -13,6 +13,7 @@ import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Row;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Section;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Snapshot;
 import dev.kingdomsofmc.fabric.medieval.golem.GolemController;
+import dev.kingdomsofmc.fabric.medieval.golem.WardenGolem;
 import dev.kingdomsofmc.fabric.recruitment.RecruitmentService;
 import dev.kingdomsofmc.fabric.recruitment.RecruitmentService.Kind;
 import dev.kingdomsofmc.fabric.territory.defense.BorderDefense.PostKind;
@@ -460,7 +461,9 @@ final class ManagementPages {
 
     private Section golems() {
         var rows = player.level().getEntitiesOfClass(IronGolem.class, player.getBoundingBox().inflate(14), IronGolem::isAlive)
-                .stream().limit(20).map(golem -> translatedRow(golem.getUUID().toString(), text("panel.golem", shortId(golem.getUUID())),
+                .stream().limit(20).map(golem -> translatedRow(golem.getUUID().toString(), WardenGolem.isWarden(golem)
+                                ? Component.translatable(WardenGolem.NAME).append(" ").append(shortId(golem.getUUID()))
+                                : text("panel.golem", shortId(golem.getUUID())),
                         GolemController.describeForClient(golem),
                         localizedAction("golem_repair", "action.request_repair", "iron_ingot", lockText(Permission.MANAGE_ANIMALS), Component.empty()),
                         localizedAction("register_animal", "action.register_golem", "iron_block", lockText(Permission.MANAGE_ANIMALS), RISK))).toList();

@@ -809,6 +809,7 @@ public final class TerritoryService {
         }
         animals.put(animal.getUUID(), realmId);
         changed(realmId, actor, "register animal", animal.getUUID().toString());
+        if (animal instanceof IronGolem golem) dev.kingdomsofmc.fabric.medieval.golem.GolemController.refreshOwnership(golem);
     }
 
     public void unregisterAnimal(UUID actor, UUID realmId, UUID animal) {

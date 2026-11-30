@@ -1,9 +1,9 @@
 # Kingdoms of Minecraft
 
-Kingdoms of Minecraft 2.13.0 là mod quản lý vương quốc cho Minecraft Java Edition 26.3 chạy Fabric. Cầm **Que Chỉ Huy** để quản lý lãnh thổ, dân cư, quân đội và kho trong game. Máy chủ kiểm tra quyền và lưu dữ liệu. JAR chứa cả giao diện, model dân làng và huy hiệu.
+Kingdoms of Minecraft 2.14.0 là mod quản lý vương quốc cho Minecraft Java Edition 26.3 chạy Fabric. Cầm **Que Chỉ Huy** để quản lý lãnh thổ, dân cư, quân đội và kho trong game. Máy chủ kiểm tra quyền và lưu dữ liệu. JAR chứa cả giao diện, model dân làng và huy hiệu.
 
 - Minecraft Java 26.3 · Java 25 · Fabric Loader từ 0.20.0, khuyến nghị 0.20.1 · Fabric API 0.167.0+26.3
-- Cài cùng bản trên client và Dedicated Server. [JAR 2.13.0](releases/kingdoms-of-minecraft-fabric-26.3-2.13.0.jar) · [Cài đặt, build và quản trị](INSTALL.md)
+- Cài cùng bản trên client và Dedicated Server. [JAR 2.14.0](releases/kingdoms-of-minecraft-fabric-26.3-2.14.0.jar) · [Cài đặt, build và quản trị](INSTALL.md)
 - [Nhật ký thay đổi](CHANGELOG.md) · [Báo cáo build](BUILD_REPORT.md) · [Báo cáo kiểm thử](TEST_REPORT.md) · [Hiệu năng](PERFORMANCE_REPORT.md) · [Báo cáo chuyển đổi dữ liệu](MIGRATION_REPORT.md)
 - [JAR 2.4.0 cho thế giới chưa nâng cấp](releases/kingdoms-of-minecraft-fabric-26.3-2.4.0.jar)
 
@@ -60,11 +60,15 @@ Lệnh trong trang **Quân đội** có thể giao cho lính đã chọn hoặc 
 
 Xem vị trí tương ứng cho từng nghề trong hướng dẫn cài đặt. [Điểm làm việc](INSTALL.md#điểm-làm-việc)
 
-### Dẫn dân làng bằng Xích Sắt
+### Dẫn dân làng và golem bằng Dây Xích
 
-Chế tạo **Xích Sắt** (`kingdomsofmc:iron_chain`) bằng cách đặt một thỏi sắt ở giữa hai hạt sắt trong cùng một hàng trên bàn chế tạo. Cầm xích rồi nhấp phải dân làng trưởng thành có thể đi bộ. Có thể dẫn dân làng Vanilla ở ngoài vùng bảo vệ. Với NPC được vương quốc bảo vệ, máy chủ kiểm tra quyền tuyển mộ dân thường hoặc quyền chỉ huy quân lính. Dây nối hiển thị trong thế giới khi dân làng đi theo bằng đường đi Minecraft.
+Đặt ba vật phẩm Xích Sắt Vanilla (`minecraft:iron_chain`) vào cùng một cột trên bàn chế tạo để nhận một **Dây Xích** (`kingdomsofmc:chain_rope`). Có thể xếp tối đa 64 dây trong một ô. Cầm dây rồi nhấp phải dân làng trưởng thành hoặc golem thuộc vương quốc mà bạn có quyền quản lý. Dân làng Vanilla ở ngoài vùng bảo vệ cũng có thể được dẫn. Golem tạm dừng nhiệm vụ trong lúc đi theo.
 
-Trong Sinh tồn, mỗi lần nối dùng một xích. Giữ Shift và nhấp phải dân làng đang nối với bạn bằng tay trống hoặc khi cầm xích để tháo và nhận lại xích. Liên kết được lưu cùng dân làng. Việc đi theo tạm dừng khi người dẫn rời máy chủ, chết hoặc sang dimension khác. Khi dân làng chết, quy tắc rơi vật phẩm của sinh vật quyết định việc thả xích đã dùng.
+Trong Sinh tồn, mỗi lần nối dùng một dây. Giữ Shift và nhấp phải NPC đang nối với bạn để tháo và nhận lại dây, kể cả khi đang cầm món khác. NPC đi theo bằng đường đi Minecraft. Liên kết được lưu và việc đi theo tạm dừng khi người dẫn rời máy chủ, chết hoặc sang dimension khác. Khi NPC chết, quy tắc rơi vật phẩm của sinh vật quyết định việc thả dây đã dùng.
+
+### Warden Golem
+
+**Warden Golem** (Golem Trấn Giữ) là dạng golem phòng thủ của vương quốc, có mô hình riêng. Iron Golem dựng bằng khung sắt chữ T nhận dạng Warden khi người có quyền đăng ký golem hoặc liên kết với lò rèn. Máy chủ giữ UUID khi chuyển dạng. Các chỉ số chiến đấu, Địa Chấn, Xung Phong, Hộ Vệ và sửa chữa dùng cấu hình `ironGolem`. [Cấu hình máy chủ](INSTALL.md#cấu-hình)
 
 ## Ngoại giao và chiếm đóng
 
@@ -80,7 +84,7 @@ Trong Sinh tồn, mỗi lần nối dùng một xích. Giữ Shift và nhấp ph
 - **Xây dựng** mở thẳng thư viện 42 mẫu gốc với ảnh xem trước, kích thước và nguyên liệu. Chọn một mẫu rồi dùng Que Chỉ Huy nhấp block dưới lối vào. Bảng xác nhận mở lại để xoay 90° hoặc bắt đầu xây. Mô hình xanh cho phép xác nhận. Mô hình đỏ hiển thị lý do. Có thể đổi bảng vật liệu theo vùng ngay trong thư viện.
 - Nộp vật phẩm từ túi vào kho riêng của công trình. Thợ xây đủ điều kiện đến công trường và dùng dần vật liệu đã nộp. Quản lý tiến độ, số thợ, ưu tiên, tạm dừng, hủy và sửa chữa trong cùng mục. Sau khi hủy, dùng **Nhận nguyên liệu chưa dùng** để lấy phần chưa sử dụng. Rương đặt từ bản thiết kế được để rỗng. Mẫu khung cổng dùng bộ cổng hiện có để lắp phần cơ khí.
 - **Buildings** có nhà nhỏ và tháp canh. Chọn nền phẳng 5 × 5 trong lãnh thổ và đứng ở góc tây bắc, ở cao độ block xây đầu tiên. Nhà cần 56 gỗ và 15 đá, tháp cần 39 gỗ và 16 đá. Thợ xây cần nền hợp lệ, không gian trống và chunk đang tải. Công việc thu hoạch có thể dùng **Mark farm here** cho ruộng lúa mì đã trồng.
-- Khi bật sinh làng trung cổ, thành mới rộng mặc định 128 × 128 block. Lâu đài có cổng vòm nhô ra, bốn tháp mái tối và tường răng cưa. Hai tầng nổi và kho báu tầng hầm nối bằng cầu thang. Đội hình mặc định có 80 lính và 8 Iron Golem, gồm 20 lính nội thành và 20 lính tuần tra trên bốn mặt tường. Thành đã lưu giữ quy mô cũ.
+- Khi bật sinh làng trung cổ, thành mới rộng mặc định 128 × 128 block. Lâu đài có cổng vòm nhô ra, bốn tháp mái tối và tường răng cưa. Hai tầng nổi và kho báu tầng hầm nối bằng cầu thang. Đội hình mặc định có 80 lính và 8 golem vương quốc, gồm 20 lính nội thành và 20 lính tuần tra trên bốn mặt tường. Thành đã lưu giữ quy mô cũ.
 - Cư dân làm việc ban ngày và về ngủ trên giường được phân vào ban đêm. Khi thiếu giường, mục Dân cư của Que Chỉ Huy hiển thị số cư dân đang được tải cần chỗ ngủ. Dân thường tìm chỗ trú khi có báo động. Các nhiệm vụ dân sự đã giao tiếp tục vào giờ làm việc.
 - Khu dân cư của thành mới có nhà mái bằng viền gỗ đỏ, nhà gỗ mái chữ A và nhà khung gỗ mái đồng xanh. Các lô nằm trong nội thành và lối vào nối với phố chính. Mỗi nhà có hai tầng sinh hoạt, cầu thang trong nhà và tầng hầm riêng với hai rương loot. Các nghề hiện có có công trình và khu làm việc nhận biết được qua hình dáng và vật dụng trưng bày. [Ảnh và báo cáo kiểm thử](TEST_REPORT.md)
 - Zombie và Skeleton dùng trang bị và chỉ số Vanilla. Zombie xuất hiện ban đêm và chết dưới nắng trực tiếp. Zombie thường có thể phối hợp theo nhóm và tấn công cổng. Điều chỉnh quy mô nhóm Zombie sinh tự nhiên bằng `zombie.nightSpawnMultiplier` trong cấu hình máy chủ. [Các tùy chọn máy chủ](INSTALL.md#cấu-hình)
@@ -88,4 +92,4 @@ Trong Sinh tồn, mỗi lần nối dùng một xích. Giữ Shift và nhấp ph
 
 ## English overview
 
-Kingdoms of Minecraft 2.13.0 runs on Fabric for Minecraft Java 26.3. Use the Command Stick to found a kingdom from a saved survey, recruit residents, assign professions, and choose a construction blueprint. Install the same mod JAR and Fabric API on both client and server. [Installation and administration](INSTALL.md) · [Test coverage](TEST_REPORT.md)
+Kingdoms of Minecraft 2.14.0 runs on Fabric for Minecraft Java 26.3. Use the Command Stick to found a kingdom from a saved survey, recruit residents, assign professions, and choose a construction blueprint. Install the same mod JAR and Fabric API on both client and server. [Installation and administration](INSTALL.md) · [Test coverage](TEST_REPORT.md)

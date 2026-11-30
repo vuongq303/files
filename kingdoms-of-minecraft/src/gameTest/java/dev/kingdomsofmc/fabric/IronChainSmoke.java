@@ -5,19 +5,29 @@ import io.netty.channel.embedded.EmbeddedChannel;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.network.protocol.game.ServerboundInteractPacket;
+import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.gamerules.GameRules;
@@ -26,10 +36,36 @@ import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 public final class IronChainSmoke {
     private static final String ARENA = "kingdoms_game_test:castle_arena";
+
+    @GameTest
+    public void ropeRecipeAndOldStackMigration(GameTestHelper test) {
+        var level = test.getLevel();
+        var recipe = (CraftingRecipe) level.getServer().getRecipeManager()
+                .byKey(ResourceKey.create(Registries.RECIPE, IronChains.ID)).orElseThrow().value();
+        var materials = List.of(new ItemStack(Items.IRON_CHAIN), new ItemStack(Items.IRON_CHAIN), new ItemStack(Items.IRON_CHAIN));
+        var vertical = CraftingInput.of(1, 3, materials);
+        test.assertTrue(recipe.matches(vertical, level) && !recipe.matches(CraftingInput.of(3, 1, materials), level),
+                "Exactly three Vanilla Iron Chains in a column craft a Chain Rope");
+        var crafted = recipe.assemble(vertical);
+        test.assertTrue(crafted.is(IronChains.ITEM) && crafted.getCount() == 1 && crafted.getMaxStackSize() == 64,
+                "The recipe creates one separate item stackable to 64");
+
+        var registryOps = level.registryAccess().createSerializationContext(NbtOps.INSTANCE);
+        var original = new ItemStack(IronChains.ITEM, 37);
+        original.set(DataComponents.CUSTOM_NAME, Component.literal("Old inventory stack"));
+        var old = (CompoundTag) ItemStack.CODEC.encodeStart(registryOps, original).getOrThrow();
+        old.putString("id", "kingdomsofmc:iron_chain");
+        var current = ItemStack.CODEC.parse(registryOps, old).getOrThrow();
+        test.assertTrue(ItemStack.matches(original, current), "Old persisted stacks migrate with their count and components");
+        var written = (CompoundTag) ItemStack.CODEC.encodeStart(registryOps, current).getOrThrow();
+        test.assertValueEqual(written.getStringOr("id", ""), IronChains.ID.toString(), "Migrated items save under the new registry ID");
+        test.succeed();
+    }
 
     @GameTest(structure = ARENA)
     public void tenChainsHaveIndependentOwnersAndRefunds(GameTestHelper test) {
@@ -41,8 +77,8 @@ public final class IronChainSmoke {
         owner.getInventory().setItem(0, chain);
         var villagers = new ArrayList<Villager>();
 
-        IronChains.interact(owner, InteractionHand.MAIN_HAND, stranger);
-        test.assertValueEqual(chain.getCount(), 10, "An Iron Chain cannot be placed on a player");
+        use(owner, InteractionHand.MAIN_HAND, stranger, false);
+        test.assertValueEqual(chain.getCount(), 10, "A Chain Rope cannot be placed on a player");
         var level = test.getLevel();
         var session = KingdomsMod.active(level.getServer());
         var realm = UUID.randomUUID();
@@ -50,28 +86,26 @@ public final class IronChainSmoke {
         test.runBeforeTestEnd(() -> session.kingdoms.disband(realm));
         var resident = villager(test, 5, 4);
         session.kingdoms.recruit(realm, resident.getUUID());
-        IronChains.interact(owner, InteractionHand.MAIN_HAND, resident);
+        use(owner, InteractionHand.MAIN_HAND, resident, false);
         test.assertTrue(!IronChains.isLinked(resident) && chain.getCount() == 10,
                 "A foreign kingdom's resident is protected even outside the kingdom's claim");
 
         for (int count = 0; count < 10; count++) {
             var villager = villager(test, 5, 4);
             villagers.add(villager);
-            IronChains.interact(owner, InteractionHand.MAIN_HAND, villager);
+            use(owner, InteractionHand.MAIN_HAND, villager, false);
             test.assertTrue(IronChains.isLinked(villager) && IronChains.holderEntityId(villager) == owner.getId(),
                     "Every paid chain has its own attached target and visible endpoint");
             test.assertValueEqual(countChains(owner), 9 - count, "Only one survival chain is consumed for this target");
         }
         stranger.getInventory().setItem(0, new ItemStack(IronChains.ITEM));
-        stranger.setShiftKeyDown(true);
-        IronChains.interact(stranger, InteractionHand.MAIN_HAND, villagers.getFirst());
+        use(stranger, InteractionHand.MAIN_HAND, villagers.getFirst(), true);
         test.assertTrue(IronChains.isLinked(villagers.getFirst()) && countChains(stranger) == 1,
                 "Another player cannot release or take over a link");
 
-        owner.setShiftKeyDown(true);
         var released = villagers.getFirst();
-        IronChains.interact(owner, InteractionHand.MAIN_HAND, released);
-        IronChains.interact(owner, InteractionHand.MAIN_HAND, released);
+        use(owner, InteractionHand.MAIN_HAND, released, true);
+        use(owner, InteractionHand.MAIN_HAND, released, true);
         test.assertTrue(!IronChains.isLinked(released) && IronChains.holderEntityId(released) < 0
                         && countChains(owner) == 1 && ItemStack.matches(owner.getMainHandItem(), one),
                 "Only the owner gets the exact retained item once, even on repeat release");
@@ -104,12 +138,18 @@ public final class IronChainSmoke {
         test.assertTrue(IronChains.isLinked(original) && countChains(owner) == 0, "Original link has escrow");
         var saved = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, level.registryAccess());
         original.saveWithoutId(saved);
+        var previousVersion = saved.buildResult();
+        var payment = previousVersion.getCompound("fabric:attachments")
+                .flatMap(attachments -> attachments.getCompound("kingdomsofmc:iron_chain_link"))
+                .flatMap(binding -> binding.getCompound("payment"))
+                .orElseThrow(() -> test.assertionException("The linked entity has a persisted escrow stack"));
+        payment.putString("id", "kingdomsofmc:iron_chain");
         original.discard();
         level.getServer().getPlayerList().remove(owner);
 
         var reloaded = EntityTypes.VILLAGER.create(level, EntitySpawnReason.COMMAND);
         if (reloaded == null) throw test.assertionException("Could not create reloaded villager");
-        reloaded.load(TagValueInput.create(ProblemReporter.DISCARDING, level.registryAccess(), saved.buildResult()));
+        reloaded.load(TagValueInput.create(ProblemReporter.DISCARDING, level.registryAccess(), previousVersion));
         test.assertTrue(IronChains.isLinked(reloaded) && IronChains.holderEntityId(reloaded) == -1,
                 "World NBT keeps the binding and its item without persisting a stale network entity ID");
         test.assertTrue(level.addFreshEntity(reloaded), "Reloaded target belongs to the arena");
@@ -130,12 +170,60 @@ public final class IronChainSmoke {
                     var player = returning[0];
                     test.assertTrue(player.getOffhandItem().isEmpty() && countChains(player) == 0,
                             "Reconnecting does not grant an extra chain in inventory");
-                    player.setShiftKeyDown(true);
-                    IronChains.interact(player, InteractionHand.OFF_HAND, reloaded);
+                    use(player, InteractionHand.OFF_HAND, reloaded, true);
                     test.assertTrue(!IronChains.isLinked(reloaded), "Sneaking with an empty hand releases the restored ownership");
-                    IronChains.interact(player, InteractionHand.OFF_HAND, reloaded);
+                    use(player, InteractionHand.OFF_HAND, reloaded, true);
                     test.assertValueEqual(countChains(player), 1,
                             "Only one chain can be recovered after entity unload and player logout");
+                })
+                .thenSucceed();
+    }
+
+    @GameTest(structure = ARENA, maxTicks = 170)
+    public void controlPermissionAndPhysicalFollowingForKingdomGolem(GameTestHelper test) {
+        for (int x = 3; x <= 13; x++) {
+            for (int z = 3; z <= 8; z++) {
+                test.setBlock(x, 0, z, Blocks.STONE);
+                for (int y = 1; y <= 4; y++) test.setBlock(x, y, z, Blocks.AIR);
+            }
+        }
+        var level = test.getLevel();
+        var session = KingdomsMod.active(level.getServer());
+        var ruler = connected(test, profile(), 4, 4);
+        var visitor = connected(test, profile(), 4, 5);
+        var owner = ruler.getUUID();
+        session.kingdoms.create(owner, "Rope" + owner.toString().substring(0, 8));
+        test.runBeforeTestEnd(() -> {
+            session.territories.removeRealm(owner);
+            session.kingdoms.disband(owner);
+        });
+        var golem = test.spawn(EntityTypes.IRON_GOLEM, new BlockPos(6, 1, 4));
+        golem.setPlayerCreated(true);
+        test.runBeforeTestEnd(golem::discard);
+        ruler.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(IronChains.ITEM));
+        visitor.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(IronChains.ITEM));
+        use(ruler, InteractionHand.MAIN_HAND, golem, false);
+        test.assertTrue(!IronChains.isLinked(golem) && countChains(ruler) == 1, "Unregistered golems are ineligible");
+        session.territories.registerAnimal(owner, owner, golem);
+        use(visitor, InteractionHand.MAIN_HAND, golem, false);
+        test.assertTrue(!IronChains.isLinked(golem) && countChains(visitor) == 1, "A visitor cannot take a realm's golem");
+        use(ruler, InteractionHand.MAIN_HAND, golem, false);
+        test.assertTrue(IronChains.isLinked(golem) && IronChains.holderEntityId(golem) == ruler.getId()
+                && countChains(ruler) == 0, "The ruler leads the golem with the usual paid link");
+        ruler.snapTo(at(test, 12, 4));
+        Vec3[] previous = {golem.position()};
+        test.onEachTick(() -> {
+            var position = golem.position();
+            test.assertTrue(position.distanceToSqr(previous[0]) < 1.0, "The controlled golem follows using physical movement");
+            previous[0] = position;
+        });
+        test.startSequence()
+                .thenWaitUntil(() -> test.assertTrue(golem.distanceToSqr(ruler) <= 7, "The controlled golem follows its holder"))
+                .thenExecute(() -> {
+                    ruler.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(CommandStick.ITEM));
+                    use(ruler, InteractionHand.MAIN_HAND, golem, true);
+                    test.assertTrue(!IronChains.isLinked(golem) && countChains(ruler) == 1
+                            && ruler.getMainHandItem().is(CommandStick.ITEM), "Shift and right-click releases even with the Command Stick");
                 })
                 .thenSucceed();
     }
@@ -198,12 +286,18 @@ public final class IronChainSmoke {
         var connection = new Connection(PacketFlow.SERVERBOUND);
         new EmbeddedChannel(connection);
         server.getPlayerList().placeNewPlayer(connection, player, cookie);
+        player.connection.handleAcceptPlayerLoad(new ServerboundPlayerLoadedPacket());
         player.setGameMode(GameType.SURVIVAL);
         player.snapTo(at(test, x, z));
         test.runBeforeTestEnd(() -> {
             if (!player.isRemoved()) server.getPlayerList().remove(player);
         });
         return player;
+    }
+
+    private static void use(ServerPlayer actor, InteractionHand hand, Entity target, boolean sneak) {
+        actor.connection.handleInteract(new ServerboundInteractPacket(target.getId(), hand,
+                new Vec3(0, target.getBbHeight() * 0.65, 0), sneak));
     }
 
     private static Villager villager(GameTestHelper test, int x, int z) {

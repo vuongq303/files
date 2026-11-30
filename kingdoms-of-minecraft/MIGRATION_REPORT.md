@@ -1,5 +1,11 @@
 # Báo cáo nâng cấp dữ liệu
 
+## Từ 2.13.0 lên 2.14.0
+
+Golem thuộc vương quốc nhận dạng Warden trên chính thực thể Minecraft đã lưu. UUID, nhiệm vụ, liên kết lò rèn, lượt hồi kỹ năng và tỷ lệ máu hiện tại được giữ. Máy chủ suy ra dạng Warden từ sở hữu hoặc đăng ký thực tế. Iron Golem chưa đăng ký từng nhận đủ bộ chỉ số nâng cấp của mod cũ được khôi phục chỉ số Vanilla theo cùng tỷ lệ máu.
+
+Vật phẩm cũ `kingdomsofmc:iron_chain` được đọc thành `kingdomsofmc:chain_rope`. Túi đồ, rương và vật phẩm đã giữ trong liên kết dùng lại cùng dữ liệu vật phẩm. Bản lưu giữ UUID người dẫn và NPC qua lần nâng cấp.
+
 ## Từ 2.12.0 lên 2.13.0
 
 Hai góc khảo sát mới được lưu trong dữ liệu người chơi. Nghề được chọn và trang phục đồng bộ được lưu trên chính dân làng. Cư dân từ bản trước vẫn dùng hồ sơ nghề, vị trí làm việc và giường hiện có. Dự án xây dựng giữ định dạng, kho và mã Blueprint đã lưu.

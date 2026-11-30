@@ -5,7 +5,9 @@
   "compatibilityLevel": "JAVA_25",
   "mixins": [
     "IronGolemDamageMixin",
-    "IronGolemTargetMixin"
+    "IronGolemPresentationMixin",
+    "IronGolemTargetMixin",
+    "WardenGolemDeathMixin"
   ],
   "injectors": {
     "defaultRequire": 1

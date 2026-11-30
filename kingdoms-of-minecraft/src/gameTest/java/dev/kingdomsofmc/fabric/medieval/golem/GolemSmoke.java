@@ -1,9 +1,16 @@
 package dev.kingdomsofmc.fabric.medieval.golem;
 
+import com.mojang.authlib.GameProfile;
 import dev.kingdomsofmc.fabric.TestManagement;
+import io.netty.channel.embedded.EmbeddedChannel;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.Connection;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntitySpawnReason;
@@ -21,22 +28,39 @@ import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.UUID;
+
 public final class GolemSmoke {
-    @GameTest
+    @GameTest(structure = "kingdoms_game_test:castle_arena")
     public void existingGolemAndSavedTactics(GameTestHelper test) {
         var level = test.getLevel();
+        var owner = realmOwner(test);
         var original = EntityTypes.IRON_GOLEM.create(level, EntitySpawnReason.LOAD);
         test.assertTrue(original != null, "Legacy golem exists");
         original.setHealth(42);
-        original.snapTo(at(test, 1, 1));
+        original.setPlayerCreated(true);
+        original.setCustomName(Component.literal("Warden Golem"));
+        original.snapTo(at(test, 6, 6));
+        float regularWidth = original.getBbWidth();
+        float regularHeight = original.getBbHeight();
         var legacy = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, level.registryAccess());
         original.saveWithoutId(legacy);
         var loaded = EntityTypes.IRON_GOLEM.create(level, EntitySpawnReason.LOAD);
         test.assertTrue(loaded != null, "Loaded golem exists");
         loaded.load(TagValueInput.create(ProblemReporter.DISCARDING, level.registryAccess(), legacy.buildResult()));
         test.assertTrue(level.addFreshEntity(loaded), "Legacy golem enters the world");
-        test.assertTrue(loaded.getMaxHealth() == 300 && Math.abs(loaded.getHealth() - 126) < 0.05,
-                "Old golems receive current stats without erasing their health ratio");
+        test.assertTrue(!WardenGolem.isWarden(loaded) && loaded.getMaxHealth() == 100 && loaded.getHealth() == 42
+                        && loaded.getBbHeight() == regularHeight && loaded.getBbWidth() == regularWidth,
+                "An unregistered legacy golem remains vanilla despite the Warden name, creation flag and saved health");
+        TestManagement.registerGolem(owner, loaded);
+        test.assertTrue(WardenGolem.isWarden(loaded) && loaded.getMaxHealth() == 300 && Math.abs(loaded.getHealth() - 126) < 0.05,
+                "Authoritative registration updates the same golem and preserves its health fraction");
+        test.assertTrue(loaded.getType() == EntityTypes.IRON_GOLEM && loaded.getCustomName().getString().equals("Warden Golem")
+                        && loaded.getBbWidth() == WardenGolem.WIDTH && loaded.getBbHeight() == WardenGolem.HEIGHT
+                        && loaded.getEyeHeight() == WardenGolem.EYE_HEIGHT,
+                "The native entity ID and custom name survive with the authoritative hitbox and eye height");
+        loaded.setCustomName(null);
+        test.assertValueEqual(loaded.getName(), Component.translatable(WardenGolem.NAME), "The default Warden name is localized");
 
         long clock = level.getServer().overworld().getGameTime();
         GolemMemory tactics = new GolemMemory(clock + 240, clock + 360, clock + 900, clock + 200, true);
@@ -48,14 +72,26 @@ public final class GolemSmoke {
         reloaded.load(TagValueInput.create(ProblemReporter.DISCARDING, level.registryAccess(), output.buildResult()));
         test.assertTrue(tactics.equals(GolemController.memory(reloaded)),
                 "Minecraft entity save/load preserves each cooldown and the retreat flag");
+        test.assertTrue(!WardenGolem.isWarden(reloaded) && reloaded.getMaxHealth() == 300 && Math.abs(reloaded.getHealth() - 126) < 0.05,
+                "Trusted variant state is derived and the full health range survives NBT. Received "
+                        + reloaded.getHealth() + "/" + reloaded.getMaxHealth());
         loaded.discard();
+        test.assertTrue(level.addFreshEntity(reloaded) && reloaded.getUUID().equals(original.getUUID())
+                        && WardenGolem.isWarden(reloaded) && reloaded.getMaxHealth() == 300 && Math.abs(reloaded.getHealth() - 126) < 0.05,
+                "Existing ownership applies to the same UUID on entity load and retains current health");
+        TestManagement.unregisterGolem(owner, reloaded);
+        GolemController.refreshOwnership(reloaded);
+        test.assertTrue(!WardenGolem.isWarden(reloaded) && reloaded.getMaxHealth() == 100 && Math.abs(reloaded.getHealth() - 42) < 0.05
+                        && reloaded.getBbHeight() == regularHeight && reloaded.getBbWidth() == regularWidth,
+                "Upon losing authorization, the golem regains vanilla stats and hitbox while preserving its health fraction");
+        reloaded.discard();
         test.succeed();
     }
 
     @GameTest(structure = "kingdoms_game_test:castle_arena", environment = "kingdoms_game_test:overworld_night", maxTicks = 150)
     public void earthquakeAndAllies(GameTestHelper test) {
         arena(test);
-        var golem = spawn(test, EntityTypes.IRON_GOLEM, 6, 6, false);
+        var golem = spawnGuard(test, 6, 6);
         var left = spawn(test, EntityTypes.HUSK, 9, 7, true);
         var right = spawn(test, EntityTypes.HUSK, 5, 9, true);
         var ally = spawn(test, EntityTypes.VILLAGER, 7, 4, true);
@@ -76,6 +112,8 @@ public final class GolemSmoke {
             used[0] = GolemController.memory(golem).slamReady();
             test.assertTrue(left.getHealth() < leftHealth && right.getHealth() < rightHealth,
                     "Earthquake must actually hurt both armored enemies");
+            test.assertTrue(WardenGolem.animation(golem).animation() == WardenGolem.Animation.SPECIAL,
+                    "The Earthquake starts the synchronized special animation");
             test.assertTrue(ally.getHealth() == allyHealth, "Earthquake must not harm a civilian");
             test.assertTrue(test.getBlockState(new BlockPos(6, 0, 6)).is(Blocks.STONE),
                     "Earthquake must preserve terrain by default");
@@ -92,7 +130,7 @@ public final class GolemSmoke {
     @GameTest(structure = "kingdoms_game_test:castle_arena", environment = "kingdoms_game_test:overworld_night", maxTicks = 150)
     public void guardianActuallyReducesDamage(GameTestHelper test) {
         arena(test);
-        IronGolem golem = spawn(test, EntityTypes.IRON_GOLEM, 6, 6, false);
+        IronGolem golem = spawnGuard(test, 6, 6);
         var left = spawn(test, EntityTypes.HUSK, 9, 8, true);
         var right = spawn(test, EntityTypes.HUSK, 9, 5, true);
         golem.setHealth(150);
@@ -116,7 +154,7 @@ public final class GolemSmoke {
     @GameTest(structure = "kingdoms_game_test:castle_arena", environment = "kingdoms_game_test:overworld_night", maxTicks = 150)
     public void ironChargeCrossesGround(GameTestHelper test) {
         arena(test);
-        var golem = spawn(test, EntityTypes.IRON_GOLEM, 3, 8, false);
+        var golem = spawnGuard(test, 3, 8);
         var enemy = spawn(test, EntityTypes.HUSK, 12, 8, true);
         var ally = spawn(test, EntityTypes.VILLAGER, 8, 9, true);
         var start = golem.position();
@@ -138,7 +176,7 @@ public final class GolemSmoke {
     public void forgeRepairConsumesRealIron(GameTestHelper test) {
         arena(test);
         var level = test.getLevel();
-        var player = test.makeMockServerPlayerInLevel();
+        var player = connectedPlayer(test);
         player.setGameMode(GameType.SURVIVAL);
         player.snapTo(at(test, 7, 7));
         var smith = spawn(test, EntityTypes.VILLAGER, 7, 8, false);
@@ -160,6 +198,7 @@ public final class GolemSmoke {
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.EMERALD));
         TestManagement.recruit(player, smith);
         TestManagement.linkForge(player, forge);
+        test.assertTrue(WardenGolem.isWarden(golem), "An owned link at a valid forge appoints a Warden");
         golem.setHealth(60);
 
         test.startSequence().thenWaitUntil(() -> test.assertTrue(
@@ -182,6 +221,54 @@ public final class GolemSmoke {
             golem.discard();
             level.getServer().getPlayerList().remove(player);
         }).thenSucceed();
+    }
+
+    @GameTest(structure = "kingdoms_game_test:castle_arena", maxTicks = 110)
+    public void onlyWardenRetainsTheFullDeathAnimation(GameTestHelper test) {
+        arena(test);
+        var level = test.getLevel();
+        var warden = spawnGuard(test, 5, 6);
+        var regular = spawn(test, EntityTypes.IRON_GOLEM, 11, 6, true);
+        warden.kill(level);
+        regular.kill(level);
+        test.startSequence().thenIdle(25).thenExecute(() -> {
+            test.assertTrue(!warden.isAlive() && !warden.isRemoved() && warden.deathTime >= 20,
+                    "A dead Warden remains until its authored animation finishes");
+            test.assertTrue(regular.isRemoved(), "Vanilla Iron Golem uses its standard death time");
+        }).thenWaitUntil(() -> test.assertTrue(warden.isRemoved() && warden.deathTime >= WardenGolem.DEATH_TICKS,
+                "Warden is removed normally when its extended death animation finishes")).thenSucceed();
+    }
+
+    private static IronGolem spawnGuard(GameTestHelper test, int x, int z) {
+        var owner = realmOwner(test);
+        var golem = spawn(test, EntityTypes.IRON_GOLEM, x, z, false);
+        golem.setPlayerCreated(true);
+        TestManagement.registerGolem(owner, golem);
+        return golem;
+    }
+
+    private static ServerPlayer realmOwner(GameTestHelper test) {
+        var owner = connectedPlayer(test);
+        owner.snapTo(at(test, 2, 2));
+        TestManagement.createLegacy(owner, owner.getGameProfile().name());
+        test.runBeforeTestEnd(() -> TestManagement.dissolve(owner));
+        return owner;
+    }
+
+    private static ServerPlayer connectedPlayer(GameTestHelper test) {
+        var level = test.getLevel();
+        var id = UUID.randomUUID();
+        var profile = new GameProfile(id, "Forge" + id.toString().substring(0, 8));
+        var cookie = CommonListenerCookie.createInitial(profile, false);
+        var player = new ServerPlayer(level.getServer(), level, profile, cookie.clientInformation());
+        var connection = new Connection(PacketFlow.SERVERBOUND);
+        var channel = new EmbeddedChannel(connection);
+        level.getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
+        test.runBeforeTestEnd(() -> {
+            if (!player.isRemoved()) level.getServer().getPlayerList().remove(player);
+            channel.finishAndReleaseAll();
+        });
+        return player;
     }
 
     private static void arena(GameTestHelper test) {

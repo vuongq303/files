@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": ["C", "C", "C"],
+  "key": {
+    "C": "minecraft:iron_chain"
+  },
+  "result": {
+    "id": "kingdomsofmc:chain_rope",
+    "count": 1
+  }
+}

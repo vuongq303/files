@@ -1,5 +1,6 @@
 package dev.kingdomsofmc.fabric.medieval.golem;
 
+import dev.kingdomsofmc.fabric.IronChains;
 import dev.kingdomsofmc.fabric.territory.protection.FriendlyFire;
 import dev.kingdomsofmc.fabric.undead.mixin.MobGoalsAccess;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
@@ -17,10 +18,12 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.animal.golem.IronGolem;
 import net.minecraft.world.entity.monster.Enemy;
@@ -36,9 +39,11 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.function.ToDoubleFunction;
 
 /** Coordinates loaded Iron Golems. Combat and forge path updates stay on the server thread. */
 public final class GolemController {
@@ -47,6 +52,12 @@ public final class GolemController {
     private static final int MAX_CHARGES = 32;
     private static final Identifier GUARD_ATTACK = id("guardian_attack");
     private static final Identifier GUARD_RESISTANCE = id("guardian_knockback");
+    private static final Identifier WARDEN_ATTRIBUTES = id("warden_attributes");
+    private static final List<Stat> STATS = List.of(
+            new Stat(Attributes.MAX_HEALTH, GolemOptions::maxHealth), new Stat(Attributes.ARMOR, GolemOptions::armor),
+            new Stat(Attributes.ARMOR_TOUGHNESS, GolemOptions::armorToughness), new Stat(Attributes.ATTACK_DAMAGE, GolemOptions::attackDamage),
+            new Stat(Attributes.KNOCKBACK_RESISTANCE, GolemOptions::knockbackResistance),
+            new Stat(Attributes.FOLLOW_RANGE, GolemOptions::detectionRange), new Stat(Attributes.MOVEMENT_SPEED, GolemOptions::movementSpeed));
     private static final AttachmentType<GolemMemory> MEMORY = AttachmentRegistry.createPersistent(
             id("golem_tactics"), GolemMemory.CODEC);
     private static final Map<MinecraftServer, GolemController> RUNNING = new IdentityHashMap<>();
@@ -55,11 +66,14 @@ public final class GolemController {
         IDLE, PATROLLING, GUARDING, COMBAT, DEFENDING, USING_SKILL, RETREATING, WAITING_REPAIR, REPAIRING, RETURNING
     }
 
+    private record Stat(Holder<Attribute> type, ToDoubleFunction<GolemOptions> value) {}
+
     static final class Watch {
         final IronGolem golem;
         final int slot;
         final Goal controlledMovement;
         GolemOptions applied;
+        boolean attributesChecked;
         State state = State.IDLE;
         GolemSkills.Charge charge;
         GolemSupport.RepairSite repairSite;
@@ -96,7 +110,8 @@ public final class GolemController {
         }
 
         private boolean controlsMovement() {
-            return retreating() || charge != null || state == State.RETURNING || state == State.PATROLLING;
+            return IronChains.isLinked(golem) || retreating() || charge != null || state == State.RETURNING
+                    || state == State.PATROLLING;
         }
     }
 
@@ -119,6 +134,7 @@ public final class GolemController {
     }
 
     public static void register(Supplier<GolemOptions> options, Function<MinecraftServer, GolemSupport> support) {
+        WardenGolem.initialize();
         ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> {
             if (entity instanceof IronGolem golem) {
                 RUNNING.computeIfAbsent(level.getServer(), server -> new GolemController(server, options, support))
@@ -146,7 +162,7 @@ public final class GolemController {
 
     private static boolean isProtectedFrom(IronGolem golem, LivingEntity target) {
         GolemController controller = controller(golem);
-        if (controller == null) {
+        if (controller == null || !WardenGolem.isWarden(golem)) {
             return false;
         }
         GolemOptions settings = controller.options.get();
@@ -155,9 +171,9 @@ public final class GolemController {
     }
 
     public static boolean blocksVanillaTarget(IronGolem golem, LivingEntity target) {
-        if (friendly(golem, target)) return true;
+        if (IronChains.isLinked(golem) || friendly(golem, target)) return true;
         GolemController controller = controller(golem);
-        if (controller == null || !controller.options.get().enabled()) {
+        if (controller == null || !WardenGolem.isWarden(golem) || !controller.options.get().enabled()) {
             return false;
         }
         Watch watch = controller.loaded.get(golem.getUUID());
@@ -167,7 +183,7 @@ public final class GolemController {
 
     public static float incomingDamage(IronGolem golem, float amount) {
         GolemController controller = controller(golem);
-        return controller != null && controller.options.get().enabled() && controller.options.get().guardianModeEnabled()
+        return controller != null && WardenGolem.isWarden(golem) && controller.options.get().enabled() && controller.options.get().guardianModeEnabled()
                 && memory(golem).guardianUntil() > controller.time() ? amount * 0.5F : amount;
     }
 
@@ -200,7 +216,7 @@ public final class GolemController {
     public static boolean repair(IronGolem golem) {
         GolemController controller = controller(golem);
         Watch watch = controller == null ? null : controller.loaded.get(golem.getUUID());
-        if (watch == null || !controller.options.get().enabled() || !controller.options.get().autoRepairEnabled()
+        if (watch == null || !WardenGolem.isWarden(golem) || !controller.options.get().enabled() || !controller.options.get().autoRepairEnabled()
                 || golem.getHealth() >= golem.getMaxHealth() || controller.support().findForge(golem).isEmpty()) {
             return false;
         }
@@ -251,13 +267,37 @@ public final class GolemController {
             unload(previous);
         }
         Watch watch = new Watch(golem);
-        if (memory(golem).retreating() && options.get().enabled()) {
-            watch.state = State.RETREATING;
-        }
         loaded.put(golem.getUUID(), watch);
         schedule.get(watch.slot).addLast(watch);
         ((MobGoalsAccess) golem).kingdoms$goals().addGoal(0, watch.controlledMovement);
-        applyAttributes(watch, options.get());
+        if (refreshOwnership(watch, options.get(), support()) && memory(golem).retreating()) {
+            watch.state = State.RETREATING;
+        }
+    }
+
+    public static void refreshOwnership(IronGolem golem) {
+        var controller = controller(golem);
+        if (controller == null) return;
+        Watch watch = controller.loaded.get(golem.getUUID());
+        if (watch != null && watch.golem == golem) controller.refreshOwnership(watch, controller.options.get(), controller.support());
+    }
+
+    private boolean refreshOwnership(Watch watch, GolemOptions settings, GolemSupport support) {
+        IronGolem golem = watch.golem;
+        if (support == GolemSupport.NONE) return WardenGolem.isWarden(golem);
+        boolean authorized = settings.enabled() && support.kingdomGuard(golem);
+        if (WardenGolem.update(golem, authorized) && !authorized) {
+            charging.remove(golem.getUUID(), watch);
+            GolemSkills.stopCharge(watch);
+            repairs.release(watch);
+            golem.getNavigation().stop();
+            golem.setTarget(null);
+            modifier(golem, Attributes.ATTACK_DAMAGE, GUARD_ATTACK, 0, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL, false);
+            modifier(golem, Attributes.KNOCKBACK_RESISTANCE, GUARD_RESISTANCE, 0, AttributeModifier.Operation.ADD_VALUE, false);
+            change(watch, State.IDLE, support);
+        }
+        applyAttributes(watch, settings, authorized);
+        return authorized;
     }
 
     private void unloaded(IronGolem golem) {
@@ -283,7 +323,8 @@ public final class GolemController {
             if (charging.get(watch.golem.getUUID()) != watch) {
                 continue;
             }
-            if (!settings.enabled() || !settings.ironChargeEnabled() || !isTicking(watch.golem)
+            if (!WardenGolem.isWarden(watch.golem) || !settings.enabled() || !settings.ironChargeEnabled()
+                    || IronChains.isLinked(watch.golem) || !isTicking(watch.golem)
                     || !GolemSkills.tickCharge(watch, settings, support, now)) {
                 charging.remove(watch.golem.getUUID(), watch);
                 GolemSkills.stopCharge(watch);
@@ -304,18 +345,17 @@ public final class GolemController {
         IronGolem golem = watch.golem;
         LivingEntity currentTarget = golem.getTarget();
         if (currentTarget != null && friendly(golem, currentTarget)) golem.setTarget(null);
-        applyAttributes(watch, settings);
+        if (!refreshOwnership(watch, settings, support)) return;
         boolean guardian = settings.enabled() && settings.guardianModeEnabled() && memory(golem).guardianUntil() > now;
         modifier(golem, Attributes.ATTACK_DAMAGE, GUARD_ATTACK, 0.25, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL,
                 guardian);
         modifier(golem, Attributes.KNOCKBACK_RESISTANCE, GUARD_RESISTANCE, 0.25,
                 AttributeModifier.Operation.ADD_VALUE, guardian);
-        if (!settings.enabled()) {
+        if (IronChains.isLinked(golem)) {
+            golem.setTarget(null);
             repairs.release(watch);
-            change(watch, State.IDLE, support);
             return;
         }
-
         double health = golem.getHealth() / golem.getMaxHealth() * 100;
         if (health < settings.retreatHealthPercent() || memory(golem).retreating() || watch.retreating()) {
             if (!watch.retreating()) {
@@ -407,33 +447,36 @@ public final class GolemController {
                 && level.areEntitiesActuallyLoadedAndTicking(golem.chunkPosition());
     }
 
-    private static void applyAttributes(Watch watch, GolemOptions settings) {
-        if (settings.equals(watch.applied)) {
-            return;
-        }
-        watch.applied = settings;
-        if (!settings.enabled()) {
-            return;
-        }
+    private static void applyAttributes(Watch watch, GolemOptions settings, boolean authorized) {
+        GolemOptions desired = authorized ? settings : null;
+        if (watch.attributesChecked && Objects.equals(desired, watch.applied)) return;
         IronGolem golem = watch.golem;
-        float healthRatio = golem.getHealth() / golem.getMaxHealth();
-        base(golem, Attributes.MAX_HEALTH, settings.maxHealth());
-        base(golem, Attributes.ARMOR, settings.armor());
-        base(golem, Attributes.ARMOR_TOUGHNESS, settings.armorToughness());
-        base(golem, Attributes.ATTACK_DAMAGE, settings.attackDamage());
-        base(golem, Attributes.KNOCKBACK_RESISTANCE, settings.knockbackResistance());
-        base(golem, Attributes.FOLLOW_RANGE, settings.detectionRange());
-        base(golem, Attributes.MOVEMENT_SPEED, settings.movementSpeed());
-        if (golem.isAlive()) {
-            golem.setHealth(Math.min(golem.getMaxHealth(), healthRatio * golem.getMaxHealth()));
+        float previousMax = golem.getMaxHealth();
+        double healthRatio = golem.getHealth() / (double) previousMax;
+        boolean legacy = !watch.attributesChecked && (legacyStats(golem, settings) || legacyStats(golem, GolemOptions.defaults()));
+        watch.attributesChecked = true;
+        watch.applied = desired;
+        var defaults = DefaultAttributes.getSupplier(EntityTypes.IRON_GOLEM);
+        for (Stat stat : STATS) {
+            var attribute = golem.getAttribute(stat.type());
+            if (attribute == null) continue;
+            attribute.removeModifier(WARDEN_ATTRIBUTES);
+            if (legacy) attribute.setBaseValue(defaults.getBaseValue(stat.type()));
+            if (authorized) {
+                double change = stat.value().applyAsDouble(settings) - attribute.getBaseValue();
+                if (change != 0) attribute.addPermanentModifier(new AttributeModifier(WARDEN_ATTRIBUTES, change, AttributeModifier.Operation.ADD_VALUE));
+            }
+        }
+        if (golem.isAlive() && golem.getMaxHealth() != previousMax) {
+            golem.setHealth((float) Math.min(golem.getMaxHealth(), healthRatio * golem.getMaxHealth()));
         }
     }
 
-    private static void base(IronGolem golem, Holder<Attribute> type, double value) {
-        var attribute = golem.getAttribute(type);
-        if (attribute != null) {
-            attribute.setBaseValue(value);
-        }
+    private static boolean legacyStats(IronGolem golem, GolemOptions settings) {
+        return STATS.stream().allMatch(stat -> {
+            var attribute = golem.getAttribute(stat.type());
+            return attribute != null && Double.compare(attribute.getBaseValue(), stat.value().applyAsDouble(settings)) == 0;
+        });
     }
 
     private static void modifier(IronGolem golem, Holder<Attribute> type, Identifier id, double value,

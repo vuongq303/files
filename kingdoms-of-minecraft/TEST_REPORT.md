@@ -1,5 +1,15 @@
 # Báo cáo kiểm thử
 
+## Fabric 2.14.0 cho Minecraft Java 26.3
+
+**116/116 GameTest đạt** trên Dedicated Server Fabric độc lập với đúng JAR phát hành. Ca Warden kiểm tra tải lại bằng NBT với cùng UUID và lượng máu, hình va chạm và tầm mắt, trạng thái chỉ bật với quyền sở hữu thực, tên hiển thị, Địa Chấn, Xung Phong, Hộ Vệ, ngăn sát thương đồng minh và thợ rèn tiêu thụ sắt thật khi sửa. Ca tử vong kiểm tra Warden giữ đủ 64 tick cho hoạt ảnh và Iron Golem Vanilla dùng thời gian cũ. [Kết quả GameTest](docs/test-reports/2.14.0/packaged-gametest.xml)
+
+Ca Dây Xích kiểm tra công thức ba xích Vanilla theo cột dọc, xếp chồng 64, giữ dữ liệu trên vật phẩm và dây đang buộc khi chuyển từ bản cũ, thao tác buộc và tháo qua gói tương tác Minecraft, quyền điều khiển, mười liên kết độc lập, hoàn dây đúng một lần, giữ liên kết qua tải lại thực thể và kết nối lại, dân làng đi vòng vật cản và golem thuộc vương quốc đi theo.
+
+Kiểm thử Minecraft Client và Dedicated Server trên bản sao thế giới 2.13.0 đã ghi nhận đúng golem cũ với mô hình Warden, UUID cũ, 300 máu tối đa và 20 giáp. Đã chế tạo Dây Xích trong Sinh tồn, mở lại cùng thế giới với hai dây đang nối, rồi tháo từng dây. Mỗi lần tháo trả về đúng một dây. Xích còn buộc được hiển thị riêng cho từng dân làng. [Warden trong Minecraft](docs/test-reports/2.14.0/native-warden.png) · [Công thức Dây Xích](docs/test-reports/2.14.0/native-chain-rope-recipe.png) · [Hai dây sau khởi động lại](docs/test-reports/2.14.0/native-two-ropes.png)
+
+Mô hình dùng nguyên texture PNG đã nhúng và sáu hoạt ảnh Blockbench. Công cụ xuất dữ liệu kiểm tra từng mặt, UV và 12.180 keyframe. Hai đòn cận chiến và động tác kỹ năng dùng toàn bộ chuỗi khung hình với thời lượng phát phù hợp nhịp đánh cũ. Phản ứng khi trúng đòn do máy khách bổ sung. Hai ảnh Minecraft Client ở cùng tọa độ cho thấy hai tư thế đứng khác nhau. Các ca máy chủ xác nhận kỹ năng và thời lượng tử vong. Lượt đồ họa chưa ghi đủ chuyển động đi bộ, chiến đấu và tử vong. Bản này chưa đo FPS hoặc TPS trước và sau cập nhật. [Nhật ký phiên Minecraft Client và Dedicated](docs/test-reports/2.14.0/native-warden-rope.md)
+
 ## Fabric 2.13.0 cho Minecraft Java 26.3
 
 **113/113 GameTest đạt** trên Dedicated Server Fabric 0.20.0 độc lập, dùng đúng JAR phát hành. Bộ thử kiểm tra lưu hai góc qua dữ liệu người chơi, xử lý vùng vừa bị chiếm trước lúc xác nhận và mở thẳng trang quản lý. Giao dịch tuyển dân làng thử thiếu tiền, thiếu quyền, yêu cầu giả mạo, gửi lại yêu cầu, thu từ nhiều ô và giữ nguyên UUID cùng tuổi của cư dân. [Kết quả GameTest](docs/test-reports/2.13.0/packaged-gametest.xml)
