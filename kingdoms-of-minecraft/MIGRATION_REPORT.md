@@ -1,5 +1,13 @@
 # Báo cáo nâng cấp dữ liệu
 
+## Từ 2.7.0 lên 2.8.0
+
+Các phần công trình của thành sinh mới ghi `HouseVersion=1` để những chunk thuộc cùng thành dùng chung mẫu nhà. Phần công trình từ 2.7.0 thiếu trường này tiếp tục dựng nhà theo mẫu cũ, kể cả khi người chơi chỉ mới khám phá một phần thành. Khi mở lại thế giới, Minecraft đọc các khối, rương và vật phẩm đã có trong chunk như trước.
+
+Những khu dân cư mới lưu phiên bản nhà cùng hồ sơ định cư để dân làng tới đúng lối vào. Dữ liệu cũ đọc với mặc định phiên bản 0.
+
+Đã mở và lưu một bản sao thế giới 2.7.0 trên Fabric Dedicated 26.3 bằng JAR 2.8.0. Cả 16 rương nhà dân và 15.840 trạng thái khối đối chiếu đều khớp bản sao trước nâng cấp. [Kết quả đối chiếu](docs/test-reports/2.8.0/legacy-housing.txt)
+
 ## Từ 2.6.0 lên 2.7.0
 
 Các cổng thành đã có tiếp tục đọc bằng vị trí, kiểu cổng, HP, quyền và đội gác đã lưu. Các mảnh thành 2.6.0 thiếu trường `GatehouseVersion` dùng thiết kế cũ, kể cả khi phần công trình còn lại nằm ở chunk chưa sinh. Thành bắt đầu sinh từ 2.7.0 lưu phiên bản cổng mới và đăng ký Cánh Cổng Lớn. Dữ liệu cổng mới ghi thêm loại cánh, độ cao hiện tại và đích chuyển động để tiếp tục đúng trạng thái sau khi mở lại thế giới.

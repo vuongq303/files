@@ -52,7 +52,7 @@ final class MedievalVillageStructure extends Structure {
         if (section == null) return Optional.empty();
         BlockPos center = locateSite(context, section, width, options.cityMaxTerrainRelief());
         if (center == null) return Optional.empty();
-        var layout = new CityLayout(center, width, options.scale(), true);
+        var layout = new CityLayout(center, width, options.scale(), true, CityLayout.HOUSE_VERSION);
         return Optional.of(new GenerationStub(center, pieces ->
                 pieces.addPiece(new MedievalCityPiece(context, section, layout, province, options))));
     }

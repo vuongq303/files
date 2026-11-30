@@ -128,7 +128,8 @@ final class MedievalCityPiece extends StructurePiece {
         castleVersion = tag.getIntOr("CastleVersion", 1);
         gatehouseVersion = tag.getIntOr("GatehouseVersion", CityFortifications.FENCE_GATEHOUSE);
         layout = new CityLayout(new BlockPos(tag.getIntOr("X", 0), tag.getIntOr("Y", 64), tag.getIntOr("Z", 0)),
-                tag.getIntOr("Width", scale.defaults().width()), scale, tag.getIntOr("LayoutVersion", 1) >= 2);
+                tag.getIntOr("Width", scale.defaults().width()), scale, tag.getIntOr("LayoutVersion", 1) >= 2,
+                tag.getIntOr("HouseVersion", 0));
         gradeColumns = samples(getBoundingBox().getXSpan());
         gradeRows = samples(getBoundingBox().getZSpan());
         grades = tag.getIntArray("Grades").filter(values -> values.length == gradeColumns * gradeRows)
@@ -170,6 +171,7 @@ final class MedievalCityPiece extends StructurePiece {
             tag.putInt("TreasureChests", treasureChests);
             tag.putInt("CastleVersion", castleVersion);
             tag.putInt("GatehouseVersion", gatehouseVersion);
+            tag.putInt("HouseVersion", layout.houseVersion());
         }
         tag.putIntArray("Grades", grades);
     }
@@ -225,6 +227,14 @@ final class MedievalCityPiece extends StructurePiece {
         int dx = c.x - plot.x();
         int dz = c.z - plot.z();
         int lot = grade(plot.x(), plot.z());
+        var house = layout.wideHouse(plot);
+        if (house != null && enabled(HOMES)) {
+            if (placeHouse(c, house, lot)) return;
+            if (Math.abs(c.x - house.x()) <= 1 && c.z > house.entrance(lot).getZ() && dz <= 12) {
+                c.pad(lot, palette.road(), 4);
+                return;
+            }
+        }
         int fromGate = layout.maxZ() - c.z;
         if (Math.abs(c.x - layout.center().getX()) <= 5 && c.z >= layout.center().getZ()) {
             int natural = grade(c.x, c.z);
@@ -240,6 +250,8 @@ final class MedievalCityPiece extends StructurePiece {
                 c.put(y + 1, Blocks.STONE_BRICK_WALL.defaultBlockState());
                 c.put(y + 2, Blocks.LANTERN.defaultBlockState());
             }
+        } else if (layout.upgradedHousing() && plot.district() == CityLayout.District.RESIDENTIAL) {
+            c.pad(lot, Blocks.GRASS_BLOCK.defaultBlockState(), 4);
         } else if (allows(plot.district())) {
             CityBuildings.place(c, layout, plot, palette, lot);
         } else if (plot.district() == CityLayout.District.PARK) {
@@ -250,17 +262,33 @@ final class MedievalCityPiece extends StructurePiece {
     private void compactColumn(Columns c) {
         int floor = CityFortifications.floor(layout);
         CityLayout.Plot plot = layout.plot(c.x, c.z);
+        var house = layout.compactHouse(c.x, c.z);
+        if (house != null && enabled(HOMES) && placeHouse(c, house, floor)) return;
         if (layout.compactRoad(c.x, c.z)) {
             c.pad(floor, palette.road, 4);
             if (c.x - plot.x() == -5 && c.z - plot.z() == -5 && Math.abs(c.x - layout.center().getX()) > 4) {
                 c.put(floor + 1, Blocks.STONE_BRICK_WALL.defaultBlockState());
                 c.put(floor + 2, Blocks.LANTERN.defaultBlockState());
             }
+        } else if (layout.upgradedHousing() && plot.district() == CityLayout.District.RESIDENTIAL) {
+            c.pad(floor, Blocks.GRASS_BLOCK.defaultBlockState(), 4);
         } else if (allows(plot.district())) {
             CityBuildings.place(c, layout, plot, palette, floor);
         } else {
             c.pad(floor, plot.district() == CityLayout.District.PARK ? Blocks.GRASS_BLOCK.defaultBlockState() : palette.trim, 4);
         }
+    }
+
+    private boolean placeHouse(Columns c, CityLayout.House house, int floor) {
+        if (house.contains(c.x, c.z)) {
+            CityHouses.place(c, palette, floor, c.x - house.x(), c.z - house.z(), house.variant());
+            return true;
+        }
+        if (house.forecourt(c.x, c.z)) {
+            c.pad(floor, palette.road(), 4);
+            return true;
+        }
+        return false;
     }
 
     private void gateApproach(Columns c) {
@@ -626,6 +654,7 @@ final class MedievalCityPiece extends StructurePiece {
         if (layout.modern()) {
             var versioned = new ArrayList<>(List.of(tags));
             versioned.add(CityLayout.MODERN_TAG);
+            if (layout.upgradedHousing()) versioned.add(CityLayout.HOUSE_VERSION_TAG + layout.houseVersion());
             marker(level, point, versioned.toArray(String[]::new));
         } else marker(level, point, tags);
     }

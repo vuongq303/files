@@ -1,5 +1,12 @@
 # Nhật ký thay đổi
 
+## 2.8.0 cho Fabric 26.3
+
+- Khu nhà dân của thành mới có ba mẫu theo ảnh tham khảo, gồm nhà mái phẳng bậc viền gỗ, nhà gỗ mái chữ A có ban công và nhà khung gỗ mái đồng xanh. Các lô nhà dùng chung mạng đường phố 128 × 128 block của thành.
+- Mỗi mẫu có hai tầng sinh hoạt, giường, bàn ghế, sách, chỗ chế tạo và tầng hầm dẫn xuống bằng cầu thang. Đèn treo và đèn gắn vào sàn hoặc trần chiếu sáng các phòng và lối đi.
+- Mỗi tầng hầm có một rương vật tư và một rương đồ quý. Nội dung được chọn theo bảng loot và seed của từng rương. Kho đồ nhà dân có mức phần thưởng thấp hơn kho hoàng gia.
+- Các thành đã lưu giữ mẫu nhà của phiên bản đã sinh. Việc mở lại thế giới bảo toàn block và dữ liệu rương đã có theo cơ chế lưu của Minecraft.
+
 ## 2.7.0 cho Fabric 26.3
 
 - Cổng thành mới có hai tháp đá sáng với mái chóp sẫm, hốc đèn, cầu nối và vòm xây nhiều lớp. Cánh gỗ và song sắt rộng 11 block, cao 6 block và nâng hạ từng hàng.

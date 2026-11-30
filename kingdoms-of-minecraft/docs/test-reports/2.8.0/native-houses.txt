@@ -1,0 +1,86 @@
+Kiểm thử cả 3 mẫu nhà trên JAR Fabric 2.8.0.
+SHA-256 6cdaf8492bbf8879694e1ece0435222cc6ce4182ea22066bd7fbc477cc3ad208
+Thế giới Overworld seed 42, thành Đồng bằng tại (496, 77, −752), rộng 128 block.
+Minecraft Java 26.3, Java 25, Fabric API 0.167.0+26.3.
+Loader 0.20.1 cho Dedicated và 0.20.0 cho client. Hai phía đặt cùng JAR.
+Máy khách kết nối localhost. Chụp thật ở 1.024 × 768, Mesa llvmpipe.
+Camera dùng chế độ quan sát để chụp nhà lúc giữa trưa và phòng lúc nửa đêm.
+Máy chủ và máy khách lượt chụp cùng thoát mã 0.
+
+Dòng xác nhận từ Dedicated và client
+[05:13:02] [Worker-Main-1/INFO]: No existing world data, creating new world
+[05:13:10] [Server thread/INFO]: Done (5.640s)! For help, type "help"
+[05:13:49] [Server thread/INFO]: KingdomsQA[IP hidden] logged in with entity id 174 at (-31.5, 67.0, -1.5)
+[05:14:23] [Server thread/INFO]: System chat: Set minecraft:overworld to time marker minecraft:midnight
+[05:15:33] [Server thread/INFO]: Stopping server
+[05:13:36] [Render thread/INFO]: Using graphics device: llvmpipe (LLVM 19.1.7, 256 bits) (Mesa)
+[05:13:44] [Render thread/INFO]: Connecting to 127.0.0.1, 25738
+[05:15:38] [Render thread/INFO]: Stopping!
+
+Toạ độ và góc nhìn của các ảnh
+terrace-exterior	471.00	91.00	-697.00	131.99	20.61
+chalet-exterior	548.00	90.00	-707.00	157.38	14.28
+copper-exterior	519.00	94.00	-692.00	-140.53	25.74
+terrace-living	451.60	76.78	-710.55	167.75	2.17
+terrace-upstairs	451.32	82.78	-710.50	167.18	3.18
+terrace-cellar	451.58	69.18	-711.20	-173.27	-1.46
+chalet-living	538.60	76.78	-726.55	167.75	2.17
+chalet-upstairs	538.32	82.78	-726.50	167.18	3.18
+chalet-cellar	538.58	69.18	-727.20	-173.27	-1.46
+copper-living	533.60	76.78	-704.55	167.75	2.17
+copper-upstairs	533.32	82.78	-704.50	167.18	3.18
+copper-cellar	533.58	69.18	-705.20	-173.27	-1.46
+chalet-exterior	544	92.5	-709	164.74	21.82
+
+Đối chiếu block, rương và trường BlockLight từ region của thế giới đã lưu
+City pieces checked: 1 house version flags: {1: 1}
+Fresh 128-block residential sweep: exactly 3 domestic chests at the 3 new room anchors.
+Former compact houses: 16 old domestic coordinates held no old city_home chest in the fresh world.
+terrace center: (451, 76, -715)
+  ground: 71 walking cells, native block light range 7–11.
+    lower-room blocks: {'bookshelf': 2, 'chest': 1, 'dark_oak_fence': 16, 'oak_planks': 3, 'red_bed': 4, 'crafting_table': 1, 'red_carpet': 4, 'furnace': 1, 'oak_stairs': 4}
+  upper: 60 walking cells, native block light range 7–11.
+    lower-room blocks: {'red_bed': 24, 'oak_planks': 3, 'bookshelf': 2, 'red_carpet': 9, 'dark_oak_fence': 12, 'oak_stairs': 1}
+  cellar: 111 walking cells, native block light range 9–14.
+    lower-room blocks: {'cobblestone': 2, 'stone_brick_stairs': 2, 'chest': 2, 'hay_block': 2}
+  upstairs flight: 12 stair blocks, headroom light range 9–12.
+  cellar flight: 14 stair blocks, headroom light range 9–12.
+  cellar chest (452, 70, -720): loot=kingdomsofmc:chests/city_cellar_supplies, seed=-143702026865104193, item IDs=[]
+  cellar chest (455, 70, -720): loot=kingdomsofmc:chests/city_cellar_heirloom, seed=-3476365747650581825, item IDs=[]
+chalet center: (538, 76, -731)
+  ground: 71 walking cells, native block light range 7–11.
+    lower-room blocks: {'bookshelf': 2, 'chest': 1, 'spruce_fence': 16, 'spruce_planks': 3, 'yellow_bed': 4, 'crafting_table': 1, 'yellow_carpet': 4, 'furnace': 1, 'spruce_stairs': 4}
+  upper: 60 walking cells, native block light range 7–11.
+    lower-room blocks: {'yellow_bed': 24, 'spruce_planks': 3, 'bookshelf': 2, 'yellow_carpet': 9, 'spruce_fence': 12, 'spruce_stairs': 1}
+  cellar: 111 walking cells, native block light range 9–14.
+    lower-room blocks: {'cobblestone': 2, 'stone_brick_stairs': 2, 'chest': 2, 'hay_block': 2}
+  upstairs flight: 12 stair blocks, headroom light range 9–12.
+  cellar flight: 14 stair blocks, headroom light range 9–12.
+  cellar chest (539, 70, -736): loot=kingdomsofmc:chests/city_cellar_supplies, seed=-2173952911651659690, item IDs=[]
+  cellar chest (542, 70, -736): loot=kingdomsofmc:chests/city_cellar_heirloom, seed=-5506616636732104618, item IDs=[]
+copper center: (533, 76, -709)
+  ground: 71 walking cells, native block light range 7–11.
+    lower-room blocks: {'bookshelf': 2, 'chest': 1, 'dark_oak_fence': 16, 'birch_planks': 3, 'cyan_bed': 4, 'crafting_table': 1, 'cyan_carpet': 4, 'furnace': 1, 'dark_oak_stairs': 4}
+  upper: 60 walking cells, native block light range 7–11.
+    lower-room blocks: {'cyan_bed': 24, 'birch_planks': 3, 'bookshelf': 2, 'cyan_carpet': 9, 'dark_oak_fence': 12, 'dark_oak_stairs': 1}
+  cellar: 110 walking cells, native block light range 9–14.
+    lower-room blocks: {'cobblestone': 2, 'stone_brick_stairs': 2, 'chest': 2, 'hay_block': 2}
+  upstairs flight: 12 stair blocks, headroom light range 9–12.
+  cellar flight: 14 stair blocks, headroom light range 9–12.
+  cellar chest (534, 70, -714): loot=kingdomsofmc:chests/city_cellar_supplies, seed=-8869662050736953641, item IDs=[]
+  cellar chest (537, 70, -714): loot=kingdomsofmc:chests/city_cellar_heirloom, seed=6244418297892153047, item IDs=[]
+
+Kiểm tra giữ vật phẩm qua khởi động lại
+item replace mở dữ liệu loot của rương vật tư và đặt 11 pointed_dripstone ở ô 0 để làm dấu.
+Đã lưu, tắt và chạy lại Dedicated bằng cùng SHA. Tiến trình khởi động lại thoát mã 0.
+[05:16:18] [Server thread/INFO]: Done (0.603s)! For help, type "help"
+[05:16:27] [Server thread/INFO]: System chat: Saved the game
+[05:16:28] [Server thread/INFO]: Stopping server
+Kết quả kiểm tra trước và sau giống từng byte, gồm danh sách vật phẩm, seed loot chưa mở và số đo ánh sáng.
+SHA-256 của kết quả trước và sau 2281f5090a1a8542b67aae382f98dae7603a48e2ff35be68a53798e19e2385b8
+cellar chest (452, 70, -720): loot=None, seed=None, item IDs=[('minecraft:pointed_dripstone', 11), ('minecraft:copper_ingot', 1), ('minecraft:copper_ingot', 1), ('minecraft:copper_ingot', 1), ('minecraft:copper_ingot', 1), ('minecraft:bread', 1), ('minecraft:bread', 1), ('minecraft:bread', 1), ('minecraft:bread', 1), ('minecraft:copper_ingot', 1), ('minecraft:copper_ingot', 1), ('minecraft:copper_ingot', 2), ('minecraft:string', 1)]
+cellar chest (455, 70, -720): loot=kingdomsofmc:chests/city_cellar_heirloom, seed=-3476365747650581825, item IDs=[]
+cellar chest (539, 70, -736): loot=None, seed=None, item IDs=[('minecraft:pointed_dripstone', 11), ('minecraft:leather', 1), ('minecraft:gold_ingot', 1), ('minecraft:potato', 1), ('minecraft:leather', 1), ('minecraft:potato', 3), ('minecraft:string', 1)]
+cellar chest (542, 70, -736): loot=kingdomsofmc:chests/city_cellar_heirloom, seed=-5506616636732104618, item IDs=[]
+cellar chest (534, 70, -714): loot=None, seed=None, item IDs=[('minecraft:pointed_dripstone', 11), ('minecraft:iron_ingot', 1), ('minecraft:string', 1), ('minecraft:string', 1), ('minecraft:candle', 1)]
+cellar chest (537, 70, -714): loot=kingdomsofmc:chests/city_cellar_heirloom, seed=6244418297892153047, item IDs=[]

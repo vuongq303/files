@@ -1,5 +1,21 @@
 # Báo cáo kiểm thử
 
+## Fabric 2.8.0 cho Minecraft Java 26.3
+
+**81/81 GameTest đạt** trên Fabric Loader 0.20.0 với đúng JAR phát hành. Các ca nhà dân kiểm tra hình khối riêng của cả ba mẫu, nội thất, đường đi của Villager qua cầu thang, khoảng cách giữa các lô, ánh sáng và hai bảng loot tầng hầm. Các ca hồi quy tiếp tục chạy trên cùng JAR. [XML GameTest](docs/test-reports/2.8.0/packaged-gametest.xml)
+
+Dedicated Server Loader 0.20.1 tạo thế giới seed 42 mới bằng JAR 2.8.0. Máy khách Loader 0.20.0 dùng cùng JAR kết nối localhost và chụp cả ba mẫu trong thành Đồng bằng rộng 128 × 128 block ở tâm `(496, 77, −752)`. Lượt chụp mặt ngoài diễn ra giữa trưa. Lượt chụp nội thất diễn ra vào nửa đêm. Máy khách và máy chủ cùng thoát mã 0.
+
+| Mẫu | Mặt ngoài | Tầng trệt | Tầng ngủ | Tầng hầm |
+|---|---|---|---|---|
+| Mái phẳng viền gỗ | [Ảnh](docs/test-reports/2.8.0/terrace-exterior.png) | [Ảnh](docs/test-reports/2.8.0/terrace-living.png) | [Ảnh](docs/test-reports/2.8.0/terrace-upstairs.png) | [Ảnh](docs/test-reports/2.8.0/terrace-cellar.png) |
+| Nhà gỗ mái chữ A | [Ảnh](docs/test-reports/2.8.0/chalet-exterior.png) | [Ảnh](docs/test-reports/2.8.0/chalet-living.png) | [Ảnh](docs/test-reports/2.8.0/chalet-upstairs.png) | [Ảnh](docs/test-reports/2.8.0/chalet-cellar.png) |
+| Khung gỗ mái đồng xanh | [Ảnh](docs/test-reports/2.8.0/copper-exterior.png) | [Ảnh](docs/test-reports/2.8.0/copper-living.png) | [Ảnh](docs/test-reports/2.8.0/copper-upstairs.png) | [Ảnh](docs/test-reports/2.8.0/copper-cellar.png) |
+
+Đối chiếu dữ liệu thế giới sau khi lưu ghi nhận đúng ba rương nhà dân ở ba vị trí mới trong thành, với 14 giường mỗi nhà. Lượt sinh mới ghi nhận 0 rương nhà dân tại 16 vị trí của bố cục 2.7.0. Ánh sáng do block phát ra đạt 7–11 trên 6 sàn sinh hoạt và phòng ngủ, 9–14 trên 3 sàn tầng hầm và 9–12 ở khoảng trống phía trên các bậc thang. Phép đo đọc trường `BlockLight` trong dữ liệu chunk. [Nhật ký Minecraft và số đo](docs/test-reports/2.8.0/native-houses.txt)
+
+Sáu rương tầng hầm có sáu seed riêng. Sau khi giải bảng loot và đặt 11 vật phẩm thử vào mỗi rương vật tư, cả ba rương giữ đúng danh sách đồ khi khởi động lại. Ba rương đồ quý chưa mở tiếp tục giữ seed đã lưu. Lượt nạp một bản sao thế giới 2.7.0 đối chiếu lại 16 rương và 15.840 trạng thái block nhà dân, với 0 sai khác. [Kiểm tra rương](docs/test-reports/2.8.0/native-houses.txt) · [Kiểm tra bản sao 2.7.0](docs/test-reports/2.8.0/legacy-housing.txt)
+
 ## Fabric 2.7.0 cho Minecraft Java 26.3
 
 **76/76 GameTest đạt** với Fabric Loader 0.20.0. Bộ thử chạy bên cạnh JAR phát hành có SHA-256 `16d7ca85bf7afbfeea001123ed7984c32a3f89fb717e806377e328b1c6a57952`. Các ca kiểm tra cánh cổng nâng từng hàng, lịch ngày đêm, chờ khi có thực thể, 500 HP dùng chung, dựng lại cổng và quyền quản lý. Kiểm thử Que Chỉ Huy bao gồm phím thả, menu, hồi sinh và túi đồ đầy sau khi mở lại.

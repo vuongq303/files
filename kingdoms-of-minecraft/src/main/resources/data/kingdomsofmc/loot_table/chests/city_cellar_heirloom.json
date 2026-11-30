@@ -1,0 +1,52 @@
+{
+  "type": "minecraft:chest",
+  "pools": [
+    {
+      "rolls": {"type": "minecraft:uniform", "min": 1, "max": 2},
+      "entries": [
+        {
+          "type": "minecraft:item", "name": "minecraft:iron_ingot", "weight": 7,
+          "modifier": {"type": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 1, "max": 3}}
+        },
+        {
+          "type": "minecraft:item", "name": "minecraft:amethyst_shard", "weight": 5,
+          "modifier": {"type": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 1, "max": 3}}
+        },
+        {
+          "type": "minecraft:item", "name": "minecraft:lapis_lazuli", "weight": 4,
+          "modifier": {"type": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 1, "max": 3}}
+        },
+        {"type": "minecraft:item", "name": "minecraft:book", "weight": 5},
+        {"type": "minecraft:item", "name": "minecraft:flower_pot", "weight": 3},
+        {"type": "minecraft:item", "name": "minecraft:clock", "weight": 1},
+        {"type": "minecraft:item", "name": "minecraft:painting", "weight": 1}
+      ]
+    },
+    {
+      "rolls": 1,
+      "entries": [
+        {"type": "minecraft:empty", "weight": 70},
+        {
+          "type": "minecraft:item", "name": "minecraft:gold_ingot", "weight": 12,
+          "modifier": {"type": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 1, "max": 2}}
+        },
+        {
+          "type": "minecraft:item", "name": "minecraft:emerald", "weight": 9,
+          "modifier": {"type": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 1, "max": 2}}
+        },
+        {"type": "minecraft:item", "name": "minecraft:diamond", "weight": 3},
+        {
+          "type": "minecraft:item", "name": "minecraft:book", "weight": 6,
+          "modifier": {
+            "type": "minecraft:enchant_randomly",
+            "options": [
+              "minecraft:efficiency", "minecraft:feather_falling", "minecraft:fortune", "minecraft:power",
+              "minecraft:protection", "minecraft:respiration", "minecraft:sharpness", "minecraft:unbreaking"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "random_sequence": "kingdomsofmc:chests/city_cellar_heirloom"
+}

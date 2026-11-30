@@ -888,7 +888,8 @@ public final class SettlementService implements GolemSupport {
                     String scale = tag(marker, SCALE_TAG, KingdomOptions.current().scale().name().toLowerCase(Locale.ROOT));
                     int width = Integer.parseInt(tag(marker, CityLayout.WIDTH_TAG, Integer.toString(CityLayout.LEGACY_WIDTH)));
                     boolean modern = width != CityLayout.LEGACY_WIDTH && marker.entityTags().contains(CityLayout.MODERN_TAG);
-                    site = new Site(entry.getKey(), level.dimension().identifier(), center, biome, scale, false, width, modern);
+                    int houseVersion = Integer.parseInt(tag(marker, CityLayout.HOUSE_VERSION_TAG, "0"));
+                    site = new Site(entry.getKey(), level.dimension().identifier(), center, biome, scale, false, width, modern, houseVersion);
                     establishRealm(level, site);
                 }
                 if (site.occupied || controller(site).filter(owner -> !owner.equals(entry.getKey())).isPresent()) {

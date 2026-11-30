@@ -92,9 +92,15 @@ final class SettlementData extends SavedData {
 
         Site(UUID id, Identifier dimension, BlockPos center, String province, String scale,
              boolean adopted, int width, boolean modern) {
+            this(id, dimension, center, province, scale, adopted, width, modern, 0);
+        }
+
+        Site(UUID id, Identifier dimension, BlockPos center, String province, String scale,
+             boolean adopted, int width, boolean modern, int houseVersion) {
             this(id, dimension, center, province, scale, adopted, false, false, Optional.empty(),
                     Optional.empty(), -1L, 0, List.of(), width, false,
-                    modern ? Optional.of(Formation.configured(KingdomOptions.Scale.valueOf(scale.toUpperCase(Locale.ROOT)))) : Optional.empty());
+                    modern ? Optional.of(Formation.configured(KingdomOptions.Scale.valueOf(scale.toUpperCase(Locale.ROOT)), houseVersion))
+                            : Optional.empty());
         }
 
         private Site(UUID id, Identifier dimension, BlockPos center, String province, String scale, boolean adopted,
@@ -108,7 +114,8 @@ final class SettlementData extends SavedData {
             this.scale = scale;
             this.adopted = adopted;
             this.formation = formation;
-            city = width == CityLayout.LEGACY_WIDTH ? null : new CityLayout(center, width, cityScale(), formation.isPresent());
+            city = width == CityLayout.LEGACY_WIDTH ? null : new CityLayout(center, width, cityScale(), formation.isPresent(),
+                    formation.map(Formation::houseVersion).orElse(0));
             this.initialized = initialized;
             this.occupied = occupied;
             this.populated = populated;
@@ -125,17 +132,22 @@ final class SettlementData extends SavedData {
     }
 
     /** Freeze new founder targets when a city is first discovered. */
-    record Formation(int civilians, int guards, int golems) {
+    record Formation(int civilians, int guards, int golems, int houseVersion) {
         private static final Codec<Formation> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 Codec.intRange(0, 200).fieldOf("civilians").forGetter(Formation::civilians),
                 Codec.intRange(0, 100).fieldOf("guards").forGetter(Formation::guards),
-                Codec.intRange(0, 15).fieldOf("golems").forGetter(Formation::golems)
+                Codec.intRange(0, 15).fieldOf("golems").forGetter(Formation::golems),
+                Codec.INT.optionalFieldOf("house_version", 0).forGetter(Formation::houseVersion)
         ).apply(instance, Formation::new));
 
-        static Formation configured(KingdomOptions.Scale scale) {
+        Formation(int civilians, int guards, int golems) {
+            this(civilians, guards, golems, 0);
+        }
+
+        static Formation configured(KingdomOptions.Scale scale, int houseVersion) {
             var options = KingdomOptions.current();
             int civilians = Math.min(options.civilianCap(), options.profile(scale).civilians());
-            return new Formation(civilians, options.modernGuardTarget(scale), options.modernGolemTarget(scale));
+            return new Formation(civilians, options.modernGuardTarget(scale), options.modernGolemTarget(scale), houseVersion);
         }
     }
 

@@ -7,6 +7,7 @@ import net.minecraft.core.Direction;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -26,6 +27,8 @@ public final class CityLayout {
     public static final String CITY_GATE_TAG = "kingdomsofmc.medieval_station.gate.city";
     public static final String GATE_ALONG_Z_TAG = "kingdomsofmc.medieval_station.gate.along_z";
     public static final String MODERN_TAG = "kingdomsofmc.medieval_city.royal_quarter";
+    public static final String HOUSE_VERSION_TAG = "kingdomsofmc.medieval_city.house_version.";
+    public static final int HOUSE_VERSION = 1;
     private static final int INNER_SQUADS = 5;
     private static final int PATROL_SQUAD_SIZE = 4;
     private static final int PATROL_STEP = 8;
@@ -52,16 +55,35 @@ public final class CityLayout {
         public BlockPos post(int y) { return outsideWall(y).relative(outward.getOpposite(), 5); }
     }
 
+    record House(int x, int z, int variant) {
+        private static final int HALF_WIDTH = 8;
+        private static final int BACK = -9;
+        private static final int FRONT = 8;
+
+        boolean contains(int columnX, int columnZ) {
+            return Math.abs(columnX - x) <= HALF_WIDTH && columnZ - z >= BACK && columnZ - z <= FRONT;
+        }
+
+        boolean forecourt(int columnX, int columnZ) {
+            return Math.abs(columnX - x) <= HALF_WIDTH && columnZ == z + FRONT + 1;
+        }
+
+        BlockPos entrance(int y) { return new BlockPos(x, y, z + FRONT + 1); }
+    }
+
     private final BlockPos center;
     private final int width;
     private final int columns;
     private final boolean compact;
     private final int keepRadius;
     private final boolean modern;
+    private final int houseVersion;
     private final List<Plot> plots;
     private final List<Gate> gates;
     private final Map<District, List<BlockPos>> entrances;
     private final List<Plot> professionSites;
+    private final List<House> compactHouses;
+    private final Map<Plot, House> wideHouses;
     private volatile List<List<BlockPos>> innerRoutes;
 
     public CityLayout(BlockPos center, int width, KingdomOptions.Scale scale) {
@@ -69,12 +91,17 @@ public final class CityLayout {
     }
 
     public CityLayout(BlockPos center, int width, KingdomOptions.Scale scale, boolean modern) {
+        this(center, width, scale, modern, 0);
+    }
+
+    public CityLayout(BlockPos center, int width, KingdomOptions.Scale scale, boolean modern, int houseVersion) {
         if (width != KingdomOptions.COMPACT_CITY_WIDTH && (width < 192 || width > KingdomOptions.MAX_CITY_WIDTH || width % PLOT_SIZE != 0)) {
             throw new IllegalArgumentException("Invalid city width.");
         }
         this.center = center.immutable();
         this.width = width;
         this.modern = modern;
+        this.houseVersion = modern ? houseVersion : 0;
         compact = modern && width == KingdomOptions.COMPACT_CITY_WIDTH;
         columns = compact ? 2 * COMPACT_LOTS_RADIUS / COMPACT_PLOT_SIZE : width / PLOT_SIZE;
         keepRadius = switch (scale) {
@@ -107,6 +134,11 @@ public final class CityLayout {
             }
         }
         plots = List.copyOf(plan);
+        compactHouses = compact && upgradedHousing() ? List.of(
+                new House(center.getX() - 45, center.getZ() + 37, 0),
+                new House(center.getX() + 42, center.getZ() + 21, 1),
+                new House(center.getX() + 37, center.getZ() + 43, 2)) : List.of();
+        wideHouses = !compact && upgradedHousing() ? wideHousing() : Map.of();
         var primaryWorkshops = new EnumMap<Job, Plot>(Job.class);
         for (Plot plot : plots) if (plot.job() != Job.NONE) primaryWorkshops.putIfAbsent(plot.job(), plot);
         professionSites = List.copyOf(primaryWorkshops.values());
@@ -114,6 +146,10 @@ public final class CityLayout {
         for (District district : District.values()) {
             indexed.put(district, plots.stream().filter(plot -> plot.district() == district)
                     .map(plot -> plot.entrance(center.getY())).toList());
+        }
+        if (upgradedHousing()) {
+            var homes = compact ? compactHouses : wideHouses.values();
+            indexed.put(District.RESIDENTIAL, homes.stream().map(house -> house.entrance(center.getY())).toList());
         }
         entrances = Map.copyOf(indexed);
         var entrances = new ArrayList<Gate>();
@@ -126,6 +162,28 @@ public final class CityLayout {
             }
         }
         gates = List.copyOf(entrances);
+    }
+
+    private Map<Plot, House> wideHousing() {
+        var homes = new LinkedHashMap<Plot, House>();
+        for (Plot plot : plots) {
+            int dx = plot.x() - center.getX();
+            int dz = plot.z() - center.getZ();
+            // The former 192-block layout fills every residential lot with a workshop. Its unused
+            // side courtyards can hold the three homes without moving either palace or workstations.
+            boolean sideCourt = width == 192 && plot.district() == District.PARK
+                    && (Math.abs(dx) == 16 && dz == -48 || dx == -16 && dz == 16);
+            if (plot.district() != District.RESIDENTIAL && !sideCourt) continue;
+            boolean sideEdge = plot.x() - 16 == minX() || plot.x() + 15 == maxX();
+            boolean endEdge = plot.z() - 16 == minZ() || plot.z() + 15 == maxZ();
+            if (sideEdge && endEdge) continue; // Keep corner fortifications and their approaches open.
+            int x = Math.clamp(plot.x(), minX() + 23, maxX() - 22);
+            int z = Math.clamp(plot.z(), minZ() + 23, maxZ() - 22);
+            if (Math.abs(dx) <= 13 && z + House.FRONT >= center.getZ()) continue;
+            if (Math.abs(dx) <= 24 && z + House.FRONT >= maxZ() - 16) continue;
+            homes.put(plot, new House(x, z, homes.size() % 3));
+        }
+        return Collections.unmodifiableMap(homes);
     }
 
     private Plot compactPlot(int column, int row, int x, int z, int jobIndex) {
@@ -212,6 +270,19 @@ public final class CityLayout {
     public int width() { return width; }
     public boolean modern() { return modern; }
     public boolean compact() { return compact; }
+    public int houseVersion() { return houseVersion; }
+    boolean upgradedHousing() { return houseVersion >= HOUSE_VERSION; }
+
+    House compactHouse(int x, int z) {
+        for (House house : compactHouses) {
+            if (house.contains(x, z) || house.forecourt(x, z)) return house;
+        }
+        return null;
+    }
+
+    House wideHouse(Plot plot) { return wideHouses.get(plot); }
+
+    List<House> houses() { return compact ? compactHouses : List.copyOf(wideHouses.values()); }
     public int minX() { return center.getX() - width / 2; }
     public int maxX() { return minX() + width - 1; }
     public int minZ() { return center.getZ() - width / 2; }

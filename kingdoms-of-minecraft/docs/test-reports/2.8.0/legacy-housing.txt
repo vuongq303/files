@@ -1,0 +1,6 @@
+Kiểm tra bản sao thành 2.7.0 trên Fabric Dedicated 26.3 bằng JAR 2.8.0
+SHA-256 6cdaf8492bbf8879694e1ece0435222cc6ce4182ea22066bd7fbc477cc3ad208
+[05:12:39] [Server thread/INFO]: Done (0.368s)! For help, type "help"
+[05:12:47] [Server thread/INFO]: System chat: Saved the game
+[05:12:47] [Server thread/INFO]: Stopping server
+Legacy houses: 16 old residential chests, 15840 block states compared; 0 differences.

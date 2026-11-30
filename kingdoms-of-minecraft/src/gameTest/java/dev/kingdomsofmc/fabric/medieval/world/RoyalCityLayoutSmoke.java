@@ -6,6 +6,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 
 import java.util.HashSet;
+import java.util.Set;
 
 public final class RoyalCityLayoutSmoke {
     @GameTest(structure = "kingdoms_game_test:castle_arena")
@@ -40,5 +41,41 @@ public final class RoyalCityLayoutSmoke {
                     "Wall posts use the upper deck elevation");
         }
         helper.succeed();
+    }
+
+    @GameTest(structure = "kingdoms_game_test:castle_arena")
+    public void housingVersionPreservesPostsAndSpreadsAllThreeDesigns(GameTestHelper helper) {
+        var center = new BlockPos(496, 77, -752);
+        assertHousingPlan(helper, center, 128);
+        for (int width = 192; width <= KingdomOptions.MAX_CITY_WIDTH; width += CityLayout.PLOT_SIZE) {
+            assertHousingPlan(helper, center, width);
+        }
+        helper.succeed();
+    }
+
+    private static void assertHousingPlan(GameTestHelper helper, BlockPos center, int width) {
+        var original = new CityLayout(center, width, KingdomOptions.Scale.MEDIUM, true);
+        var revised = new CityLayout(center, width, KingdomOptions.Scale.MEDIUM, true, CityLayout.HOUSE_VERSION);
+        helper.assertTrue(original.houses().isEmpty() && original.houseVersion() == 0, "Older layouts continue with their saved housing design");
+        helper.assertTrue(original.professionSites().equals(revised.professionSites()) && original.gates().equals(revised.gates())
+                        && original.quarterPosts().equals(revised.quarterPosts()) && original.golemPosts().equals(revised.golemPosts()),
+                "Housing keeps all existing workplaces, gate locations, troop posts and golem posts");
+        var homes = revised.houses();
+        var variants = new HashSet<Integer>();
+        for (int i = 0; i < homes.size(); i++) {
+            var house = homes.get(i);
+            variants.add(house.variant());
+            helper.assertTrue(revised.contains(house.x() - 8, house.z() - 9, 0)
+                            && revised.contains(house.x() + 8, house.z() + 9, 0),
+                    "House and approach are inside the city");
+            helper.assertTrue(revised.entrances(CityLayout.District.RESIDENTIAL).contains(house.entrance(center.getY())),
+                    "Civilian shelters point to the south approach");
+            for (int previous = 0; previous < i; previous++) {
+                var other = homes.get(previous);
+                helper.assertTrue(Math.abs(house.x() - other.x()) >= 17 || Math.abs(house.z() - other.z()) >= 19,
+                        "House, cellar and approach do not overlap neighbouring residences");
+            }
+        }
+        helper.assertTrue(variants.equals(Set.of(0, 1, 2)), "The " + width + "-block housing plan includes all three designs");
     }
 }
