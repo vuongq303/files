@@ -1,6 +1,9 @@
 package dev.kingdomsofmc.fabric.client.management;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import dev.kingdomsofmc.fabric.CommandStick;
+import dev.kingdomsofmc.fabric.client.blueprint.BlueprintPreview;
+import dev.kingdomsofmc.fabric.management.net.BlueprintVisuals;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Feedback;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Request;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Snapshot;
@@ -20,6 +23,7 @@ public final class ManagementClient {
     private static int lastResponse;
     private static boolean worldMode;
     private static boolean escapeDown;
+    private static boolean blueprintWorld;
 
     private ManagementClient() {}
 
@@ -28,7 +32,9 @@ public final class ManagementClient {
                 (payload, context) -> receive(context.client(), payload));
         ClientPlayNetworking.registerGlobalReceiver(Feedback.TYPE,
                 (payload, context) -> receive(context.client(), payload));
-        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> reset());
+        ClientPlayNetworking.registerGlobalReceiver(BlueprintVisuals.TYPE,
+                (payload, context) -> receive(context.client(), payload));
+        ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> reset(client));
         ClientTickEvents.END_CLIENT_TICK.register(ManagementClient::checkWorldEscape);
     }
 
@@ -47,6 +53,7 @@ public final class ManagementClient {
         dismissed = view.session();
         if (view.cancelOnEscape() || worldMode) {
             send(view, "cancel", "", List.of(), false);
+            clearBlueprint(Minecraft.getInstance());
         }
         worldMode = false;
     }
@@ -61,6 +68,7 @@ public final class ManagementClient {
         dismissed = null;
         worldMode = false;
         if (!sameSession) {
+            clearBlueprint(client);
             sequence = 0;
             lastResponse = 0;
         }
@@ -101,9 +109,12 @@ public final class ManagementClient {
 
     private static void checkWorldEscape(Minecraft client) {
         boolean pressed = InputConstants.isKeyDown(InputConstants.KEY_ESCAPE);
-        if (pressed && !escapeDown && worldMode && snapshot != null
+        boolean putAway = blueprintWorld && client.player != null && !CommandStick.isStick(client.player.getMainHandItem())
+                && !CommandStick.isStick(client.player.getOffhandItem());
+        if ((putAway || pressed && !escapeDown) && worldMode && snapshot != null
                 && (client.gui.screen() == null || client.gui.screen() instanceof PauseScreen)) {
             send(snapshot, "cancel", "", List.of(), false);
+            clearBlueprint(client);
             worldMode = false;
             if (client.gui.screen() instanceof PauseScreen) {
                 client.gui.setScreen(null);
@@ -112,7 +123,27 @@ public final class ManagementClient {
         escapeDown = pressed;
     }
 
-    private static void reset() {
+    private static void receive(Minecraft client, BlueprintVisuals visual) {
+        if (snapshot == null || !snapshot.session().equals(visual.session()) || client.level == null) return;
+        switch (visual.mode()) {
+            case CLEAR -> clearBlueprint(client);
+            case THUMBNAIL -> BlueprintPicture.set(client, visual);
+            case PLACEMENT -> {
+                BlueprintPicture.set(client, visual);
+                BlueprintPreview.show(client.level, visual.origin(), visual.blocks(), visual.valid());
+                blueprintWorld = true;
+            }
+        }
+    }
+
+    private static void clearBlueprint(Minecraft client) {
+        blueprintWorld = false;
+        BlueprintPreview.clear();
+        BlueprintPicture.clear(client);
+    }
+
+    private static void reset(Minecraft client) {
+        clearBlueprint(client);
         snapshot = null;
         dismissed = null;
         sequence = 0;

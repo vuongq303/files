@@ -1,7 +1,7 @@
 package dev.kingdomsofmc.fabric.medieval.world;
 
 import dev.kingdomsofmc.fabric.medieval.world.CityLayout.Job;
-import dev.kingdomsofmc.fabric.medieval.world.MedievalCityPiece.Columns;
+import dev.kingdomsofmc.fabric.medieval.world.MedievalCityPiece.BuildColumns;
 import dev.kingdomsofmc.fabric.medieval.world.MedievalCityPiece.Palette;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.Items;
@@ -30,7 +30,7 @@ final class CityTradeYards {
 
     private CityTradeYards() {}
 
-    static void place(Columns c, Palette palette, Job job, int floor, int x, int z) {
+    static void place(BuildColumns c, Palette palette, Job job, int floor, int x, int z) {
         switch (job) {
             case FARMER -> farm(c, palette, floor, x, z);
             case FISHERMAN -> fishery(c, palette, floor, x, z);
@@ -44,7 +44,7 @@ final class CityTradeYards {
         }
     }
 
-    private static void farm(Columns c, Palette m, int y, int x, int z) {
+    private static void farm(BuildColumns c, Palette m, int y, int x, int z) {
         if (z >= -1 && z <= 2 && Math.abs(x) <= 2) {
             if (x == 0) {
                 c.put(y - 1, m.trim());
@@ -75,7 +75,7 @@ final class CityTradeYards {
         }
     }
 
-    private static void fishery(Columns c, Palette m, int y, int x, int z) {
+    private static void fishery(BuildColumns c, Palette m, int y, int x, int z) {
         if (x >= -3 && x <= 0 && z >= -4 && z <= -1) {
             c.put(y - 1, m.trim());
             c.put(y, WATER);
@@ -96,7 +96,7 @@ final class CityTradeYards {
         }
     }
 
-    private static void shepherd(Columns c, int y, int x, int z) {
+    private static void shepherd(BuildColumns c, int y, int x, int z) {
         if (x < 0 && z >= -3 && z <= 0) {
             c.put(y, Blocks.GRASS_BLOCK.defaultBlockState());
             if (x == -4 || x == -1 || z == -3 || z == 0) {
@@ -123,7 +123,7 @@ final class CityTradeYards {
         }
     }
 
-    private static void stable(Columns c, Palette m, int y, int x, int z) {
+    private static void stable(BuildColumns c, Palette m, int y, int x, int z) {
         if (z <= 0) {
             c.put(y, Blocks.COARSE_DIRT.defaultBlockState());
             if (z == -4 || Math.abs(x) == 4) {
@@ -146,7 +146,7 @@ final class CityTradeYards {
         if (x == 3 && z == -2) c.display(y + 1, SHELF, Items.WHEAT, Items.SADDLE, Items.LEAD);
     }
 
-    private static void butcher(Columns c, Palette m, int y, int x, int z) {
+    private static void butcher(BuildColumns c, Palette m, int y, int x, int z) {
         if (Math.abs(x) <= 3 && z >= -4 && z <= 1) {
             c.put(y, m.trim());
             boolean post = Math.abs(x) == 3 && (z == -4 || z == 0);
@@ -160,7 +160,7 @@ final class CityTradeYards {
         }
     }
 
-    private static void kitchen(Columns c, Palette m, int y, int x, int z) {
+    private static void kitchen(BuildColumns c, Palette m, int y, int x, int z) {
         if (x >= -1 && z <= 1) {
             c.put(y, Blocks.BRICKS.defaultBlockState());
             if (x == 4 || z == -4) {
@@ -180,7 +180,7 @@ final class CityTradeYards {
         if (x == -3 && z == -1) c.put(y + 1, m.trim());
     }
 
-    private static void lodge(Columns c, Palette m, int y, int x, int z) {
+    private static void lodge(BuildColumns c, Palette m, int y, int x, int z) {
         if (Math.abs(x) <= 3 && z <= 0) {
             boolean corner = Math.abs(x) == 3 && (z == 0 || z == -4);
             c.put(y, m.trim());
@@ -199,7 +199,7 @@ final class CityTradeYards {
         }
     }
 
-    private static void market(Columns c, Palette m, int y, int x, int z) {
+    private static void market(BuildColumns c, Palette m, int y, int x, int z) {
         if (z >= -3 && z <= 2) {
             c.put(y, x == 0 ? m.road() : OAK);
             int roof = z > 0 ? 4 : 5;

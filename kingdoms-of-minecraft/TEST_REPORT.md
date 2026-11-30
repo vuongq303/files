@@ -1,5 +1,27 @@
 # Báo cáo kiểm thử
 
+## Fabric 2.11.0 cho Minecraft Java 26.3
+
+**96/96 GameTest đạt** khi chạy JAR phát hành trên Fabric Dedicated Loader 0.20.0. Đã đối chiếu 1.176 kế hoạch vật liệu của 42 mẫu, bảy vùng và bốn hướng xoay bằng registry Minecraft. Các ca Blueprint xác nhận kiểm tra quyền ở tầng hầm, chồng lấn và chunk chưa tải, dùng đúng lượng vật liệu đã nộp, thợ xây trực tiếp làm việc, giữ tiến độ và hoàn phần nguyên liệu chưa dùng. Lượt đầu dùng bối cảnh chung ghi nhận một lỗi tải khu vực lâu đài và một ca thi công dừng khi lịch ban ngày bị đổi. Lượt đạt dùng môi trường ban ngày riêng cho hai ca thi công, với cùng JAR phát hành. [Kết quả GameTest](docs/test-reports/2.11.0/packaged-gametest.xml)
+
+JAR phát hành dựng xong nhà mái phẳng Đồng bằng bằng tám thợ NPC. Phép thử độc lập hoàn tất 2.598 nhóm thi công và đọc lại đúng loại block ở 2.614 vị trí, cùng 113 thuộc tính đã mã hóa cho cửa, giường, cầu thang, rương và đèn. Cả ba rương rỗng, kể cả hai rương tầng hầm. [Kiểm thử nhà mái phẳng](docs/test-reports/2.11.0/terrace-construction.txt)
+
+Một lượt thử độc lập khác dùng bốn thợ xây doanh trại Đồng bằng xoay 180° với 268 block. Lệnh **Quân đội → Doanh trại** chọn thủ đô khi dự án còn dở, rồi chọn lối vào doanh trại sau khi xây xong. Điểm tập hợp vẫn đúng sau khi đọc lại dự án. Máy chủ lưu với danh sách ticket tải chunk thường trực rỗng. Ca này kiểm tra điểm đến do lệnh phát ra. [Kiểm thử doanh trại](docs/test-reports/2.11.0/barracks-rally.txt)
+
+Đã dùng Que Chỉ Huy trong Minecraft Client kết nối với Dedicated Server độc lập qua localhost. Nhân vật thử có quyền Ruby và hai dân làng thợ xây trong một khu đất được cấp quyền. Giao diện liệt kê bản thiết kế, kích thước, chiều sâu tầng hầm và chênh lệch giữa số vật phẩm cần với số đang có. Danh mục Đồng bằng xuất ra 42 mã bản thiết kế.
+
+Đã chọn nhà mái phẳng từ thư viện và đặt bóng phối cảnh tại điểm nhắm. Bóng đỏ xuất hiện khi cần san nền mà chưa được duyệt. Sau khi cho phép san nền, bóng chuyển xanh và hiện hình khối có họa tiết của mái, ban công, cửa sổ và công trình. Bốn lần xoay 90° đưa mặt trước qua bốn hướng rồi về hướng cũ. Nhóm ảnh nhà sử dụng JAR tích hợp ban đầu `7b93640328110c4f2f6b8d1cd5b1d27140148b7b9bec970c489d707ab5f0b1f7`. [Bóng đỏ](docs/test-reports/2.11.0/house-invalid.webp) · [Bóng xanh](docs/test-reports/2.11.0/house-valid.webp) · [Bốn góc xoay](docs/test-reports/2.11.0/house-four-rotations.webp) · [Vật liệu nhà](docs/test-reports/2.11.0/house-materials.webp)
+
+Đã đặt quầy thương nhân ở Đồng bằng qua cùng menu. Giao diện hiển thị đủ kích thước 9 × 9 × 6, một trạm làm việc, 158 bước và 17 loại vật phẩm. Quầy xem trước hiện đầy đủ mái che kẻ sọc, kệ, cột, đèn và nền trong Minecraft. Ảnh quầy dùng JAR kiểm thử `777a69582b65377e6bab6908bafe7ec57e993a894cbff756c9841f8957c5360f`. [Thẻ vật liệu](docs/test-reports/2.11.0/merchant-materials.webp) · [Quầy xem trước](docs/test-reports/2.11.0/merchant-valid.webp)
+
+Đã khởi công, tạm dừng rồi nộp chính xác 164 vật phẩm thuộc 17 loại từ túi đồ qua Que Chỉ Huy. Túi đồ sau khi nộp chỉ còn Que Chỉ Huy. Khi mở lại cùng thế giới trên tiến trình Minecraft khác với JAR kiểm thử `b3eda9282aabd27ea05c02936e3b23744bba725454ca39f7e6a8c988135e05f2`, dự án giữ nguyên UUID, khu đất, hướng, vị trí và trạng thái tạm dừng ở 0/158. Nhấn tiếp tục để thợ xây hoàn thành đủ 158 bước. Sau khi lưu, 158/158 vị trí khớp loại block và kho dự án hết vật tư. Rương mới trống, không có bảng loot. Hai kệ chứa sáu vật phẩm trang trí đã nộp. [Dự án sau khi mở lại](docs/test-reports/2.11.0/merchant-restart.webp) · [Quầy xây xong](docs/test-reports/2.11.0/merchant-built.webp)
+
+Đã gỡ một block len xanh khỏi mái quầy rồi chọn kiểm tra và sửa trong menu. Dự án dùng đúng một block len xanh từ túi đồ, phục hồi vị trí bị hỏng và giữ nguyên các vật phẩm trên kệ. Rương vẫn trống sau lần sửa. [Nhật ký Minecraft và đối chiếu](docs/test-reports/2.11.0/native-blueprint.txt)
+
+Máy khách cũng kết nối thành công với Dedicated Server chạy đúng JAR phát hành `4d15384ed37898688cb216eabf94b21e38655ce65b7d9e723f83b1619f3ce732`. Đã mở lại dự án quầy ở trạng thái hoàn thành và xem một quầy khác ở vị trí hợp lệ trong cùng thế giới. Các thành phần hiển thị, giao thức xem trước và mẫu công trình khớp từng byte với JAR kiểm thử liền trước. [Dự án hoàn thành](docs/test-reports/2.11.0/release-completed.webp) · [Mô hình xanh trên JAR phát hành](docs/test-reports/2.11.0/release-green.webp) · [Nhật ký](docs/test-reports/2.11.0/native-blueprint.txt)
+
+Phạm vi thi công từ đầu đến cuối bao gồm xưởng làm cung, quầy thương nhân, doanh trại nhỏ và nhà mái phẳng. Chưa dựng trọn các mẫu còn lại hoặc đo tải đồng thời nhiều lâu đài. Mẫu cổng cung cấp khung và lối đi, phần cánh cổng chuyển động lắp bằng bộ cổng sẵn có. Chỉ bật san nền trên khu đất có thể san vì Minecraft lưu cùng trạng thái block cho đất tự nhiên và đất người chơi đã đặt.
+
 ## Fabric 2.10.0 cho Minecraft Java 26.3
 
 **88/88 GameTest đạt** trên Fabric Loader 0.20.0 với đúng JAR phát hành. Các ca mới kiểm tra quyền sử dụng giường riêng, lưu chỗ ở, trạng thái ngủ gốc của Minecraft, tìm chỗ trú và thức dậy khi có báo động. Bộ thử kiểm tra cả luồng chăn nuôi và chữa trị từ kho xưởng, va chạm chiến đấu và các lỗi hồi quy trước đó. [XML GameTest](docs/test-reports/2.10.0/packaged-gametest.xml)

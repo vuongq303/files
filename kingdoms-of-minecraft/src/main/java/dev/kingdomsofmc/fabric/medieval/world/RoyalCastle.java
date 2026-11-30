@@ -125,7 +125,7 @@ public final class RoyalCastle {
         return List.copyOf(posts);
     }
 
-    static boolean place(MedievalCityPiece.Columns c, CityLayout layout, MedievalCityPiece.Palette m,
+    static boolean place(MedievalCityPiece.BuildColumns c, CityLayout layout, MedievalCityPiece.Palette m,
                          int treasureChests, int version) {
         BlockPos center = layout.center();
         int x = c.x - center.getX();
@@ -149,7 +149,7 @@ public final class RoyalCastle {
             return true;
         }
         int treasureSlot = treasureSlot(x, z, treasureChests);
-        if (treasureSlot >= 0 && c.level.getBlockState(new BlockPos(c.x, y + BASEMENT + 1, c.z)).is(Blocks.CHEST)) {
+        if (treasureSlot >= 0 && c.state(y + BASEMENT + 1).is(Blocks.CHEST)) {
             return true;
         }
         int eaves = twoStories ? UPPER_CEILING : TOWER_DECK;
@@ -213,7 +213,7 @@ public final class RoyalCastle {
         return tower != null && tower.walled();
     }
 
-    private static boolean placeKeep(MedievalCityPiece.Columns c, MedievalCityPiece.Palette m,
+    private static boolean placeKeep(MedievalCityPiece.BuildColumns c, MedievalCityPiece.Palette m,
                                      int treasureChests, int x, int y, int z) {
         int side = Math.abs(x);
         if (side > KEEP_HALF_WIDTH || z < KEEP_NORTH || z > KEEP_SOUTH) return false;
@@ -234,7 +234,7 @@ public final class RoyalCastle {
         }
 
         int slot = treasureSlot(x, z, treasureChests, 8, KEEP_TREASURE_ROWS);
-        if (slot >= 0 && c.level.getBlockState(new BlockPos(c.x, y + BASEMENT + 1, c.z)).is(Blocks.CHEST)) return true;
+        if (slot >= 0 && c.state(y + BASEMENT + 1).is(Blocks.CHEST)) return true;
         c.pad(y + GROUND, side <= 3 ? m.trim() : m.road(), tower == null ? 22 : 37);
         if (core) {
             c.put(y + THRONE, side <= 3 ? m.trim() : m.wood());
@@ -252,7 +252,7 @@ public final class RoyalCastle {
         return true;
     }
 
-    private static void keepWall(MedievalCityPiece.Columns c, MedievalCityPiece.Palette m,
+    private static void keepWall(MedievalCityPiece.BuildColumns c, MedievalCityPiece.Palette m,
                                   int x, int y, int z, boolean frontBack) {
         int side = Math.abs(x);
         int bay = Math.floorMod(frontBack ? x : z, 5);
@@ -285,13 +285,13 @@ public final class RoyalCastle {
                 : bars.setValue(BlockStateProperties.NORTH, true).setValue(BlockStateProperties.SOUTH, true);
     }
 
-    private static void keepGateCrown(MedievalCityPiece.Columns c, MedievalCityPiece.Palette m, int x, int y) {
+    private static void keepGateCrown(MedievalCityPiece.BuildColumns c, MedievalCityPiece.Palette m, int x, int y) {
         c.fill(y + UPPER_CEILING + 1, y + UPPER_CEILING + 2, m.trim());
         if ((x & 1) == 0) c.put(y + UPPER_CEILING + 3, m.brick());
         if (Math.abs(x) == 4) c.put(y + THRONE + 5, Blocks.CRACKED_DEEPSLATE_BRICKS.defaultBlockState());
     }
 
-    private static void keepTowerTop(MedievalCityPiece.Columns c, MedievalCityPiece.Palette m, Finish finish,
+    private static void keepTowerTop(MedievalCityPiece.BuildColumns c, MedievalCityPiece.Palette m, Finish finish,
                                      KeepTower tower, int y, boolean core) {
         int radius = tower.radius();
         if (tower.walled()) {
@@ -335,7 +335,7 @@ public final class RoyalCastle {
         };
     }
 
-    private static void keepCourt(MedievalCityPiece.Columns c, MedievalCityPiece.Palette m, Finish finish,
+    private static void keepCourt(MedievalCityPiece.BuildColumns c, MedievalCityPiece.Palette m, Finish finish,
                                    int x, int y, int z) {
         int side = Math.abs(x);
         c.pad(y + GROUND, side <= 3 ? m.trim() : m.road(), z <= KEEP_FRONT + 2 && side <= 5 ? 14 : 5);
@@ -354,7 +354,7 @@ public final class RoyalCastle {
         }
     }
 
-    private static void keepVault(MedievalCityPiece.Columns c, MedievalCityPiece.Palette m,
+    private static void keepVault(MedievalCityPiece.BuildColumns c, MedievalCityPiece.Palette m,
                                    int x, int y, int z, int slot) {
         c.put(y + BASEMENT, m.trim());
         int side = Math.abs(x);
@@ -376,7 +376,7 @@ public final class RoyalCastle {
         putTreasure(c, x, y, slot);
     }
 
-    private static void keepRooms(MedievalCityPiece.Columns c, MedievalCityPiece.Palette m, Finish finish,
+    private static void keepRooms(MedievalCityPiece.BuildColumns c, MedievalCityPiece.Palette m, Finish finish,
                                    int x, int y, int z) {
         int side = Math.abs(x);
         if (side <= 2 && z >= -34) {
@@ -408,7 +408,7 @@ public final class RoyalCastle {
         keepPrivateRooms(c, m, finish, x, y + THRONE, z);
     }
 
-    private static void keepPrivateRooms(MedievalCityPiece.Columns c, MedievalCityPiece.Palette m,
+    private static void keepPrivateRooms(MedievalCityPiece.BuildColumns c, MedievalCityPiece.Palette m,
                                           Finish finish, int x, int floor, int z) {
         int side = Math.abs(x);
         if (side < 7 || side >= KEEP_HALL_HALF || z < -35 || z > -26) return;
@@ -462,7 +462,7 @@ public final class RoyalCastle {
         return 17 + Math.min(crossRise, endRise);
     }
 
-    private static void hipRoof(MedievalCityPiece.Columns c, MedievalCityPiece.Palette m, Finish finish,
+    private static void hipRoof(MedievalCityPiece.BuildColumns c, MedievalCityPiece.Palette m, Finish finish,
                                 int x, int y, int z, int height) {
         int eave = y + height - 1;
         c.put(eave, height == 17 ? m.trim() : m.roof());
@@ -486,7 +486,7 @@ public final class RoyalCastle {
         c.put(y + height, rise > height ? stairs(finish.roofStairs, uphill) : finish.roofSlab.defaultBlockState());
     }
 
-    private static void domedTower(MedievalCityPiece.Columns c, MedievalCityPiece.Palette m, Finish finish,
+    private static void domedTower(MedievalCityPiece.BuildColumns c, MedievalCityPiece.Palette m, Finish finish,
                                    int x, int y, int z) {
         int dx = x - (x < 0 ? -19 : 19);
         int dz = z - (z < -29 ? -47 : -12);
@@ -510,7 +510,7 @@ public final class RoyalCastle {
         if (dx == 3 && dz == 1) c.put(y + FLAG_HEAD, m.cloth());
     }
 
-    private static void sideButtress(MedievalCityPiece.Columns c, MedievalCityPiece.Palette m, Finish finish,
+    private static void sideButtress(MedievalCityPiece.BuildColumns c, MedievalCityPiece.Palette m, Finish finish,
                                      int x, int y) {
         Direction inward = x < 0 ? Direction.EAST : Direction.WEST;
         c.pad(y + GROUND, m.trim(), 17);
@@ -519,7 +519,7 @@ public final class RoyalCastle {
         c.put(y + 12, stairs(finish.roofStairs, inward));
     }
 
-    private static void ornateWall(MedievalCityPiece.Columns c, MedievalCityPiece.Palette m, Finish finish,
+    private static void ornateWall(MedievalCityPiece.BuildColumns c, MedievalCityPiece.Palette m, Finish finish,
                                    int x, int y, int z, boolean tower, int limit) {
         int side = Math.abs(x);
         int window = windowDistance(x, z);
@@ -557,7 +557,7 @@ public final class RoyalCastle {
         return distance <= 1 && above >= 3 && above <= 5 && (above < 5 || distance == 0);
     }
 
-    private static void wall(MedievalCityPiece.Columns c, MedievalCityPiece.Palette m, Finish finish,
+    private static void wall(MedievalCityPiece.BuildColumns c, MedievalCityPiece.Palette m, Finish finish,
                              int x, int y, int z, boolean tower, int roofHeight, int eaves, int crown,
                              boolean twoStories) {
         int absX = Math.abs(x);
@@ -585,7 +585,7 @@ public final class RoyalCastle {
         }
     }
 
-    private static void roof(MedievalCityPiece.Columns c, MedievalCityPiece.Palette m, Finish finish,
+    private static void roof(MedievalCityPiece.BuildColumns c, MedievalCityPiece.Palette m, Finish finish,
                              int x, int y, int z, int roofHeight) {
         int absX = Math.abs(x);
         if (absX == 0) {
@@ -598,7 +598,7 @@ public final class RoyalCastle {
         if (z == FRONT || z == REAR) c.put(y + roofHeight - 1, m.trim());
     }
 
-    private static void crown(MedievalCityPiece.Columns c, MedievalCityPiece.Palette m, Finish finish,
+    private static void crown(MedievalCityPiece.BuildColumns c, MedievalCityPiece.Palette m, Finish finish,
                               int x, int y, int z, int deck, boolean twoStories) {
         int absX = Math.abs(x);
         int towerZ = z < -29 ? -47 : -12;
@@ -621,7 +621,7 @@ public final class RoyalCastle {
         if (absX == 23 && z == towerZ) c.put(y + deck + 1, m.brick());
     }
 
-    private static void forecourt(MedievalCityPiece.Columns c, MedievalCityPiece.Palette m, Finish finish,
+    private static void forecourt(MedievalCityPiece.BuildColumns c, MedievalCityPiece.Palette m, Finish finish,
                                   int x, int y, int z, int balconyFloor) {
         int absX = Math.abs(x);
         boolean balcony = absX <= 9 && z <= FRONT + 4;
@@ -653,7 +653,7 @@ public final class RoyalCastle {
         }
     }
 
-    private static void balconyFront(MedievalCityPiece.Columns c, MedievalCityPiece.Palette m, Finish finish,
+    private static void balconyFront(MedievalCityPiece.BuildColumns c, MedievalCityPiece.Palette m, Finish finish,
                                      int x, int y, int z) {
         int side = Math.abs(x);
         if (z == FRONT + 1 && (side == 4 || side == 11)) {
@@ -676,7 +676,7 @@ public final class RoyalCastle {
         }
     }
 
-    private static void buildVault(MedievalCityPiece.Columns c, MedievalCityPiece.Palette m,
+    private static void buildVault(MedievalCityPiece.BuildColumns c, MedievalCityPiece.Palette m,
                                    int x, int y, int z, boolean hall, int treasureSlot) {
         int side = Math.abs(x);
         boolean vault = hall && side < HALL_HALF && z > REAR && z < FRONT;
@@ -694,7 +694,7 @@ public final class RoyalCastle {
         putTreasure(c, x, y, treasureSlot);
     }
 
-    private static void putTreasure(MedievalCityPiece.Columns c, int x, int y, int treasureSlot) {
+    private static void putTreasure(MedievalCityPiece.BuildColumns c, int x, int y, int treasureSlot) {
         if (treasureSlot < 0) return;
         String table = treasureSlot == 0 || treasureSlot == 11 ? "royal_treasure_heirloom"
                 : (treasureSlot % 3 == 1 ? "royal_treasure_supplies" : "royal_treasure");
@@ -716,7 +716,7 @@ public final class RoyalCastle {
         return -1;
     }
 
-    private static void residence(MedievalCityPiece.Columns c, MedievalCityPiece.Palette m, Finish finish,
+    private static void residence(MedievalCityPiece.BuildColumns c, MedievalCityPiece.Palette m, Finish finish,
                                   int x, int y, int z) {
         int side = Math.abs(x);
         if (side <= 2 && z > -44) {
@@ -738,7 +738,7 @@ public final class RoyalCastle {
         royalBedroom(c, m, finish, x, y + THRONE, z);
     }
 
-    private static void ornateInteriors(MedievalCityPiece.Columns c, MedievalCityPiece.Palette m, Finish finish,
+    private static void ornateInteriors(MedievalCityPiece.BuildColumns c, MedievalCityPiece.Palette m, Finish finish,
                                         int x, int y, int z) {
         int side = Math.abs(x);
         int window = side == HALL_HALF - 1 ? windowDistance(x < 0 ? -HALL_HALF : HALL_HALF, z)
@@ -772,7 +772,7 @@ public final class RoyalCastle {
         vaultDecoration(c, m, x, y, z);
     }
 
-    private static void bedCanopy(MedievalCityPiece.Columns c, MedievalCityPiece.Palette m,
+    private static void bedCanopy(MedievalCityPiece.BuildColumns c, MedievalCityPiece.Palette m,
                                   int x, int floor, int z) {
         if (x < -13 || x > -9 || z < -46 || z > -42) return;
         boolean corner = (x == -13 || x == -9) && (z == -46 || z == -42);
@@ -781,7 +781,7 @@ public final class RoyalCastle {
         if ((x == -12 || x == -10) && z == -45) c.put(floor + 3, HANGING_CANDLE_LAMP);
     }
 
-    private static void commandRoom(MedievalCityPiece.Columns c, MedievalCityPiece.Palette m, Finish finish,
+    private static void commandRoom(MedievalCityPiece.BuildColumns c, MedievalCityPiece.Palette m, Finish finish,
                                     int x, int floor, int z) {
         if (z == -38 && x >= 6 && x <= 17) {
             boolean doorway = x == 10 || x == 11;
@@ -800,7 +800,7 @@ public final class RoyalCastle {
         if (x == 11 && z == -41) c.put(floor + 7, HANGING_CANDLE_LAMP);
     }
 
-    private static void vaultDecoration(MedievalCityPiece.Columns c, MedievalCityPiece.Palette m,
+    private static void vaultDecoration(MedievalCityPiece.BuildColumns c, MedievalCityPiece.Palette m,
                                         int x, int y, int z) {
         if (Math.abs(x) <= 3 && z >= -42 && z <= -16 && Math.floorMod(x + z, 4) == 0) {
             c.put(y + BASEMENT, Blocks.POLISHED_BLACKSTONE.defaultBlockState());
@@ -815,7 +815,7 @@ public final class RoyalCastle {
         }
     }
 
-    private static void reception(MedievalCityPiece.Columns c, MedievalCityPiece.Palette m, Finish finish,
+    private static void reception(MedievalCityPiece.BuildColumns c, MedievalCityPiece.Palette m, Finish finish,
                                   int x, int feet, int z) {
         if (x == -8 && z >= -25 && z <= -21) {
             c.put(feet, z == -23 ? Blocks.LECTERN.defaultBlockState()
@@ -831,7 +831,7 @@ public final class RoyalCastle {
         if (Math.abs(x) == 3 && (z == -47 || z == -46)) c.put(feet, stairs(finish.stairs, Direction.SOUTH));
     }
 
-    private static void throneRoom(MedievalCityPiece.Columns c, MedievalCityPiece.Palette m, Finish finish,
+    private static void throneRoom(MedievalCityPiece.BuildColumns c, MedievalCityPiece.Palette m, Finish finish,
                                    int x, int floor, int z) {
         throne(c, m, finish, x, floor, z);
         if (x == 8 && z >= -25 && z <= -20) {
@@ -847,7 +847,7 @@ public final class RoyalCastle {
         }
     }
 
-    private static void royalBedroom(MedievalCityPiece.Columns c, MedievalCityPiece.Palette m, Finish finish,
+    private static void royalBedroom(MedievalCityPiece.BuildColumns c, MedievalCityPiece.Palette m, Finish finish,
                                      int x, int floor, int z) {
         if (z == -36 && x >= -17 && x <= -6) {
             boolean doorway = x == -10 || x == -9;
@@ -871,7 +871,7 @@ public final class RoyalCastle {
         if (x == -12 && z == -38) c.put(floor + 7, HANGING_CANDLE_LAMP);
     }
 
-    private static void furnish(MedievalCityPiece.Columns c, MedievalCityPiece.Palette m, Finish finish,
+    private static void furnish(MedievalCityPiece.BuildColumns c, MedievalCityPiece.Palette m, Finish finish,
                                 int x, int y, int z) {
         int side = Math.abs(x);
         if (side <= 2 && z > -43) {
@@ -890,7 +890,7 @@ public final class RoyalCastle {
         military(c, m, finish, x, y + ARMORY, z);
     }
 
-    private static void chandelier(MedievalCityPiece.Columns c, MedievalCityPiece.Palette m, int x, int y) {
+    private static void chandelier(MedievalCityPiece.BuildColumns c, MedievalCityPiece.Palette m, int x, int y) {
         if (x == 0) {
             c.fill(y - 2, y, m.trim());
         } else {
@@ -900,7 +900,7 @@ public final class RoyalCastle {
         }
     }
 
-    private static void governance(MedievalCityPiece.Columns c, MedievalCityPiece.Palette m, Finish finish,
+    private static void governance(MedievalCityPiece.BuildColumns c, MedievalCityPiece.Palette m, Finish finish,
                                    int x, int floor, int z) {
         int side = Math.abs(x);
         throne(c, m, finish, x, floor, z);
@@ -920,7 +920,7 @@ public final class RoyalCastle {
         if (side == 2 && z == -45) c.put(floor + 1, stairs(finish.stairs, Direction.NORTH));
     }
 
-    private static void throne(MedievalCityPiece.Columns c, MedievalCityPiece.Palette m, Finish finish,
+    private static void throne(MedievalCityPiece.BuildColumns c, MedievalCityPiece.Palette m, Finish finish,
                                int x, int floor, int z) {
         int side = Math.abs(x);
         if (side <= 2 && z <= -30 && z >= -33) c.put(floor, m.cloth());
@@ -931,7 +931,7 @@ public final class RoyalCastle {
         if (z == -32 && x == 0) c.fill(floor + 1, floor + 3, m.trim());
     }
 
-    private static void quarters(MedievalCityPiece.Columns c, MedievalCityPiece.Palette m, Finish finish,
+    private static void quarters(MedievalCityPiece.BuildColumns c, MedievalCityPiece.Palette m, Finish finish,
                                  int x, int floor, int z) {
         int side = Math.abs(x);
         if (z == -33 && side >= 6 && side != 10 && side < 17) c.fill(floor + 1, floor + 7, m.wood());
@@ -952,7 +952,7 @@ public final class RoyalCastle {
         if (side == 5 && (z == -42 || z == -23 || z == -15)) c.put(floor + 7, HANGING_CANDLE_LAMP);
     }
 
-    private static void military(MedievalCityPiece.Columns c, MedievalCityPiece.Palette m, Finish finish,
+    private static void military(MedievalCityPiece.BuildColumns c, MedievalCityPiece.Palette m, Finish finish,
                                  int x, int floor, int z) {
         if (x == -10 && z <= -31 && z >= -44) c.put(floor + 1, switch (Math.floorMod(z, 5)) {
             case 0 -> Blocks.SMITHING_TABLE.defaultBlockState();
@@ -973,7 +973,7 @@ public final class RoyalCastle {
         if ((x == 5 || x == -5) && (z == -45 || z == -28 || z == -16)) c.put(floor + 1, LANTERN);
     }
 
-    private static void staircase(MedievalCityPiece.Columns c, Finish finish, int x, int y, int z, List<StairRun> runs) {
+    private static void staircase(MedievalCityPiece.BuildColumns c, Finish finish, int x, int y, int z, List<StairRun> runs) {
         for (var run : runs) {
             int step = run.stepAt(x, z);
             if (step == Integer.MIN_VALUE) continue;

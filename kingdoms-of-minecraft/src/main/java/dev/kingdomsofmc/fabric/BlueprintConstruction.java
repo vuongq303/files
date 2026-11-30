@@ -1,0 +1,1124 @@
+package dev.kingdomsofmc.fabric;
+
+import dev.kingdomsofmc.fabric.medieval.world.Blueprint;
+import dev.kingdomsofmc.fabric.medieval.world.BlueprintCatalog;
+import dev.kingdomsofmc.fabric.medieval.world.BlueprintPlan;
+import dev.kingdomsofmc.fabric.medieval.world.BlueprintPlan.Cell;
+import dev.kingdomsofmc.fabric.medieval.world.BlueprintPlan.Phase;
+import dev.kingdomsofmc.fabric.medieval.world.BlueprintPlan.Plan;
+import dev.kingdomsofmc.fabric.medieval.world.BlueprintPlan.Step;
+import dev.kingdomsofmc.fabric.territory.Permission;
+import dev.kingdomsofmc.simulation.NpcRoster.Role;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.ai.memory.WalkTarget;
+import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.SwingAnimation;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.SlabBlock;
+import net.minecraft.world.level.block.state.properties.SlabType;
+import net.minecraft.world.level.block.LiquidBlock;
+import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.entity.ShelfBlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.Property;
+import net.minecraft.world.level.gamerules.GameRules;
+import net.minecraft.world.phys.AABB;
+
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.BitSet;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+
+/** Server-thread project ledger and physical work for player-selected structure blueprints. */
+public final class BlueprintConstruction {
+    public enum Status { ACTIVE, PAUSED, WAITING_MATERIALS, WAITING_BUILDERS, BLOCKED, REPAIRING, COMPLETE, CANCELLED }
+    public enum Action { PAUSE, RESUME, CANCEL, REPAIR, DEPOSIT, REFUND }
+
+    public record Quote(Blueprint blueprint, Plan plan, boolean valid, String reasonKey, int grading,
+                        Map<Item, Integer> required) {}
+
+    public record View(UUID id, Identifier blueprint, String province, GlobalPos site, Rotation rotation,
+                       int completed, int total, Status status, String reasonKey, Map<Item, Integer> missing,
+                       List<UUID> builders, int builderLimit, int priority, Map<Item, Integer> stock, Phase phase) {
+        public BlockPos origin() { return site.pos(); }
+    }
+
+    private record Model(Blueprint blueprint, Plan plan) {}
+    private record Style(Identifier id, String province, Rotation rotation) {}
+    private record Candidate(int index, Villager actor) {}
+    private record Change(Cell cell, BlockPos position, BlockState previous) {}
+
+    private static final int FORMAT = 1;
+    private static final int MAX_SAVED_PROJECTS = 1_000_000;
+    private static final int MAX_REALM_ACTIVE = 8;
+    private static final int MAX_BUILDERS = 8;
+    private static final int MAX_PRIORITY = 4;
+    private static final Set<String> BARRACKS_DESIGNS = Set.of("barracks", "barracks_wide");
+    private static final int MAX_CHECKPOINT = 450_000;
+    private static final int MAX_STOCK_ENTRIES = 2_048;
+    private static final int MAX_STOCK_PER_ITEM = 450_000;
+    private static final int SCAN_WINDOW = 32;
+    private static final int ACCESS_WINDOW = 96;
+    private static final int BLOCKS_PER_TICK = 12;
+    private static final int PROJECTS_PER_TICK = 4;
+    private static final int PROBE_STEPS_PER_TICK = 96;
+    private static final int WORK_ACCESS_RETRY_LIMIT = 8;
+    private static final int[] WORK_OFFSETS = {0, -2, 2, -4, 4};
+    private static final double WORK_REACH_SQUARED = 7D * 7D;
+    private static final double OVERHEAD_HORIZONTAL_REACH_SQUARED = 6.5D * 6.5D;
+    private static final double OVERHEAD_HEIGHT = 24D;
+    private static final Set<String> CONNECTION_PROPERTIES = Set.of("north", "east", "south", "west", "up", "down",
+            "shape", "powered", "open", "occupied", "lit", "slot_0_occupied", "slot_1_occupied", "slot_2_occupied",
+            "slot_3_occupied", "slot_4_occupied", "slot_5_occupied", "distance", "bottom", "age", "moisture", "snowy");
+
+    private final Map<UUID, Project> projects = new LinkedHashMap<>();
+    private final List<Project> schedule = new ArrayList<>();
+    private final Map<UUID, UUID> builderAssignments = new HashMap<>();
+    private final Map<UUID, Walk> walks = new HashMap<>();
+    private final LinkedHashMap<Style, Model> models = new LinkedHashMap<>(32, 0.75F, true);
+    private boolean dirty;
+    private int cursor;
+
+    private static final class Project {
+        final UUID id;
+        final UUID realm;
+        UUID manager;
+        final GlobalPos site;
+        final Style style;
+        final String fingerprint;
+        final List<BlueprintSite.Cut> cuts;
+        final BitSet completed = new BitSet();
+        final BitSet repairs = new BitSet();
+        final List<UUID> builders = new ArrayList<>();
+        final Map<Item, Integer> stock = new HashMap<>();
+        int grading;
+        int builderLimit = 2;
+        int priority = 2;
+        int inspection = -1;
+        int repairTotal;
+        int accessCursor;
+        int stalledUpdates;
+        boolean repairing;
+        Status status = Status.ACTIVE;
+        String reason;
+        long nextUpdate;
+        long nextBuilders;
+
+        Project(UUID id, UUID realm, UUID manager, GlobalPos site, Style style, String fingerprint, List<BlueprintSite.Cut> cuts) {
+            this.id = id;
+            this.realm = realm;
+            this.manager = manager;
+            this.site = site;
+            this.style = style;
+            this.fingerprint = fingerprint;
+            this.cuts = cuts;
+        }
+
+        boolean running() {
+            return status != Status.PAUSED && status != Status.COMPLETE && status != Status.CANCELLED;
+        }
+    }
+
+    private record Walk(BlockPos target, long retryAt) {}
+
+    public Quote quote(Session session, ServerPlayer actor, UUID realm, String blueprint, String province,
+                       BlockPos origin, Rotation rotation, boolean grade) {
+        Style style = style(blueprint, province, rotation);
+        Model model = model(style);
+        if (model == null) return new Quote(null, null, false, key("invalid_blueprint"), 0, Map.of());
+        String issue = siteCollision(actor.level(), model.blueprint(), origin);
+        if (issue != null) return quote(model, issue, 0);
+        var survey = BlueprintSite.inspect(session, actor, realm, model.blueprint(), origin, grade);
+        return quote(model, survey.issue(), survey.cuts().size());
+    }
+
+    private static Quote quote(Model model, String issue, int grading) {
+        return new Quote(model.blueprint(), model.plan(), issue == null, issue == null ? null : key(issue),
+                grading, model.plan().required());
+    }
+
+    public UUID start(Session session, ServerPlayer actor, UUID realm, String blueprint, String province,
+                      BlockPos origin, Rotation rotation, boolean grade) {
+        Style style = style(blueprint, province, rotation);
+        Model model = model(style);
+        if (model == null) throw rejected("invalid_blueprint");
+        var survey = BlueprintSite.inspect(session, actor, realm, model.blueprint(), origin, grade);
+        if (survey.issue() != null) throw rejected(survey.issue());
+        String overlap = siteCollision(actor.level(), model.blueprint(), origin);
+        if (overlap != null) throw rejected(overlap);
+        if (activeCount(realm) >= MAX_REALM_ACTIVE) throw rejected("limit");
+        var project = new Project(UUID.randomUUID(), realm, actor.getUUID(), GlobalPos.of(actor.level().dimension(), origin.immutable()),
+                style, model.plan().fingerprint(), survey.cuts());
+        projects.put(project.id, project);
+        schedule.add(project);
+        dirty = true;
+        return project.id;
+    }
+
+    public List<View> projects(UUID realm) {
+        return projects.values().stream().filter(project -> project.realm.equals(realm)).map(this::view).toList();
+    }
+
+    BlockPos rallyBarracks(Session session, ServerPlayer player, UUID realm) {
+        ServerLevel level = player.level();
+        BlockPos nearest = null;
+        double nearestDistance = Double.POSITIVE_INFINITY;
+        for (Project project : projects.values()) {
+            if (project.status != Status.COMPLETE || !project.realm.equals(realm)
+                    || !project.site.dimension().equals(level.dimension())
+                    || !BARRACKS_DESIGNS.contains(project.style.id().getPath())) continue;
+
+            // Both authored barracks have a paved approach two blocks inside their entrance anchor.
+            Direction inward = project.style.rotation().rotate(Direction.NORTH);
+            BlockPos floor = project.site.pos().relative(inward, 2);
+            BlockPos stand = floor.above();
+            double distance = stand.distToCenterSqr(player.position());
+            if (distance >= nearestDistance || !level.hasChunkAt(floor)
+                    || !session.territories.owns(level, stand, realm)
+                    || !level.getBlockState(floor).isFaceSturdy(level, floor, Direction.UP)
+                    || !level.getBlockState(stand).getCollisionShape(level, stand).isEmpty()
+                    || !level.getBlockState(stand.above()).getCollisionShape(level, stand.above()).isEmpty()
+                    || !level.getFluidState(stand).isEmpty()) continue;
+            nearest = stand;
+            nearestDistance = distance;
+        }
+        return nearest;
+    }
+
+    private View view(Project project) {
+        Model model = verifiedModel(project);
+        Plan plan = model == null ? null : model.plan();
+        Phase phase = null;
+        int total = 0;
+        if (plan != null) {
+            total = plan.steps().size() + project.cuts.size();
+            phase = project.grading < project.cuts.size() && !project.repairing ? Phase.GRADING : phase(project, plan);
+        }
+        Map<Item, Integer> missing = remaining(project, plan);
+        missing.replaceAll((item, amount) -> amount - project.stock.getOrDefault(item, 0));
+        missing.values().removeIf(amount -> amount <= 0);
+        int completed = project.grading + project.completed.cardinality();
+        if (project.repairing) {
+            total = project.repairTotal;
+            completed = Math.max(0, total - project.repairs.cardinality());
+        }
+        return new View(project.id, project.style.id(), project.style.province(), project.site, project.style.rotation(),
+                completed, total, project.status, project.reason, Map.copyOf(missing),
+                List.copyOf(project.builders), project.builderLimit, project.priority, Map.copyOf(project.stock), phase);
+    }
+
+    public boolean action(Session session, ServerPlayer actor, UUID realm, UUID id, Action action) {
+        Project project = authorized(session, actor, realm, id);
+        switch (action) {
+            case PAUSE -> {
+                if (!project.running()) return false;
+                project.status = Status.PAUSED;
+                project.reason = null;
+                release(project, session.server.getLevel(project.site.dimension()));
+            }
+            case RESUME -> {
+                if (project.status != Status.PAUSED && project.status != Status.BLOCKED) return false;
+                project.manager = actor.getUUID();
+                project.status = project.repairing ? Status.REPAIRING : Status.ACTIVE;
+                project.reason = null;
+                project.nextUpdate = 0;
+                project.nextBuilders = 0;
+                if (!schedule.contains(project)) schedule.add(project);
+            }
+            case CANCEL -> {
+                if (project.status == Status.CANCELLED || project.status == Status.COMPLETE) return false;
+                project.status = project.repairing ? Status.COMPLETE : Status.CANCELLED;
+                project.repairing = false;
+                project.inspection = -1;
+                project.repairTotal = 0;
+                project.repairs.clear();
+                project.reason = null;
+                release(project, session.server.getLevel(project.site.dimension()));
+            }
+            case REPAIR -> {
+                if (project.status != Status.COMPLETE || verifiedModel(project) == null) return false;
+                if (activeCount(realm) >= MAX_REALM_ACTIVE) throw rejected("limit");
+                project.manager = actor.getUUID();
+                project.repairing = true;
+                project.inspection = 0;
+                project.repairTotal = 0;
+                project.repairs.clear();
+                project.status = Status.REPAIRING;
+                project.reason = null;
+                project.nextUpdate = 0;
+                project.nextBuilders = 0;
+                if (!schedule.contains(project)) schedule.add(project);
+            }
+            case DEPOSIT -> {
+                if (!project.running() && project.status != Status.PAUSED) return false;
+                Model model = verifiedModel(project);
+                if (model == null) throw rejected("changed_blueprint");
+                return deposit(project, actor, model.plan());
+            }
+            case REFUND -> {
+                if (project.status != Status.CANCELLED && project.status != Status.COMPLETE) return false;
+                return refund(project, actor);
+            }
+        }
+        dirty = true;
+        return true;
+    }
+
+    public boolean changeBuilders(Session session, ServerPlayer actor, UUID realm, UUID projectId, int delta) {
+        Project project = authorized(session, actor, realm, projectId);
+        if (project.status == Status.CANCELLED) return false;
+        int limit = Math.clamp((long) project.builderLimit + delta, 1, MAX_BUILDERS);
+        if (limit == project.builderLimit) return false;
+        project.builderLimit = limit;
+        var level = session.server.getLevel(project.site.dimension());
+        while (project.builders.size() > limit) {
+            release(project, project.builders.removeLast(), level);
+        }
+        project.nextBuilders = 0;
+        dirty = true;
+        return true;
+    }
+
+    public boolean changePriority(Session session, ServerPlayer actor, UUID realm, UUID projectId, int delta) {
+        Project project = authorized(session, actor, realm, projectId);
+        if (project.status == Status.CANCELLED) return false;
+        int priority = Math.clamp((long) project.priority + delta, 0, MAX_PRIORITY);
+        if (project.priority == priority) return false;
+        project.priority = priority;
+        project.nextUpdate = 0;
+        dirty = true;
+        return true;
+    }
+
+    public boolean hasAssignment(Villager villager, Session session) {
+        Project project = projects.get(builderAssignments.get(villager.getUUID()));
+        return project != null && project.running() && project.status != Status.WAITING_MATERIALS
+                && (project.status != Status.BLOCKED || key("builder_access").equals(project.reason))
+                && project.site.dimension().equals(villager.level().dimension());
+    }
+
+    private int activeCount(UUID realm) {
+        int count = 0;
+        for (Project project : projects.values()) {
+            if (project.realm.equals(realm) && project.status != Status.COMPLETE && project.status != Status.CANCELLED) count++;
+        }
+        return count;
+    }
+
+    public void tick(Session session, long now) {
+        if (!session.server.getPlayerList().getPlayers().isEmpty() && !schedule.isEmpty()) {
+            int processed = 0;
+            int placed = 0;
+            int scanned = 0;
+            int scheduled = schedule.size();
+            while (processed < PROJECTS_PER_TICK && placed < BLOCKS_PER_TICK && scanned < scheduled && !schedule.isEmpty()) {
+                Project project = schedule.get(cursor);
+                scanned++;
+                if (!project.running()) {
+                    schedule.remove(cursor);
+                    if (cursor >= schedule.size()) cursor = 0;
+                    continue;
+                }
+                cursor = (cursor + 1) % schedule.size();
+                if (now < project.nextUpdate) continue;
+                processed++;
+                project.nextUpdate = now + 13 - project.priority * 2L + Math.floorMod(project.id.hashCode(), 3);
+                placed += update(session, project, now, BLOCKS_PER_TICK - placed);
+            }
+        }
+    }
+
+    private int update(Session session, Project project, long now, int budget) {
+        ServerLevel level = session.server.getLevel(project.site.dimension());
+        if (level == null || !level.hasChunkAt(project.site.pos())) return waitFor(project, Status.BLOCKED, "unloaded");
+        Model model = verifiedModel(project);
+        if (model == null) return waitFor(project, Status.BLOCKED, "changed_blueprint");
+        var plan = model.plan();
+        if (project.inspection >= 0) return inspectRepairs(session, level, project, plan);
+        if (!level.getGameRules().get(GameRules.MOB_GRIEFING)) return waitFor(project, Status.BLOCKED, "mob_griefing");
+        if (project.grading >= project.cuts.size() && phase(project, plan) == null) {
+            project.repairing = false;
+            project.status = Status.COMPLETE;
+            project.reason = null;
+            release(project, level);
+            dirty = true;
+            return 0;
+        }
+        var workers = builders(session, level, project, now);
+        if (workers.isEmpty()) return waitFor(project, Status.WAITING_BUILDERS, "workers");
+        if (project.grading < project.cuts.size() && !project.repairing) return grade(session, level, project, workers, now, budget);
+        return construct(session, level, project, plan, workers, now, budget);
+    }
+
+    private int inspectRepairs(Session session, ServerLevel level, Project project, Plan plan) {
+        int end = Math.min(project.inspection + PROBE_STEPS_PER_TICK, plan.steps().size());
+        for (int index = project.inspection; index < end; index++) {
+            for (var cell : plan.steps().get(index).cells()) {
+                BlockPos position = project.site.pos().offset(cell.offset());
+                if (!level.hasChunkAt(position)) {
+                    project.inspection = index;
+                    dirty = true;
+                    return waitFor(project, Status.BLOCKED, "unloaded");
+                }
+                if (!BlueprintSite.permitted(session, level, project.manager, project.realm, position)) {
+                    project.inspection = index;
+                    dirty = true;
+                    return waitFor(project, Status.BLOCKED, "territory");
+                }
+                if (!matches(level.getBlockState(position), cell.state())) project.repairs.set(index);
+            }
+        }
+        project.inspection = end == plan.steps().size() ? -1 : end;
+        if (project.inspection == -1) project.repairTotal = project.repairs.cardinality();
+        project.status = Status.REPAIRING;
+        project.reason = null;
+        dirty = true;
+        return 0;
+    }
+
+    private int grade(Session session, ServerLevel level, Project project, List<Villager> workers, long now, int budget) {
+        int placed = 0;
+        var used = new ArrayList<Villager>();
+        while (project.grading < project.cuts.size() && placed < budget && used.size() < workers.size()) {
+            var cut = project.cuts.get(project.grading);
+            if (!level.hasChunkAt(cut.position())) return waitFor(project, Status.BLOCKED, "unloaded") + placed;
+            if (!BlueprintSite.permitted(session, level, project.manager, project.realm, cut.position())) {
+                return waitFor(project, Status.BLOCKED, "territory") + placed;
+            }
+            var current = level.getBlockState(cut.position());
+            if (!current.isAir() && !current.equals(cut.previous())) return waitFor(project, Status.BLOCKED, "occupied") + placed;
+            Villager worker = workerFor(workers, used, cut.position(), project.grading, false);
+            used.add(worker);
+            if (!reachable(worker, cut.position(), false) || occupied(level, cut.position())) {
+                walk(level, worker, cut.position(), now, false);
+                break;
+            }
+            if (!current.isAir()) {
+                if (!SettlementBlockEvents.BEFORE_CHANGE.invoker().allow(level, cut.position(), worker, Blocks.AIR.defaultBlockState())) {
+                    return waitFor(project, Status.BLOCKED, "veto") + placed;
+                }
+                if (!level.setBlock(cut.position(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL)) {
+                    return waitFor(project, Status.BLOCKED, "occupied") + placed;
+                }
+                swing(worker, Items.WOODEN_SHOVEL);
+            }
+            project.grading++;
+            placed++;
+            dirty = true;
+        }
+        working(project);
+        return placed;
+    }
+
+    private int construct(Session session, ServerLevel level, Project project, Plan plan, List<Villager> workers, long now, int budget) {
+        int first = next(project, 0);
+        Phase phase = plan.steps().get(first).phase();
+        int end = Math.min(first + SCAN_WINDOW, plan.steps().size());
+        int placed = 0;
+        String issue = null;
+        boolean funded = false;
+        boolean outOfReach = false;
+        var used = new ArrayList<Villager>();
+        for (int index = first; index >= 0 && index < end && used.size() < workers.size(); index = next(project, index + 1)) {
+            Step unit = plan.steps().get(index);
+            if (unit.phase() != phase) break;
+            if (!supplied(project.stock, unit.costs())) continue;
+            funded = true;
+            BlockPos at = project.site.pos().offset(unit.cells().getFirst().offset());
+            if (unit.cells().size() > budget - placed) break;
+            String blocked = eligible(session, level, project, unit);
+            if (blocked != null) {
+                issue = blocked;
+                continue;
+            }
+            var worker = workerFor(workers, used, at, index, true);
+            used.add(worker);
+            var candidate = new Candidate(index, worker);
+            if (unit.cells().stream().anyMatch(cell -> !reachable(worker, project.site.pos().offset(cell.offset()), true))) {
+                outOfReach = true;
+                walk(level, worker, at, now, true);
+                continue;
+            }
+            if (apply(level, project, unit, candidate)) {
+                placed += unit.cells().size();
+                if (placed >= budget) break;
+            } else {
+                issue = "placement";
+            }
+        }
+        if (placed == 0 && outOfReach) project.stalledUpdates = Math.min(project.stalledUpdates + 1, WORK_ACCESS_RETRY_LIMIT);
+        if (placed == 0 && outOfReach && !project.repairing && project.stalledUpdates >= 3) {
+            placed = prepareAccess(session, level, project, plan, workers, first, budget);
+        }
+        if (placed > 0 || !outOfReach) project.stalledUpdates = 0;
+        if (placed == 0 && outOfReach && issue == null && project.stalledUpdates >= WORK_ACCESS_RETRY_LIMIT) {
+            waitFor(project, Status.BLOCKED, "builder_access");
+        } else if (placed > 0 || funded && issue == null) working(project);
+        else waitFor(project, funded ? Status.BLOCKED : Status.WAITING_MATERIALS, funded ? issue : "materials");
+        return placed;
+    }
+
+    private int prepareAccess(Session session, ServerLevel level, Project project, Plan plan,
+                              List<Villager> workers, int first, int budget) {
+        int start = Math.max(first, project.accessCursor);
+        int end = Math.min(plan.steps().size(), start + ACCESS_WINDOW);
+        project.accessCursor = end == plan.steps().size() ? first : end;
+        for (int index = project.completed.nextClearBit(start); index < end; index = project.completed.nextClearBit(index + 1)) {
+            Step step = plan.steps().get(index);
+            var cell = step.cells().getFirst();
+            if (step.cells().size() > budget || !supplied(project.stock, step.costs())
+                    || !(cell.state().getBlock() instanceof StairBlock || cell.state().is(Blocks.SCAFFOLDING)
+                    || step.phase() == Phase.FLOORS)) continue;
+            BlockPos position = project.site.pos().offset(cell.offset());
+            var worker = workerFor(workers, List.of(), position, index, true);
+            if (step.cells().stream().anyMatch(block -> !reachable(worker, project.site.pos().offset(block.offset()), true))
+                    || eligible(session, level, project, step) != null) continue;
+            // A floor or stair needed to reach the current level uses its normal paid blueprint unit.
+            if (apply(level, project, step, new Candidate(index, worker))) return step.cells().size();
+        }
+        return 0;
+    }
+
+    private static String eligible(Session session, ServerLevel level, Project project, Step unit) {
+        for (var cell : unit.cells()) {
+            BlockPos pos = project.site.pos().offset(cell.offset());
+            if (!level.hasChunkAt(pos)) return "unloaded";
+            if (!BlueprintSite.permitted(session, level, project.manager, project.realm, pos)) return "territory";
+            var state = level.getBlockState(pos);
+            if (!replaceable(state, cell.state()) && !matches(state, cell.state())) return "occupied";
+        }
+        return null;
+    }
+
+    private boolean apply(ServerLevel level, Project project, Step unit, Candidate candidate) {
+        var changed = new ArrayList<Change>();
+        for (var cell : unit.cells()) {
+            var pos = project.site.pos().offset(cell.offset());
+            var previous = level.getBlockState(pos);
+            if (matches(previous, cell.state())) continue;
+            if (!replaceable(previous, cell.state()) || occupied(level, pos)
+                    || !SettlementBlockEvents.BEFORE_CHANGE.invoker().allow(level, pos, candidate.actor(), cell.state())) {
+                return false;
+            }
+            changed.add(new Change(cell, pos, previous));
+        }
+
+        int applied = 0;
+        for (var change : changed) {
+            if (!level.setBlock(change.position(), change.cell().state(), Block.UPDATE_KNOWN_SHAPE)) {
+                undo(level, changed, applied);
+                return false;
+            }
+            applied++;
+        }
+        for (var change : changed) {
+            var cell = change.cell();
+            var pos = change.position();
+            if ((!cell.state().canSurvive(level, pos) && !authoredFarmerLantern(level, project, cell, pos))
+                    || !cell.shelfItems().isEmpty() && !(level.getBlockEntity(pos) instanceof ShelfBlockEntity)) {
+                undo(level, changed, applied);
+                return false;
+            }
+        }
+
+        unit.costs().forEach((item, amount) -> subtract(project.stock, item, amount));
+        for (var change : changed) {
+            var cell = change.cell();
+            var pos = change.position();
+            if (level.getBlockEntity(pos) instanceof ShelfBlockEntity shelf) {
+                for (int slot = 0; slot < cell.shelfItems().size(); slot++) {
+                    shelf.setItem(slot, new ItemStack(cell.shelfItems().get(slot)));
+                }
+            }
+            level.sendBlockUpdated(pos, change.previous(), level.getBlockState(pos), Block.UPDATE_CLIENTS);
+            level.updateNeighborsAt(pos, cell.state().getBlock());
+        }
+        project.completed.set(candidate.index());
+        project.repairs.clear(candidate.index());
+        if (!changed.isEmpty()) swing(candidate.actor(), Items.WOODEN_AXE);
+        dirty = true;
+        return true;
+    }
+
+    private static boolean authoredFarmerLantern(ServerLevel level, Project project, BlueprintPlan.Cell cell, BlockPos position) {
+        if (!project.style.id().getPath().equals("farmer") || cell.offset().getY() != 6 || !cell.state().is(Blocks.LANTERN)) {
+            return false;
+        }
+        // This existing design places its roof light over a bottom slab. Preserve that authored state.
+        BlockState roof = level.getBlockState(position.below());
+        return roof.is(Blocks.SPRUCE_SLAB) && roof.getValue(SlabBlock.TYPE) == SlabType.BOTTOM;
+    }
+
+    private static void undo(ServerLevel level, List<Change> changed, int applied) {
+        for (int index = applied - 1; index >= 0; index--) {
+            var change = changed.get(index);
+            level.setBlock(change.position(), change.previous(), Block.UPDATE_KNOWN_SHAPE);
+        }
+    }
+
+    private static boolean replaceable(BlockState current, BlockState expected) {
+        // A paid neighboring source can flow into a later paid source cell while work is in progress.
+        return current.isAir() || expected.getBlock() instanceof LiquidBlock && current.is(expected.getBlock())
+                && expected.getFluidState().isSource() && !current.getFluidState().isSource();
+    }
+
+    private static boolean matches(BlockState current, BlockState expected) {
+        if (current == expected) return true;
+        if (!current.is(expected.getBlock())) return false;
+        for (var prop : expected.getProperties()) {
+            if (!CONNECTION_PROPERTIES.contains(prop.getName()) && !Objects.equals(current.getValue(prop), expected.getValue(prop))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean occupied(ServerLevel level, BlockPos pos) {
+        return !level.getEntitiesOfClass(LivingEntity.class, new AABB(pos), actor -> !actor.isSpectator()).isEmpty();
+    }
+
+    private List<Villager> builders(Session session, ServerLevel level, Project project, long now) {
+        if (now >= project.nextBuilders) {
+            project.nextBuilders = now + 40 + Math.floorMod(project.id.hashCode(), 7);
+            if (project.builders.removeIf(id -> {
+                if (level.getEntity(id) instanceof Villager actor && qualified(session, project, actor)) {
+                    UUID assigned = builderAssignments.putIfAbsent(id, project.id);
+                    if (assigned == null || project.id.equals(assigned)) return false;
+                }
+                release(project, id, level);
+                return true;
+            })) dirty = true;
+            if (project.builders.size() < project.builderLimit) {
+                var nearby = level.getEntitiesOfClass(Villager.class, AABB.of(BlueprintSite.envelope(
+                        verifiedModel(project).blueprint(), project.site.pos())).inflate(32),
+                        actor -> qualified(session, project, actor) && !builderAssignments.containsKey(actor.getUUID()));
+                nearby.sort(Comparator.comparingDouble((Villager actor) -> actor.distanceToSqr(
+                        project.site.pos().getX(), project.site.pos().getY(), project.site.pos().getZ()))
+                        .thenComparing(Villager::getUUID));
+                for (var actor : nearby) {
+                    if (project.builders.size() >= project.builderLimit) break;
+                    project.builders.add(actor.getUUID());
+                    builderAssignments.put(actor.getUUID(), project.id);
+                    dirty = true;
+                }
+            }
+        }
+        var active = new ArrayList<Villager>();
+        for (UUID id : project.builders) {
+            if (project.id.equals(builderAssignments.get(id)) && level.getEntity(id) instanceof Villager actor
+                    && qualified(session, project, actor) && !actor.isSleeping() && session.settlements.permitsCivilianWork(actor)) {
+                active.add(actor);
+            }
+        }
+        return active;
+    }
+
+    private static boolean qualified(Session session, Project project, Villager actor) {
+        return actor.isAlive() && !actor.isBaby() && !actor.isNoAi()
+                && session.territories.realmOf(actor).filter(project.realm::equals).isPresent()
+                && session.roster.find(actor.getUUID()).map(profile -> profile.role() == Role.BUILDER).orElse(false);
+    }
+
+    private static Villager workerFor(List<Villager> workers, List<Villager> used, BlockPos target, int seed, boolean overhead) {
+        Villager best = null;
+        boolean inReach = false;
+        double nearest = Double.POSITIVE_INFINITY;
+        for (int offset = 0; offset < workers.size(); offset++) {
+            Villager candidate = workers.get((offset + seed) % workers.size());
+            if (used.contains(candidate)) continue;
+            double distance = target.distToCenterSqr(candidate.getX(), candidate.getY(), candidate.getZ());
+            boolean ready = reachable(candidate, target, overhead);
+            if (ready && !inReach || ready == inReach && distance < nearest) {
+                best = candidate;
+                nearest = distance;
+                inReach = ready;
+            }
+        }
+        return best;
+    }
+
+    private static boolean reachable(Villager actor, BlockPos target, boolean overhead) {
+        return reachFrom(target, actor.getX(), actor.getY(), actor.getZ(), actor.getEyeHeight(), overhead)
+                && !actor.getBoundingBox().intersects(new AABB(target));
+    }
+
+    private static boolean reachFrom(BlockPos target, double x, double y, double z, double eyeHeight, boolean overhead) {
+        double dx = target.getX() + 0.5D - x;
+        double dy = target.getY() + 0.5D - y;
+        double dz = target.getZ() + 0.5D - z;
+        double horizontal = dx * dx + dz * dz;
+        double aboveEye = dy - eyeHeight;
+        return horizontal + dy * dy <= WORK_REACH_SQUARED
+                || overhead && aboveEye > 0 && aboveEye <= OVERHEAD_HEIGHT && horizontal <= OVERHEAD_HORIZONTAL_REACH_SQUARED;
+    }
+
+    private void walk(ServerLevel level, Villager actor, BlockPos work, long now, boolean overhead) {
+        Walk previous = walks.get(actor.getUUID());
+        if (previous != null && now < previous.retryAt()) return;
+        BlockPos best = null;
+        double nearest = Double.POSITIVE_INFINITY;
+        BlockPos.MutableBlockPos candidate = new BlockPos.MutableBlockPos();
+        int workY = work.getY();
+        int actorY = actor.blockPosition().getY();
+        int fromY = overhead ? Math.min(workY - 6, actorY - 2) : workY - 6;
+        int toY = overhead ? Math.max(workY + 1, actorY + 2) : workY + 1;
+        for (int y = fromY; y <= toY; y++) {
+            if ((y < workY - 6 || y > workY + 1) && Math.abs(y - actorY) > 2) continue;
+            for (int x : WORK_OFFSETS) {
+                for (int z : WORK_OFFSETS) {
+                    if (x == 0 && z == 0) continue;
+                    candidate.set(work.getX() + x, y, work.getZ() + z);
+                    if (!reachFrom(work, candidate.getX() + 0.5D, y, candidate.getZ() + 0.5D, actor.getEyeHeight(), overhead)
+                            || !level.hasChunkAt(candidate)
+                            || !level.isInsideBuildHeight(candidate) || !level.isInsideBuildHeight(candidate.above())) continue;
+                    double cost = candidate.distToCenterSqr(actor.getX(), actor.getY(), actor.getZ());
+                    if (previous != null && candidate.equals(previous.target()) && cost > 2.25D) continue;
+                    if (cost >= nearest || !level.getBlockState(candidate).isAir() || !level.getBlockState(candidate.above()).isAir()
+                            || !level.getBlockState(candidate.below()).isFaceSturdy(level, candidate.below(), Direction.UP)) continue;
+                    best = candidate.immutable();
+                    nearest = cost;
+                }
+            }
+        }
+        if (best == null) return;
+        walks.put(actor.getUUID(), new Walk(best, now + 24));
+        actor.getBrain().setMemory(MemoryModuleType.WALK_TARGET, new WalkTarget(best, 0.75F, 0));
+    }
+
+    private static void swing(Villager actor, Item tool) {
+        if (actor.getMainHandItem().isEmpty() || WorldTasks.hasIssuedWorkTool(actor)) {
+            if (!actor.getMainHandItem().is(tool)) {
+                actor.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(tool));
+                actor.setDropChance(EquipmentSlot.MAINHAND, 0F);
+                actor.addTag("kingdomsofmc.work_tool");
+            }
+        }
+        actor.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT);
+    }
+
+    private void release(Project project, ServerLevel level) {
+        for (UUID id : project.builders) release(project, id, level);
+    }
+
+    private void release(Project project, UUID id, ServerLevel level) {
+        if (!builderAssignments.remove(id, project.id)) return;
+        Walk walk = walks.remove(id);
+        if (walk == null || level == null || !(level.getEntity(id) instanceof Villager actor)) return;
+        actor.getBrain().getMemory(MemoryModuleType.WALK_TARGET).ifPresent(target -> {
+            if (target.getTarget().currentBlockPosition().equals(walk.target())) {
+                actor.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
+            }
+        });
+    }
+
+    private static Phase phase(Project project, Plan plan) {
+        int step = next(project, 0);
+        return step < 0 || step >= plan.steps().size() ? null : plan.steps().get(step).phase();
+    }
+
+    private static int next(Project project, int from) {
+        return project.repairing ? project.repairs.nextSetBit(from) : project.completed.nextClearBit(from);
+    }
+
+    private boolean deposit(Project project, ServerPlayer actor, Plan plan) {
+        var required = remaining(project, plan);
+        var inventory = actor.getInventory();
+        boolean moved = false;
+        for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
+            var stack = inventory.getItem(slot);
+            var item = stack.getItem();
+            int missing = required.getOrDefault(item, 0) - project.stock.getOrDefault(item, 0);
+            if (missing <= 0 || !ItemStack.isSameItemSameComponents(stack, new ItemStack(item))) continue;
+            int amount = Math.min(missing, stack.getCount());
+            inventory.removeItem(slot, amount);
+            project.stock.merge(item, amount, Integer::sum);
+            moved = true;
+        }
+        if (moved) {
+            inventory.setChanged();
+            project.nextUpdate = 0;
+            dirty = true;
+        }
+        return moved;
+    }
+
+    private boolean refund(Project project, ServerPlayer actor) {
+        var inventory = actor.getInventory();
+        boolean moved = false;
+        for (var entry : new ArrayList<>(project.stock.entrySet())) {
+            var item = entry.getKey();
+            int amount = entry.getValue();
+            var material = new ItemStack(item);
+            for (int slot = 0; slot < Inventory.INVENTORY_SIZE && amount > 0; slot++) {
+                var stack = inventory.getItem(slot);
+                if (!stack.isEmpty() && !ItemStack.isSameItemSameComponents(stack, material)) continue;
+                int inserted = Math.min(amount, material.getMaxStackSize() - stack.getCount());
+                if (inserted <= 0) continue;
+                if (stack.isEmpty()) inventory.setItem(slot, material.copyWithCount(inserted));
+                else stack.grow(inserted);
+                amount -= inserted;
+            }
+            int inserted = entry.getValue() - amount;
+            if (inserted > 0) {
+                subtract(project.stock, item, inserted);
+                moved = true;
+            }
+        }
+        if (moved) inventory.setChanged();
+        dirty |= moved;
+        return moved;
+    }
+
+    private static boolean supplied(Map<Item, Integer> stock, Map<Item, Integer> costs) {
+        for (var cost : costs.entrySet()) {
+            if (stock.getOrDefault(cost.getKey(), 0) < cost.getValue()) return false;
+        }
+        return true;
+    }
+
+    private static Map<Item, Integer> remaining(Project project, Plan plan) {
+        var result = new HashMap<Item, Integer>();
+        if (plan == null || project.status == Status.COMPLETE || project.status == Status.CANCELLED) return result;
+        if (!project.repairing) {
+            result.putAll(plan.required());
+            for (int step = project.completed.nextSetBit(0); step >= 0; step = project.completed.nextSetBit(step + 1)) {
+                plan.steps().get(step).costs().forEach((item, amount) -> subtract(result, item, amount));
+            }
+        } else {
+            for (int step = project.repairs.nextSetBit(0); step >= 0; step = project.repairs.nextSetBit(step + 1)) {
+                plan.steps().get(step).costs().forEach((item, amount) -> result.merge(item, amount, Integer::sum));
+            }
+        }
+        return result;
+    }
+
+    private static void subtract(Map<Item, Integer> items, Item item, int amount) {
+        items.computeIfPresent(item, (key, before) -> before == amount ? null : before - amount);
+    }
+
+    private int waitFor(Project project, Status status, String issue) {
+        String reason = key(issue);
+        if (project.status != status || !Objects.equals(project.reason, reason)) {
+            project.status = status;
+            project.reason = reason;
+            dirty = true;
+        }
+        return 0;
+    }
+
+    private void working(Project project) {
+        Status status = project.repairing ? Status.REPAIRING : Status.ACTIVE;
+        if (project.status != status || project.reason != null) {
+            project.status = status;
+            project.reason = null;
+            dirty = true;
+        }
+    }
+
+    private Project authorized(Session session, ServerPlayer actor, UUID realm, UUID id) {
+        Project project = projects.get(id);
+        if (project == null || !project.realm.equals(realm) || actor.isSpectator() || actor.level().dimension() != project.site.dimension()) {
+            throw rejected("territory");
+        }
+        var territory = session.territories.at(actor.level(), project.site.pos()).orElse(null);
+        if (territory == null || !realm.equals(territory.realmId())
+                || !session.territories.may(actor.getUUID(), territory, Permission.BUILD, project.site.pos())) {
+            throw rejected("territory");
+        }
+        return project;
+    }
+
+    private static Style style(String id, String province, Rotation rotation) {
+        String qualified = id.contains(":") ? id : "kingdomsofmc:" + id;
+        Identifier identifier = Identifier.tryParse(qualified);
+        if (identifier == null || province.isBlank() || province.length() > 32 || rotation == null) {
+            throw rejected("invalid_blueprint");
+        }
+        return new Style(identifier, province, rotation);
+    }
+
+    private Model model(Style style) {
+        Model cached = models.get(style);
+        if (cached != null) return cached;
+        Blueprint blueprint = BlueprintCatalog.get(style.id(), style.province());
+        if (blueprint == null) return null;
+        blueprint = blueprint.rotated(style.rotation());
+        Model result = new Model(blueprint, BlueprintPlan.compute(blueprint));
+        if (models.size() >= 24) models.pollFirstEntry();
+        models.put(style, result);
+        return result;
+    }
+
+    private Model verifiedModel(Project project) {
+        Model model = model(project.style);
+        return model != null && model.plan().fingerprint().equals(project.fingerprint)
+                && project.completed.length() <= model.plan().steps().size() && project.repairs.length() <= model.plan().steps().size()
+                && project.inspection <= model.plan().steps().size() ? model : null;
+    }
+
+    private String siteCollision(ServerLevel level, Blueprint blueprint, BlockPos origin) {
+        var proposed = BlueprintSite.envelope(blueprint, origin);
+        for (Project project : projects.values()) {
+            if (project.status == Status.CANCELLED || !project.site.dimension().equals(level.dimension())) continue;
+            Model model = model(project.style);
+            if (model != null && proposed.intersects(BlueprintSite.envelope(model.blueprint(), project.site.pos()))) return "overlap";
+        }
+        return null;
+    }
+
+    private static String key(String issue) {
+        return "kingdomsofmc.blueprint.issue." + Objects.requireNonNullElse(issue, "placement");
+    }
+
+    private static IllegalStateException rejected(String issue) {
+        return new IllegalStateException(key(issue));
+    }
+
+    public boolean dirty() { return dirty; }
+    public void markClean() { dirty = false; }
+    public void markDirty() { dirty = true; }
+
+    public BlueprintConstruction snapshot() {
+        var snapshot = new BlueprintConstruction();
+        for (Project project : projects.values()) {
+            var copy = new Project(project.id, project.realm, project.manager, project.site, project.style,
+                    project.fingerprint, project.cuts);
+            copy.stock.putAll(project.stock);
+            copy.completed.or(project.completed);
+            copy.repairs.or(project.repairs);
+            copy.builders.addAll(project.builders);
+            copy.status = project.status;
+            copy.reason = project.reason;
+            copy.grading = project.grading;
+            copy.builderLimit = project.builderLimit;
+            copy.priority = project.priority;
+            copy.repairing = project.repairing;
+            copy.inspection = project.inspection;
+            copy.repairTotal = project.repairTotal;
+            snapshot.projects.put(copy.id, copy);
+            snapshot.schedule.add(copy);
+        }
+        return snapshot;
+    }
+
+    public static BlueprintConstruction load(Path path) throws IOException {
+        var result = new BlueprintConstruction();
+        try (var in = new DataInputStream(new BufferedInputStream(Files.newInputStream(path)))) {
+            if (in.readInt() != FORMAT) throw new IOException("Unsupported construction data version");
+            int total = bounded(in.readInt(), 0, MAX_SAVED_PROJECTS);
+            for (int i = 0; i < total; i++) {
+                Project project = readProject(in);
+                if (result.projects.putIfAbsent(project.id, project) != null) throw new IOException("Duplicate project");
+                if (project.running()) result.schedule.add(project);
+            }
+            if (in.read() != -1) throw new IOException("Trailing project data");
+        } catch (NoSuchFileException absent) {
+            return result;
+        } catch (IllegalArgumentException invalid) {
+            throw new IOException("Invalid construction data", invalid);
+        }
+        return result;
+    }
+
+    public void save(Path path) throws IOException {
+        Path file = path.toAbsolutePath();
+        Files.createDirectories(file.getParent());
+        Path temporary = Files.createTempFile(file.getParent(), "construction-", ".tmp");
+        try {
+            try (var out = new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(temporary)))) {
+                out.writeInt(FORMAT);
+                out.writeInt(projects.size());
+                for (Project project : projects.values()) writeProject(out, project);
+            }
+            try {
+                Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException unsupported) {
+                Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
+            }
+            markClean();
+        } finally {
+            Files.deleteIfExists(temporary);
+        }
+    }
+
+    private static void writeProject(DataOutputStream out, Project project) throws IOException {
+        writeUuid(out, project.id);
+        writeUuid(out, project.realm);
+        writeUuid(out, project.manager);
+        out.writeUTF(project.site.dimension().identifier().toString());
+        out.writeLong(project.site.pos().asLong());
+        out.writeUTF(project.style.id().toString());
+        out.writeUTF(project.style.province());
+        out.writeUTF(project.style.rotation().name());
+        out.writeUTF(project.fingerprint);
+        out.writeUTF(project.status.name());
+        out.writeUTF(Objects.requireNonNullElse(project.reason, ""));
+        out.writeInt(project.builderLimit);
+        out.writeInt(project.priority);
+        out.writeInt(project.grading);
+        out.writeBoolean(project.repairing);
+        out.writeInt(project.inspection);
+        out.writeInt(project.repairTotal);
+        writeBits(out, project.completed);
+        writeBits(out, project.repairs);
+        out.writeInt(project.cuts.size());
+        for (var cut : project.cuts) {
+            out.writeLong(cut.position().asLong());
+            writeBlock(out, cut.previous());
+        }
+        out.writeInt(project.builders.size());
+        for (UUID builder : project.builders) writeUuid(out, builder);
+        out.writeInt(project.stock.size());
+        for (var entry : project.stock.entrySet()) {
+            out.writeUTF(BuiltInRegistries.ITEM.getKey(entry.getKey()).toString());
+            out.writeInt(entry.getValue());
+        }
+    }
+
+    private static Project readProject(DataInputStream in) throws IOException {
+        UUID id = readUuid(in);
+        UUID realm = readUuid(in);
+        UUID manager = readUuid(in);
+        var dimension = ResourceKey.create(Registries.DIMENSION, Identifier.parse(in.readUTF()));
+        var origin = BlockPos.of(in.readLong());
+        var style = style(in.readUTF(), in.readUTF(), Rotation.valueOf(in.readUTF()));
+        String fingerprint = in.readUTF();
+        Status status = Status.valueOf(in.readUTF());
+        String reason = in.readUTF();
+        int builderLimit = bounded(in.readInt(), 1, MAX_BUILDERS);
+        int priority = bounded(in.readInt(), 0, MAX_PRIORITY);
+        int grading = bounded(in.readInt(), 0, MAX_CHECKPOINT);
+        boolean repairing = in.readBoolean();
+        int inspection = bounded(in.readInt(), -1, MAX_CHECKPOINT);
+        int repairTotal = bounded(in.readInt(), 0, MAX_CHECKPOINT);
+        BitSet complete = readBits(in);
+        BitSet repairs = readBits(in);
+        int cutCount = bounded(in.readInt(), 0, MAX_CHECKPOINT);
+        var cuts = new ArrayList<BlueprintSite.Cut>(cutCount);
+        for (int index = 0; index < cutCount; index++) {
+            var pos = BlockPos.of(in.readLong());
+            var state = readBlock(in);
+            if (!BlueprintSite.terrain(state)) throw new IOException("Invalid recorded terrain");
+            cuts.add(new BlueprintSite.Cut(pos, state));
+        }
+        if (grading > cutCount) throw new IOException("Invalid terrain checkpoint");
+        var project = new Project(id, realm, manager, GlobalPos.of(dimension, origin), style, fingerprint, List.copyOf(cuts));
+        project.status = status;
+        project.reason = reason.isEmpty() ? null : reason;
+        project.builderLimit = builderLimit;
+        project.priority = priority;
+        project.grading = grading;
+        project.repairing = repairing;
+        project.inspection = inspection;
+        project.repairTotal = repairTotal;
+        project.completed.or(complete);
+        project.repairs.or(repairs);
+        int builderCount = bounded(in.readInt(), 0, builderLimit);
+        for (int index = 0; index < builderCount; index++) {
+            var builder = readUuid(in);
+            if (project.builders.contains(builder)) throw new IOException("Duplicate builder");
+            project.builders.add(builder);
+        }
+        int items = bounded(in.readInt(), 0, MAX_STOCK_ENTRIES);
+        for (int index = 0; index < items; index++) {
+            var item = BuiltInRegistries.ITEM.getValue(Identifier.parse(in.readUTF()));
+            int amount = bounded(in.readInt(), 1, MAX_STOCK_PER_ITEM);
+            if (item == null || item == Items.AIR || project.stock.putIfAbsent(item, amount) != null) {
+                throw new IOException("Invalid project item");
+            }
+        }
+        return project;
+    }
+
+    private static void writeBits(DataOutputStream out, BitSet bits) throws IOException {
+        long[] words = bits.toLongArray();
+        out.writeInt(words.length);
+        for (long word : words) out.writeLong(word);
+    }
+
+    private static BitSet readBits(DataInputStream in) throws IOException {
+        int count = bounded(in.readInt(), 0, (MAX_CHECKPOINT + 63) / 64);
+        long[] words = new long[count];
+        for (int index = 0; index < count; index++) words[index] = in.readLong();
+        return BitSet.valueOf(words);
+    }
+
+    private static void writeBlock(DataOutputStream out, BlockState state) throws IOException {
+        out.writeUTF(BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString());
+        out.writeByte(state.getProperties().size());
+        for (Property<?> property : state.getProperties()) {
+            out.writeUTF(property.getName());
+            out.writeUTF(stateName(state, property));
+        }
+    }
+
+    private static BlockState readBlock(DataInputStream in) throws IOException {
+        var block = BuiltInRegistries.BLOCK.getValue(Identifier.parse(in.readUTF()));
+        if (block == null || block == Blocks.AIR) throw new IOException("Unknown terrain block");
+        BlockState state = block.defaultBlockState();
+        int properties = bounded(in.readUnsignedByte(), 0, state.getProperties().size());
+        for (int index = 0; index < properties; index++) {
+            var prop = block.getStateDefinition().getProperty(in.readUTF());
+            if (prop == null) throw new IOException("Unknown terrain property");
+            state = readProperty(state, prop, in.readUTF());
+        }
+        return state;
+    }
+
+    private static <T extends Comparable<T>> String stateName(BlockState state, Property<T> property) {
+        return property.getName(state.getValue(property));
+    }
+
+    private static <T extends Comparable<T>> BlockState readProperty(BlockState state, Property<T> property, String value)
+            throws IOException {
+        return state.setValue(property, property.getValue(value).orElseThrow(() -> new IOException("Invalid terrain property")));
+    }
+
+    private static int bounded(int value, int min, int max) throws IOException {
+        if (value < min || value > max) throw new IOException("Invalid construction checkpoint");
+        return value;
+    }
+
+    private static UUID readUuid(DataInputStream in) throws IOException {
+        return new UUID(in.readLong(), in.readLong());
+    }
+
+    private static void writeUuid(DataOutputStream out, UUID value) throws IOException {
+        out.writeLong(value.getMostSignificantBits());
+        out.writeLong(value.getLeastSignificantBits());
+    }
+}

@@ -54,7 +54,7 @@ final class ManagementService {
     static final int BLUE = 0x51a3f1;
 
     enum Mode { NONE, FOUND, CLAIM, RESIZE, GATE, ORDER, LINK_FORGE, WORKPLACE, ARMORY,
-        RECRUIT_SITE, DEFENSE_WALL, DEFENSE_POST, DEFENSE_PATROL, CAPITAL_SEAT }
+        RECRUIT_SITE, DEFENSE_WALL, DEFENSE_POST, DEFENSE_PATROL, CAPITAL_SEAT, BLUEPRINT_SITE }
 
     record ActionKey(String action, String subject) { }
 
@@ -79,6 +79,7 @@ final class ManagementService {
         boolean trainCitizen;
         PostKind post;
         int accessPage;
+        final BlueprintMenu.Selection building = new BlueprintMenu.Selection();
         BlockPos first;
         BlockPos second;
         String selectionError = "";
@@ -134,7 +135,8 @@ final class ManagementService {
         view.quick = quick;
         view.target = target == null ? null : target.getUUID();
         view.closedForWorld = false;
-        update(player, view, quick ? Page.QUICK : target == null ? Page.OVERVIEW : contextual(player, target));
+        update(player, view, view.mode == Mode.BLUEPRINT_SITE ? Page.BUILDINGS
+                : quick ? Page.QUICK : target == null ? Page.OVERVIEW : contextual(player, target));
     }
 
     void interact(ServerPlayer player, Entity target, boolean quick) {
@@ -158,6 +160,10 @@ final class ManagementService {
         var view = current(player);
         if (view == null || view.mode == Mode.NONE) return false;
         if (!validClick(player, pos)) return true;
+        if (view.mode == Mode.BLUEPRINT_SITE) {
+            if (!first) BlueprintMenu.pick(session, player, view, pos.above());
+            return true;
+        }
         if (view.mode == Mode.RECRUIT_SITE || view.mode == Mode.DEFENSE_POST || view.mode == Mode.CAPITAL_SEAT) {
             if (!first) {
                 try {
@@ -291,6 +297,7 @@ final class ManagementService {
         if (!matchesSession(view, request)) return;
         view.sequence = request.sequence();
         if (request.action().equals("cancel") && request.subject().isEmpty() && request.arguments().isEmpty()) {
+            BlueprintMenu.clear(player, view);
             reset(view);
             send(player, new Feedback(view.token, request.sequence(), true, ManagementPayloads.text("panel.selection_cancelled"), false, false));
             return;
@@ -329,12 +336,13 @@ final class ManagementService {
                     case DEFENSE_WALL, DEFENSE_PATROL -> ManagementPayloads.text("defense.select_ends");
                     case DEFENSE_POST -> ManagementPayloads.text("defense.select_post");
                     case CAPITAL_SEAT -> ManagementPayloads.text("conquest.select_seat");
+                    case BLUEPRINT_SITE -> ManagementPayloads.text("blueprint.site_prompt");
                     case NONE -> ManagementPayloads.text("recruitment.payment_open");
                     default -> ManagementPayloads.text("panel.select_target");
                 };
                 send(player, new Feedback(view.token, request.sequence(), true, prompt, true, view.mode != Mode.NONE));
             } else {
-                if (!request.action().equals("select_soldier")) note(player, action.label());
+                if (!request.action().equals("select_soldier") && !BlueprintMenu.transientAction(request.action())) note(player, action.label());
                 send(player, new Feedback(view.token, request.sequence(), true, action.label()));
                 update(player, view, next);
             }
@@ -363,6 +371,7 @@ final class ManagementService {
     }
 
     private Page apply(ServerPlayer player, View view, Request request) {
+        if (request.action().startsWith("blueprint_")) return BlueprintMenu.apply(session, player, view, request);
         String key = request.action().split(":", 2)[0];
         var args = request.arguments();
         return switch (key) {
@@ -677,15 +686,18 @@ final class ManagementService {
             tracked = target.getUUID();
         }
         if (mode == ArmyOrders.Mode.BARRACKS) {
-            var base = session.territories.list(realm.owner()).stream().filter(t -> t.capital()
-                    && t.bounds().dimension().equals(player.level().dimension().identifier())).findFirst().orElseThrow(
-                            () -> new IllegalStateException("Designate a capital in this dimension first."));
-            int x = (base.bounds().minX() + base.bounds().maxX()) / 2;
-            int z = (base.bounds().minZ() + base.bounds().maxZ()) / 2;
-            if (player.level().getChunkSource().getChunkNow(x >> 4, z >> 4) == null) {
-                throw new IllegalStateException("The capital must be loaded to rally there.");
+            point = session.blueprints.rallyBarracks(session, player, realm.owner());
+            if (point == null) {
+                var base = session.territories.list(realm.owner()).stream().filter(t -> t.capital()
+                        && t.bounds().dimension().equals(player.level().dimension().identifier())).findFirst().orElseThrow(
+                                () -> new IllegalStateException("Designate a capital in this dimension first."));
+                int x = (base.bounds().minX() + base.bounds().maxX()) / 2;
+                int z = (base.bounds().minZ() + base.bounds().maxZ()) / 2;
+                if (player.level().getChunkSource().getChunkNow(x >> 4, z >> 4) == null) {
+                    throw new IllegalStateException("The capital must be loaded to rally there.");
+                }
+                point = new BlockPos(x, player.level().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z), z);
             }
-            point = new BlockPos(x, player.level().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z), z);
         }
         session.army.issue(session, player, realm.owner(), mode, rival, point, view.selectedSoldier, tracked);
     }
@@ -850,6 +862,7 @@ final class ManagementService {
     }
 
     private static void reset(View view) {
+        view.building.reset();
         view.first = null;
         view.second = null;
         view.selectionError = "";

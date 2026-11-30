@@ -1,0 +1,439 @@
+package dev.kingdomsofmc.fabric;
+
+import dev.kingdomsofmc.fabric.medieval.world.Blueprint;
+import dev.kingdomsofmc.fabric.medieval.world.BlueprintCatalog;
+import dev.kingdomsofmc.fabric.medieval.world.BlueprintPlan;
+import dev.kingdomsofmc.fabric.territory.Rank;
+import dev.kingdomsofmc.fabric.territory.RealmStyle;
+import dev.kingdomsofmc.fabric.territory.TerritoryBounds;
+import dev.kingdomsofmc.simulation.NpcRoster.Role;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import net.fabricmc.fabric.api.gametest.v1.GameTest;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.RandomizableContainer;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.block.entity.BarrelBlockEntity;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.phys.Vec3;
+
+public final class BlueprintConstructionSmoke {
+    private static final String RESIDENCE = "house_terrace";
+    private static final String WORKSHOP = "fletcher";
+    private static final String ARENA = "kingdoms_game_test:royal_castle_arena";
+
+    @GameTest
+    public void blueprintRotatesBasementAndClearance(GameTestHelper test) {
+        Blueprint unrotated = requiredPlan(test, RESIDENCE);
+        test.assertTrue(unrotated.bounds().minY() < 0, "The house bounds include its cellar");
+        test.assertTrue(unrotated.blocks().stream().anyMatch(block -> block.position().getY() < 0),
+                "The basement includes actual blocks below the origin");
+        for (Rotation rotation : Rotation.values()) {
+            Blueprint rotated = unrotated.rotated(rotation);
+            test.assertValueEqual(rotated.id(), unrotated.id(), "Rotation preserves the plan identifier");
+            test.assertValueEqual(rotated.bounds(), expectedBounds(unrotated.bounds(), rotation),
+                    "The entire reserved volume follows " + rotation);
+            Map<BlockPos, Blueprint.Block> byPosition = rotated.blocks().stream()
+                    .collect(Collectors.toUnmodifiableMap(Blueprint.Block::position, Function.identity()));
+            test.assertValueEqual(byPosition.size(), unrotated.blocks().size(), "Rotation keeps the placement count");
+            for (Blueprint.Block original : unrotated.blocks()) {
+                BlockPos expected = rotate(original.position(), rotation);
+                Blueprint.Block actual = byPosition.get(expected);
+                test.assertTrue(actual != null && rotated.bounds().isInside(expected),
+                        "The rotated block belongs to the full footprint at " + expected);
+                test.assertValueEqual(actual.state(), original.state().rotate(rotation),
+                        "Vanilla directional properties follow rotation at " + expected);
+                test.assertValueEqual(actual.shelfItems(), original.shelfItems(),
+                        "Rotation preserves the materials attached to a shelf");
+            }
+            var expectedClearance = unrotated.clearance().stream().map(position -> rotate(position, rotation))
+                    .collect(Collectors.toSet());
+            test.assertValueEqual(rotated.clearance().stream().collect(Collectors.toSet()), expectedClearance,
+                    "The reserved air follows the basement and the walls");
+        }
+        test.succeed();
+    }
+
+    @GameTest(structure = ARENA)
+    public void siteQuoteProtectsExistingBlocksAndRequiresGradingConsent(GameTestHelper test) {
+        Blueprint plan = requiredPlan(test, WORKSHOP);
+        BlockPos origin = test.absolutePos(new BlockPos(26, 12, 33));
+        foundation(test, origin, plan.bounds());
+        Estate yard = estate(test, origin, origin.offset(-16, -12, -18), origin.offset(16, 26, 12), false);
+        var construction = yard.session().blueprints;
+        var owner = yard.owner();
+        var clean = construction.quote(yard.session(), yard.ruler(), owner, fullId(WORKSHOP), "plains",
+                origin, Rotation.NONE, false);
+        test.assertTrue(clean.valid(), "The clear and supported site can be quoted: " + clean.reasonKey());
+        var outsider = test.makeMockServerPlayerInLevel();
+        outsider.snapTo(yard.ruler().position());
+        test.runBeforeTestEnd(() -> test.getLevel().getServer().getPlayerList().remove(outsider));
+        var foreign = construction.quote(yard.session(), outsider, owner, fullId(WORKSHOP), "plains",
+                origin, Rotation.NONE, true);
+        test.assertTrue(!foreign.valid() && foreign.reasonKey().endsWith(".territory"),
+                "Knowledge of the realm and plot does not grant construction or grading rights");
+        BlockPos target = origin.offset(plan.blocks().stream().filter(block -> block.position().getY() > 0)
+                .findFirst().orElseThrow().position());
+
+        var level = test.getLevel();
+        level.setBlockAndUpdate(target, Blocks.BARREL.defaultBlockState());
+        var barrel = (BarrelBlockEntity) level.getBlockEntity(target);
+        test.assertTrue(barrel != null, "The existing barrel has a real block entity");
+        barrel.setItem(0, new ItemStack(Items.DIAMOND, 3));
+        var occupied = construction.quote(yard.session(), yard.ruler(), owner, fullId(WORKSHOP), "plains",
+                origin, Rotation.NONE, true);
+        test.assertTrue(!occupied.valid(), "Grading cannot consume a previously placed player container");
+        boolean rejected = false;
+        try {
+            construction.start(yard.session(), yard.ruler(), owner, fullId(WORKSHOP), "plains",
+                    origin, Rotation.NONE, true);
+        } catch (IllegalStateException expected) {
+            rejected = true;
+        }
+        test.assertTrue(rejected && construction.projects(owner).isEmpty(),
+                "Confirmation rechecks the live obstruction and leaves no project");
+        test.assertTrue(level.getBlockEntity(target) == barrel && barrel.getItem(0).getCount() == 3,
+                "A blocked quote preserves the existing container and its exact contents");
+
+        level.setBlockAndUpdate(target, Blocks.DIRT.defaultBlockState());
+        var denied = construction.quote(yard.session(), yard.ruler(), owner, fullId(WORKSHOP), "plains",
+                origin, Rotation.NONE, false);
+        var authorized = construction.quote(yard.session(), yard.ruler(), owner, fullId(WORKSHOP), "plains",
+                origin, Rotation.NONE, true);
+        test.assertTrue(!denied.valid() && authorized.valid() && authorized.grading() == 1,
+                "Replacing one natural dirt block requires explicit grading");
+        test.assertTrue(level.getBlockState(target).is(Blocks.DIRT), "Quoting authorized grading does not alter terrain");
+        test.succeed();
+    }
+
+    @GameTest(structure = ARENA, environment = "kingdoms_game_test:overworld_blueprint_working_day", maxTicks = 560)
+    public void nativeBuildersConsumeExactStockAndResumeAfterPause(GameTestHelper test) {
+        Rotation rotation = Rotation.CLOCKWISE_90;
+        Blueprint model = requiredPlan(test, WORKSHOP).rotated(rotation);
+        BlockPos relativeOrigin = new BlockPos(26, 12, 33);
+        BlockPos origin = test.absolutePos(relativeOrigin);
+        foundation(test, origin, model.bounds());
+        Estate yard = estate(test, origin, origin.offset(-17, -7, -18), origin.offset(17, 21, 18), false);
+        var construction = yard.session().blueprints;
+        var quote = construction.quote(yard.session(), yard.ruler(), yard.owner(), fullId(WORKSHOP), "plains",
+                origin, rotation, false);
+        test.assertTrue(quote.valid() && !quote.required().isEmpty(),
+                "An unfunded clear site receives an exact bill: " + quote.reasonKey());
+        UUID project = construction.start(yard.session(), yard.ruler(), yard.owner(), fullId(WORKSHOP),
+                "plains", origin, rotation, false);
+        test.assertTrue(!construction.quote(yard.session(), yard.ruler(), yard.owner(), fullId(WORKSHOP),
+                "plains", origin, rotation, false).valid(), "The queued footprint prevents a duplicate overlapping project");
+
+        int x = model.bounds().minX() - 2;
+        var first = builder(test, yard, relativeOrigin.offset(x, 0, 0));
+        var second = builder(test, yard, relativeOrigin.offset(x, 0, 2));
+        Set<UUID> workers = Set.of(first.getUUID(), second.getUUID());
+        var observedSwings = new HashSet<UUID>();
+        var paused = new BlueprintConstruction.View[1];
+        var previousProgress = new int[1];
+        var exceededWorkerBudget = new boolean[1];
+        var player = yard.ruler();
+        test.startSequence().thenWaitUntil(() -> {
+            var current = view(construction, yard.owner(), project);
+            test.assertTrue(current.status() == BlueprintConstruction.Status.WAITING_MATERIALS
+                            && current.completed() == 0 && current.stock().isEmpty(),
+                    "A material shortage waits without placing or creating blocks");
+        }).thenExecute(() -> {
+            addItems(test, player, new ItemStack(Items.DIAMOND, 3));
+            deposit(test, yard, project, quote.required());
+            test.assertValueEqual(player.getInventory().countItem(Items.DIAMOND), 3,
+                    "Depositing exact construction materials preserves unrelated inventory");
+        }).thenWaitUntil(() -> {
+            for (Villager worker : List.of(first, second)) {
+                if (worker.isSwinging()) observedSwings.add(worker.getUUID());
+            }
+            var current = view(construction, yard.owner(), project);
+            exceededWorkerBudget[0] |= current.completed() - previousProgress[0] > workers.size();
+            previousProgress[0] = current.completed();
+            test.assertTrue(current.completed() >= 2 && workers.equals(new HashSet<>(current.builders()))
+                            && observedSwings.containsAll(workers),
+                    "Both enrolled native builders advance the same site and swing their work tools");
+        }).thenExecute(() -> {
+            var active = view(construction, yard.owner(), project);
+            verifyReload(test, construction, active, yard.owner());
+            construction.action(yard.session(), player, yard.owner(), project, BlueprintConstruction.Action.PAUSE);
+            paused[0] = view(construction, yard.owner(), project);
+            test.assertValueEqual(paused[0].status(), BlueprintConstruction.Status.PAUSED, "Pause is immediately authoritative");
+            test.assertTrue(!exceededWorkerBudget[0], "Each loaded builder commits at most one work group in a tick");
+            assertLedgerMatchesCommittedCells(test, origin, quote.plan(), quote.required(), paused[0]);
+            verifyReload(test, construction, paused[0], yard.owner());
+        }).thenExecuteAfter(30, () -> {
+            var current = view(construction, yard.owner(), project);
+            test.assertValueEqual(current.completed(), paused[0].completed(), "Pausing prevents later placement");
+            test.assertValueEqual(current.stock(), paused[0].stock(), "Pausing cannot withdraw materials");
+            construction.action(yard.session(), player, yard.owner(), project, BlueprintConstruction.Action.RESUME);
+        }).thenWaitUntil(() -> {
+            var current = view(construction, yard.owner(), project);
+            test.assertTrue(current.completed() > paused[0].completed(), "The same project resumes after pausing");
+        }).thenExecute(() -> {
+            var previous = view(construction, yard.owner(), project);
+            assertLedgerMatchesCommittedCells(test, origin, quote.plan(), quote.required(), previous);
+            construction.action(yard.session(), player, yard.owner(), project, BlueprintConstruction.Action.CANCEL);
+            var cancelled = view(construction, yard.owner(), project);
+            test.assertValueEqual(cancelled.status(), BlueprintConstruction.Status.CANCELLED, "Cancellation stops the project");
+            test.assertValueEqual(cancelled.stock(), previous.stock(), "Unused paid items are retained for refund");
+            construction.action(yard.session(), player, yard.owner(), project, BlueprintConstruction.Action.REFUND);
+            for (var material : quote.required().entrySet()) {
+                test.assertValueEqual(player.getInventory().countItem(material.getKey()),
+                        previous.stock().getOrDefault(material.getKey(), 0), "Refund returns only unconsumed items");
+            }
+            test.assertTrue(view(construction, yard.owner(), project).stock().isEmpty(), "Unused stock is refunded once");
+            test.assertTrue(quote.plan().steps().stream().flatMap(step -> step.cells().stream())
+                    .anyMatch(cell -> test.getLevel().getBlockState(origin.offset(cell.offset())).is(cell.state().getBlock())),
+                    "Cancelling keeps the blocks already built");
+        }).thenSucceed();
+    }
+
+    @GameTest(structure = ARENA, environment = "kingdoms_game_test:overworld_blueprint_working_day", maxTicks = 2_400)
+    public void finishedWorkshopBuildsEmptyContainerAndRepairsOnlyDamage(GameTestHelper test) {
+        Blueprint model = requiredPlan(test, WORKSHOP);
+        BlockPos relative = new BlockPos(26, 12, 33);
+        BlockPos origin = test.absolutePos(relative);
+        foundation(test, origin, model.bounds());
+        Estate yard = estate(test, origin, origin.offset(-17, -7, -18), origin.offset(17, 21, 18), false);
+        var construction = yard.session().blueprints;
+        var quote = construction.quote(yard.session(), yard.ruler(), yard.owner(), fullId(WORKSHOP), "plains",
+                origin, Rotation.NONE, false);
+        test.assertTrue(quote.valid(), "The real workshop can be confirmed: " + quote.reasonKey());
+        UUID project = construction.start(yard.session(), yard.ruler(), yard.owner(), fullId(WORKSHOP),
+                "plains", origin, Rotation.NONE, false);
+        var chest = quote.plan().steps().stream().filter(step -> step.cells().size() == 1
+                && step.cells().getFirst().state().is(Blocks.CHEST)).findFirst().orElseThrow();
+        BlockPos container = origin.offset(chest.cells().getFirst().offset());
+        var level = test.getLevel();
+        int front = model.bounds().maxZ() + 2;
+        for (int x : new int[]{-3, -1, 1, 3}) builder(test, yard, relative.offset(x, 0, front));
+        construction.changeBuilders(yard.session(), yard.ruler(), yard.owner(), project, 2);
+        construction.changePriority(yard.session(), yard.ruler(), yard.owner(), project, 2);
+        deposit(test, yard, project, quote.required());
+        test.startSequence().thenWaitUntil(() -> {
+            var current = view(construction, yard.owner(), project);
+            test.assertTrue(current.status() == BlueprintConstruction.Status.COMPLETE,
+                    "Native builders finish every workshop group (status " + current.status() + ", progress "
+                            + current.completed() + "/" + current.total() + ", issue " + current.reasonKey() + ")");
+        }).thenExecute(() -> {
+            var finished = view(construction, yard.owner(), project);
+            test.assertValueEqual(finished.completed(), finished.total(), "A complete workshop has no missing placements");
+            test.assertTrue(finished.stock().isEmpty(), "The completed fixture consumed its exact quote");
+            assertEmptyChest(test, container);
+            level.setBlockAndUpdate(container, Blocks.AIR.defaultBlockState());
+            test.assertTrue(construction.action(yard.session(), yard.ruler(), yard.owner(), project,
+                    BlueprintConstruction.Action.REPAIR), "A finished project can inspect physical damage");
+        }).thenWaitUntil(() -> {
+            var repair = view(construction, yard.owner(), project);
+            test.assertTrue(repair.status() == BlueprintConstruction.Status.WAITING_MATERIALS
+                            && repair.missing().equals(chest.costs()),
+                    "Repair quotes only the missing container (requested " + repair.missing() + ")");
+        }).thenExecute(() -> deposit(test, yard, project, chest.costs())).thenWaitUntil(() -> {
+            var repaired = view(construction, yard.owner(), project);
+            test.assertTrue(repaired.status() == BlueprintConstruction.Status.COMPLETE && repaired.stock().isEmpty(),
+                    "The repair consumes one replacement and restores the completed status");
+            assertEmptyChest(test, container);
+        }).thenSucceed();
+    }
+
+    private static void assertEmptyChest(GameTestHelper test, BlockPos pos) {
+        test.assertTrue(test.getLevel().getBlockEntity(pos) instanceof RandomizableContainer chest
+                        && chest.getLootTable() == null && chest.isEmpty(),
+                "Player construction creates real storage with zero contents or generated loot");
+    }
+
+    private static void deposit(GameTestHelper test, Estate estate, UUID project, Map<Item, Integer> stock) {
+        var player = estate.ruler();
+        for (var entry : stock.entrySet()) {
+            var item = entry.getKey();
+            int remaining = entry.getValue();
+            while (remaining > 0) {
+                int stackSize = Math.min(remaining, new ItemStack(item).getMaxStackSize());
+                addItems(test, player, new ItemStack(item, stackSize));
+                remaining -= stackSize;
+                if (player.getInventory().getFreeSlot() < 0) {
+                    estate.session().blueprints.action(estate.session(), player, estate.owner(), project, BlueprintConstruction.Action.DEPOSIT);
+                }
+            }
+        }
+        estate.session().blueprints.action(estate.session(), player, estate.owner(), project, BlueprintConstruction.Action.DEPOSIT);
+        for (Item item : stock.keySet()) {
+            test.assertValueEqual(player.getInventory().countItem(item), 0, "The deposit withdraws the exact real items");
+        }
+        test.assertValueEqual(view(estate.session().blueprints, estate.owner(), project).stock(), stock,
+                "All withdrawn items are credited exactly once");
+    }
+
+    private static void addItems(GameTestHelper test, ServerPlayer player, ItemStack stack) {
+        test.assertTrue(player.getInventory().add(stack) && stack.isEmpty(), "The fixture must fit the test inventory stack");
+    }
+
+    private static BlueprintConstruction.View view(BlueprintConstruction construction, UUID owner, UUID project) {
+        return construction.projects(owner).stream().filter(candidate -> candidate.id().equals(project)).findFirst().orElseThrow();
+    }
+
+    private static void assertLedgerMatchesCommittedCells(GameTestHelper test, BlockPos origin, BlueprintPlan.Plan plan,
+                                                          Map<Item, Integer> deposited, BlueprintConstruction.View progress) {
+        var spent = new HashMap<Item, Integer>();
+        int committed = 0;
+        for (var step : plan.steps()) {
+            if (step.cells().stream().allMatch(cell ->
+                    test.getLevel().getBlockState(origin.offset(cell.offset())).is(cell.state().getBlock()))) {
+                committed++;
+                step.costs().forEach((item, quantity) -> spent.merge(item, quantity, Integer::sum));
+            }
+        }
+        test.assertValueEqual(committed, progress.completed(), "Progress counts the native groups actually built");
+        test.assertTrue(!spent.isEmpty(), "Real committed groups consume blueprint material");
+        for (var entry : deposited.entrySet()) {
+            test.assertValueEqual(progress.stock().getOrDefault(entry.getKey(), 0),
+                    entry.getValue() - spent.getOrDefault(entry.getKey(), 0), "Every placed group is billed exactly once");
+        }
+    }
+
+    private static void verifyReload(GameTestHelper test, BlueprintConstruction construction,
+                                     BlueprintConstruction.View expected, UUID owner) {
+        Path path = null;
+        try {
+            path = Files.createTempFile("kingdoms-blueprints-gametest", ".dat");
+            construction.snapshot().save(path);
+            var loaded = view(BlueprintConstruction.load(path), owner, expected.id());
+            test.assertValueEqual(loaded.site(), expected.site(), "Reload retains the native site and dimension");
+            test.assertValueEqual(loaded.rotation(), expected.rotation(), "Reload retains blueprint rotation");
+            test.assertValueEqual(loaded.completed(), expected.completed(), "Reload retains exact progress");
+            test.assertValueEqual(loaded.builders(), expected.builders(), "Reload retains the assigned worker UUIDs");
+            test.assertValueEqual(loaded.stock(), expected.stock(), "Reload retains unused material stock");
+            test.assertValueEqual(loaded.status(), expected.status(), "Reload retains the saved project status");
+        } catch (IOException failure) {
+            throw new IllegalStateException("Unable to round-trip the native blueprint save", failure);
+        } finally {
+            if (path != null) {
+                try {
+                    Files.deleteIfExists(path);
+                } catch (IOException failure) {
+                    throw new IllegalStateException("Unable to remove the temporary blueprint save", failure);
+                }
+            }
+        }
+    }
+
+    private static Villager builder(GameTestHelper test, Estate yard, BlockPos relative) {
+        var villager = test.spawn(EntityTypes.VILLAGER, relative);
+        villager.setAge(0);
+        yard.session().kingdoms.recruit(yard.owner(), villager.getUUID());
+        yard.session().roster.register(villager.getUUID(), null, true);
+        yard.session().roster.assign(villager.getUUID(), Role.BUILDER);
+        yard.session().territories.appoint(yard.owner(), yard.owner(), villager.getUUID(), Rank.COPPER);
+        yard.session().loadBadge(villager);
+        test.runBeforeTestEnd(villager::discard);
+        return villager;
+    }
+
+    @GameTest(structure = ARENA)
+    public void basementRequiresTerritoryBelowTheFrontage(GameTestHelper test) {
+        Blueprint plan = requiredPlan(test, RESIDENCE).rotated(Rotation.CLOCKWISE_180);
+        BlockPos origin = test.absolutePos(new BlockPos(26, 12, 33));
+        foundation(test, origin, plan.bounds());
+        Estate yard = estate(test, origin, origin.offset(-19, 0, -19), origin.offset(19, 26, 22), true);
+        var quote = yard.session().blueprints.quote(yard.session(), yard.ruler(), yard.owner(),
+                fullId(RESIDENCE), "plains", origin, Rotation.CLOCKWISE_180, true);
+        test.assertTrue(!quote.valid() && quote.reasonKey().endsWith(".territory"),
+                "A valid frontage cannot authorize the cellar below the vertical claim: " + quote.reasonKey());
+        test.succeed();
+    }
+
+    @GameTest(structure = ARENA)
+    public void previewDoesNotLoadDistantProjectChunks(GameTestHelper test) {
+        var level = test.getLevel();
+        var chunks = level.getChunkSource();
+        BlockPos start = test.absolutePos(new BlockPos(19, 12, 19));
+        int chunkX = start.getX() >> 4;
+        int chunkZ = start.getZ() >> 4;
+        while (chunkX < (start.getX() >> 4) + 64 && chunks.hasChunk(chunkX, chunkZ)) chunkX++;
+        test.assertTrue(!chunks.hasChunk(chunkX, chunkZ), "The test target chunk is absent before preview");
+        BlockPos origin = new BlockPos((chunkX << 4) + 5, start.getY(), start.getZ());
+        Estate yard = estate(test, origin, origin.offset(-14, -7, -15), origin.offset(14, 16, 14), false);
+        var quote = yard.session().blueprints.quote(yard.session(), yard.ruler(), yard.owner(),
+                fullId(WORKSHOP), "plains", origin, Rotation.NONE, false);
+        test.assertTrue(!quote.valid() && quote.reasonKey().endsWith(".unloaded"),
+                "The quote rejects a site before loading its chunks: " + quote.reasonKey());
+        test.assertTrue(!chunks.hasChunk(chunkX, chunkZ), "The rejected preview does not load the target chunk");
+        test.succeed();
+    }
+
+    private static Blueprint requiredPlan(GameTestHelper test, String path) {
+        Blueprint blueprint = BlueprintCatalog.get(Identifier.parse(fullId(path)), "plains");
+        if (blueprint == null) throw test.assertionException("Missing catalog plan " + path);
+        return blueprint;
+    }
+
+    private static String fullId(String path) {
+        return "kingdomsofmc:" + path;
+    }
+
+    private static void foundation(GameTestHelper test, BlockPos origin, BoundingBox footprint) {
+        var level = test.getLevel();
+        int y = origin.getY() + footprint.minY() - 1;
+        for (int x = footprint.minX() - 4; x <= footprint.maxX() + 4; x++) {
+            for (int z = footprint.minZ() - 4; z <= footprint.maxZ() + 4; z++) {
+                level.setBlockAndUpdate(new BlockPos(origin.getX() + x, y, origin.getZ() + z), Blocks.STONE.defaultBlockState());
+            }
+        }
+    }
+
+    private record Estate(Session session, ServerPlayer ruler, UUID owner) { }
+
+    private static Estate estate(GameTestHelper test, BlockPos origin, BlockPos cornerA,
+                                 BlockPos cornerB, boolean limitHeight) {
+        var level = test.getLevel();
+        var session = KingdomsMod.active(level.getServer());
+        var ruler = test.makeMockServerPlayerInLevel();
+        var owner = ruler.getUUID();
+        ruler.snapTo(Vec3.atBottomCenterOf(origin.south(5)));
+        session.territories.found(level, owner, "Plan" + owner.toString().substring(0, 7), "Blueprint Test Yard",
+                TerritoryBounds.between(level.dimension().identifier(), cornerA, cornerB, limitHeight), RealmStyle.DEFAULT);
+        test.runBeforeTestEnd(() -> {
+            session.territories.removeRealm(owner);
+            session.kingdoms.disband(owner);
+            level.getServer().getPlayerList().remove(ruler);
+        });
+        return new Estate(session, ruler, owner);
+    }
+
+    private static BoundingBox expectedBounds(BoundingBox original, Rotation rotation) {
+        BlockPos first = rotate(new BlockPos(original.minX(), original.minY(), original.minZ()), rotation);
+        BlockPos second = rotate(new BlockPos(original.maxX(), original.maxY(), original.maxZ()), rotation);
+        return BoundingBox.fromCorners(first, second);
+    }
+
+    private static BlockPos rotate(BlockPos position, Rotation rotation) {
+        int x = position.getX();
+        int y = position.getY();
+        int z = position.getZ();
+        return switch (rotation) {
+            case NONE -> position;
+            case CLOCKWISE_90 -> new BlockPos(-z, y, x);
+            case CLOCKWISE_180 -> new BlockPos(-x, y, -z);
+            case COUNTERCLOCKWISE_90 -> new BlockPos(z, y, -x);
+        };
+    }
+}

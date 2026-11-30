@@ -1,7 +1,7 @@
 package dev.kingdomsofmc.fabric.medieval.world;
 
 import dev.kingdomsofmc.fabric.medieval.world.CityLayout.Job;
-import dev.kingdomsofmc.fabric.medieval.world.MedievalCityPiece.Columns;
+import dev.kingdomsofmc.fabric.medieval.world.MedievalCityPiece.BuildColumns;
 import dev.kingdomsofmc.fabric.medieval.world.MedievalCityPiece.Palette;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.DyeColor;
@@ -82,7 +82,7 @@ final class CityBuildings {
 
     private CityBuildings() {}
 
-    static void place(Columns c, CityLayout layout, CityLayout.Plot plot, Palette m, int floor) {
+    static void place(BuildColumns c, CityLayout layout, CityLayout.Plot plot, Palette m, int floor) {
         int x = c.x - plot.x();
         int z = c.z - plot.z();
         if (layout.houseVersion() >= PROFESSION_HOUSE_VERSION && plot.job() != Job.NONE) {
@@ -111,7 +111,7 @@ final class CityBuildings {
         }
     }
 
-    private static void trade(Columns c, CityLayout.Plot plot, Palette m, int floor, int x, int z) {
+    private static void trade(BuildColumns c, CityLayout.Plot plot, Palette m, int floor, int x, int z) {
         int frontage = plot.compact() ? 0 : WORKSTATION_Z - 3;
         int localZ = z - frontage;
         if (Math.abs(x) > 4 || localZ < -4 || localZ > 4) {
@@ -144,7 +144,7 @@ final class CityBuildings {
         if (x == -4 && localZ == 3) c.put(floor + 1, LANTERN);
     }
 
-    private static void compact(Columns c, CityLayout.Plot plot, Palette m, Style style, int floor, int x, int z) {
+    private static void compact(BuildColumns c, CityLayout.Plot plot, Palette m, Style style, int floor, int x, int z) {
         if (Math.abs(x) > 4 || z < -5 || z > 4) return;
         var job = plot.job();
         c.pad(floor, x == 0 ? m.road() : m.trim(), 5);
@@ -193,7 +193,7 @@ final class CityBuildings {
         if (x == -4 && z == 3) c.put(floor + 1, LANTERN);
     }
 
-    private static void compactFarm(Columns c, Job job, Style style, Palette m, int floor, int x, int z) {
+    private static void compactFarm(BuildColumns c, Job job, Style style, Palette m, int floor, int x, int z) {
         if (Math.abs(x) > 3 || z < -4 || z > 1) return;
         if (job == Job.FISHERMAN) {
             if (Math.abs(x) <= 2 && z >= -3 && z <= 0) {
@@ -226,7 +226,7 @@ final class CityBuildings {
         }
     }
 
-    private static void residential(Columns c, Palette m, Style style, int floor, int x, int z, int variant) {
+    private static void residential(BuildColumns c, Palette m, Style style, int floor, int x, int z, int variant) {
         if (Math.abs(x) <= 1 || z == 0 || z == STAND_Z) {
             c.pad(floor, m.road(), 3);
             if (Math.abs(x) == 2 && z == 0) c.put(floor + 1, LANTERN);
@@ -257,7 +257,7 @@ final class CityBuildings {
         }
     }
 
-    private static void workshop(Columns c, Palette m, Style style, int floor, int x, int z, Job job) {
+    private static void workshop(BuildColumns c, Palette m, Style style, int floor, int x, int z, Job job) {
         if (Math.abs(x) <= 4 && z >= -8 && z <= 2) {
             int localZ = z + 3;
             shell(c, m, style, floor, x, localZ, 4, 5, 4, false, true);
@@ -280,7 +280,7 @@ final class CityBuildings {
         }
     }
 
-    private static void warehouse(Columns c, Palette m, Style style, int floor, int x, int z, Job job) {
+    private static void warehouse(BuildColumns c, Palette m, Style style, int floor, int x, int z, Job job) {
         if (Math.abs(x) <= 4 && z >= -8 && z <= 2) {
             shell(c, m, style, floor, x, z + 3, 4, 5, 5, true, false);
             if (Math.abs(x) == 3 && z >= -6 && z <= 0 && z % 2 == 0) {
@@ -294,7 +294,7 @@ final class CityBuildings {
         if ((x == -3 || x == 3) && z == 11) c.loot(floor + 1, BARREL, loot(job, "city_warehouse"));
     }
 
-    private static void forge(Columns c, Palette m, Style style, int floor, int x, int z, Job job, boolean repair) {
+    private static void forge(BuildColumns c, Palette m, Style style, int floor, int x, int z, Job job, boolean repair) {
         if (Math.abs(x) <= 4 && z >= -8 && z <= 2) {
             shell(c, m, style, floor, x, z + 3, 4, 5, 5, true, true);
             if (x == -2 && z == -6) c.loot(floor + 1, CHEST, repair ? "city_repair" : loot(job, "city_forge"));
@@ -318,7 +318,7 @@ final class CityBuildings {
         }
     }
 
-    private static void courtyard(Columns c, Palette m, Style style, int floor, int x, int z, Job job) {
+    private static void courtyard(BuildColumns c, Palette m, Style style, int floor, int x, int z, Job job) {
         c.pad(floor, Math.abs(x) <= 2 ? m.road() : m.trim(), 5);
         if ((x == -7 || x == 7) && z == 10) {
             c.put(floor + 1, style.fence);
@@ -327,7 +327,7 @@ final class CityBuildings {
         if (x == 0 && z == WORKSTATION_Z && job != Job.NONE) c.put(floor + 1, workplace(job));
     }
 
-    private static void farm(Columns c, Palette m, Style style, int floor, int x, int z, Job job) {
+    private static void farm(BuildColumns c, Palette m, Style style, int floor, int x, int z, Job job) {
         if (x >= 5 && x <= 9 && z >= -11 && z <= -5) {
             shell(c, m, style, floor, x - 7, z + 8, 2, 3, 3, false, true);
             if (x == 6 && z == -9) c.loot(floor + 1, CHEST, loot(job, "city_farm"));
@@ -366,7 +366,7 @@ final class CityBuildings {
         }
     }
 
-    private static void pond(Columns c, Palette m, int floor, int x, int z) {
+    private static void pond(BuildColumns c, Palette m, int floor, int x, int z) {
         boolean shore = x == -10 || x == -3 || z == -12 || z == -4;
         c.pad(floor, m.trim(), 3);
         if (shore) {
@@ -377,7 +377,7 @@ final class CityBuildings {
         }
     }
 
-    private static void pen(Columns c, Palette m, Style style, int floor, int x, int z) {
+    private static void pen(BuildColumns c, Palette m, Style style, int floor, int x, int z) {
         boolean across = z == -11 || z == -4;
         boolean down = x == -11 || x == -3;
         c.pad(floor, across || down ? m.trim() : Blocks.GRASS_BLOCK.defaultBlockState(), 3);
@@ -391,7 +391,7 @@ final class CityBuildings {
         if (x == -9 && z == -8) c.put(floor + 1, Blocks.HAY_BLOCK.defaultBlockState());
     }
 
-    private static void market(Columns c, Palette m, Style style, int floor, int x, int z, Job job) {
+    private static void market(BuildColumns c, Palette m, Style style, int floor, int x, int z, Job job) {
         c.pad(floor, Math.abs(x) <= 2 || Math.abs(z) <= 2 || z >= 11 ? m.road() : m.trim(), 5);
         if (x == 0 && z == WORKSTATION_Z) c.put(floor + 1, workplace(job == Job.NONE ? Job.MERCHANT : job));
         int stallX = Math.abs(x) - 7;
@@ -404,7 +404,7 @@ final class CityBuildings {
         if (stallZ == -2 && stallX == -2) c.put(floor + 1, LANTERN);
     }
 
-    private static void barracks(Columns c, Palette m, Style style, int floor, int x, int z) {
+    private static void barracks(BuildColumns c, Palette m, Style style, int floor, int x, int z) {
         if (Math.abs(x) <= 4 && z >= -8 && z <= 2) {
             shell(c, m, style, floor, x, z + 3, 4, 5, 5, true, false);
             if (Math.abs(x) == 3 || Math.abs(x) == 1) bed(c, style, floor, z, -7);
@@ -420,7 +420,7 @@ final class CityBuildings {
         }
     }
 
-    private static void shell(Columns c, Palette m, Style style, int floor, int x, int z,
+    private static void shell(BuildColumns c, Palette m, Style style, int floor, int x, int z,
                               int width, int depth, int height, boolean brick, boolean doors) {
         int side = Math.abs(x);
         int end = Math.abs(z);
@@ -457,13 +457,13 @@ final class CityBuildings {
         return floor + height + 1 + (style.flatRoof ? 0 : width - Math.abs(x));
     }
 
-    private static void chimney(Columns c, Palette m, int floor, int width, int x, int height) {
+    private static void chimney(BuildColumns c, Palette m, int floor, int width, int x, int height) {
         int roof = roofY(floor, Style.fromProvince(m.province()), width, x, height);
         c.fill(floor + 2, roof + 1, m.brick());
         c.put(roof + 2, Blocks.CAMPFIRE.defaultBlockState());
     }
 
-    private static void bed(Columns c, Style style, int floor, int z, int head) {
+    private static void bed(BuildColumns c, Style style, int floor, int z, int head) {
         if (z == head || z == head + 1) c.put(floor + 1, Blocks.BED.pick(style.bedding).defaultBlockState()
                 .setValue(BedBlock.FACING, Direction.NORTH).setValue(BedBlock.PART, z == head ? BedPart.HEAD : BedPart.FOOT));
     }

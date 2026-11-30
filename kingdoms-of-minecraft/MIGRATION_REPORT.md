@@ -1,5 +1,9 @@
 # Báo cáo nâng cấp dữ liệu
 
+## Từ 2.10.0 lên 2.11.0
+
+Công trình mới dùng tệp `world/kingdomsofmc/blueprints.dat` để lưu mã mẫu, vị trí, hướng, kho vật liệu, đội thợ và tiến độ. Dữ liệu dự án nhà nhỏ và tháp canh cũ tiếp tục được đọc từ `work.dat`. Bản lưu thiếu tệp bản thiết kế bắt đầu với danh sách công trình mới trống.
+
 ## Từ 2.9.0 lên 2.10.0
 
 Dữ liệu thành có thêm danh sách `civilian_homes` gồm UUID cư dân, vương quốc, dimension, lối vào và đầu giường. Bản lưu cũ thiếu trường này sẽ chọn từ các giường hiện có khi cư dân và các chunk liên quan được tải. Trạm nghề và lệnh đã giao tiếp tục đọc từ dữ liệu của dân làng và hồ sơ nhiệm vụ.

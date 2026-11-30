@@ -1,0 +1,22 @@
+Fabric 26.3, Java 25, Fixture Dedicated độc lập, Loader 0.20.0.
+SHA-256 JAR phát hành 4d15384ed37898688cb216eabf94b21e38655ce65b7d9e723f83b1619f3ce732.
+Tám thợ xây NPC thực hiện mẫu nhà mái phẳng Đồng bằng trên nền đã chuẩn bị.
+TERRACE_QUOTE valid=true reason=null blocks=2614 groups=2598 bounds=BoundingBox{minX=-8, minY=-7, minZ=-18, maxX=8, maxY=16, maxZ=0}
+TERRACE_TICK tick=5000 phase=WALLS status=ACTIVE group=1848/2598 issue=null workers=8 stock_missing={} next=[8, 13, -12=Block{minecraft:gray_terracotta}, -1, 13, -11=Block{minecraft:gray_terracotta}, 0, 13, -11=Block{minecraft:gray_terracotta}, 1, 13, -11=Block{minecraft:gray_terracotta}, 2, 13, -11=Block{minecraft:gray_terracotta}] positions=[-3, -6, -11, 0, 1, -13, 4, -6, -9, 2, -6, -7, -3, -6, -8, 0, 1, -7, 3, 1, -14, -1, 1, -6]
+TERRACE_TICK tick=5800 phase=ROOF status=ACTIVE group=2310/2598 issue=null workers=8 stock_missing={} next=[-8, 14, -9=Block{minecraft:acacia_slab}, -7, 14, -9=Block{minecraft:polished_blackstone_slab}, -6, 14, -9=Block{minecraft:polished_blackstone_slab}, 7, 14, -9=Block{minecraft:polished_blackstone_slab}, 8, 14, -9=Block{minecraft:acacia_slab}] positions=[0, -6, -13, 3, 1, -13, 2, -6, -13, -4, 1, -14, -4, 1, -11, 4, 2, -12, -1, 1, -13, -5, 1, -13]
+TERRACE_TICK tick=6420 phase=null status=COMPLETE group=2598/2598 issue=null workers=8 stock_missing={} next=[] positions=[-1, -6, -10, 4, 1, -5, 1, -6, -10, 1, 1, -11, 0, 1, -2, 3, 1, -5, -3, 7, -5, 1, 1, -11]
+TERRACE_COMPLETE cells=2614 correct_block_type=2614 groups=2598
+[12:52:53] [Server thread/INFO]: All 1 required tests passed :)
+Tiến trình thoát mã 0. Đọc dữ liệu chunk sau khi máy chủ lưu:
+BLOCK_TYPES_SAVED 2614
+IMPORTANT_STATE door positions 4 explicit_property_comparisons 12
+IMPORTANT_STATE bed positions 28 explicit_property_comparisons 44
+IMPORTANT_STATE stairs positions 29 explicit_property_comparisons 28
+IMPORTANT_STATE slab positions 390 explicit_property_comparisons 0
+IMPORTANT_STATE chest positions 3 explicit_property_comparisons 6
+IMPORTANT_STATE wood/log positions 148 explicit_property_comparisons 0
+IMPORTANT_STATE lantern positions 25 explicit_property_comparisons 23
+IMPORTANT_STATE_DIFFS []
+EMPTY_CHESTS_LOCAL [(1, -6, -14), (4, -6, -14), (-5, 1, -12)]
+Đối chiếu chỉ tính các thuộc tính hiện diện rõ trong palette lưu.
+Ca tái hiện ban đầu trên 777a6958 dừng ở 1.844/2.598 nhóm tại mép mái. Bản sửa b3eda928 đạt đủ ở tick 4.560. Lượt bàn giao bên trên đạt đủ ở tick 6.420.

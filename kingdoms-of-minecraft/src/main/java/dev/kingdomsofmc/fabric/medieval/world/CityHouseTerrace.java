@@ -1,6 +1,6 @@
 package dev.kingdomsofmc.fabric.medieval.world;
 
-import dev.kingdomsofmc.fabric.medieval.world.MedievalCityPiece.Columns;
+import dev.kingdomsofmc.fabric.medieval.world.MedievalCityPiece.BuildColumns;
 import dev.kingdomsofmc.fabric.medieval.world.MedievalCityPiece.Palette;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeavesBlock;
@@ -30,7 +30,7 @@ final class CityHouseTerrace {
 
     private CityHouseTerrace() {}
 
-    static void place(Columns c, Palette palette, int floor, int x, int z) {
+    static void place(BuildColumns c, Palette palette, int floor, int x, int z) {
         int side = Math.abs(x);
         if (side <= 6 && z == 6) {
             facade(c, palette, floor, x);
@@ -42,7 +42,7 @@ final class CityHouseTerrace {
         roof(c, floor, x, z);
     }
 
-    private static void facade(Columns c, Palette palette, int floor, int x) {
+    private static void facade(BuildColumns c, Palette palette, int floor, int x) {
         int side = Math.abs(x);
         c.put(floor, palette.trim());
         c.put(floor + 6, ACACIA);
@@ -64,7 +64,7 @@ final class CityHouseTerrace {
         }
     }
 
-    private static void otherWall(Columns c, Palette palette, int floor, int x, int z) {
+    private static void otherWall(BuildColumns c, Palette palette, int floor, int x, int z) {
         boolean sideWall = Math.abs(x) == 6;
         int offset = sideWall ? z : x;
         int lateral = Math.abs(offset);
@@ -86,7 +86,7 @@ final class CityHouseTerrace {
         }
     }
 
-    private static void veranda(Columns c, int floor, int x, int z) {
+    private static void veranda(BuildColumns c, int floor, int x, int z) {
         int side = Math.abs(x);
         c.put(floor, side == 7 ? ASHLAR : ACACIA);
         c.put(floor + 6, ACACIA);
@@ -109,7 +109,7 @@ final class CityHouseTerrace {
         }
     }
 
-    private static void roof(Columns c, int floor, int x, int z) {
+    private static void roof(BuildColumns c, int floor, int x, int z) {
         int side = Math.abs(x);
         if (side > 8 || z < -8 || z > 7) return;
         boolean eave = side == 8 || z == -8 || z == 7;

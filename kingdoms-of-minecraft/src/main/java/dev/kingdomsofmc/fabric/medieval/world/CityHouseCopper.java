@@ -1,6 +1,6 @@
 package dev.kingdomsofmc.fabric.medieval.world;
 
-import dev.kingdomsofmc.fabric.medieval.world.MedievalCityPiece.Columns;
+import dev.kingdomsofmc.fabric.medieval.world.MedievalCityPiece.BuildColumns;
 import dev.kingdomsofmc.fabric.medieval.world.MedievalCityPiece.Palette;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.Blocks;
@@ -31,7 +31,7 @@ final class CityHouseCopper {
 
     private CityHouseCopper() {}
 
-    static void place(Columns c, Palette palette, int floor, int x, int z) {
+    static void place(BuildColumns c, Palette palette, int floor, int x, int z) {
         int side = Math.abs(x);
         if (side <= 6 && Math.abs(z) <= 6 && (side == 6 || Math.abs(z) == 6)) {
             wall(c, floor, x, z);
@@ -46,7 +46,7 @@ final class CityHouseCopper {
         greenery(c, floor, x, z);
     }
 
-    private static void wall(Columns c, int floor, int x, int z) {
+    private static void wall(BuildColumns c, int floor, int x, int z) {
         boolean end = Math.abs(z) == 6;
         int along = end ? x : z;
         BlockState beam = end ? CROSSBEAM : LONG_BEAM;
@@ -83,7 +83,7 @@ final class CityHouseCopper {
         }
     }
 
-    private static void mainRoof(Columns c, int floor, int x, int z) {
+    private static void mainRoof(BuildColumns c, int floor, int x, int z) {
         int peak = 19 - Math.abs(z);
         if (Math.abs(x) == 6) {
             c.fill(floor + 12, floor + peak - 1, PLASTER);
@@ -107,7 +107,7 @@ final class CityHouseCopper {
         }
     }
 
-    private static void gable(Columns c, int floor, int x, int z, int center, int halfWidth, int eaves, int front) {
+    private static void gable(BuildColumns c, int floor, int x, int z, int center, int halfWidth, int eaves, int front) {
         int offset = x - center;
         int peak = eaves + halfWidth - Math.abs(offset);
         int main = Math.abs(z) <= 7 && Math.abs(x) <= 7 ? 19 - Math.abs(z) : 11;
@@ -136,7 +136,7 @@ final class CityHouseCopper {
         }
     }
 
-    private static void front(Columns c, Palette palette, int floor, int x, int z) {
+    private static void front(BuildColumns c, Palette palette, int floor, int x, int z) {
         int side = Math.abs(x);
         if (side > 6) return;
         c.put(floor, side <= 1 ? palette.road() : ANDESITE);
@@ -158,7 +158,7 @@ final class CityHouseCopper {
         if (side == 5 && z == 8) c.put(floor + 1, Blocks.POTTED_FLOWERING_AZALEA.defaultBlockState());
     }
 
-    private static void porch(Columns c, Palette palette, int floor, int x, int z) {
+    private static void porch(BuildColumns c, Palette palette, int floor, int x, int z) {
         c.put(floor - 1, palette.trim());
         c.put(floor, BOARD);
         c.put(floor + 4, x == 7 ? BOARD : SLAB.setValue(BlockStateProperties.SLAB_TYPE, SlabType.TOP));
@@ -169,14 +169,14 @@ final class CityHouseCopper {
         if (x == 7 && Math.abs(z) == 2) c.put(floor + 3, HANGING_LANTERN);
     }
 
-    private static void chimney(Columns c, int floor, int x, int z) {
+    private static void chimney(BuildColumns c, int floor, int x, int z) {
         c.fill(floor + 17, floor + 21, x == 4 && z == -4 ? Blocks.COBBLESTONE.defaultBlockState() : STONE);
         c.put(floor + 22, ANDESITE);
         c.put(floor + 23, STONE);
         if (x == 4 && z == -3) c.put(floor + 24, Blocks.CAMPFIRE.defaultBlockState());
     }
 
-    private static void greenery(Columns c, int floor, int x, int z) {
+    private static void greenery(BuildColumns c, int floor, int x, int z) {
         if (x == -2 && z == 7) {
             c.fill(floor + 9, floor + 13, LEAVES);
             c.put(floor + 14, FLOWERS);

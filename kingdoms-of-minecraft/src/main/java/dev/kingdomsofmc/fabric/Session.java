@@ -40,6 +40,7 @@ final class Session {
     final Kingdoms kingdoms;
     final NpcRoster roster;
     final WorldTasks work;
+    final BlueprintConstruction blueprints;
     final ArmyOrders army = new ArmyOrders();
     final Castles castles = new Castles();
     final SettlementService settlements;
@@ -67,11 +68,13 @@ final class Session {
         kingdoms = Kingdoms.load(storage.resolve("realms.dat"));
         roster = NpcRoster.load(storage.resolve("citizens.dat"));
         work = WorldTasks.load(storage.resolve("work.dat"));
+        blueprints = BlueprintConstruction.load(storage.resolve("blueprints.dat"));
         settlements = new SettlementService(server, kingdoms, roster);
         territories = TerritoryService.load(storage.resolve("territory.dat"), kingdoms, roster);
         territories.configure(Settings.current().territoryLimits());
         settlements.territories(territories);
-        settlements.assignedProject(villager -> work.hasAssignment(villager, kingdoms, roster));
+        settlements.assignedProject(villager -> blueprints.hasAssignment(villager, this)
+                || work.hasAssignment(villager, kingdoms, roster));
         territories.setNpcIdentity(settlements::npcIdentity);
         territories.setCombatNpcIdentity(settlements::npcIdentity);
         territories.setNativeArmy(settlements::militaryIds);
@@ -159,8 +162,10 @@ final class Session {
         int phase = Math.floorMod(now, 20);
         refreshBadges(phase);
         if (phase == 7 && Settings.current().work()) {
-            work.tick(server, kingdoms, roster, settlements::permitsCivilianWork, now);
+            work.tick(server, kingdoms, roster, actor -> settlements.permitsCivilianWork(actor)
+                    && !blueprints.hasAssignment(actor, this), now);
         }
+        if (Settings.current().work()) blueprints.tick(this, now);
         if (phase == 12 && Settings.current().army()) {
             army.tick(this, now);
         }
@@ -196,14 +201,17 @@ final class Session {
         long revision = kingdoms.revision();
         long territoryRevision = territories.revision();
         if (!force && revision == savedRevision && territoryRevision == savedTerritoryRevision && !roster.dirty() && !work.dirty()
+                && !blueprints.dirty()
                 && !pendingSave.isCompletedExceptionally()) {
             return;
         }
         var realmSnapshot = kingdoms.snapshot();
         var rosterSnapshot = roster.takeSnapshot();
         var workSnapshot = work.snapshot();
+        var blueprintSnapshot = force || blueprints.dirty() || pendingSave.isCompletedExceptionally() ? blueprints.snapshot() : null;
         var territorySnapshot = territories.snapshot();
         work.markClean();
+        blueprints.markClean();
         savedRevision = revision;
         savedTerritoryRevision = territoryRevision;
         pendingSave = CompletableFuture.runAsync(() -> {
@@ -212,6 +220,7 @@ final class Session {
                 rosterSnapshot.save(storage.resolve("citizens.dat"));
                 workSnapshot.save(storage.resolve("work.dat"));
                 territorySnapshot.save(storage.resolve("territory.dat"));
+                if (blueprintSnapshot != null) blueprintSnapshot.save(storage.resolve("blueprints.dat"));
             } catch (IOException ex) {
                 throw new java.io.UncheckedIOException(ex);
             }

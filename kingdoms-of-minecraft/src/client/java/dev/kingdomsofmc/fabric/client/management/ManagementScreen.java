@@ -59,6 +59,7 @@ final class ManagementScreen extends Screen {
     private int contentWidth;
     private int listTop;
     private int listBottom;
+    private int pictureTop = -1;
     private ManagementMap map;
 
     ManagementScreen(Snapshot view) {
@@ -79,6 +80,7 @@ final class ManagementScreen extends Screen {
     protected void init() {
         listWidgets.clear();
         labels.clear();
+        pictureTop = -1;
         int margin = Math.max(8, (width - 648) / 2);
         left = margin;
         right = width - margin;
@@ -189,6 +191,12 @@ final class ManagementScreen extends Screen {
         if (section != null && !section.hint().getString().isBlank()) {
             label(section.hint(), contentX, subheaderY, contentWidth, MUTED, 2);
             subheaderY += 25;
+        }
+        if (page == Page.BUILDINGS && section != null && BlueprintPicture.design() != null
+                && section.actions().stream().anyMatch(action -> action.id().equals("blueprint_select"))
+                && bottom - subheaderY >= 126) {
+            pictureTop = subheaderY;
+            subheaderY += 54;
         }
         int refreshWidth = 24;
         int mapWidth = page == Page.MAP && !view.map().isEmpty() ? 55 : 0;
@@ -597,6 +605,11 @@ final class ManagementScreen extends Screen {
         }
         for (Label label : labels) {
             graphics.text(font, label.text(), label.x(), label.y(), label.color(), false);
+        }
+        if (pictureTop >= 0) {
+            int pictureX = contentX + (contentWidth - 52) / 2;
+            graphics.fill(pictureX, pictureTop, pictureX + 52, pictureTop + 52, PANEL);
+            BlueprintPicture.draw(graphics, pictureX, pictureTop, 52);
         }
         if (!feedback.getString().isBlank()) {
             int color = pending != 0 ? GOLD : success ? GOOD : ERROR;

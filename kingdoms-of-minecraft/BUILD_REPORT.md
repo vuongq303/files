@@ -1,5 +1,13 @@
 # Báo cáo build và khởi động
 
+## Fabric 2.11.0 cho Minecraft Java 26.3
+
+Lệnh `./gradlew --offline clean build --stacktrace` hoàn tất 18 tác vụ trong 34 giây trên Linux, gồm kiểm thử lõi và `verifyReleaseJar`. Môi trường dùng Eclipse Temurin 25.0.5.1+2, Gradle Wrapper 9.8.2 và Fabric Loom 1.19.6.
+
+`kingdoms-of-minecraft-fabric-26.3-2.11.0.jar` nặng 1.813.954 byte và có SHA-256 `4d15384ed37898688cb216eabf94b21e38655ce65b7d9e723f83b1619f3ce732`. ZIP và metadata xác nhận hai entrypoint, chín cấu hình Mixin, 386 lớp Java 25, 25 lớp lõi Java 21, 39 bảng loot rương và 13 tệp ngôn ngữ với 775 khóa mỗi tệp. Gói GameTest được đóng riêng. [JAR 2.11.0](releases/kingdoms-of-minecraft-fabric-26.3-2.11.0.jar) · [Kết quả kiểm thử](TEST_REPORT.md)
+
+Máy khách và máy chủ dùng Java 25, Fabric Loader từ 0.20.0 và Fabric API từ 0.167.0+26.3. Fabric Loader cung cấp MixinExtras. [Cài đặt](INSTALL.md)
+
 ## Fabric 2.10.0 cho Minecraft Java 26.3
 
 Lệnh `./gradlew --offline clean build --stacktrace` hoàn tất 18 tác vụ trong 27 giây, gồm kiểm thử lõi và `verifyReleaseJar`. Máy build Linux dùng Eclipse Temurin 25.0.5.1+2, Gradle Wrapper 9.8.2 và Fabric Loom 1.19.6. Gradle ghi cảnh báo về API cũ trong mã kiểm thử và khả năng tương thích Gradle 10.

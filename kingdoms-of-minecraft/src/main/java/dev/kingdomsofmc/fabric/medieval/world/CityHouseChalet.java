@@ -1,6 +1,6 @@
 package dev.kingdomsofmc.fabric.medieval.world;
 
-import dev.kingdomsofmc.fabric.medieval.world.MedievalCityPiece.Columns;
+import dev.kingdomsofmc.fabric.medieval.world.MedievalCityPiece.BuildColumns;
 import dev.kingdomsofmc.fabric.medieval.world.MedievalCityPiece.Palette;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.Block;
@@ -26,7 +26,7 @@ final class CityHouseChalet {
 
     private CityHouseChalet() {}
 
-    static void place(Columns c, Palette palette, int floor, int x, int z) {
+    static void place(BuildColumns c, Palette palette, int floor, int x, int z) {
         int side = Math.abs(x);
         int end = Math.abs(z);
         if (side > 8 || z < -9 || z > 8) return;
@@ -36,7 +36,7 @@ final class CityHouseChalet {
         roof(c, floor, x, z);
     }
 
-    private static void walls(Columns c, Palette palette, int floor, int x, int z) {
+    private static void walls(BuildColumns c, Palette palette, int floor, int x, int z) {
         int side = Math.abs(x);
         int end = Math.abs(z);
         boolean corner = side == 6 && end == 6;
@@ -61,7 +61,7 @@ final class CityHouseChalet {
         }
     }
 
-    private static void gallery(Columns c, int floor, int x, int z) {
+    private static void gallery(BuildColumns c, int floor, int x, int z) {
         int side = Math.abs(x);
         boolean front = z == 8;
         boolean endPost = side == 7 && front;
@@ -88,7 +88,7 @@ final class CityHouseChalet {
         }
     }
 
-    private static void leanTo(Columns c, int floor, int x, int z) {
+    private static void leanTo(BuildColumns c, int floor, int x, int z) {
         c.pad(floor, x == 8 ? GOLDEN_TRIM : WOOD, 0);
         c.put(floor + 5, x == 8 ? pitched(Blocks.OAK_STAIRS, Direction.WEST) : WOOD);
         if (x == 8 && (z == -5 || z == 2)) {
@@ -102,7 +102,7 @@ final class CityHouseChalet {
         }
     }
 
-    private static void roof(Columns c, int floor, int x, int z) {
+    private static void roof(BuildColumns c, int floor, int x, int z) {
         int side = Math.abs(x);
         int end = Math.abs(z);
         if (end > 8) return;

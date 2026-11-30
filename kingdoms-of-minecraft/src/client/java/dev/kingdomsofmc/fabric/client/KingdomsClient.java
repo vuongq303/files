@@ -1,6 +1,7 @@
 package dev.kingdomsofmc.fabric.client;
 
 import dev.kingdomsofmc.fabric.client.badge.BadgeLayer;
+import dev.kingdomsofmc.fabric.client.blueprint.BlueprintPreview;
 import dev.kingdomsofmc.fabric.client.management.ManagementClient;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
@@ -14,6 +15,7 @@ public final class KingdomsClient implements ClientModInitializer {
     public void onInitializeClient() {
         ManagementClient.registerReceivers();
         BadgeLayer.register();
+        BlueprintPreview.register();
         var configPath = FabricLoader.getInstance().getConfigDir().resolve("kingdomsofmc-client.json");
         var options = VillagerClientOptions.load(configPath);
         if (options.replaceVanillaModel() && options.independentArms()) {

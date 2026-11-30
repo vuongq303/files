@@ -1,6 +1,6 @@
 package dev.kingdomsofmc.fabric.medieval.world;
 
-import dev.kingdomsofmc.fabric.medieval.world.MedievalCityPiece.Columns;
+import dev.kingdomsofmc.fabric.medieval.world.MedievalCityPiece.BuildColumns;
 import dev.kingdomsofmc.fabric.medieval.world.MedievalCityPiece.Palette;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.DyeColor;
@@ -39,7 +39,7 @@ final class CityHouses {
 
     private CityHouses() {}
 
-    static void place(Columns c, Palette palette, int floor, int x, int z, int variant) {
+    static void place(BuildColumns c, Palette palette, int floor, int x, int z, int variant) {
         Finish finish = switch (variant) {
             case 0 -> TERRACE;
             case 1 -> CHALET;
@@ -87,7 +87,7 @@ final class CityHouses {
         }
     }
 
-    private static void steps(Columns c, int floor, int x, int z, Finish finish) {
+    private static void steps(BuildColumns c, int floor, int x, int z, Finish finish) {
         // An open six-step flight leads south to the upper front landing.
         if (x >= 3 && x <= 4 && z >= -3 && z <= 2) {
             c.put(floor + 4 + z, stair(finish.stairs(), Direction.SOUTH));
@@ -108,7 +108,7 @@ final class CityHouses {
         if (x >= -4 && x <= -3 && z == 5) c.put(floor + 1, finish.fence().defaultBlockState());
     }
 
-    private static void rooms(Columns c, int floor, int x, int z, Finish finish) {
+    private static void rooms(BuildColumns c, int floor, int x, int z, Finish finish) {
         DyeColor color = finish.cloth();
         var carpet = Blocks.CARPET.pick(color).defaultBlockState();
         if (x == -5 && (z == -5 || z == -4)) c.fill(floor + 1, floor + 3, BOOKS);
@@ -159,7 +159,7 @@ final class CityHouses {
         if ((x == -4 || x == 4) && (z == -3 || z == 3) || x == 0 && z == 0) c.put(floor + 11, LANTERN);
     }
 
-    private static void cellar(Columns c, Palette palette, int floor, int x, int z, boolean inside) {
+    private static void cellar(BuildColumns c, Palette palette, int floor, int x, int z, boolean inside) {
         int base = floor + CELLAR_FLOOR;
         boolean chest = inside && (x == 1 || x == 4) && z == -5;
         BlockState paving = (Math.abs(x) == 5 || Math.abs(x) == 2) && Math.abs(z) == 3 ? LIGHT
@@ -193,7 +193,7 @@ final class CityHouses {
         return block.defaultBlockState().setValue(BlockStateProperties.NORTH, north).setValue(BlockStateProperties.SOUTH, south);
     }
 
-    private static void bed(Columns c, int y, DyeColor color, boolean head, Direction facing) {
+    private static void bed(BuildColumns c, int y, DyeColor color, boolean head, Direction facing) {
         c.put(y, Blocks.BED.pick(color).defaultBlockState().setValue(BedBlock.FACING, facing)
                 .setValue(BedBlock.PART, head ? BedPart.HEAD : BedPart.FOOT));
     }

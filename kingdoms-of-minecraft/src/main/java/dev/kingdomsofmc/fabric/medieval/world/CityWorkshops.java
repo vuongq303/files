@@ -1,7 +1,7 @@
 package dev.kingdomsofmc.fabric.medieval.world;
 
 import dev.kingdomsofmc.fabric.medieval.world.CityLayout.Job;
-import dev.kingdomsofmc.fabric.medieval.world.MedievalCityPiece.Columns;
+import dev.kingdomsofmc.fabric.medieval.world.MedievalCityPiece.BuildColumns;
 import dev.kingdomsofmc.fabric.medieval.world.MedievalCityPiece.Palette;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.Item;
@@ -33,7 +33,7 @@ final class CityWorkshops {
 
     private CityWorkshops() {}
 
-    static void place(Columns c, Palette palette, Job job, int y, int x, int z) {
+    static void place(BuildColumns c, Palette palette, Job job, int y, int x, int z) {
         switch (job) {
             case LEATHERWORKER -> tannery(c, palette, y, x, z);
             case ARMORER -> armory(c, palette, y, x, z);
@@ -55,7 +55,7 @@ final class CityWorkshops {
         }
     }
 
-    private static void tannery(Columns c, Palette palette, int y, int x, int z) {
+    private static void tannery(BuildColumns c, Palette palette, int y, int x, int z) {
         if (z == -4 || x == -4 && z <= 2) c.fill(y + 1, y + 2, palette.brick());
         if (x >= 1 && z <= 0) {
             if (x == 4 || z == -4) c.fill(y + 1, y + 3, TIMBER);
@@ -72,7 +72,7 @@ final class CityWorkshops {
         if (x == 3 && z == 1) rack(c, y + 1, Items.LEATHER, Items.RABBIT_HIDE, Items.LEATHER_BOOTS);
     }
 
-    private static void armory(Columns c, Palette palette, int y, int x, int z) {
+    private static void armory(BuildColumns c, Palette palette, int y, int x, int z) {
         int side = Math.abs(x);
         if (side <= 3 && z <= 0) {
             boolean edge = side == 3 || z == -4 || z == 0;
@@ -95,7 +95,7 @@ final class CityWorkshops {
         if (x == 2 && z == 2) c.put(y + 1, Blocks.ANVIL.defaultBlockState());
     }
 
-    private static void toolhouse(Columns c, int y, int x, int z) {
+    private static void toolhouse(BuildColumns c, int y, int x, int z) {
         if (z <= -1 && x >= -3 && x <= 3) {
             int roof = x < 0 ? y + 5 : y + 4;
             c.put(roof, Blocks.POLISHED_ANDESITE_SLAB.defaultBlockState());
@@ -115,7 +115,7 @@ final class CityWorkshops {
         if (x == 3 && z == 3) c.put(y + 1, Blocks.WATER_CAULDRON.defaultBlockState());
     }
 
-    private static void weaponHall(Columns c, int y, int x, int z) {
+    private static void weaponHall(BuildColumns c, int y, int x, int z) {
         int side = Math.abs(x);
         if (side <= 4 && z <= 1) {
             int roof = y + 9 - side;
@@ -140,7 +140,7 @@ final class CityWorkshops {
         }
     }
 
-    private static void forge(Columns c, int y, int x, int z) {
+    private static void forge(BuildColumns c, int y, int x, int z) {
         int side = Math.abs(x);
         if (side <= 4 && z <= 0) {
             int arch = y + (side == 4 ? 3 : side == 3 ? 4 : side == 2 ? 5 : 6);
@@ -160,7 +160,7 @@ final class CityWorkshops {
         if (x == -3 && z == 1) c.put(y + 4, Blocks.BRICK_SLAB.defaultBlockState());
     }
 
-    private static void stoneworks(Columns c, Palette palette, int y, int x, int z) {
+    private static void stoneworks(BuildColumns c, Palette palette, int y, int x, int z) {
         if (Math.abs(x) <= 4 && z <= -2) {
             if (z == -4 || Math.abs(x) == 4) c.fill(y + 1, y + 3, palette.brick());
             c.put(y + 5 + z + 4, stair(Blocks.STONE_BRICK_STAIRS, Direction.SOUTH));
@@ -175,7 +175,7 @@ final class CityWorkshops {
         if (x == -3 && z == 1) c.put(y + 4, palette.trim());
     }
 
-    private static void surveyHouse(Columns c, int y, int x, int z) {
+    private static void surveyHouse(BuildColumns c, int y, int x, int z) {
         boolean tower = x >= 0 && x <= 4 && z <= -1;
         if (tower) {
             boolean outside = (x == 0 || x == 4) && (z == -4 || z == -1);
@@ -200,7 +200,7 @@ final class CityWorkshops {
         if (x == 2 && z == -1) c.put(y + 8, HANGING);
     }
 
-    private static void chapel(Columns c, int y, int x, int z) {
+    private static void chapel(BuildColumns c, int y, int x, int z) {
         int side = Math.abs(x);
         boolean nave = side <= 2 && z <= 1;
         boolean transept = side <= 4 && z >= -3 && z <= -2;
@@ -233,7 +233,7 @@ final class CityWorkshops {
         if (x == 2 && z == 0) rack(c, y + 2, Items.GLASS_BOTTLE, Items.REDSTONE, Items.NETHER_WART);
     }
 
-    private static void library(Columns c, int y, int x, int z) {
+    private static void library(BuildColumns c, int y, int x, int z) {
         int side = Math.abs(x);
         if (side <= 4 && z <= 1) {
             int roof = y + (side <= 2 ? 8 : 6);
@@ -256,7 +256,7 @@ final class CityWorkshops {
         if (x == 2 && z == 1) rack(c, y + 1, Items.BOOK, Items.WRITABLE_BOOK, Items.PAPER);
     }
 
-    private static void archery(Columns c, Palette palette, int y, int x, int z) {
+    private static void archery(BuildColumns c, Palette palette, int y, int x, int z) {
         if ((x <= -1 && z <= 0) || z == -4) {
             if ((x == -4 || x == -1) && (z == -3 || z == 0)) c.fill(y + 1, y + 4, TIMBER);
             c.put(y + (x <= -1 ? 5 : 4), Blocks.OAK_SLAB.defaultBlockState());
@@ -272,7 +272,7 @@ final class CityWorkshops {
         if (x == -2 && z == 0) c.put(y + 4, HANGING);
     }
 
-    private static void sawmill(Columns c, int y, int x, int z) {
+    private static void sawmill(BuildColumns c, int y, int x, int z) {
         if (z <= 1 && x >= -4 && x <= 3) {
             boolean high = z <= -2;
             if ((x == -4 || x == 3) && (z == -4 || z == -2 || z == 1)) c.fill(y + 1, y + (high ? 6 : 4), OAK);
@@ -289,7 +289,7 @@ final class CityWorkshops {
         if (x == -2 && z == 0) c.put(y + 4, HANGING);
     }
 
-    private static void mine(Columns c, int y, int x, int z) {
+    private static void mine(BuildColumns c, int y, int x, int z) {
         if (z <= -2 && x >= -3 && x <= 3) {
             if (x == -3 || x == 3 || z == -4) c.fill(y + (x == 0 ? 3 : 1), y + 3, DARK);
             c.put(y + 4, Blocks.COBBLESTONE_SLAB.defaultBlockState());
@@ -308,7 +308,7 @@ final class CityWorkshops {
         if (x == -3 && z == 1) c.put(y + 4, Blocks.COBBLESTONE_SLAB.defaultBlockState());
     }
 
-    private static void buildersYard(Columns c, int y, int x, int z) {
+    private static void buildersYard(BuildColumns c, int y, int x, int z) {
         if (x <= -1 && z <= 1) {
             if (x == -4 || z == -4) c.fill(y + 1, y + 3, BRICKS);
             c.put(y + 5, Blocks.BRICK_SLAB.defaultBlockState());
@@ -328,7 +328,7 @@ final class CityWorkshops {
         if (x == -2 && z == 0) c.put(y + 4, HANGING);
     }
 
-    private static void dispatch(Columns c, int y, int x, int z) {
+    private static void dispatch(BuildColumns c, int y, int x, int z) {
         int side = Math.abs(x);
         if (side <= 3 && z <= 2) {
             if (side == 3 && (z == -4 || z == -1 || z == 2)) c.fill(y + 1, y + 4, TIMBER);
@@ -341,7 +341,7 @@ final class CityWorkshops {
         if (side == 3 && z == 3) c.put(y + 1, Blocks.STONE_BRICK_STAIRS.defaultBlockState());
     }
 
-    private static void storehouse(Columns c, Palette palette, int y, int x, int z) {
+    private static void storehouse(BuildColumns c, Palette palette, int y, int x, int z) {
         int side = Math.abs(x);
         if (side <= 4 && z <= 1) {
             int roof = y + 11 - side;
@@ -364,7 +364,7 @@ final class CityWorkshops {
         if (x == 3 && z == 2) c.put(y + 1, Blocks.HAY_BLOCK.defaultBlockState());
     }
 
-    private static void apothecary(Columns c, int y, int x, int z) {
+    private static void apothecary(BuildColumns c, int y, int x, int z) {
         int side = Math.abs(x);
         boolean inGlasshouse = side <= 4 && z <= 1 && (side < 4 || z >= -3 && z <= 0);
         if (inGlasshouse) {
@@ -396,7 +396,7 @@ final class CityWorkshops {
         };
     }
 
-    private static void rack(Columns c, int y, Item first, Item second, Item third) {
+    private static void rack(BuildColumns c, int y, Item first, Item second, Item third) {
         c.display(y, Blocks.SPRUCE_SHELF.defaultBlockState().setValue(ShelfBlock.FACING, Direction.SOUTH), first, second, third);
     }
 

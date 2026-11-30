@@ -1,0 +1,55 @@
+Kingdoms of Minecraft 2.11.0 | Minecraft Java 26.3 native gameplay evidence
+
+X11 Minecraft Client 1024x768 with OpenGL Mesa; independent localhost Dedicated Server.
+Java 25.0.5.1, Fabric Loader 0.20.1 (server), 0.20.0 (client), Fabric API 0.167.0+26.3.
+Interaction used actual Command Stick menus, native pointer events, and a terrain block clicked by the player.
+The scratch save seeded an owned Plains parcel and two adult native Villager builders via the previous mod's normal saved-data APIs.
+Teleport/frozen daylight/controlled terrain supported observation. Construction actions came from the menus.
+
+Reference-house preview images (red/green and four 90-degree states):
+7b93640328110c4f2f6b8d1cd5b1d27140148b7b9bec970c489d707ab5f0b1f7
+The house template had a visible balcony, roof, windows, structural walls and lighting. The rejected placement needed terrain grading approval.
+Four native requests brought the front to four faces then back to its initial direction. Capture names identify the angles.
+
+Merchant preview, start, pause and inventory deposit on this JAR:
+777a69582b65377e6bab6908bafe7ec57e993a894cbff756c9841f8957c5360f
+[12:36:43] Dedicated Server Done (0.568s).
+[12:37:29] Native player login accepted.
+[12:46:26] Save and clean stop; launcher reported dedicated=0 and client=0.
+Merchant's stall, Plains, at (34, -38, 28), rotation NONE, dimension overworld.
+Project UUID f45dad73-51dd-4571-b2a7-84a28445629b. Paused at 0/158 steps.
+One native builder recorded before pause. After pausing, the operator raised the builder cap to 3.
+164 inventory items of 17 types came from the player following the on-screen material bill.
+The inventory after clicking Supply needed items had exactly one Command Stick and no funded project items.
+The same 17 counts were recorded in server project escrow prior to dedicated shutdown.
+Exact stock: {"minecraft:apple": 1, "minecraft:blue_wool": 30, "minecraft:bread": 1, "minecraft:cartography_table": 1, "minecraft:chest": 1, "minecraft:clock": 1, "minecraft:coarse_dirt": 9, "minecraft:cobblestone": 24, "minecraft:emerald": 1, "minecraft:honey_bottle": 1, "minecraft:lantern": 3, "minecraft:oak_planks": 48, "minecraft:oak_shelf": 2, "minecraft:paper": 1, "minecraft:smooth_sandstone": 2, "minecraft:stripped_spruce_log": 14, "minecraft:white_wool": 24}
+
+Same-world restart and resume on the later native-test JAR:
+b3eda9282aabd27ea05c02936e3b23744bba725454ca39f7e6a8c988135e05f2
+[12:47:18] Dedicated Server Done (0.436s), then Kingdoms world data loaded.
+[12:47:55] Native player login accepted on the new Dedicated Server process.
+The Command Stick Buildings filter returned the same Merchant's stall row as Paused at 0/158.
+The player opened Manage project and clicked Resume construction after the restart.
+The extracted Plains merchant catalog/plan matched byte-for-byte between the two JARs, including geometry, item counts and navigation anchor.
+The same project reached status COMPLETE afterwards, with the same identifier, owner, origin and rotation.
+All 158 work steps completed and escrow ended empty. The matching region contained all 158 expected block identifiers.
+Chest (31, -37, 24) had no loot table and no items.
+The shelves contained exactly one clock, paper, honey bottle, apple, emerald and bread. All six were supplied by the player.
+The player still held exactly one Command Stick after completion, with none of the funded items returned or duplicated.
+
+Native single-block repair used the same later JAR and project.
+Removed one blue wool roof block at (30, -33, 20) in the scratch world.
+The region audit before repair found 157/158 matching blocks and precisely that air mismatch.
+Provided one blue wool item. Chose Inspect and repair, then Supply needed items from inventory.
+The project saved COMPLETE with repair_total=1, 158 matching blocks and empty escrow.
+After repair the player kept only the Command Stick. Both display shelves kept the six manually paid items and the chest remained empty.
+
+Final JAR smoke on the same native save:
+4d15384ed37898688cb216eabf94b21e38655ce65b7d9e723f83b1619f3ce732
+[12:53:32] Dedicated Server Done (0.599s), then Kingdoms world data loaded.
+[12:54:20] Actual graphical Minecraft Client joined the Dedicated Server.
+Compared with b3eda928, four server class entries differ and no ZIP entries are added or removed. Client renderers, preview protocol, BlueprintMenu, templates and locale resources are byte-identical.
+The exact release native Command Stick screen displayed the same Merchant's stall as Completed, 100%, 158 of 158 steps. The world ledger retained same project ID and rotation, repair_total=1, empty stock and 158 completed steps.
+The exact release client also rendered a second actual Merchant blueprint in green translucent block geometry at a different approved plot, (52,-38,28). See release-green.webp. The prior finished stall is partly visible at left. The new preview was never confirmed or built.
+[12:55:26] Exact-release client stopped normally.
+[12:55:28] Exact-release Dedicated Server saved and stopped. Launcher returned dedicated=0 and client=0.

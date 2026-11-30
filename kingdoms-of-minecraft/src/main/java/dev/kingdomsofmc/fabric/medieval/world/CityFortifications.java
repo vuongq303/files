@@ -1,6 +1,6 @@
 package dev.kingdomsofmc.fabric.medieval.world;
 
-import dev.kingdomsofmc.fabric.medieval.world.MedievalCityPiece.Columns;
+import dev.kingdomsofmc.fabric.medieval.world.MedievalCityPiece.BuildColumns;
 import dev.kingdomsofmc.fabric.medieval.world.MedievalCityPiece.Palette;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -82,7 +82,7 @@ public final class CityFortifications {
         return floor(layout) + WALL_HEIGHT + 1;
     }
 
-    static boolean place(Columns column, CityLayout layout, Palette material, int gatehouseVersion) {
+    static boolean place(BuildColumns column, CityLayout layout, Palette material, int gatehouseVersion) {
         int west = column.x - layout.minX();
         int east = layout.maxX() - column.x;
         int north = column.z - layout.minZ();
@@ -116,6 +116,12 @@ public final class CityFortifications {
         if (inset > 10) return false;
 
         int stair = stairNear(layout, edge.face(), edge.along());
+        wall(column, edge, material, floor, stair);
+        return true;
+    }
+
+    private static void wall(BuildColumns column, Edge edge, Palette material, int floor, int stair) {
+        int inset = edge.inset();
         boolean landing = stair != NONE && Math.abs(edge.along() - stair) <= 1;
         pad(column, material, floor, inset < THICKNESS ? material.trim() : material.road(), WALL_HEIGHT + 3);
         if (inset < THICKNESS) {
@@ -141,10 +147,48 @@ public final class CityFortifications {
             }
         }
         if (inset == 10 && lightInterval(edge.along())) column.put(floor + 1, Blocks.TORCH.defaultBlockState());
-        return true;
     }
 
-    private static void rails(Columns column, Edge edge, Palette material, int floor, boolean landing) {
+    enum BlueprintPart { WALL, STAIR_WALL, GATE, FENCE_GATE, TOWER, CORNER }
+
+    static BlockPos blueprint(BuildColumns column, Palette material, BlueprintPart part) {
+        int halfWidth = switch (part) {
+            case WALL, STAIR_WALL -> LIGHT_INTERVAL;
+            case GATE, FENCE_GATE -> GATEHOUSE_RADIUS;
+            case TOWER -> TOWER_RADIUS;
+            case CORNER -> CORNER_DEPTH / 2;
+        };
+        int depth = switch (part) {
+            case WALL, STAIR_WALL -> 10;
+            case TOWER -> TOWER_DEPTH;
+            case CORNER -> CORNER_DEPTH;
+            case GATE, FENCE_GATE -> GATEHOUSE_DEPTH;
+        };
+        int frontage = part == BlueprintPart.GATE ? 4 : 0;
+        int minX = part == BlueprintPart.CORNER ? 0 : -halfWidth;
+        int maxX = part == BlueprintPart.CORNER ? CORNER_DEPTH : halfWidth;
+        for (int z = -depth; z <= frontage; z++) {
+            for (int x = minX; x <= maxX; x++) {
+                column.x = x;
+                column.z = z;
+                var edge = new Edge(Direction.SOUTH, x, -z);
+                switch (part) {
+                    case WALL -> wall(column, edge, material, 0, NONE);
+                    case STAIR_WALL -> wall(column, edge, material, 0, minX + 1);
+                    case TOWER -> watchtower(column, edge, material, 0, x);
+                    case CORNER -> corner(column, material, 0, x, -z, Direction.EAST);
+                    case FENCE_GATE -> gatehouse(column, edge, material, 0, x, false);
+                    case GATE -> {
+                        if (z <= 0) gatehouse(column, edge, material, 0, x, true);
+                        else portcullisBridge(column, material, 0, z, x);
+                    }
+                }
+            }
+        }
+        return new BlockPos(part == BlueprintPart.CORNER ? halfWidth : 0, 0, frontage);
+    }
+
+    private static void rails(BuildColumns column, Edge edge, Palette material, int floor, boolean landing) {
         if (edge.inset() == 0) {
             boolean firingSlit = (edge.along() & 1) != 0;
             // Upper bars stop a standing guard while leaving the lower opening clear for downward shots.
@@ -162,7 +206,7 @@ public final class CityFortifications {
         return Math.floorMod(along, LIGHT_INTERVAL) == 0;
     }
 
-    private static void watchtower(Columns column, Edge edge, Palette material, int floor, int offset) {
+    private static void watchtower(BuildColumns column, Edge edge, Palette material, int floor, int offset) {
         int inset = edge.inset();
         pad(column, material, floor, material.trim(), TOWER_ROOF + 3);
         boolean shell = inset == 0 || inset == TOWER_DEPTH || Math.abs(offset) == TOWER_RADIUS;
@@ -185,7 +229,7 @@ public final class CityFortifications {
         if (inset == 7) upperStairLight(column, material, floor, step);
     }
 
-    private static void corner(Columns column, Palette material, int floor, int x, int z, Direction stairUp) {
+    private static void corner(BuildColumns column, Palette material, int floor, int x, int z, Direction stairUp) {
         pad(column, material, floor, material.trim(), TOWER_ROOF + 3);
         boolean shell = x == 0 || z == 0 || x == CORNER_DEPTH || z == CORNER_DEPTH;
         boolean route = x == CORNER_DEPTH && z >= 1 && z <= 4
@@ -204,7 +248,7 @@ public final class CityFortifications {
         if (z == 7) upperStairLight(column, material, floor, x - 6);
     }
 
-    private static void gatehouse(Columns column, Edge edge, Palette material, int floor, int signedOffset, boolean portcullis) {
+    private static void gatehouse(BuildColumns column, Edge edge, Palette material, int floor, int signedOffset, boolean portcullis) {
         int inset = edge.inset();
         int lateral = Math.abs(signedOffset);
         boolean inOpening = lateral <= GATE_WIDTH / 2;
@@ -255,7 +299,7 @@ public final class CityFortifications {
         }
     }
 
-    private static void portcullisPassage(Columns column, Edge edge, Palette material, int floor, int lateral) {
+    private static void portcullisPassage(BuildColumns column, Edge edge, Palette material, int floor, int lateral) {
         int inset = edge.inset();
         if (inset == 0) {
             // The moving panel owns every cell from the sill to the top of its lift.
@@ -280,7 +324,7 @@ public final class CityFortifications {
     }
 
     /** The visible bridge and arch sit outside the vertical track that the panel traverses. */
-    static void portcullisBridge(Columns column, Palette material, int floor, int outward, int offset) {
+    static void portcullisBridge(BuildColumns column, Palette material, int floor, int outward, int offset) {
         int lateral = Math.abs(offset);
         if (outward < 1 || outward > 4 || lateral > 8) return;
         if (lateral <= GATE_WIDTH / 2) {
@@ -321,7 +365,7 @@ public final class CityFortifications {
         }
     }
 
-    private static void portcullisTower(Columns column, Edge edge, Palette material, int floor, int signedOffset) {
+    private static void portcullisTower(BuildColumns column, Edge edge, Palette material, int floor, int signedOffset) {
         int lateral = Math.abs(signedOffset);
         int inset = edge.inset();
         int bay = Math.abs(lateral - 11);
@@ -363,7 +407,7 @@ public final class CityFortifications {
         hipRoof(column, edge, floor, signedOffset);
     }
 
-    private static void lancet(Columns column, Palette material, int base, int distance) {
+    private static void lancet(BuildColumns column, Palette material, int base, int distance) {
         column.put(base, paleStone(material));
         if (distance == 2) {
             column.fill(base + 1, base + 7, paleStone(material));
@@ -374,7 +418,7 @@ public final class CityFortifications {
         column.fill(base + top + 1, base + 8, paleStone(material));
     }
 
-    private static void hipRoof(Columns column, Edge edge, int floor, int signedOffset) {
+    private static void hipRoof(BuildColumns column, Edge edge, int floor, int signedOffset) {
         int lateral = Math.abs(signedOffset);
         int fromSide = Math.min(lateral - 6, GATEHOUSE_RADIUS - lateral);
         int fromEnd = Math.min(edge.inset(), GATEHOUSE_DEPTH - edge.inset());
@@ -409,7 +453,7 @@ public final class CityFortifications {
         return "plains".equals(material.province()) ? Blocks.SMOOTH_STONE.defaultBlockState() : material.trim();
     }
 
-    private static void gateArch(Columns column, Palette material, int floor, int lateral) {
+    private static void gateArch(BuildColumns column, Palette material, int floor, int lateral) {
         int spring = GATE_ARCH_RISE[lateral];
         int next = lateral == 0 ? spring : GATE_ARCH_RISE[lateral - 1];
         column.fill(floor + spring, floor + next + 1, material.trim());
@@ -426,7 +470,7 @@ public final class CityFortifications {
         };
     }
 
-    private static void gateTowerFace(Columns column, Direction outward, Palette material, int floor, int lateral) {
+    private static void gateTowerFace(BuildColumns column, Direction outward, Palette material, int floor, int lateral) {
         if (lateral == GATE_WIDTH / 2 + 1) {
             column.fill(floor + 2, floor + GATE_ARCH_RISE[lateral], material.trim());
             gateArch(column, material, floor, lateral);
@@ -455,40 +499,40 @@ public final class CityFortifications {
         }
     }
 
-    private static void shell(Columns column, Palette material, int floor, boolean entry, boolean wallWalk) {
+    private static void shell(BuildColumns column, Palette material, int floor, boolean entry, boolean wallWalk) {
         column.fill(floor + (entry ? 4 : 1), floor + WALL_HEIGHT, material.brick());
         column.fill(floor + WALL_HEIGHT + (wallWalk ? 4 : 1), floor + TOWER_ROOF, material.brick());
     }
 
-    private static void pad(Columns column, Palette material, int floor, BlockState surface, int clearance) {
+    private static void pad(BuildColumns column, Palette material, int floor, BlockState surface, int clearance) {
         int terrain = column.grade(column.x, column.z);
         if (terrain < floor - 12) column.fill(terrain + 1, floor - 12, material.trim());
         column.pad(floor, surface, clearance);
     }
 
-    private static void towerFloor(Columns column, Palette material, int floor) {
+    private static void towerFloor(BuildColumns column, Palette material, int floor) {
         column.put(floor + WALL_HEIGHT, material.wood());
     }
 
-    private static void towerRoof(Columns column, Palette material, int floor, boolean rim) {
+    private static void towerRoof(BuildColumns column, Palette material, int floor, boolean rim) {
         column.put(floor + TOWER_ROOF, material.roof());
         if (rim) column.put(floor + TOWER_ROOF + 1, material.trim());
     }
 
-    private static void upperStair(Columns column, Palette material, int floor, int step, Direction rise) {
+    private static void upperStair(BuildColumns column, Palette material, int floor, int step, Direction rise) {
         int y = floor + WALL_HEIGHT + step + 1;
         column.fill(floor + WALL_HEIGHT + 1, y - 1, material.trim());
         column.put(y, stairs(material, rise));
     }
 
-    private static void upperStairLight(Columns column, Palette material, int floor, int step) {
+    private static void upperStairLight(BuildColumns column, Palette material, int floor, int step) {
         if (step != 1 && step != 4 && step != 7) return;
         int support = floor + WALL_HEIGHT + step;
         column.fill(floor + WALL_HEIGHT + 1, support, material.trim());
         column.put(support + 1, LANTERN);
     }
 
-    private static void loot(Columns column, int y, Direction facing, String table) {
+    private static void loot(BuildColumns column, int y, Direction facing, String table) {
         column.loot(y, Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, facing), table);
     }
 

@@ -669,30 +669,44 @@ final class MedievalCityPiece extends StructurePiece {
         return false;
     }
 
-    final class Columns {
+    /** Column operations shared by native world generation and blueprint recording. */
+    abstract static class BuildColumns {
+        int x;
+        int z;
+
+        abstract int grade(int x, int z);
+        abstract BlockState state(int y);
+        abstract void put(int y, BlockState material);
+        abstract void fill(int bottom, int top, BlockState material);
+        abstract void pad(int floor, BlockState surface, int clearance);
+        abstract void tradePad(int floor, BlockState surface, boolean clearUnevenTerrain);
+        abstract void loot(int y, BlockState material, String table);
+        abstract void display(int y, BlockState shelf, Item... wares);
+    }
+
+    final class Columns extends BuildColumns {
         final WorldGenLevel level;
         private final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
         private final List<BoundingBox> reserved;
         private final List<BoundingBox> columnReserved = new ArrayList<>();
         private int reservedX = Integer.MIN_VALUE;
         private int reservedZ = Integer.MIN_VALUE;
-        int x;
-        int z;
-
         Columns(WorldGenLevel level, List<BoundingBox> reserved) {
             this.level = level;
             this.reserved = reserved;
         }
 
-        int grade(int x, int z) { return MedievalCityPiece.this.grade(x, z); }
+        @Override int grade(int x, int z) { return MedievalCityPiece.this.grade(x, z); }
 
-        void put(int y, BlockState material) {
+        @Override BlockState state(int y) { return level.getBlockState(cursor.set(x, y, z)); }
+
+        @Override void put(int y, BlockState material) {
             if (level.isInsideBuildHeight(y) && !reservedAt(y)) {
                 level.setBlock(cursor.set(x, y, z), material, Block.UPDATE_CLIENTS);
             }
         }
 
-        void fill(int bottom, int top, BlockState material) {
+        @Override void fill(int bottom, int top, BlockState material) {
             int low = Math.max(bottom, level.getMinY());
             int high = Math.min(top, level.getMaxY());
             for (int y = low; y <= high; y++) {
@@ -718,7 +732,7 @@ final class MedievalCityPiece extends StructurePiece {
             return false;
         }
 
-        void pad(int floor, BlockState surface, int clearance) {
+        @Override void pad(int floor, BlockState surface, int clearance) {
             put(floor, surface);
             int foundationLimit = layout.modern() ? 32 : 12;
             for (int y = floor - 1; y >= Math.max(level.getMinY(), floor - foundationLimit); y--) {
@@ -732,7 +746,7 @@ final class MedievalCityPiece extends StructurePiece {
             }
         }
 
-        void tradePad(int floor, BlockState surface, boolean clearUnevenTerrain) {
+        @Override void tradePad(int floor, BlockState surface, boolean clearUnevenTerrain) {
             pad(floor, surface, 0);
             if (!clearUnevenTerrain) return;
             int top = Math.min(floor + 12, level.getHeight(Heightmap.Types.WORLD_SURFACE_WG, x, z) - 1);
@@ -742,7 +756,7 @@ final class MedievalCityPiece extends StructurePiece {
             }
         }
 
-        void loot(int y, BlockState material, String table) {
+        @Override void loot(int y, BlockState material, String table) {
             if (!level.isInsideBuildHeight(y)) return;
             cursor.set(x, y, z);
             if (reservedAt(y) || level.getBlockState(cursor).is(material.getBlock())) return;
@@ -752,7 +766,7 @@ final class MedievalCityPiece extends StructurePiece {
             RandomizableContainer.setBlockEntityLootTable(level, RandomSource.create(seed), cursor, key);
         }
 
-        void display(int y, BlockState shelf, Item... wares) {
+        @Override void display(int y, BlockState shelf, Item... wares) {
             if (!level.isInsideBuildHeight(y)) return;
             cursor.set(x, y, z);
             if (reservedAt(y) || level.getBlockState(cursor).is(shelf.getBlock())) return;

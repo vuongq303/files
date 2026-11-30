@@ -32,6 +32,7 @@ public final class ManagementPayloads {
     public static void registerTypes() {
         PayloadTypeRegistry.clientboundPlay().registerLarge(Snapshot.TYPE, Snapshot.CODEC, 1_048_576);
         PayloadTypeRegistry.clientboundPlay().register(Feedback.TYPE, Feedback.CODEC);
+        BlueprintVisuals.register();
         PayloadTypeRegistry.serverboundPlay().register(Request.TYPE, Request.CODEC);
     }
 

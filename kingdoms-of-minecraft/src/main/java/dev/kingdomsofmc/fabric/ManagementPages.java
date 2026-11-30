@@ -420,11 +420,11 @@ final class ManagementPages {
         Component reason = ownerLockText(Permission.BUILD);
         if (!Settings.current().work()) reason = text("panel.work_disabled");
         String active = session.work.buildStatus(player);
-        return translatedSection(Page.BUILDINGS, text("hint.buildings"),
-                List.of(translatedRow("building", text("menu.construction"), active.isEmpty() ? text("panel.no_active_project") : Component.literal(active))),
+        return BlueprintMenu.section(session, player, view, owner,
+                active.isEmpty() ? null : translatedRow("building", text("menu.construction"), Component.literal(active)), List.of(
                 localizedAction("build", "action.start_a_building", "bricks", reason, RISK, options("field.blueprint", "hut", List.of(localizedChoice("hut", text("choice.hut")), localizedChoice("watchtower", text("choice.watchtower"))))),
                 localizedAction("build_cancel", "action.cancel_project", "barrier", active.isEmpty() ? text("panel.no_active_project") : reason, RISK),
-                localizedAction("field_mark", "action.mark_farm_here", "wheat", reason, Component.empty()), localizedAction("field_clear", "action.clear_farm", "shears", reason, RISK));
+                localizedAction("field_mark", "action.mark_farm_here", "wheat", reason, Component.empty()), localizedAction("field_clear", "action.clear_farm", "shears", reason, RISK)));
     }
 
     private Section resources() {

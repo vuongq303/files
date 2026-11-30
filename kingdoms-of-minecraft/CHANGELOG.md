@@ -1,5 +1,13 @@
 # Nhật ký thay đổi
 
+## 2.11.0 cho Fabric 26.3
+
+- Mục Xây dựng có thư viện mẫu sinh thành NPC, ảnh thu nhỏ, danh sách vật liệu và mô hình trong thế giới có thể xoay bốn hướng.
+- Máy chủ kiểm tra lãnh thổ, tầng hầm, khoảng trống và vật cản trước khi xác nhận. San nền cần được chọn riêng.
+- Thợ xây đi đến điểm thi công và dùng nguyên liệu đã nộp vào kho công trình. Mục quản lý hiển thị tiến độ, vật liệu thiếu, số thợ và mức ưu tiên. Có thể tạm dừng, tiếp tục, hủy hoặc sửa chữa.
+- Công trình của người chơi đặt rương rỗng. Kho báu và điểm sinh quân thuộc lượt sinh tự nhiên của vương quốc.
+- Lệnh tập hợp trong menu Quân đội dùng doanh trại xây xong gần nhất còn thuộc vương quốc và có lối vào đi được. Lệnh tiếp tục dùng điểm tập hợp tại thủ đô nếu chưa có doanh trại phù hợp.
+
 ## 2.10.0 cho Fabric 26.3
 
 - Cư dân luân phiên làm việc, về nhà và ngủ theo đồng hồ Minecraft. Mỗi giường hợp lệ được lưu cho một cư dân. Dân chưa có giường tìm chỗ trú và hiện trạng thiếu giường nằm trong mục Dân cư của Que Chỉ Huy.

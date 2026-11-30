@@ -1,0 +1,396 @@
+package dev.kingdomsofmc.fabric;
+
+import dev.kingdomsofmc.fabric.management.net.BlueprintVisuals;
+import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Action;
+import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Choice;
+import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Field;
+import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Page;
+import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Request;
+import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Row;
+import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Section;
+import dev.kingdomsofmc.fabric.medieval.world.Blueprint;
+import dev.kingdomsofmc.fabric.medieval.world.BlueprintCatalog;
+import dev.kingdomsofmc.fabric.medieval.world.BlueprintPlan;
+import dev.kingdomsofmc.fabric.territory.Permission;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.block.state.BlockState;
+
+import static dev.kingdomsofmc.fabric.management.net.ManagementPayloads.text;
+
+/** The existing Buildings tab and Command Stick's authoritative placement mode. */
+final class BlueprintMenu {
+    private static final Component EMPTY = Component.empty();
+    private static final Component CONFIRM = text("panel.confirm");
+    private static final int PAGE_SIZE = 72;
+    private static final Identifier EMPTY_ID = Identifier.fromNamespaceAndPath("kingdomsofmc", "none");
+    private static final List<String> PROVINCES = List.of("plains", "desert", "savanna", "taiga", "snow", "swamp", "jungle");
+    private static final Field PROVINCE = new Field(text("blueprint.palette"), EMPTY, "plains", 16,
+            PROVINCES.stream().map(id -> new Choice(id, text("blueprint.region." + id), "", 0)).toList());
+    private static final Field GRADE = new Field(text("blueprint.grading"), EMPTY, "keep", 8, List.of(
+            new Choice("keep", text("blueprint.keep_ground"), "", 0),
+            new Choice("level", text("blueprint.level_ground"), "", 0)));
+
+    private BlueprintMenu() {}
+
+    static final class Selection {
+        Blueprint blueprint;
+        BlueprintPlan.Plan plan;
+        String province;
+        BlockPos origin;
+        Rotation rotation = Rotation.NONE;
+        boolean grade;
+        BlueprintConstruction.Quote quote;
+        UUID project;
+        int page;
+        long surveyedAt = Long.MIN_VALUE / 2;
+
+        void reset() {
+            blueprint = null;
+            plan = null;
+            province = null;
+            origin = null;
+            rotation = Rotation.NONE;
+            grade = false;
+            quote = null;
+            project = null;
+            page = 0;
+        }
+    }
+
+    static Section section(Session session, ServerPlayer player, ManagementService.View view, UUID owner,
+                           Row legacy, List<Action> legacyActions) {
+        var selection = view.building;
+        var rows = new ArrayList<Row>();
+        var actions = new ArrayList<Action>();
+        Component lock = restriction(session, player, owner);
+        var projects = owner == null ? List.<BlueprintConstruction.View>of() : session.blueprints.projects(owner);
+        var project = projects.stream().filter(p -> p.id().equals(selection.project)).findFirst().orElse(null);
+        if (project != null) {
+            projectRows(rows, actions, selection, project, lock);
+        } else if (selection.blueprint != null) {
+            designRows(player, view, rows, actions, lock);
+        } else {
+            if (legacy != null) rows.add(legacy);
+            actions.addAll(legacyActions);
+            var entries = new ArrayList<Row>();
+            for (var design : BlueprintCatalog.definitions()) {
+                entries.add(row(design.id().toString(), title(design.id()), text("blueprint.category." + design.category()),
+                        List.of(), List.of(action("blueprint_inspect", "inspect", icon(design.category()), EMPTY, EMPTY, PROVINCE))));
+            }
+            for (var job : projects) {
+                entries.add(row(job.id().toString(), title(job.blueprint()), state(job.status()),
+                        List.of(progress(job)), List.of(action("blueprint_project", "manage", "minecraft:bricks", EMPTY, EMPTY))));
+            }
+            page(entries, rows, actions, selection.page);
+        }
+        return new Section(Page.BUILDINGS, text("blueprint.hint"), rows, actions);
+    }
+
+    private static void designRows(ServerPlayer player, ManagementService.View view, List<Row> rows, List<Action> actions, Component lock) {
+        var selection = view.building;
+        var design = selection.blueprint;
+        var quote = selection.quote;
+        boolean picked = selection.origin != null && quote != null;
+        var bounds = picked ? quote.blueprint().bounds() : design.bounds();
+        var details = new ArrayList<Component>();
+        details.add(text("blueprint.size", bounds.getXSpan(), bounds.getZSpan(), Math.max(1, bounds.maxY() + 1)));
+        details.add(text("blueprint.basement", Math.max(0, -bounds.minY())));
+        details.add(text("blueprint.capacity", design.beds(), design.beds(), design.workstations()));
+        details.add(text("blueprint.estimate", Math.max(1, (13 * selection.plan.steps().size() + 1199) / 1200), selection.plan.steps().size(), 1, 8));
+        if (picked) {
+            details.add(text("blueprint.point", selection.origin.toShortString(), degrees(selection.rotation)));
+            details.add(quote.valid() ? text("blueprint.valid") : reason(quote.reasonKey()));
+            details.add(text("blueprint.cut", quote.grading()));
+        }
+        rows.add(row(design.id().toString(), title(design.id()), text("blueprint.region." + selection.province),
+                details, List.of()));
+        actions.add(action("blueprint_back", "library", "minecraft:bookshelf", EMPTY, EMPTY));
+        actions.add(action("blueprint_select", picked ? "reselect" : "select", "minecraft:compass", lock, EMPTY, GRADE));
+        if (picked && view.mode == ManagementService.Mode.BLUEPRINT_SITE) {
+            actions.add(action("blueprint_turn", "rotate", "minecraft:compass", lock, EMPTY));
+            actions.add(action("blueprint_show", "show", "minecraft:spyglass", lock, EMPTY));
+            actions.add(action("blueprint_start", "start", "minecraft:bricks",
+                    quote.valid() ? lock : reason(quote.reasonKey()), CONFIRM));
+        }
+        var materials = new ArrayList<Row>();
+        (picked ? quote.required() : selection.plan.required()).forEach((item, need) -> {
+            int available = GameplayActions.count(player, item);
+            materials.add(material(item, text("blueprint.estimate_material", need, available, Math.max(0, need - available))));
+        });
+        page(materials, rows, actions, selection.page);
+    }
+
+    private static void projectRows(List<Row> rows, List<Action> actions, Selection selection,
+                                    BlueprintConstruction.View project, Component lock) {
+        var state = project.status();
+        var details = new ArrayList<Component>();
+        details.add(progress(project));
+        details.add(text("blueprint.point", project.origin().toShortString(), degrees(project.rotation())));
+        details.add(text("blueprint.crew", project.builders().size(), project.builderLimit(), project.priority()));
+        if (project.phase() != null) details.add(text("blueprint.phase." + project.phase().name().toLowerCase(Locale.ROOT)));
+        if (project.reasonKey() != null && !project.reasonKey().isBlank()) details.add(reason(project.reasonKey()));
+        rows.add(row(project.id().toString(), title(project.blueprint()), state(state), details, List.of()));
+        actions.add(action("blueprint_back", "library", "minecraft:bookshelf", EMPTY, EMPTY));
+        String status = state.name();
+        boolean cancelled = status.equals("CANCELLED");
+        boolean complete = status.equals("COMPLETE") || status.equals("COMPLETED");
+        if (!cancelled && !complete) {
+            actions.add(action("blueprint_deposit", "deposit", "minecraft:barrel", lock, EMPTY));
+            boolean pause = !status.equals("PAUSED") && !status.equals("BLOCKED");
+            actions.add(action(pause ? "blueprint_pause" : "blueprint_resume",
+                    pause ? "pause" : "resume", "minecraft:clock", lock, EMPTY));
+            actions.add(action("blueprint_add_builder", "add_builder", "minecraft:iron_shovel", lock, EMPTY));
+            actions.add(action("blueprint_remove_builder", "remove_builder", "minecraft:wooden_shovel", lock, EMPTY));
+            actions.add(action("blueprint_raise", "raise", "minecraft:arrow", lock, EMPTY));
+            actions.add(action("blueprint_lower", "lower", "minecraft:arrow", lock, EMPTY));
+            actions.add(action("blueprint_cancel", "cancel", "minecraft:barrier", lock, CONFIRM));
+        }
+        if (complete) actions.add(action("blueprint_repair", "repair", "minecraft:anvil", lock, CONFIRM));
+        if ((cancelled || complete) && !project.stock().isEmpty()) actions.add(action("blueprint_refund", "refund", "minecraft:chest", lock, EMPTY));
+        var items = new LinkedHashMap<Item, Integer>(project.missing());
+        for (var item : project.stock().keySet()) items.putIfAbsent(item, 0);
+        var materials = new ArrayList<Row>();
+        items.forEach((item, missing) -> materials.add(material(item,
+                text("blueprint.project_material", project.stock().getOrDefault(item, 0), missing))));
+        page(materials, rows, actions, selection.page);
+    }
+
+    static Page apply(Session session, ServerPlayer player, ManagementService.View view, Request request) {
+        var selection = view.building;
+        switch (request.action()) {
+            case "blueprint_inspect" -> {
+                String province = request.arguments().getFirst();
+                var design = BlueprintCatalog.get(Identifier.parse(request.subject()), province);
+                if (design == null) throw denied("invalid_blueprint");
+                var plan = BlueprintPlan.compute(design);
+                clear(player, view);
+                selection.reset();
+                view.mode = ManagementService.Mode.NONE;
+                selection.province = province;
+                selection.blueprint = design;
+                selection.plan = plan;
+                show(player, view, BlueprintVisuals.Mode.THUMBNAIL, selection.blueprint, BlockPos.ZERO, true);
+            }
+            case "blueprint_back" -> {
+                clear(player, view);
+                selection.reset();
+                view.mode = ManagementService.Mode.NONE;
+            }
+            case "blueprint_previous" -> selection.page = Math.max(0, selection.page - 1);
+            case "blueprint_next" -> selection.page++;
+            case "blueprint_project" -> {
+                clear(player, view);
+                var realm = session.actions.realm(player);
+                UUID id = UUID.fromString(request.subject());
+                if (session.blueprints.projects(realm.owner()).stream().noneMatch(job -> job.id().equals(id))) {
+                    throw denied("project_missing");
+                }
+                selection.reset();
+                selection.project = id;
+                view.mode = ManagementService.Mode.NONE;
+            }
+            default -> work(session, player, view, request);
+        }
+        return Page.BUILDINGS;
+    }
+
+    private static void work(Session session, ServerPlayer player, ManagementService.View view, Request request) {
+        var realm = session.actions.require(player, Permission.BUILD).owner();
+        if (!Settings.current().work()) throw new IllegalStateException("kingdomsofmc.panel.work_disabled");
+        var selection = view.building;
+        switch (request.action()) {
+            case "blueprint_select" -> {
+                requireDesign(selection);
+                clear(player, view);
+                selection.grade = request.arguments().getFirst().equals("level");
+                selection.origin = null;
+                selection.quote = null;
+                view.mode = ManagementService.Mode.BLUEPRINT_SITE;
+                view.closedForWorld = true;
+            }
+            case "blueprint_turn", "blueprint_show" -> {
+                requireSite(view);
+                if (request.action().equals("blueprint_turn")) {
+                    selection.rotation = switch (selection.rotation) {
+                        case NONE -> Rotation.CLOCKWISE_90;
+                        case CLOCKWISE_90 -> Rotation.CLOCKWISE_180;
+                        case CLOCKWISE_180 -> Rotation.COUNTERCLOCKWISE_90;
+                        case COUNTERCLOCKWISE_90 -> Rotation.NONE;
+                    };
+                }
+                survey(session, player, realm, view);
+                view.closedForWorld = true;
+            }
+            case "blueprint_start" -> {
+                requireSite(view);
+                UUID project = session.blueprints.start(session, player, realm, selection.blueprint.id().toString(),
+                        selection.province, selection.origin, selection.rotation, selection.grade);
+                clear(player, view);
+                selection.reset();
+                selection.project = project;
+                view.mode = ManagementService.Mode.NONE;
+            }
+            default -> changeProject(session, player, realm, selection.project, request.action());
+        }
+    }
+
+    private static void changeProject(Session session, ServerPlayer player, UUID realm, UUID project, String action) {
+        if (project == null) throw denied("project_missing");
+        boolean changed = switch (action) {
+            case "blueprint_add_builder" -> session.blueprints.changeBuilders(session, player, realm, project, 1);
+            case "blueprint_remove_builder" -> session.blueprints.changeBuilders(session, player, realm, project, -1);
+            case "blueprint_raise" -> session.blueprints.changePriority(session, player, realm, project, 1);
+            case "blueprint_lower" -> session.blueprints.changePriority(session, player, realm, project, -1);
+            default -> session.blueprints.action(session, player, realm, project, BlueprintConstruction.Action.valueOf(
+                    action.substring("blueprint_".length()).toUpperCase(Locale.ROOT)));
+        };
+        if (!changed) throw denied("no_change");
+    }
+
+    static void pick(Session session, ServerPlayer player, ManagementService.View view, BlockPos origin) {
+        var selection = view.building;
+        if (session.time() - selection.surveyedAt < 8) return;
+        try {
+            UUID realm = session.actions.require(player, Permission.BUILD).owner();
+            requireDesign(selection);
+            selection.origin = origin.immutable();
+            survey(session, player, realm, view);
+            view.expiry = session.time() + ManagementService.VIEW_TICKS;
+            player.sendSystemMessage(selection.quote.valid() ? text("blueprint.site_review")
+                    : reason(selection.quote.reasonKey()), true);
+        } catch (IllegalArgumentException | IllegalStateException failure) {
+            player.sendSystemMessage(reason(failure.getMessage()), true);
+        }
+    }
+
+    private static void survey(Session session, ServerPlayer player, UUID realm, ManagementService.View view) {
+        var selection = view.building;
+        selection.surveyedAt = session.time();
+        selection.quote = session.blueprints.quote(session, player, realm, selection.blueprint.id().toString(),
+                selection.province, selection.origin, selection.rotation, selection.grade);
+        show(player, view, BlueprintVisuals.Mode.PLACEMENT, selection.quote.blueprint(),
+                selection.origin, selection.quote.valid());
+    }
+
+    private static void show(ServerPlayer player, ManagementService.View view, BlueprintVisuals.Mode mode,
+                             Blueprint blueprint, BlockPos origin, boolean valid) {
+        if (!ServerPlayNetworking.canSend(player, BlueprintVisuals.TYPE)) return;
+        var model = new LinkedHashMap<BlockPos, BlockState>();
+        for (var block : blueprint.blocks()) model.put(block.position(), block.state());
+        ServerPlayNetworking.send(player, new BlueprintVisuals(view.token, blueprint.id(), mode, origin, valid, model));
+    }
+
+    static void clear(ServerPlayer player, ManagementService.View view) {
+        if (view.building.blueprint != null && ServerPlayNetworking.canSend(player, BlueprintVisuals.TYPE)) {
+            ServerPlayNetworking.send(player, new BlueprintVisuals(view.token, EMPTY_ID, BlueprintVisuals.Mode.CLEAR,
+                    BlockPos.ZERO, false, Map.of()));
+        }
+    }
+
+    static boolean transientAction(String id) {
+        return switch (id) {
+            case "blueprint_inspect", "blueprint_project", "blueprint_select", "blueprint_back", "blueprint_previous",
+                 "blueprint_next", "blueprint_show", "blueprint_turn" -> true;
+            default -> false;
+        };
+    }
+
+    private static void requireDesign(Selection selection) {
+        if (selection.blueprint == null) throw denied("invalid_blueprint");
+    }
+
+    private static void requireSite(ManagementService.View view) {
+        requireDesign(view.building);
+        if (view.mode != ManagementService.Mode.BLUEPRINT_SITE || view.building.origin == null) throw denied("select_first");
+    }
+
+    private static IllegalStateException denied(String key) {
+        String group = key.equals("invalid_blueprint") ? "issue" : "reason";
+        return new IllegalStateException("kingdomsofmc.blueprint." + group + "." + key);
+    }
+
+    private static Component reason(String key) {
+        if (key == null || key.isBlank()) return EMPTY;
+        if (key.startsWith("kingdomsofmc.")) return Component.translatable(key);
+        if (key.contains(" ")) return Component.literal(key);
+        return text("blueprint.reason." + key);
+    }
+
+    private static Component restriction(Session session, ServerPlayer player, UUID owner) {
+        if (!Settings.current().work()) return text("panel.work_disabled");
+        if (owner == null || !session.territories.mayRealm(player.getUUID(), owner, Permission.BUILD)) {
+            return text("blueprint.no_access");
+        }
+        return EMPTY;
+    }
+
+    private static void page(List<Row> source, List<Row> target, List<Action> actions, int page) {
+        int offset = Math.min(page, Math.max(0, (source.size() - 1) / PAGE_SIZE)) * PAGE_SIZE;
+        target.addAll(source.subList(offset, Math.min(source.size(), offset + PAGE_SIZE)));
+        if (offset > 0) actions.add(action("blueprint_previous", "previous", "minecraft:arrow", EMPTY, EMPTY));
+        if (offset + PAGE_SIZE < source.size()) actions.add(action("blueprint_next", "next", "minecraft:arrow", EMPTY, EMPTY));
+    }
+
+    private static Row material(Item item, Component details) {
+        String id = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item).toString();
+        return row(id, new ItemStack(item).getHoverName(), details, List.of(), List.of());
+    }
+
+    private static Row row(String id, Component name, Component status, List<Component> details, List<Action> actions) {
+        return new Row(id, name, EMPTY, status, details, actions);
+    }
+
+    private static Component title(Identifier id) {
+        return Component.translatable("blueprint.kingdomsofmc." + id.getPath());
+    }
+
+    private static Component state(Enum<?> value) {
+        return text("blueprint.state." + value.name().toLowerCase(Locale.ROOT));
+    }
+
+    private static Component progress(BlueprintConstruction.View view) {
+        int percent = view.total() == 0 ? 0 : (int) Math.clamp(100L * view.completed() / view.total(), 0L, 100L);
+        return text("blueprint.progress", percent, view.completed(), view.total());
+    }
+
+    private static Action action(String id, String label, String icon, Component lock, Component confirmation, Field... fields) {
+        return new Action(id, text("blueprint.action." + label), icon, lock, confirmation, List.of(fields));
+    }
+
+    private static int degrees(Rotation rotation) {
+        return switch (rotation) {
+            case NONE -> 0;
+            case CLOCKWISE_90 -> 90;
+            case CLOCKWISE_180 -> 180;
+            case COUNTERCLOCKWISE_90 -> 270;
+        };
+    }
+
+    private static String icon(String category) {
+        return "minecraft:" + switch (category) {
+            case "houses" -> "oak_door";
+            case "villas" -> "cut_copper";
+            case "jobs" -> "crafting_table";
+            case "barracks" -> "shield";
+            case "castles" -> "golden_helmet";
+            case "warehouses" -> "barrel";
+            case "farms" -> "wheat";
+            case "walls" -> "stone_bricks";
+            case "gates" -> "iron_bars";
+            default -> "lantern";
+        };
+    }
+}

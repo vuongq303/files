@@ -1,0 +1,13 @@
+Kiểm thử Native Fabric 26.3 cho lệnh Quân đội > Doanh trại.
+SHA-256 JAR 4d15384ed37898688cb216eabf94b21e38655ce65b7d9e723f83b1619f3ce732
+SHA-256 JAR kiểm thử 8221417d6982f95303d97ea82d92f833ffef8e1ec941623d8907b2f1056c285e
+Máy chủ Dedicated Java 25, Fabric Loader 0.20.0. Thế giới thử mới.
+Xây doanh trại Đồng bằng xoay 180° với bốn thợ xây trưởng thành và vật liệu đúng hóa đơn.
+BARRACKS_START blocks=268 groups=263 fallback=1216111, 59, 7880038 rotation=CLOCKWISE_180
+BARRACKS_COMPLETE tick=2336 cells=268 groups=263 rally=1216119, 21, 7880035 local=0, 1, 2 empty_storage=1
+Lệnh hiện có đi đến thủ đô khi chưa có công trình hoàn tất. Dự án đang thi công chưa cho điểm tập kết.
+Sau khi hoàn thành, lệnh ghi đúng vị trí có nền và khoảng trống tại lối vào đã xoay (0, 1, 2) trong footprint.
+Truy vấn bằng UUID của vương quốc khác không lấy được điểm. Đọc lại dữ liệu dự án vẫn cho cùng tọa độ.
+Cả 268 vị trí đúng loại block. Vật chứa duy nhất trống và không có loot table.
+Các bản ghi chunk_tickets.dat của Overworld, Nether và End rỗng sau khi máy chủ lưu.
+GameTest đạt 1/1 và tiến trình thoát mã 0. Phạm vi lệnh kiểm tra tọa độ điều quân đã ghi.
