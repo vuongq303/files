@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'dev.kingdomsofmc'
-version = '2.9.0'
+version = '2.10.0'
 
 base {
     archivesName = 'kingdoms-of-minecraft-fabric-26.3'
@@ -129,6 +129,7 @@ tasks.register('verifyReleaseJar') {
                 requireEntry("dev/kingdomsofmc/fabric/medieval/world/${piece}.class")
             }
             requireEntry('dev/kingdomsofmc/fabric/territory/gate/GateKit.class')
+            requireEntry('dev/kingdomsofmc/fabric/medieval/settlement/CivilianSchedule.class')
             ['royal_treasure', 'royal_treasure_supplies', 'royal_treasure_heirloom', 'city_home',
              'city_cellar_supplies', 'city_cellar_heirloom',
              'city_farmer', 'city_forge', 'city_miner', 'city_barracks', 'gatehouse', 'watchtower'].each { table ->
@@ -155,7 +156,8 @@ tasks.register('verifyReleaseJar') {
                                        'kingdomsofmc.gate.siege_control', 'kingdomsofmc.gate.hold_locked',
                                        'kingdomsofmc.status.opening', 'kingdomsofmc.status.closing', 'kingdomsofmc.gate.management_hint',
                                        'kingdomsofmc.action.repair_gate', 'kingdomsofmc.status.destroyed', 'kingdomsofmc.recruitment.hint',
-                                       'kingdomsofmc.defense.hint', 'kingdomsofmc.access.hint']
+                                       'kingdomsofmc.defense.hint', 'kingdomsofmc.access.hint',
+                                       'kingdomsofmc.panel.housing_shortage', 'kingdomsofmc.panel.home_missing']
             ['army', 'construction', 'defense', 'diplomacy', 'kingdom', 'people', 'resources', 'settings', 'territory'].each {
                 essentialLocaleKeys.add("kingdomsofmc.menu.${it}".toString())
             }

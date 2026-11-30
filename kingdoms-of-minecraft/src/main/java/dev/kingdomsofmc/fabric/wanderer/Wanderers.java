@@ -107,6 +107,10 @@ public final class Wanderers {
             return true;
         }
 
+        default boolean withinWorkHours(Villager villager) {
+            return true;
+        }
+
         default boolean ownsWorksite(UUID realmOwner, ServerLevel level, BlockPos site) {
             return false;
         }
@@ -259,12 +263,12 @@ public final class Wanderers {
 
     /** Run a native worker's existing job at a settlement-owned, loaded workplace. */
     public static boolean performSettlementWork(ServerLevel level, Villager worker, PastJob job, BlockPos station,
-                                                UUID owner, Kingdoms kingdoms,
+                                                BlockPos supplies, UUID owner, Kingdoms kingdoms,
                                                 java.util.function.Predicate<BlockPos> inRealm) {
         if (!loaded(level, station) || !inRealm.test(station)) return false;
+        if (!loaded(level, supplies) || !inRealm.test(supplies)) supplies = null;
         var assignment = new WorkAssignment(job, GlobalPos.of(level.dimension(), station), Optional.empty());
-        return WandererWork.suitable(level, assignment)
-                && WandererWork.perform(level, worker, assignment, owner, kingdoms, inRealm);
+        return WandererWork.performSettlement(level, worker, assignment, supplies, owner, kingdoms, inRealm);
     }
 
     public static boolean isWorkplace(ServerLevel level, PastJob job, GlobalPos station) {
@@ -454,7 +458,7 @@ public final class Wanderers {
             untrackIdle(villager);
             return;
         }
-        if (villager.isSleeping() || villager.isPassenger() || villager.getTarget() != null
+        if (!access.withinWorkHours(villager) || villager.isSleeping() || villager.isPassenger() || villager.getTarget() != null
                 || villager.getBrain().isActive(Activity.PANIC)) {
             stopWalking(villager);
             return;
@@ -559,6 +563,9 @@ public final class Wanderers {
     }
 
     private void walk(Villager villager, WalkTarget target) {
+        var previous = walking.get(villager.getUUID());
+        if (previous != null && previous.getTarget().currentBlockPosition().equals(target.getTarget().currentBlockPosition())
+                && villager.getBrain().getMemory(MemoryModuleType.WALK_TARGET).filter(previous::equals).isPresent()) return;
         walking.put(villager.getUUID(), target);
         villager.getBrain().setMemory(MemoryModuleType.WALK_TARGET, target);
     }

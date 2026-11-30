@@ -303,6 +303,8 @@
   "kingdomsofmc.panel.grant_scope": "%s tại %s",
   "kingdomsofmc.panel.guard": "Lính gác %s",
   "kingdomsofmc.panel.guards": "Lính gác %s/%s",
+  "kingdomsofmc.panel.housing_shortage": "%s dân làng đang được tải chưa có giường riêng.",
+  "kingdomsofmc.panel.home_missing": "Chưa được phân giường riêng.",
   "kingdomsofmc.panel.health": "Máu %s/%s",
   "kingdomsofmc.panel.hide_bounds": "Ẩn dấu lãnh thổ",
   "kingdomsofmc.panel.hold_stick": "Cầm Que Chỉ Huy để tiếp tục.",

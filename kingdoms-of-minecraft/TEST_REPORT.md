@@ -1,5 +1,27 @@
 # Báo cáo kiểm thử
 
+## Fabric 2.10.0 cho Minecraft Java 26.3
+
+**88/88 GameTest đạt** trên Fabric Loader 0.20.0 với đúng JAR phát hành. Các ca mới kiểm tra quyền sử dụng giường riêng, lưu chỗ ở, trạng thái ngủ gốc của Minecraft, tìm chỗ trú và thức dậy khi có báo động. Bộ thử kiểm tra cả luồng chăn nuôi và chữa trị từ kho xưởng, va chạm chiến đấu và các lỗi hồi quy trước đó. [XML GameTest](docs/test-reports/2.10.0/packaged-gametest.xml)
+
+Dedicated Server Loader 0.20.1 sinh thế giới seed 42 mới với đúng JAR phát hành. Minecraft Client Loader 0.20.0 dùng cùng JAR kết nối qua localhost để quan sát một vương quốc Đồng bằng 128 × 128 block. Máy chủ và máy khách chạy Java 25, lưu thế giới và thoát mã 0. [Nhật ký chạy độc lập](docs/test-reports/2.10.0/native-daily-schedule.txt)
+
+Tại mốc giữa trưa, cả 24 dân làng có nghề ở cách trạm đã gán tối đa 8 block theo mặt phẳng ngang. Nông dân thu hoạch rồi gieo lại sáu trong tám ô lúa mì đã chín trong phép thử có random tick bằng 0. [Ruộng và nông dân](docs/test-reports/2.10.0/day-farm.png)
+
+Ở đêm đầu, cả 42 cư dân có giường riêng ngủ đúng giường đã đăng ký. Dữ liệu chunk ghi 42 vị trí khác nhau và 42 giường ở trạng thái có người nằm. Ảnh Minecraft cho thấy tư thế nằm, hướng đầu giường và huy hiệu ở cả giường quay bắc lẫn giường quay nam. [Giường hướng bắc](docs/test-reports/2.10.0/sleep-north.png) · [Giường hướng nam](docs/test-reports/2.10.0/sleep-south.png)
+
+Sáu dân làng chưa có giường đều thức. Năm người ở dưới mái tại lần lấy mẫu đêm đầu và cả sáu ở dưới mái tại lần lấy mẫu đêm sau. Thành có 80 hồ sơ lính và tám Iron Golem. Cả 76 lính có thực thể trong các chunk được đọc đều thức ở hai lần lấy mẫu ban đêm. [Chỗ trú](docs/test-reports/2.10.0/night-shelter.png) · [Lính canh ban đêm](docs/test-reports/2.10.0/night-guard.png)
+
+Cả 42 cư dân thức dậy sau khi trời sáng. Trong mẫu 21 giây sau bình minh, 21 trong 24 dân làng có nghề đã tiến gần hơn ít nhất một block đến trạm của họ. Ở lượt đêm riêng, Zombie kích hoạt báo động và cả 41 cư dân đang ngủ đều thức dậy. Quyền bảo vệ của thành chặn sát thương trong thử nghiệm đó. [Vị trí và trạng thái theo từng mốc](docs/test-reports/2.10.0/native-daily-schedule.txt)
+
+Khi mở lại thế giới thử bằng đúng JAR, cả 42 hồ sơ giường giữ nguyên UUID cư dân, UUID vương quốc, dimension, tọa độ cửa và tọa độ giường. Đối chiếu khớp toàn bộ 137 hồ sơ vai trò và vị trí nhiệm vụ cùng 37 bộ nhớ trạm nghề của Minecraft. [Kiểm tra sau khi khởi động lại](docs/test-reports/2.10.0/restart-2.10.0.txt)
+
+Đã mở bản sao thế giới 2.9.0 bằng JAR mới. Lượt này giữ nguyên UUID vương quốc, 115 UUID cư dân và lính, ba nhà, chín rương và 30.294 trạng thái block trong vùng đối chiếu. [Kiểm tra thế giới cũ](docs/test-reports/2.10.0/legacy-2.9.0.txt)
+
+Trong trận 80 lính đấu 80 Zombie có máy khách đồ họa, FPS trung vị giữ ở 11 và MSPT trung bình giảm từ 18,380 xuống 11,661 ms. Lượt Dedicated riêng giữ gần 20 TPS với MSPT trung bình từ 10,052 xuống 9,923 ms và P99 từ 28,399 lên 57,050 ms. Khi ba thành chạy đồng thời, TPS tăng từ 14,364 lên 18,327 và MSPT trung bình giảm từ 66,876 xuống 52,028 ms. Mỗi ca đo gồm một lượt trước và một lượt sau. [Báo cáo hiệu năng](PERFORMANCE_REPORT.md)
+
+Các ảnh và đối chiếu vị trí bao phủ một thành Đồng bằng trong điều kiện thử. Đã kiểm tra tìm chỗ trú và tình trạng thiếu giường qua dữ liệu runtime và GameTest. Chưa chụp dòng cảnh báo thiếu giường trong menu Que Chỉ Huy của một tài khoản quản lý.
+
 ## Fabric 2.9.0 cho Minecraft Java 26.3
 
 **85/85 GameTest đạt** với Fabric Loader 0.20.0 và đúng JAR phát hành. Bộ thử kiểm tra bố cục nhà, kiến trúc và trạm nghề, cung thủ giữ ngắm khi mục tiêu khuất trong thời gian ngắn hoặc chuyển góc khi có đồng minh chắn, lính điều động giữ mục tiêu hợp lệ, tuần tra trở lại sau giao tranh và các ca hồi quy sát thương đồng minh. [XML GameTest](docs/test-reports/2.9.0/packaged-gametest.xml)

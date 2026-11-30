@@ -1,5 +1,11 @@
 # Nhật ký thay đổi
 
+## 2.10.0 cho Fabric 26.3
+
+- Cư dân luân phiên làm việc, về nhà và ngủ theo đồng hồ Minecraft. Mỗi giường hợp lệ được lưu cho một cư dân. Dân chưa có giường tìm chỗ trú và hiện trạng thiếu giường nằm trong mục Dân cư của Que Chỉ Huy.
+- Cư dân ưu tiên trú ẩn khi có báo động. Các lệnh dân sự đã giao tiếp tục được ưu tiên trong giờ làm việc. Lịch gác và tuần tra của quân đội hoạt động cả ngày lẫn đêm.
+- Cập nhật dân sự theo từng nhóm tick và dùng chỉ mục giường theo chunk. Trạm nghề, mục tiêu cận chiến và đường đang đi được dùng lại khi còn hợp lệ. Mô hình dân làng dùng lại tư thế giữa các lượt dựng thân và trang phục.
+
 ## 2.9.0 cho Fabric 26.3
 
 - Ba mẫu nhà 2.8.0 được phân bổ vào các lô nội thành theo vị trí của mỗi vương quốc. Phần mái, ban công và tầng hầm nằm trong diện tích dành riêng cho từng nhà. Lối trước mỗi căn nối với đường chính.

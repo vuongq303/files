@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.UUID;
 
 final class ArmyOrders {
+    private static final int LARGE_ROSTER = 128;
     enum Mode { FOLLOW, HOLD, DEFEND, ATTACK, RETREAT, CAPTURE, PATROL, GUARD_GATE, GUARD_KING, GUARD_GOLEM, BARRACKS }
     private record Order(Mode mode, Land land, BlockPos point, String rival, UUID commander, UUID soldier, UUID tracked,
                          Formation formation) { }
@@ -52,6 +53,7 @@ final class ArmyOrders {
         }
 
         void update(List<Villager> soldiers) {
+            if (unchanged(soldiers)) return;
             var active = new HashSet<UUID>();
             for (Villager soldier : soldiers) active.add(soldier.getUUID());
             slots.keySet().retainAll(active);
@@ -64,6 +66,14 @@ final class ArmyOrders {
                 taken.set(slot);
                 slots.put(id, slot);
             }
+        }
+
+        private boolean unchanged(List<Villager> soldiers) {
+            if (slots.size() != soldiers.size()) return false;
+            for (Villager soldier : soldiers) {
+                if (!slots.containsKey(soldier.getUUID())) return false;
+            }
+            return true;
         }
     }
 
@@ -127,11 +137,14 @@ final class ArmyOrders {
     }
 
     void tick(Session session, long now) {
+        if (orders.isEmpty()) return;
+        Map<UUID, Realm> realms = new HashMap<>();
+        Map<String, Realm> rivals = new HashMap<>();
         orders.entrySet().removeIf(entry -> {
             UUID owner = entry.getKey().realm();
             Order order = entry.getValue();
             ServerPlayer player = session.server.getPlayerList().getPlayer(order.commander());
-            Realm realm = session.kingdoms.realm(owner).orElse(null);
+            Realm realm = player == null ? null : realms.computeIfAbsent(owner, id -> session.kingdoms.realm(id).orElse(null));
             if (player == null || realm == null || !canCommand(session, player.getUUID(), owner, order.soldier())) {
                 if (order.mode() == Mode.CAPTURE) session.kingdoms.cancelCapture(owner);
                 return true;
@@ -171,7 +184,8 @@ final class ArmyOrders {
                     return true;
                 }
                 boolean present = soldiers.stream().anyMatch(npc -> Session.land(level, npc.blockPosition()).equals(current));
-                boolean defended = hasDefender(session, level, current, order.rival());
+                boolean defended = hasDefender(session, level, current,
+                        rivals.computeIfAbsent(order.rival(), id -> session.kingdoms.find(id).orElseThrow()));
                 try {
                     if (session.kingdoms.capture(owner, current, now, present && !defended)) {
                         player.sendSystemMessage(Component.translatable("kingdomsofmc.conquest.chunk_taken"));
@@ -188,15 +202,20 @@ final class ArmyOrders {
             }
 
             boolean defending = defendsPosition(order.mode());
-            List<LivingEntity> candidates = soldiers.isEmpty() ? List.of() : candidates(session, level, order, destination, defending);
+            boolean facingRival = order.mode() == Mode.ATTACK || order.mode() == Mode.CAPTURE;
+            Realm rival = facingRival && !soldiers.isEmpty()
+                    ? rivals.computeIfAbsent(order.rival(), id -> session.kingdoms.find(id).orElse(null)) : null;
+            List<LivingEntity> candidates = soldiers.isEmpty() ? List.of() : candidates(session, level, order, destination, defending, rival);
             order.formation().update(soldiers);
             if (order.mode() == Mode.FOLLOW || order.mode() == Mode.ATTACK) order.formation().faceTravel(player.position());
             double facingX = Math.cos(order.formation().yaw);
             double facingZ = Math.sin(order.formation().yaw);
+            Vec3 center = order.mode() == Mode.FOLLOW || order.mode() == Mode.ATTACK
+                    ? player.position() : Vec3.atBottomCenterOf(destination);
             for (Villager npc : soldiers) {
                 LivingEntity target = selectTarget(npc, destination, defending, candidates);
                 if (target == null) {
-                    rally(player, npc, order, destination, facingX, facingZ);
+                    rally(npc, order, center, facingX, facingZ);
                 } else {
                     VillageDefense.attackOrdered(npc, target, () -> session.roster.addExperience(npc.getUUID(), 1));
                 }
@@ -212,24 +231,35 @@ final class ArmyOrders {
             Villager soldier = nearbySoldier(session, player, selected);
             return soldier == null ? List.of() : List.of(soldier);
         }
+        if (realm.citizens().size() > LARGE_ROSTER) {
+            // Visit spatially nearby loaded entities when a kingdom's roster includes many remote citizens.
+            var local = player.level().getEntitiesOfClass(Villager.class, player.getBoundingBox().inflate(48),
+                    npc -> realm.citizens().contains(npc.getUUID()) && nearbySoldier(session, player, npc));
+            return closestSoldiers(player, limit, local);
+        }
         List<Villager> result = new ArrayList<>();
         for (UUID id : realm.citizens()) {
             Villager soldier = nearbySoldier(session, player, id);
             if (soldier != null) result.add(soldier);
         }
-        result.sort(Comparator.comparingDouble((Villager npc) -> npc.distanceToSqr(player)).thenComparing(Villager::getUUID));
-        return result.subList(0, Math.min(result.size(), limit));
+        return closestSoldiers(player, limit, result);
+    }
+
+    private static List<Villager> closestSoldiers(ServerPlayer player, int limit, List<Villager> candidates) {
+        candidates.sort(Comparator.comparingDouble((Villager npc) -> npc.distanceToSqr(player)).thenComparing(Villager::getUUID));
+        return candidates.subList(0, Math.min(candidates.size(), limit));
     }
 
     private static Villager nearbySoldier(Session session, ServerPlayer player, UUID id) {
-        if (player.level().getEntity(id) instanceof Villager npc && npc.isAlive() && !npc.isBaby()
-                && !npc.isSleeping() && npc.distanceToSqr(player) <= 48 * 48
-                && session.roster.find(id).map(ArmyOrders::isSoldier).orElse(false)) return npc;
-        return null;
+        return player.level().getEntity(id) instanceof Villager npc && nearbySoldier(session, player, npc) ? npc : null;
     }
 
-    private static boolean hasDefender(Session session, ServerLevel level, Land land, String rival) {
-        Realm realm = session.kingdoms.find(rival).orElseThrow();
+    private static boolean nearbySoldier(Session session, ServerPlayer player, Villager npc) {
+        return npc.isAlive() && !npc.isBaby() && !npc.isSleeping() && npc.distanceToSqr(player) <= 48 * 48
+                && session.roster.find(npc.getUUID()).map(ArmyOrders::isSoldier).orElse(false);
+    }
+
+    private static boolean hasDefender(Session session, ServerLevel level, Land land, Realm realm) {
         ServerPlayer lord = session.server.getPlayerList().getPlayer(realm.owner());
         if (lord != null && lord.level() == level && lord.isAlive() && !lord.isSpectator()
                 && Session.land(level, lord.blockPosition()).equals(land)) {
@@ -246,7 +276,7 @@ final class ArmyOrders {
     }
 
     private static List<LivingEntity> candidates(Session session, ServerLevel level, Order order, BlockPos destination,
-                                                 boolean defending) {
+                                                 boolean defending, Realm rival) {
         if (defending) {
             return level.getEntitiesOfClass(LivingEntity.class, new AABB(destination).inflate(14), hostile ->
                     hostile instanceof Enemy && hostile.isAlive() && destination.distSqr(hostile.blockPosition()) <= 14 * 14);
@@ -254,7 +284,6 @@ final class ArmyOrders {
         if (order.mode() != Mode.ATTACK && order.mode() != Mode.CAPTURE) {
             return List.of();
         }
-        Realm rival = session.kingdoms.find(order.rival()).orElse(null);
         if (rival == null) return List.of();
         var targets = new ArrayList<LivingEntity>();
         for (UUID id : rival.citizens()) {
@@ -290,11 +319,7 @@ final class ArmyOrders {
         return nearby == null ? squared < 12 * 12 : nearby.intersects(target.getBoundingBox());
     }
 
-    private static void rally(ServerPlayer player, Villager npc, Order order, BlockPos destination, double facingX, double facingZ) {
-        Vec3 center = switch (order.mode()) {
-            case FOLLOW, ATTACK -> player.position();
-            case HOLD, DEFEND, RETREAT, CAPTURE, PATROL, GUARD_GATE, GUARD_KING, GUARD_GOLEM, BARRACKS -> Vec3.atBottomCenterOf(destination);
-        };
+    private static void rally(Villager npc, Order order, Vec3 center, double facingX, double facingZ) {
         int index = order.formation().slots.get(npc.getUUID());
         double sideways = (index % 4 - 1.5) * 1.5;
         double back = 2 + (index / 4) * 1.5;

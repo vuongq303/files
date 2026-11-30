@@ -303,6 +303,8 @@
   "kingdomsofmc.panel.grant_scope": "%s in %s",
   "kingdomsofmc.panel.guard": "Guard %s",
   "kingdomsofmc.panel.guards": "Guards %s/%s",
+  "kingdomsofmc.panel.housing_shortage": "ชาวบ้านที่โหลดอยู่ %s คนยังไม่มีเตียง",
+  "kingdomsofmc.panel.home_missing": "ยังไม่ได้กำหนดเตียงส่วนตัว",
   "kingdomsofmc.panel.health": "พลังชีวิต %s/%s",
   "kingdomsofmc.panel.hide_bounds": "Hide territory markers",
   "kingdomsofmc.panel.hold_stick": "ถือไม้บัญชาการเพื่อดำเนินการต่อ",

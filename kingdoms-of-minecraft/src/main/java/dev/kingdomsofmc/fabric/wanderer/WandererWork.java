@@ -8,6 +8,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.ItemTags;
+import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Animal;
@@ -21,6 +22,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.phys.AABB;
@@ -88,8 +90,29 @@ final class WandererWork {
             case STOREKEEPER -> level.getBlockEntity(station) instanceof BarrelBlockEntity barrel && store(barrel, owner, kingdoms);
             case RANCHER -> level.getBlockEntity(station) instanceof BarrelBlockEntity barrel && ranch(level, station, barrel, inRealm);
             case HEALER -> level.getBlockEntity(station) instanceof BarrelBlockEntity barrel && heal(level, station, worker, barrel, owner, kingdoms);
-            case HUNTER -> hunt(level, station, worker, inRealm);
+            case HUNTER -> suitable(level, assignment) && hunt(level, station, worker, inRealm);
             case TRADER -> level.getBlockState(station).is(Blocks.BELL) && exchange(owner, kingdoms);
+        };
+        if (worked) worker.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT);
+        return worked;
+    }
+
+    static boolean performSettlement(ServerLevel level, Villager worker, WorkAssignment assignment, BlockPos supplies,
+                                     UUID owner, Kingdoms kingdoms, Predicate<BlockPos> inRealm) {
+        if (suitable(level, assignment)) return perform(level, worker, assignment, owner, kingdoms, inRealm);
+        BlockPos station = assignment.station().pos();
+        BlockState workplace = level.getBlockState(station);
+        boolean worked = switch (assignment.job()) {
+            case HUNTER -> workplace.is(Blocks.FLETCHING_TABLE) && hunt(level, station, worker, inRealm);
+            case RANCHER -> workplace.is(Blocks.LOOM) && supplies != null
+                    && level.getBlockEntity(supplies) instanceof ChestBlockEntity chest
+                    && chest.getLootTable() == null
+                    && ranch(level, station, chest, inRealm);
+            case HEALER -> workplace.is(Blocks.BREWING_STAND) && supplies != null
+                    && level.getBlockEntity(supplies) instanceof ChestBlockEntity chest
+                    && chest.getLootTable() == null
+                    && heal(level, station, worker, chest, owner, kingdoms);
+            default -> false;
         };
         if (worked) worker.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT);
         return worked;
@@ -153,12 +176,13 @@ final class WandererWork {
         return false;
     }
 
-    private static boolean ranch(ServerLevel level, BlockPos pos, BarrelBlockEntity barrel, Predicate<BlockPos> inRealm) {
+    private static boolean ranch(ServerLevel level, BlockPos pos, Container stock, Predicate<BlockPos> inRealm) {
         var eligibleAnimals = level.getEntitiesOfClass(Animal.class, new AABB(pos).inflate(5), animal -> animal.isAlive()
                 && animal.getAge() == 0 && animal.canFallInLove() && inRealm.test(animal.blockPosition()));
+        if (eligibleAnimals.size() < 2) return false;
         int limit = Math.min(eligibleAnimals.size(), 24);
-        for (int slot = 0; slot < barrel.getContainerSize(); slot++) {
-            var food = barrel.getItem(slot);
+        for (int slot = 0; slot < stock.getContainerSize(); slot++) {
+            var food = stock.getItem(slot);
             if (food.getCount() < 2) continue;
             var single = new HashMap<EntityType<?>, Animal>();
             for (int i = 0; i < limit; i++) {
@@ -166,7 +190,7 @@ final class WandererWork {
                 if (!animal.isFood(food)) continue;
                 var mate = single.putIfAbsent(animal.getType(), animal);
                 if (mate == null) continue;
-                barrel.removeItem(slot, 2);
+                stock.removeItem(slot, 2);
                 animal.setInLove(null);
                 mate.setInLove(null);
                 return true;
@@ -175,21 +199,20 @@ final class WandererWork {
         return false;
     }
 
-    private static boolean heal(ServerLevel level, BlockPos pos, Villager healer, BarrelBlockEntity barrel,
+    private static boolean heal(ServerLevel level, BlockPos pos, Villager healer, Container stock,
                                 UUID owner, Kingdoms kingdoms) {
-        int medicine = find(barrel, stack -> stack.is(Items.GOLDEN_APPLE));
+        int medicine = find(stock, stack -> stack.is(Items.GOLDEN_APPLE));
         if (medicine < 0) return false;
         var nearby = level.getEntitiesOfClass(Villager.class, new AABB(pos).inflate(3), patient -> patient.isAlive()
                 && patient.getHealth() < patient.getMaxHealth() - 2 && healer.hasLineOfSight(patient)
                 && kingdoms.citizenOwner(patient.getUUID()).filter(owner::equals).isPresent());
         if (nearby.isEmpty()) return false;
-        barrel.removeItem(medicine, 1);
+        stock.removeItem(medicine, 1);
         nearby.getFirst().heal(6);
         return true;
     }
 
     private static boolean hunt(ServerLevel level, BlockPos pos, Villager hunter, Predicate<BlockPos> inRealm) {
-        if (!level.getBlockState(pos).is(Blocks.CAMPFIRE) && !level.getBlockState(pos).is(Blocks.SOUL_CAMPFIRE)) return false;
         var rabbits = level.getEntitiesOfClass(Rabbit.class, new AABB(pos).inflate(4), rabbit -> rabbit.isAlive()
                 && !rabbit.isBaby() && !rabbit.hasCustomName() && !rabbit.isPersistenceRequired()
                 && inRealm.test(rabbit.blockPosition()));
@@ -214,9 +237,9 @@ final class WandererWork {
         }
     }
 
-    private static int find(BarrelBlockEntity barrel, Predicate<ItemStack> condition) {
-        for (int slot = 0; slot < barrel.getContainerSize(); slot++) {
-            if (condition.test(barrel.getItem(slot))) return slot;
+    private static int find(Container stock, Predicate<ItemStack> condition) {
+        for (int slot = 0; slot < stock.getContainerSize(); slot++) {
+            if (condition.test(stock.getItem(slot))) return slot;
         }
         return -1;
     }

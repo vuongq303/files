@@ -35,7 +35,7 @@ final class KingdomVillagerRenderer
     private static final float CHILD_MODEL_HEIGHT = 18 / 16.0F;
 
     private final VillagerClientOptions options;
-    private final Map<Villager, KingdomVillagerModel.ArmMotion> militaryMotion = new WeakHashMap<>();
+    private final Map<Villager, VillagerMotion> motionByVillager = new WeakHashMap<>();
 
     KingdomVillagerRenderer(EntityRendererProvider.Context context, VillagerClientOptions options) {
         super(context, KingdomVillagerModel.create(false), KingdomVillagerModel.create(true), 0.5F);
@@ -61,8 +61,17 @@ final class KingdomVillagerRenderer
         Outfit outfit = VillagerPresentation.outfit(villager);
         state.outfit = state.isBaby ? null : VillagerAppearance.outfit(villager, data, biome, options, outfit);
         state.royal = !state.isBaby && outfit == Outfit.KING;
-        state.armMotion = outfit.military()
-                ? militaryMotion.computeIfAbsent(villager, ignored -> new KingdomVillagerModel.ArmMotion()) : null;
+        VillagerMotion motion = motionByVillager.computeIfAbsent(villager, ignored -> new VillagerMotion());
+        state.poseMemory = motion.pose;
+        state.poseGeneration = ++motion.pose.generation;
+        if (outfit.military() && !state.hasPose(Pose.SLEEPING)) {
+            if (motion.arms == null) {
+                motion.arms = new KingdomVillagerModel.ArmMotion();
+            }
+            state.armMotion = motion.arms;
+        } else {
+            motion.arms = null;
+        }
         state.unhappy = villager.getUnhappyCounter() > 0;
         state.standingHeight = villager.getDimensions(Pose.STANDING).height();
     }
@@ -107,8 +116,7 @@ final class KingdomVillagerRenderer
         if (CrossbowItem.isCharged(stack)) {
             return ArmPose.CROSSBOW_HOLD;
         }
-        ArmPose spearPose = super.getArmPose(villager, arm);
-        return spearPose == ArmPose.SPEAR ? spearPose : ArmPose.ITEM;
+        return usesSpearPose(stack, arm, villager) ? ArmPose.SPEAR : ArmPose.ITEM;
     }
 
     static final class State extends HumanoidRenderState {
@@ -117,10 +125,17 @@ final class KingdomVillagerRenderer
         boolean unhappy;
         boolean royal;
         float standingHeight;
+        KingdomVillagerModel.PoseMemory poseMemory;
+        long poseGeneration;
         KingdomVillagerModel.ArmMotion armMotion;
         KingdomVillagerModel.ArmMotion.BlendOrigin armBlendOrigin;
         float armBlendFraction;
         boolean armPoseSampled;
+    }
+
+    private static final class VillagerMotion {
+        private final KingdomVillagerModel.PoseMemory pose = new KingdomVillagerModel.PoseMemory();
+        private KingdomVillagerModel.ArmMotion arms;
     }
 
     private static final class ProfessionLayer extends RenderLayer<State, KingdomVillagerModel> {

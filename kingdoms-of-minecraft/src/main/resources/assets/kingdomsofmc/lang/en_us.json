@@ -303,6 +303,8 @@
   "kingdomsofmc.panel.grant_scope": "%s in %s",
   "kingdomsofmc.panel.guard": "Guard %s",
   "kingdomsofmc.panel.guards": "Guards %s/%s",
+  "kingdomsofmc.panel.housing_shortage": "%s loaded residents are missing a bed.",
+  "kingdomsofmc.panel.home_missing": "No private bed has been assigned.",
   "kingdomsofmc.panel.health": "Health %s/%s",
   "kingdomsofmc.panel.hide_bounds": "Hide territory markers",
   "kingdomsofmc.panel.hold_stick": "Hold the Command Stick to continue.",

@@ -28,19 +28,23 @@ final class SettlementData extends SavedData {
             Site.CODEC.listOf(0, MAX_SETTLEMENTS).fieldOf("settlements")
                     .forGetter(data -> List.copyOf(data.sites.values())),
             Link.CODEC.listOf(0, MAX_LINKS).fieldOf("linked_golems")
-                    .forGetter(data -> List.copyOf(data.links.values()))
-    ).apply(instance, (version, sites, links) -> new SettlementData(sites, links)));
+                    .forGetter(data -> List.copyOf(data.links.values())),
+            Home.CODEC.listOf(0, MAX_SETTLEMENTS * MAX_UNITS).optionalFieldOf("civilian_homes", List.of())
+                    .forGetter(data -> List.copyOf(data.homes.values()))
+    ).apply(instance, (version, sites, links, homes) -> new SettlementData(sites, links, homes)));
 
     static final SavedDataType<SettlementData> TYPE = new SavedDataType<>(
             Identifier.fromNamespaceAndPath("kingdomsofmc", "medieval_settlements"),
-            () -> new SettlementData(List.of(), List.of()), CODEC, DataFixTypes.SAVED_DATA_COMMAND_STORAGE);
+            () -> new SettlementData(List.of(), List.of(), List.of()), CODEC, DataFixTypes.SAVED_DATA_COMMAND_STORAGE);
 
     final Map<UUID, Site> sites = new LinkedHashMap<>();
     final Map<UUID, Link> links = new LinkedHashMap<>();
+    final Map<UUID, Home> homes = new LinkedHashMap<>();
 
-    private SettlementData(List<Site> sites, List<Link> links) {
+    private SettlementData(List<Site> sites, List<Link> links, List<Home> homes) {
         sites.forEach(site -> this.sites.put(site.id, site));
         links.forEach(link -> this.links.put(link.golem(), link));
+        homes.forEach(home -> this.homes.put(home.resident(), home));
     }
 
     static final class Site {
@@ -178,5 +182,15 @@ final class SettlementData extends SavedData {
                 Identifier.CODEC.fieldOf("dimension").forGetter(Link::dimension),
                 BlockPos.CODEC.fieldOf("forge").forGetter(Link::forge)
         ).apply(instance, Link::new));
+    }
+
+    record Home(UUID resident, UUID group, Identifier dimension, BlockPos entrance, BlockPos bed) {
+        private static final Codec<Home> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                UUIDUtil.CODEC.fieldOf("resident").forGetter(Home::resident),
+                UUIDUtil.CODEC.fieldOf("group").forGetter(Home::group),
+                Identifier.CODEC.fieldOf("dimension").forGetter(Home::dimension),
+                BlockPos.CODEC.fieldOf("entrance").forGetter(Home::entrance),
+                BlockPos.CODEC.fieldOf("bed").forGetter(Home::bed)
+        ).apply(instance, Home::new));
     }
 }

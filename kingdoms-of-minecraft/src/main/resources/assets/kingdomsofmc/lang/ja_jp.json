@@ -303,6 +303,8 @@
   "kingdomsofmc.panel.grant_scope": "%s in %s",
   "kingdomsofmc.panel.guard": "Guard %s",
   "kingdomsofmc.panel.guards": "Guards %s/%s",
+  "kingdomsofmc.panel.housing_shortage": "読み込まれている住民のうち%s人にベッドがありません。",
+  "kingdomsofmc.panel.home_missing": "専用のベッドが割り当てられていません。",
   "kingdomsofmc.panel.health": "体力 %s/%s",
   "kingdomsofmc.panel.hide_bounds": "Hide territory markers",
   "kingdomsofmc.panel.hold_stick": "指揮棒を持って続けてください。",

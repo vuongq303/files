@@ -1,5 +1,48 @@
 # Báo cáo hiệu năng
 
+## Fabric 2.10.0 so với 2.9.0
+
+Hai JAR chạy tuần tự trên Minecraft Java 26.3, Temurin 25 và Fabric API 0.167.0+26.3 với quota 4 vCPU. Mỗi ca giao chiến giữ đủ 80 bộ binh và 80 Zombie trong cả hai lượt. Hai phe gây sát thương thực tế. Sân Flat seed 42 khóa ở nửa đêm, với cùng vật cản, điểm xuất phát và trang bị. Đo 400 tick sau 240 tick làm nóng.
+
+### Trận chiến trên Dedicated Server
+
+Dedicated Server dùng Fabric Loader 0.20.1, một người chơi thử nhúng và bộ binh qua cơ chế tuyển mộ và bổ nhiệm.
+
+| JAR phát hành | TPS | MSPT trung bình | P50 (ms) | P95 (ms) | P99 (ms) |
+|---|---:|---:|---:|---:|---:|
+| `2.9.0` `8202c472` | 20,003 | 10,052 | 8,107 | 13,656 | 28,399 |
+| `2.10.0` `b0bf6b75` | 20,008 | 9,923 | 8,219 | 13,719 | 57,050 |
+
+MSPT trung bình giảm 1,3%, P95 tăng 0,5% và P99 tăng 100,9%. CPU 55,0% → 33,9%, RSS trung vị 1.318,6 → 1.267,1 MiB. Quota CPU ghi nhận 8 kỳ giới hạn (166,4 ms) → 0 kỳ giới hạn (0,0 ms). [Nhật ký giao chiến, CPU và GC](docs/test-reports/2.10.0/dedicated-battle.txt)
+
+### Trận chiến có Minecraft Client kết nối
+
+Máy khách Fabric Loader 0.20.0 kết nối localhost với Dedicated Server Loader 0.20.1. Hai tiến trình nạp cùng JAR. Máy khách dùng Mesa llvmpipe ở 1.024 × 768 và camera cố định. FPS lấy từ Minecraft khoảng mỗi giây. Cả 80 lính có kiểu hiển thị bộ binh.
+
+| JAR phát hành | TPS | MSPT trung bình | P50 (ms) | P95 (ms) | P99 (ms) | FPS trung vị |
+|---|---:|---:|---:|---:|---:|---:|
+| `2.9.0` `8202c472` | 19,971 | 18,380 | 11,019 | 54,646 | 72,058 | 11,0 (6–13, 19 mẫu) |
+| `2.10.0` `b0bf6b75` | 20,000 | 11,661 | 10,198 | 18,051 | 31,044 | 11,0 (8–12, 19 mẫu) |
+
+MSPT trung bình giảm 36,6%, P95 giảm 67,0% và P99 giảm 56,9%. Máy chủ có CPU 57,0% → 42,6%, RSS trung vị 1.268,0 → 1.276,6 MiB. Máy khách có CPU 117,3% → 115,9%, RSS trung vị 1.450,5 → 1.483,1 MiB. Quota CPU ghi nhận 0 kỳ giới hạn (0,0 ms) → 0 kỳ giới hạn (0,0 ms). [Log và mẫu FPS](docs/test-reports/2.10.0/graphics-battle.txt)
+
+### Ba vương quốc hoạt động đồng thời
+
+Dedicated Server mở các bản sao độc lập của cùng thế giới Overworld seed 42 đã sinh. Ba quan sát viên nhúng lần lượt đứng ở thành Đồng bằng, Đầm lầy và Rừng taiga. Mỗi thành có 64 chunk đang tick ở cả hai đầu cửa sổ. Đặt thời gian ở giữa trưa, tắt sinh quái tự nhiên, dùng tầm nhìn 7 chunk và tầm mô phỏng 5 chunk. Sau khi nạp cả ba thành, làm nóng 360 tick rồi đo 600 tick. Hai lượt giữ đủ 240 lính, 139 dân thường và vua, 22 golem nâng cấp.
+
+| JAR phát hành | TPS | MSPT trung bình | P50 (ms) | P95 (ms) | P99 (ms) |
+|---|---:|---:|---:|---:|---:|
+| `2.9.0` `8202c472` | 14,364 | 66,876 | 62,370 | 107,747 | 139,770 |
+| `2.10.0` `b0bf6b75` | 18,327 | 52,028 | 48,983 | 79,725 | 102,447 |
+
+MSPT trung bình giảm 22,2%, P95 giảm 26,0% và P99 giảm 26,7%. Máy chủ vẫn dưới nhịp mục tiêu 20 TPS. CPU 116,8% → 115,9%, RSS trung vị 1.414,2 → 1.442,2 MiB. Quota CPU ghi nhận 9 kỳ giới hạn (178,2 ms) → 0 kỳ giới hạn (0,0 ms). Heap sau Young/Mixed GC ghi nhận 327–331 MiB (15 lượt) → 335–342 MiB (18 lượt). [Danh sách thực thể và thông tin bản sao](docs/test-reports/2.10.0/multicity.txt)
+
+### Bộ nhớ và bộ đệm
+
+Bộ đệm điểm giường tối đa 256 chunk và làm mới mục đã hết hạn sau 100 tick khi được truy cập lại. Khi thực thể dân làng được dỡ, máy chủ xóa trạng thái tuyến đường tạm thời của thực thể đó. Mã dựng hình dùng khóa tham chiếu yếu theo dân làng và dùng lại tư thế trong cùng khung hình. [Lịch dân làng](src/main/java/dev/kingdomsofmc/fabric/medieval/settlement/CivilianSchedule.java) · [Dựng hình dân làng](src/client/java/dev/kingdomsofmc/fabric/client/KingdomVillagerRenderer.java)
+
+100% CPU tương đương một nhân. Mỗi ca có một cặp trước và sau. Các mẫu RSS và G1 phản ánh những cửa sổ ngắn trên Linux. Chưa đo chuyên sâu GPU, nhiều máy khách đồ họa đồng thời hoặc heap qua nhiều chu kỳ tải và dỡ thành để xác định rò rỉ bộ nhớ.
+
 ## Fabric 2.9.0 so với 2.8.0
 
 Hai JAR phát hành chạy tuần tự trên Minecraft Java 26.3, Java Temurin 25 và Fabric API 0.167.0+26.3. Môi trường Linux có quota 4 vCPU. Mỗi lượt dùng sân Flat seed 42, độ khó Normal và thời gian cố định ở nửa đêm. Trong từng loại phép đo, hai bản dùng cùng thiết lập vật cản, trang bị, vị trí và UUID. Mỗi lượt giữ đủ 80 lính và 80 Zombie, với sát thương thực tế ở cả hai phía. Bộ đo lấy 400 tick sau 240 tick làm nóng.

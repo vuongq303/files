@@ -1,0 +1,101 @@
+Minecraft Java 26.3. Standalone Fabric Dedicated Loader 0.20.1 and graphical Fabric Client Loader 0.20.0.
+Both copied mods JARs were checked by sha256sum before starting.
+SHA-256 b0bf6b75c8d8f2e6aad4e8819a5d0085630ab29399e4c4331b65e18f50f8c0ed
+Fresh normal Overworld seed 42, 128×128 city around (496, 77, -752), localhost only.
+The camera moved by player spectator teleport after each natural activity window. Villagers were left in place.
+Native server process exit 0. Native client process exit 0.
+Crowd ticks and crop harvest were observed with random block ticks and autonomous monster spawn disabled.
+A test wheat patch was reset to age 7 before the harvest phase. The danger trial used a controlled hostile source.
+
+Dedicated Server
+[12:01:43] [main/INFO]: Loading Minecraft 26.3 with Fabric Loader 0.20.1
+	- kingdomsofmc 2.10.0
+[12:02:23] [Server thread/INFO]: Done (9.668s)! For help, type "help"
+[12:02:24] [Server thread/INFO]: System chat: Game rule spawn_mobs is now set to false
+[12:02:24] [Server thread/INFO]: System chat: Game rule random_tick_speed is now set to 0
+[12:03:14] [Server thread/INFO]: System chat: KingdomsQA joined the game
+[12:03:56] [Server thread/INFO]: System chat: Saving the game (this may take a moment!)
+[12:03:57] [Server thread/INFO]: System chat: Saved the game
+[12:04:17] [Server thread/INFO]: System chat: Saving the game (this may take a moment!)
+[12:04:17] [Server thread/INFO]: System chat: Saved the game
+[12:05:45] [Server thread/INFO]: System chat: Saving the game (this may take a moment!)
+[12:05:45] [Server thread/INFO]: System chat: Saved the game
+[12:06:18] [Server thread/INFO]: System chat: Saving the game (this may take a moment!)
+[12:06:18] [Server thread/INFO]: System chat: Saved the game
+[12:06:52] [Server thread/INFO]: System chat: Saving the game (this may take a moment!)
+[12:06:52] [Server thread/INFO]: System chat: Saved the game
+[12:06:52] [Server thread/INFO]: System chat: Summoned new Zombie
+[12:06:52] [Server thread/INFO]: System chat: Target is invulnerable to the given damage type
+[12:06:55] [Server thread/INFO]: System chat: Saving the game (this may take a moment!)
+[12:06:56] [Server thread/INFO]: System chat: Saved the game
+[12:06:56] [Server thread/INFO]: System chat: Saving the game (this may take a moment!)
+[12:06:56] [Server thread/INFO]: System chat: Saved the game
+[12:06:56] [Server thread/INFO]: Stopping server
+
+Client
+[12:02:28] [main/INFO]: Loading Minecraft 26.3 with Fabric Loader 0.20.0
+	- kingdomsofmc 2.10.0
+[12:03:00] [Render thread/INFO]: Using graphics backend OpenGL, using drivers: 4.5 (Core Profile) Mesa 25.0.7-2+deb13u1
+[12:03:08] [Render thread/INFO]: Connecting to 127.0.0.1, 25757
+[12:06:57] [Render thread/INFO]: Stopping!
+
+Native world data after save-all flush
+day-before; site fa856ab0-b8c9-3d25-9310-ca9c009941e3; populated=True; planned={'house_version': 2, 'civilians': 48, 'golems': 8, 'guards': 80}
+  Loaded adult civilians 48, recorded home entries 42, observed private bed assignments 42 (42 unique).
+  Adult professions 24, observed within 8 horizontal blocks of their own assigned work 24: armorer, builder, butcher, carpenter, cartographer, cleric, cook, farmer, fisherman, fletcher, healer, hunter, leatherworker, librarian, mason, merchant, miner, porter, rancher, shepherd, smith, storekeeper, toolsmith, weaponsmith
+  Civilian sleeping position 0, verified actual bed block 0, occupied=true 0.
+  Adults without a reserved bed 6; under a building roof 2; sleeping 0.
+  Saved guards 80, loaded guards 76, observed sleeping positions 0.
+  Observed farm plot wheat ages {'(452, 77, -795)': 7, '(452, 77, -794)': 7, '(452, 77, -793)': 7, '(452, 77, -792)': 7, '(453, 77, -795)': 7, '(453, 77, -794)': 7, '(453, 77, -793)': 7, '(453, 77, -792)': 7}
+day; site fa856ab0-b8c9-3d25-9310-ca9c009941e3; populated=True; planned={'house_version': 2, 'civilians': 48, 'golems': 8, 'guards': 80}
+  Loaded adult civilians 48, recorded home entries 42, observed private bed assignments 42 (42 unique).
+  Adult professions 24, observed within 8 horizontal blocks of their own assigned work 24: armorer, builder, butcher, carpenter, cartographer, cleric, cook, farmer, fisherman, fletcher, healer, hunter, leatherworker, librarian, mason, merchant, miner, porter, rancher, shepherd, smith, storekeeper, toolsmith, weaponsmith
+  Civilian sleeping position 0, verified actual bed block 0, occupied=true 0.
+  Adults without a reserved bed 6; under a building roof 2; sleeping 0.
+  Saved guards 80, loaded guards 76, observed sleeping positions 0.
+  Observed farm plot wheat ages {'(452, 77, -795)': 7, '(452, 77, -794)': 0, '(452, 77, -793)': 0, '(452, 77, -792)': 0, '(453, 77, -795)': 7, '(453, 77, -794)': 0, '(453, 77, -793)': 0, '(453, 77, -792)': 0}
+night; site fa856ab0-b8c9-3d25-9310-ca9c009941e3; populated=True; planned={'house_version': 2, 'civilians': 48, 'golems': 8, 'guards': 80}
+  Loaded adult civilians 48, recorded home entries 42, observed private bed assignments 42 (42 unique).
+  Adult professions 24, observed within 8 horizontal blocks of their own assigned work 1: rancher
+  Civilian sleeping position 42, verified actual bed block 42, occupied=true 42.
+  Adults without a reserved bed 6; under a building roof 5; sleeping 0.
+  Saved guards 80, loaded guards 76, observed sleeping positions 0.
+  Observed farm plot wheat ages {'(452, 77, -795)': 7, '(452, 77, -794)': 0, '(452, 77, -793)': 0, '(452, 77, -792)': 0, '(453, 77, -795)': 7, '(453, 77, -794)': 0, '(453, 77, -793)': 0, '(453, 77, -792)': 0}
+dawn; site fa856ab0-b8c9-3d25-9310-ca9c009941e3; populated=True; planned={'house_version': 2, 'civilians': 48, 'golems': 8, 'guards': 80}
+  Loaded adult civilians 48, recorded home entries 42, observed private bed assignments 42 (42 unique).
+  Adult professions 24, observed within 8 horizontal blocks of their own assigned work 2: rancher, smith
+  Civilian sleeping position 0, verified actual bed block 0, occupied=true 0.
+  Adults without a reserved bed 6; under a building roof 3; sleeping 0.
+  Saved guards 80, loaded guards 76, observed sleeping positions 0.
+  Observed farm plot wheat ages {'(452, 77, -795)': 7, '(452, 77, -794)': 0, '(452, 77, -793)': 0, '(452, 77, -792)': 0, '(453, 77, -795)': 7, '(453, 77, -794)': 0, '(453, 77, -793)': 0, '(453, 77, -792)': 0}
+night-again; site fa856ab0-b8c9-3d25-9310-ca9c009941e3; populated=True; planned={'house_version': 2, 'civilians': 48, 'golems': 8, 'guards': 80}
+  Loaded adult civilians 48, recorded home entries 42, observed private bed assignments 42 (42 unique).
+  Adult professions 24, observed within 8 horizontal blocks of their own assigned work 0:
+  Civilian sleeping position 41, verified actual bed block 41, occupied=true 41.
+  Adults without a reserved bed 6; under a building roof 6; sleeping 0.
+  Saved guards 80, loaded guards 76, observed sleeping positions 0.
+  Observed farm plot wheat ages {'(452, 77, -795)': 7, '(452, 77, -794)': 0, '(452, 77, -793)': 0, '(452, 77, -792)': 0, '(453, 77, -795)': 7, '(453, 77, -794)': 0, '(453, 77, -793)': 0, '(453, 77, -792)': 0}
+threat; site fa856ab0-b8c9-3d25-9310-ca9c009941e3; populated=True; planned={'house_version': 2, 'civilians': 48, 'golems': 8, 'guards': 80}
+  Loaded adult civilians 48, recorded home entries 42, observed private bed assignments 42 (42 unique).
+  Adult professions 24, observed within 8 horizontal blocks of their own assigned work 0:
+  Civilian sleeping position 0, verified actual bed block 0, occupied=true 0.
+  Adults without a reserved bed 6; under a building roof 5; sleeping 0.
+  Saved guards 80, loaded guards 76, observed sleeping positions 0.
+  Observed farm plot wheat ages {'(452, 77, -795)': 7, '(452, 77, -794)': 0, '(452, 77, -793)': 0, '(452, 77, -792)': 0, '(453, 77, -795)': 7, '(453, 77, -794)': 0, '(453, 77, -793)': 0, '(453, 77, -792)': 0}
+Named damage sample eb358808-c390-319e-b187-f8eca5844c32; before bed=[454, 77, -723] HP=20.0; after {'role': 'rancher', 'adult': True, 'pos': [456.8735203685646, 77.0, -709.8134825439116], 'bed': None, 'native_home': [454, 77, -723], 'home': [454, 77, -723], 'private_home': [454, 77, -723], 'inside_private_house': False, 'under_building_roof': True, 'entrance': [458, 77, -709], 'bed_state': None, 'post': [454, 77, -729], 'native_job': [454, 77, -731], 'last_worked': None, 'health': 20.0}
+Cross-check: all 42 night sleeping positions equaled the corresponding private home. 18 beds faced north and 24 faced south.
+Dawn: 21 of 24 professions were more than one horizontal block nearer their assigned station than their night locations.
+Second night: all six adults lacking a reserved bed had real roofing material above their position and none was asleep.
+The Zombie prompted the alert and sleep ended independently of damage; the attributable damage command was rejected by protection.
+
+Same working adult UUIDs sampled standing by day and sleeping on beds at night.
+513dfdcb-68ab-38e4-9a77-481995973970 shepherd: position [526.4952025131604, 77.0, -789.0818812329281], sleeping_pos [457, 83, -723] (facing=north), endpoint displacement 95.91 blocks.
+82a9fccf-c4f8-362e-8173-4ffd9e4a50b6 farmer: position [455.2232507199051, 77.0, -789.234160059657], sleeping_pos [462, 83, -713] (facing=south), endpoint displacement 77.24 blocks.
+5c9a13c3-87dc-374b-87b3-65e56f8673cc butcher: position [539.0766733070301, 77.0, -789.3937044993473], sleeping_pos [537, 83, -713] (facing=south), endpoint displacement 77.05 blocks.
+0ceb9881-b763-32ca-93b1-a86a45fea38b fisherman: position [464.052092054464, 77.0, -787.4870264823364], sleeping_pos [454, 83, -713] (facing=south), endpoint displacement 76.02 blocks.
+83755ebe-cd37-3eee-bb10-385e8154c153 cleric: position [536.4158449830268, 77.0, -778.6152122333566], sleeping_pos [538, 83, -713] (facing=south), endpoint displacement 66.51 blocks.
+a4aadb79-1edc-394b-afcd-c680cd0da232 leatherworker: position [451.92343553392357, 77.0, -775.9232484623312], sleeping_pos [463, 83, -713] (facing=south), endpoint displacement 64.80 blocks.
+0fd8e166-1765-36ab-bc7f-6c6aa23007b3 cartographer: position [525.375114679706, 77.0, -778.2571272883989], sleeping_pos [532, 83, -717] (facing=south), endpoint displacement 62.37 blocks.
+6806f9cc-1a19-3155-8acc-b255b776347b mason: position [465.81613631299604, 77.0, -776.8227512529829], sleeping_pos [457, 83, -717] (facing=south), endpoint displacement 61.07 blocks.
+a6145ac5-c461-3ca5-b7b2-fa5177141486 fletcher: position [539.4279420561123, 77.53584062504456, -765.5593382285497], sleeping_pos [531, 83, -717] (facing=south), endpoint displacement 49.88 blocks.
+f95a5ffe-cc70-32bd-8643-76ea1654686b librarian: position [452.9927624237521, 77.0, -765.4512335150479], sleeping_pos [453, 83, -717] (facing=south), endpoint displacement 49.18 blocks.

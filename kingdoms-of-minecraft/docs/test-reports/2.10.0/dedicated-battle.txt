@@ -1,0 +1,36 @@
+Minecraft Java 26.3, Temurin 25, Fabric API 0.167.0+26.3 và quota 4 vCPU.
+Sân Flat seed 42, Normal, nửa đêm, 80 lính bộ binh và 80 Zombie.
+Hai lượt giữ nguyên UUID, điểm xuất phát, vật cản, trang bị và mức máu thử.
+Đo 400 tick sau 240 tick làm nóng. Sát thương hai chiều trong cả hai lượt.
+Tiến trình lấy mẫu CPU và RSS của từng JVM từ /proc mỗi 0,5 giây.
+100% CPU tương đương một nhân. RSS gồm heap, thư viện và bộ nhớ cư trú khác.
+Dedicated Loader 0.20.1 dùng người chơi nhúng.
+Bộ binh dùng quy trình tuyển mộ và bổ nhiệm của mod.
+
+Fabric 2.9.0
+SHA-256 JAR 8202c4728cf06d2b7495d5188407cc5cbdeae0f2c10f306868fa9b9bfd28cb52
+SHA-256 bộ đo 99150ba7a1c4fe0d4f7b566dddf01cc14860520747549bb770ed9c0b8e0c8c8e
+[11:45:30] [Server thread/INFO]: [STDOUT]: BATTLE_ARMED tick=32 soldiers=80 zombies=80 camera=0.5,-34,40.5 yaw=180 pitch=30 gear_guard=diamond_sword gear_zombie=iron_sword
+BATTLE_BEGIN tick=272 soldiers=80 zombies=80 normalized_guard=80 normalized_zombie=80 total_guard_hp=81160.0 total_zombie_hp=79502.3
+BATTLE_END tick=672 soldiers=80 zombies=80 normalized_guard=80 normalized_zombie=80 total_guard_hp=79264.0 total_zombie_hp=73799.0
+BATTLE_RESULT ticks=400 tps=20.003 mspt=10.052 p50=8.107 p95=13.656 p99=28.399 max_aggressive=80 active_snapshots=20 max_navigating=24
+Cgroup trong cửa sổ đo {"usage_usec": 23192733, "user_usec": 20901463, "system_usec": 2291269, "nice_usec": 0, "nr_periods": 197, "nr_throttled": 8, "throttled_usec": 166415, "nr_bursts": 0, "burst_usec": 0}
+server CPU 55.0% trong 19.1 giây, RSS trung vị 1318.6 MiB, đầu/cuối/đỉnh 1294.5/1352.8/1352.8 MiB
+GC server trong cửa sổ đo
+[2026-11-30T11:45:52.741+0000][51068ms][gc] GC(16) Pause Young (Mixed) (G1 Evacuation Pause) 621M->178M(1200M) 389.243ms
+Heap còn 178 MiB sau lần thu gom trong mẫu.
+
+Fabric 2.10.0
+SHA-256 JAR b0bf6b75c8d8f2e6aad4e8819a5d0085630ab29399e4c4331b65e18f50f8c0ed
+SHA-256 bộ đo 99150ba7a1c4fe0d4f7b566dddf01cc14860520747549bb770ed9c0b8e0c8c8e
+[12:08:53] [Server thread/INFO]: [STDOUT]: BATTLE_ARMED tick=22 soldiers=80 zombies=80 camera=0.5,-34,40.5 yaw=180 pitch=30 gear_guard=diamond_sword gear_zombie=iron_sword
+BATTLE_BEGIN tick=262 soldiers=80 zombies=80 normalized_guard=80 normalized_zombie=80 total_guard_hp=81016.0 total_zombie_hp=79495.4
+BATTLE_END tick=662 soldiers=80 zombies=80 normalized_guard=80 normalized_zombie=80 total_guard_hp=78952.0 total_zombie_hp=74136.6
+BATTLE_RESULT ticks=400 tps=20.008 mspt=9.923 p50=8.219 p95=13.719 p99=57.050 max_aggressive=80 active_snapshots=20 max_navigating=22
+Cgroup trong cửa sổ đo {"usage_usec": 7942473, "user_usec": 7495706, "system_usec": 446766, "nice_usec": 0, "nr_periods": 201, "nr_throttled": 0, "throttled_usec": 0, "nr_bursts": 0, "burst_usec": 0}
+server CPU 33.9% trong 19.6 giây, RSS trung vị 1267.1 MiB, đầu/cuối/đỉnh 1211.2/1267.9/1267.9 MiB
+GC server trong cửa sổ đo
+[2026-11-30T12:09:12.873+0000][42356ms][gc] GC(16) Pause Young (Mixed) (G1 Evacuation Pause) 604M->177M(1200M) 158.582ms
+Heap còn 177 MiB sau lần thu gom trong mẫu.
+
+SHA-256 cấu hình server trước/sau b4046cd2d424e2e600a90912a40cda7e9e3fbae83f54afaeac792ca99afd8437 / b4046cd2d424e2e600a90912a40cda7e9e3fbae83f54afaeac792ca99afd8437

@@ -48,6 +48,12 @@ public final class KingdomsMod implements ModInitializer {
         return running == null ? null : running.territories;
     }
 
+    public static boolean managesCivilianShelter(Villager villager) {
+        if (!(villager.level() instanceof ServerLevel level)) return false;
+        var running = active(level.getServer());
+        return running != null && running.settlements.managesCivilianShelter(villager);
+    }
+
     public static boolean protectsExistingCity(ServerLevel level, BlockPos center) {
         var running = active(level.getServer());
         return running != null && running.settlements.protectsExistingCity(level, center);
@@ -161,7 +167,10 @@ public final class KingdomsMod implements ModInitializer {
             for (var level : server.getAllLevels()) {
                 for (var entity : level.getAllEntities()) {
                     if (entity instanceof LivingEntity living) session.loadBadge(living);
-                    if (entity instanceof Villager npc) session.campaigns.onLoad(npc);
+                    if (entity instanceof Villager npc) {
+                        session.settlements.trackCivilian(npc);
+                        session.campaigns.onLoad(npc);
+                    }
                 }
             }
             LOGGER.info("Kingdoms of Minecraft world data loaded");

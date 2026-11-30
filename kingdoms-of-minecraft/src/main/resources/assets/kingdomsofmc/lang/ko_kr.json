@@ -303,6 +303,8 @@
   "kingdomsofmc.panel.grant_scope": "%s in %s",
   "kingdomsofmc.panel.guard": "Guard %s",
   "kingdomsofmc.panel.guards": "Guards %s/%s",
+  "kingdomsofmc.panel.housing_shortage": "로드된 주민 중 %s명에게 침대가 없습니다.",
+  "kingdomsofmc.panel.home_missing": "개인 침대가 배정되지 않았습니다.",
   "kingdomsofmc.panel.health": "체력 %s/%s",
   "kingdomsofmc.panel.hide_bounds": "Hide territory markers",
   "kingdomsofmc.panel.hold_stick": "지휘봉을 들어 계속하세요.",

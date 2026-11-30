@@ -9,14 +9,19 @@ import dev.kingdomsofmc.fabric.medieval.world.CityLayout.District;
 import dev.kingdomsofmc.fabric.wanderer.Wanderers;
 import dev.kingdomsofmc.fabric.wanderer.Wanderers.PastJob;
 import dev.kingdomsofmc.simulation.NpcRoster;
+import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
+import net.fabricmc.fabric.api.attachment.v1.AttachmentTarget;
+import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.ItemTags;
+import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
@@ -36,12 +41,12 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.phys.AABB;
 
 import java.util.Comparator;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Predicate;
@@ -49,96 +54,107 @@ import java.util.function.Predicate;
 /** Work schedules are sampled only for active, loaded settlements. */
 final class SettlementWork {
     private static final int[] REPAIR_MERLONS = {-12, -10, 10, 12};
+    private static final int WORK_INTERVAL = 200;
+    private static final int CROP_SEARCH_INTERVAL = 40;
+    private static final AttachmentType<WorkCycle> WORK_CYCLE = AttachmentRegistry.createDefaulted(
+            Identifier.fromNamespaceAndPath("kingdomsofmc", "settlement_work_cycle"), WorkCycle::new);
     private static final Map<Item, Resource> WAREHOUSE_RESOURCES = Map.of(
             Items.WHEAT, Resource.FOOD, Items.IRON_INGOT, Resource.IRON, Items.GOLD_INGOT, Resource.GOLD,
             Items.COBBLESTONE, Resource.STONE, Items.EMERALD, Resource.TREASURY);
 
     private SettlementWork() { }
 
-    static void tick(ServerLevel level, SettlementData.Site site, UUID owner, Kingdoms kingdoms,
-                     NpcRoster roster, long now) {
-        if (site.adopted) return;
-        boolean daytime = Math.floorMod(level.getDefaultClockTime(), 24_000L) < 12_000;
-        boolean workStep = Math.floorMod(now + site.center.getX() * 20L, 200) == 0;
-        if (workStep && site.formation.isPresent()) restoreWorkshops(level, site, owner, kingdoms);
-        var units = List.copyOf(site.units.values());
-        int sample = site.city == null ? units.size() : Math.min(24, units.size());
-        for (int index = 0; index < sample; index++) {
-            var unit = units.get(Math.floorMod(site.workCursor + index, units.size()));
-            Duty duty = unit.duty();
-            if (unit.dead() || duty == Duty.GOLEM || duty == Duty.DISCHARGED || duty.military()
-                    || !(level.getEntity(unit.id()) instanceof Villager villager) || !villager.isAlive()
-                    || villager.isBaby() || villager.isSleeping() || villager.getBrain().isActive(Activity.PANIC)
-                    || (site.city == null ? !SettlementService.close(villager, site.center, 48) : !nearCityWorker(level, villager))
-                    || kingdoms.citizenRealm(unit.id()).map(Kingdoms.Realm::owner).filter(owner::equals).isEmpty()
-                    || roster.find(unit.id()).map(profile -> profile.role().military()).orElse(false)) continue;
-            var workshop = site.formation.isPresent() ? CityPopulation.occupation(site.city, duty) : null;
-            BlockPos station = site.city != null ? cityStation(level, site, villager, duty, daytime)
-                    : !daytime && duty != Duty.KING ? site.center.offset(-16, 0, 14) : SettlementService.station(site, duty);
-            if (!SettlementService.loaded(level, station)) continue;
-            if (daytime && duty == Duty.FARMER) {
-                farm(level, villager, station, owner, kingdoms, roster);
-                continue;
-            }
-            if (site.city == null && daytime && duty == Duty.BUILDER && repairWall(level, site, villager, owner, kingdoms, workStep)) {
-                continue;
-            }
-            if (!SettlementService.close(villager, station, 3)) {
-                walk(villager, station);
-            } else if (daytime && workStep && KingdomOptions.current().generateProfessionBuildings()) {
-                switch (duty) {
-                    case HUNTER, RANCHER, COOK, STOREKEEPER, HEALER -> {
-                        if (workshop != null) {
-                            BlockPos work = CityPopulation.surface(level, workshop.workstation(site.center.getY())).below();
-                            if (SettlementService.loaded(level, work) && SettlementService.close(villager, work, 4)) {
-                                Wanderers.performSettlementWork(level, villager, PastJob.valueOf(duty.name()), work,
-                                        owner, kingdoms, pos -> site.city.contains(pos.getX(), pos.getZ(), 0));
-                            }
-                        }
-                    }
-                    case MERCHANT -> trade(owner, kingdoms);
-                    case MINER -> {
-                        BlockPos start = site.city == null ? site.center.offset(14, 0, -12) : station.offset(3, 0, -1);
-                        gather(level, villager, start, site.city == null ? start.south(2) : start, owner, kingdoms, false);
-                    }
-                    case CARPENTER -> {
-                        BlockPos start = site.city == null ? site.center.offset(-16, 0, -13) : station.offset(-3, 0, -1);
-                        gather(level, villager, start, site.city == null ? start.offset(0, 1, 2) : start, owner, kingdoms, true);
-                    }
-                    case PORTER -> storeDelivery(level, site, villager, owner, kingdoms, station);
-                    default -> { }
-                }
-            }
+    private static final class WorkCycle {
+        UUID site;
+        Duty duty;
+        CityLayout.Plot workshop;
+        long nextWork;
+        long nextBinding;
+        long nextCropSearch;
+        BlockPos crop;
+    }
+
+    static void tickWorker(ServerLevel level, SettlementData.Site site, UUID owner, Kingdoms kingdoms,
+                           NpcRoster roster, long now, SettlementData.Unit unit, Villager villager) {
+        Duty duty = unit.duty();
+        if (site.adopted || unit.dead() || duty == Duty.GOLEM || duty == Duty.DISCHARGED
+                || duty == Duty.KING || duty.military() || !villager.isAlive() || villager.isBaby() || villager.isSleeping()
+                || villager.isTrading() || villager.isPassenger()
+                || Math.floorMod(level.getDefaultClockTime(), 24_000L) >= 12_000
+                || villager.getBrain().isActive(Activity.PANIC) || villager.getBrain().isActive(Activity.HIDE)
+                || villager.getBrain().isActive(Activity.RAID) || villager.getBrain().isActive(Activity.PRE_RAID)
+                || kingdoms.citizenOwner(unit.id()).filter(owner::equals).isEmpty()
+                || roster.find(unit.id()).map(profile -> profile.role().military()).orElse(false)) return;
+
+        var work = ((AttachmentTarget) (Object) villager).getAttachedOrCreate(WORK_CYCLE);
+        if (work.duty != duty || !site.id.equals(work.site)) {
+            work.site = site.id;
+            work.duty = duty;
+            work.workshop = site.formation.isPresent() ? CityPopulation.occupation(site.city, duty) : null;
+            work.nextBinding = now + Math.floorMod(unit.id().hashCode(), WORK_INTERVAL);
+            work.nextWork = work.nextBinding;
+            work.nextCropSearch = now;
+            work.crop = null;
         }
-        if (site.city != null && !units.isEmpty()) site.workCursor = (site.workCursor + sample) % units.size();
-    }
-
-    private static void restoreWorkshops(ServerLevel level, SettlementData.Site site, UUID owner, Kingdoms kingdoms) {
-        for (var unit : site.units.values()) {
-            Duty duty = unit.duty();
-            if (unit.dead() || profession(duty, true).equals(VillagerProfession.NONE)
-                    || !(level.getEntity(unit.id()) instanceof Villager villager) || !villager.isAlive()
-                    || villager.isBaby() || villager.getVillagerXp() != 0
-                    || kingdoms.citizenRealm(unit.id()).map(Kingdoms.Realm::owner).filter(owner::equals).isEmpty()) continue;
-            var plot = CityPopulation.occupation(site.city, duty);
-            if (plot != null) bindWorkshop(level, site, villager, duty, plot);
+        var workshop = work.workshop;
+        if (workshop != null && villager.getVillagerXp() == 0 && now >= work.nextBinding) {
+            work.nextBinding = now + WORK_INTERVAL;
+            bindWorkshop(level, site, villager, duty, workshop);
+        }
+        BlockPos station = site.city == null ? SettlementService.station(site, duty)
+                : cityStation(level, site, villager, duty, workshop);
+        if (!SettlementService.loaded(level, station)) return;
+        if (duty == Duty.FARMER) {
+            farm(level, villager, station, owner, kingdoms, roster, work, now);
+            return;
+        }
+        boolean workStep = now >= work.nextWork;
+        if (site.city == null && duty == Duty.BUILDER && repairWall(level, site, villager, owner, kingdoms, workStep)) {
+            if (workStep) work.nextWork = now + WORK_INTERVAL;
+            return;
+        }
+        if (!SettlementService.close(villager, station, 3)) {
+            walk(villager, station);
+            return;
+        }
+        if (!workStep || !KingdomOptions.current().generateProfessionBuildings()) return;
+        work.nextWork = now + WORK_INTERVAL;
+        switch (duty) {
+            case HUNTER, RANCHER, COOK, STOREKEEPER, HEALER -> {
+                if (workshop == null) return;
+                BlockPos post = workshop.workstation(station.getY());
+                if (!SettlementService.loaded(level, post) || !SettlementService.close(villager, post, 4)) return;
+                BlockPos stock = site.city.houseVersion() >= 2 ? post.offset(-3, 0, -2) : post;
+                Wanderers.performSettlementWork(level, villager, PastJob.valueOf(duty.name()), post, stock,
+                        owner, kingdoms, pos -> site.city.contains(pos.getX(), pos.getZ(), 0));
+            }
+            case MERCHANT -> trade(owner, kingdoms);
+            case MINER -> {
+                BlockPos start = site.city == null ? site.center.offset(14, 0, -12) : station.offset(3, 0, -1);
+                gather(level, villager, start, site.city == null ? start.south(2) : start, owner, kingdoms, false);
+            }
+            case CARPENTER -> {
+                BlockPos start = site.city == null ? site.center.offset(-16, 0, -13) : station.offset(-3, 0, -1);
+                gather(level, villager, start, site.city == null ? start.offset(0, 1, 2) : start, owner, kingdoms, true);
+            }
+            case PORTER -> storeDelivery(level, site, villager, owner, kingdoms, station, workshop);
+            default -> { }
         }
     }
 
-    private static boolean nearCityWorker(ServerLevel level, Villager villager) {
-        return level.players().stream().anyMatch(player -> player.isAlive() && !player.isSpectator()
-                && villager.distanceToSqr(player) < 64 * 64);
+    static void tickCourt(Villager ruler, SettlementData.Site site) {
+        if (ruler.isSleeping() || ruler.getBrain().isActive(Activity.PANIC)
+                || !(ruler.level() instanceof ServerLevel level)) return;
+        BlockPos throne = site.city == null ? SettlementService.station(site, Duty.KING) : site.city.throne();
+        if (SettlementService.loaded(level, throne) && !SettlementService.close(ruler, throne, 3)) walk(ruler, throne);
     }
 
-    private static BlockPos cityStation(ServerLevel level, SettlementData.Site site, Villager villager, Duty duty, boolean day) {
+    private static BlockPos cityStation(ServerLevel level, SettlementData.Site site, Villager villager, Duty duty,
+                                        CityLayout.Plot workshop) {
         BlockPos position = villager.blockPosition();
-        if (duty == Duty.KING) return site.city.throne();
-        if (day && site.formation.isPresent()) {
-            var plot = CityPopulation.occupation(site.city, duty);
-            if (plot != null) return CityPopulation.surface(level, plot.entrance(site.center.getY()));
-        }
-        if (day && duty == Duty.SMITH) return CityPopulation.surface(level, CityPopulation.forge(site.city, position));
-        District district = !day ? District.RESIDENTIAL : switch (duty) {
+        if (workshop != null) return CityPopulation.surface(level, workshop.entrance(site.center.getY()));
+        if (duty == Duty.SMITH) return CityPopulation.surface(level, CityPopulation.forge(site.city, position));
+        District district = switch (duty) {
             case FARMER -> District.FARM;
             case MERCHANT -> District.MARKET;
             case PORTER -> District.WAREHOUSE;
@@ -275,9 +291,18 @@ final class SettlementWork {
     }
 
     private static void farm(ServerLevel level, Villager worker, BlockPos station, UUID owner, Kingdoms kingdoms,
-                             NpcRoster roster) {
+                             NpcRoster roster, WorkCycle work, long now) {
         if (!level.getGameRules().get(GameRules.MOB_GRIEFING)) return;
-        BlockPos crop = matureCrop(level, station, worker);
+        if (!SettlementService.close(worker, station, 12)) {
+            walk(worker, station);
+            return;
+        }
+        if (work.crop != null && (!work.crop.closerThan(station, 8) || !matureWheat(level, work.crop))) work.crop = null;
+        if (work.crop == null && now >= work.nextCropSearch) {
+            work.nextCropSearch = now + CROP_SEARCH_INTERVAL;
+            work.crop = matureCrop(level, station, worker.blockPosition());
+        }
+        BlockPos crop = work.crop;
         if (crop == null) {
             if (!SettlementService.close(worker, station, 3)) walk(worker, station);
             return;
@@ -298,22 +323,44 @@ final class SettlementWork {
             return;
         }
         worker.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT);
+        work.crop = null;
+        work.nextCropSearch = now;
         var profile = roster.find(worker.getUUID()).orElse(null);
         if (profile != null && profile.stage() == NpcRoster.Stage.ADULT) roster.addExperience(worker.getUUID(), 1);
     }
 
-    private static BlockPos matureCrop(ServerLevel level, BlockPos station, Villager worker) {
+    private static boolean matureWheat(ServerLevel level, BlockPos pos) {
+        if (!SettlementService.loaded(level, pos)) return false;
+        var state = level.getBlockState(pos);
+        return state.is(Blocks.WHEAT) && ((CropBlock) Blocks.WHEAT).isMaxAge(state)
+                && level.getBlockState(pos.below()).is(Blocks.FARMLAND);
+    }
+
+    private static BlockPos matureCrop(ServerLevel level, BlockPos station, BlockPos worker) {
         BlockPos nearest = null;
         double distance = Double.POSITIVE_INFINITY;
-        for (BlockPos pos : BlockPos.betweenClosed(station.offset(-5, -1, -5), station.offset(5, 1, 5))) {
-            if (!SettlementService.loaded(level, pos)) continue;
-            var state = level.getBlockState(pos);
-            if (!state.is(Blocks.WHEAT) || !(state.getBlock() instanceof CropBlock wheat) || !wheat.isMaxAge(state)
-                    || !level.getBlockState(pos.below()).is(Blocks.FARMLAND)) continue;
-            double current = pos.distSqr(worker.blockPosition());
-            if (current < distance) {
-                distance = current;
-                nearest = pos.immutable();
+        int minX = station.getX() - 5;
+        int maxX = station.getX() + 5;
+        int minZ = station.getZ() - 5;
+        int maxZ = station.getZ() + 5;
+        int floor = station.getY();
+        var pos = new BlockPos.MutableBlockPos();
+        for (int cx = minX >> 4; cx <= maxX >> 4; cx++) {
+            for (int cz = minZ >> 4; cz <= maxZ >> 4; cz++) {
+                var chunk = level.getChunkSource().getChunkNow(cx, cz);
+                if (chunk == null) continue;
+                for (int z = Math.max(minZ, cz << 4); z <= Math.min(maxZ, (cz << 4) + 15); z++) {
+                    for (int x = Math.max(minX, cx << 4); x <= Math.min(maxX, (cx << 4) + 15); x++) {
+                        for (int y = floor - 1; y <= floor + 1; y++) {
+                            var state = chunk.getBlockState(pos.set(x, y, z));
+                            if (!state.is(Blocks.WHEAT) || !((CropBlock) Blocks.WHEAT).isMaxAge(state)) continue;
+                            double current = pos.distSqr(worker);
+                            if (current >= distance || !chunk.getBlockState(pos.set(x, y - 1, z)).is(Blocks.FARMLAND)) continue;
+                            distance = current;
+                            nearest = new BlockPos(x, y, z);
+                        }
+                    }
+                }
             }
         }
         return nearest;
@@ -398,33 +445,51 @@ final class SettlementWork {
     }
 
     private static void storeDelivery(ServerLevel level, SettlementData.Site site, Villager worker, UUID owner,
-                                      Kingdoms kingdoms, BlockPos station) {
+                                      Kingdoms kingdoms, BlockPos station, CityLayout.Plot workshop) {
         BlockPos[] barrels = site.city == null ? new BlockPos[] {site.center.offset(5, 0, 19), site.center.offset(9, 0, 22)}
                 : new BlockPos[] {station.offset(-3, 0, -1), station.offset(3, 0, -1)};
         for (BlockPos pos : barrels) {
-            if (!SettlementService.loaded(level, pos) || !SettlementService.close(worker, pos, 4)
-                    || !(level.getBlockEntity(pos) instanceof BarrelBlockEntity barrel)) continue;
-            for (int slot = 0; slot < barrel.getContainerSize(); slot++) {
-                ItemStack stack = barrel.getItem(slot);
-                Resource resource = stack.is(ItemTags.LOGS) ? Resource.WOOD : WAREHOUSE_RESOURCES.get(stack.getItem());
-                if (resource == null) continue;
-                int amount = Math.min(stack.getCount(), 8);
-                try {
-                    kingdoms.add(owner, resource, amount);
-                } catch (Kingdoms.Failure full) {
-                    continue;
-                }
-                barrel.removeItem(slot, amount);
-                worker.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT);
-                return;
-            }
+            if (SettlementService.loaded(level, pos) && SettlementService.close(worker, pos, 4)
+                    && level.getBlockEntity(pos) instanceof BarrelBlockEntity barrel
+                    && collectDelivery(worker, owner, kingdoms, barrel)) return;
         }
+        if (workshop == null) return;
+        BlockPos post = workshop.workstation(station.getY());
+        if (SettlementService.loaded(level, post) && SettlementService.close(worker, post, 4)
+                && level.getBlockEntity(post) instanceof BarrelBlockEntity barrel
+                && collectDelivery(worker, owner, kingdoms, barrel)) return;
+        if (site.city.houseVersion() < 2) return;
+        BlockPos supply = post.offset(-3, 0, -2);
+        if (SettlementService.loaded(level, supply) && SettlementService.close(worker, supply, 6)
+                && level.getBlockEntity(supply) instanceof ChestBlockEntity chest && chest.getLootTable() == null) {
+            collectDelivery(worker, owner, kingdoms, chest);
+        }
+    }
+
+    private static boolean collectDelivery(Villager worker, UUID owner, Kingdoms kingdoms, Container stock) {
+        for (int slot = 0; slot < stock.getContainerSize(); slot++) {
+            ItemStack stack = stock.getItem(slot);
+            Resource resource = stack.is(ItemTags.LOGS) ? Resource.WOOD : WAREHOUSE_RESOURCES.get(stack.getItem());
+            if (resource == null) continue;
+            int amount = Math.min(stack.getCount(), 8);
+            try {
+                kingdoms.add(owner, resource, amount);
+            } catch (Kingdoms.Failure full) {
+                continue;
+            }
+            stock.removeItem(slot, amount);
+            worker.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT);
+            return true;
+        }
+        return false;
     }
 
     private static void walk(Villager villager, BlockPos station) {
         var brain = villager.getBrain();
         var target = brain.getMemory(MemoryModuleType.WALK_TARGET);
         if (target.isPresent() && target.orElseThrow().getTarget().currentBlockPosition().equals(station)) return;
+        var active = villager.getNavigation().getPath();
+        if (active != null && !active.isDone() && active.getTarget().equals(station)) return;
         brain.setMemory(MemoryModuleType.WALK_TARGET, new WalkTarget(station, 0.55F, 1));
     }
 }

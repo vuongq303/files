@@ -1,5 +1,11 @@
 # Báo cáo nâng cấp dữ liệu
 
+## Từ 2.9.0 lên 2.10.0
+
+Dữ liệu thành có thêm danh sách `civilian_homes` gồm UUID cư dân, vương quốc, dimension, lối vào và đầu giường. Bản lưu cũ thiếu trường này sẽ chọn từ các giường hiện có khi cư dân và các chunk liên quan được tải. Trạm nghề và lệnh đã giao tiếp tục đọc từ dữ liệu của dân làng và hồ sơ nhiệm vụ.
+
+Đã mở và lưu bản sao thế giới 2.9.0 bằng JAR 2.10.0 trên Fabric Dedicated Server. 115 UUID đã lưu của cư dân, lính và Iron Golem, chín rương, 30.294 trạng thái khối và `HouseVersion=2` đều khớp khi đối chiếu. [Kết quả nâng cấp](docs/test-reports/2.10.0/legacy-2.9.0.txt)
+
 ## Từ 2.8.0 lên 2.9.0
 
 Thành sinh mới ghi `HouseVersion=2` để dùng cách chọn lô nhà và công trình nghề mới. Các phần thành đã sinh hoặc đã có bản ghi công trình tiếp tục dùng phiên bản đã lưu khi người chơi mở rộng vùng khám phá. Phiên bản 1 vẫn đọc vị trí nhà và nghề của 2.8.0. Mọi vật phẩm trong các rương đã có tiếp tục nằm trong dữ liệu chunk của Minecraft.

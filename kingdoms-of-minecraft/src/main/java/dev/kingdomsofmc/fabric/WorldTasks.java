@@ -41,11 +41,11 @@ import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 /** Server-thread work for explicitly designated projects and wheat fields. */
 public final class WorldTasks {
@@ -135,7 +135,20 @@ public final class WorldTasks {
         dirty |= projects.remove(owner) != null;
     }
 
-    public void tick(MinecraftServer server, Kingdoms kingdoms, NpcRoster roster, long now) {
+    boolean hasAssignment(Villager worker, Kingdoms kingdoms, NpcRoster roster) {
+        if (!(worker.level() instanceof ServerLevel level)) return false;
+        UUID owner = kingdoms.citizenOwner(worker.getUUID()).orElse(null);
+        if (owner == null) return false;
+        Role role = roster.find(worker.getUUID()).map(NpcRoster.Profile::role).orElse(null);
+        Project project = projects.get(owner);
+        Site site = role == Role.FARMER ? fields.get(owner)
+                : role == Role.BUILDER && project != null && !project.finished() ? project.site() : null;
+        return site != null && site.dimension().equals(dimension(level))
+                && distanceSquared(worker, site.origin()) < OWNER_RANGE_SQUARED;
+    }
+
+    public void tick(MinecraftServer server, Kingdoms kingdoms, NpcRoster roster,
+                     Predicate<Villager> mayWork, long now) {
         List<ServerPlayer> players = server.getPlayerList().getPlayers();
         if (players.isEmpty()) {
             ownerCursor = 0;
@@ -157,17 +170,18 @@ public final class WorldTasks {
             }
             ServerLevel level = levelOf(player);
             if (field != null && active(player, level, realm, field)) {
-                farm(player, level, kingdoms, realm, field, roster);
+                farm(player, level, kingdoms, realm, field, roster, mayWork);
             }
             if (project != null && !project.finished() && active(player, level, realm, project.site())) {
-                build(player, level, kingdoms, realm, project, roster);
+                build(player, level, kingdoms, realm, project, roster, mayWork);
             }
         }
         ownerCursor = (offset + MAX_OWNERS_PER_UPDATE) % players.size();
     }
 
-    private static void farm(ServerPlayer player, ServerLevel level, Kingdoms kingdoms, Realm realm, Site site, NpcRoster roster) {
-        Villager worker = findWorker(level, realm.citizens(), roster, Role.FARMER, site.origin());
+    private static void farm(ServerPlayer player, ServerLevel level, Kingdoms kingdoms, Realm realm, Site site,
+                             NpcRoster roster, Predicate<Villager> mayWork) {
+        Villager worker = findWorker(level, realm, roster, Role.FARMER, site.origin(), mayWork);
         if (worker == null) {
             return;
         }
@@ -196,7 +210,8 @@ public final class WorldTasks {
         worker.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT);
     }
 
-    private void build(ServerPlayer player, ServerLevel level, Kingdoms kingdoms, Realm realm, Project project, NpcRoster roster) {
+    private void build(ServerPlayer player, ServerLevel level, Kingdoms kingdoms, Realm realm, Project project,
+                       NpcRoster roster, Predicate<Villager> mayWork) {
         Placement next = project.blueprint().placements().get(project.progress());
         Site site = project.site();
         BlockPos target = site.origin().offset(next.x(), next.y(), next.z());
@@ -214,7 +229,7 @@ public final class WorldTasks {
         if (!current.isAir()) {
             return;
         }
-        Villager worker = findWorker(level, realm.citizens(), roster, Role.BUILDER, site.origin());
+        Villager worker = findWorker(level, realm, roster, Role.BUILDER, site.origin(), mayWork);
         if (worker == null) {
             return;
         }
@@ -267,21 +282,19 @@ public final class WorldTasks {
         dirty = true;
     }
 
-    private static Villager findWorker(ServerLevel level, Collection<UUID> citizens, NpcRoster roster, Role role, BlockPos site) {
+    private static Villager findWorker(ServerLevel level, Realm realm, NpcRoster roster, Role role, BlockPos site,
+                                       Predicate<Villager> mayWork) {
         Villager nearest = null;
         double bestDistance = OWNER_RANGE_SQUARED;
-        for (UUID citizen : citizens) {
-            if (roster.find(citizen).map(NpcRoster.Profile::role).orElse(null) != role) {
-                continue;
-            }
-            if (level.getEntity(citizen) instanceof Villager villager && villager.isAlive() && !villager.isBaby()
-                    && !villager.isSleeping() && Wanderers.profession(villager) == null) {
-                double distance = distanceSquared(villager, site);
-                if (distance < bestDistance) {
-                    nearest = villager;
-                    bestDistance = distance;
-                }
-            }
+        var nearby = new AABB(site).inflate(Math.sqrt(OWNER_RANGE_SQUARED));
+        for (Villager villager : level.getEntitiesOfClass(Villager.class, nearby, worker -> worker.isAlive()
+                && !worker.isBaby() && !worker.isSleeping() && realm.citizens().contains(worker.getUUID())
+                && roster.find(worker.getUUID()).map(NpcRoster.Profile::role).orElse(null) == role
+                && Wanderers.profession(worker) == null && Wanderers.orders(worker) == null && mayWork.test(worker))) {
+            double distance = distanceSquared(villager, site);
+            if (distance >= bestDistance) continue;
+            nearest = villager;
+            bestDistance = distance;
         }
         return nearest;
     }
@@ -313,7 +326,9 @@ public final class WorldTasks {
     }
 
     private static void walkToward(Villager villager, BlockPos block) {
-        villager.getNavigation().moveTo(block.getX() + 0.5, block.getY(), block.getZ() + 0.5, WALK_SPEED);
+        var navigation = villager.getNavigation();
+        if (navigation.isInProgress() && block.equals(navigation.getTargetPos())) return;
+        navigation.moveTo(block.getX() + 0.5, block.getY(), block.getZ() + 0.5, WALK_SPEED);
     }
 
     private static void walkToBuildEdge(ServerPlayer player, ServerLevel level, Villager worker, BlockPos origin, BlockPos target) {

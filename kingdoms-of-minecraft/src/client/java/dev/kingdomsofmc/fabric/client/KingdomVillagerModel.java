@@ -8,11 +8,19 @@ import net.minecraft.client.model.geom.builders.CubeListBuilder;
 import net.minecraft.client.model.geom.builders.LayerDefinition;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.item.ItemUseAnimation;
 
 final class KingdomVillagerModel extends HumanoidModel<KingdomVillagerRenderer.State> {
+    private final ModelPart[] poseParts;
+
     KingdomVillagerModel(ModelPart root) {
+        this(root, false);
+    }
+
+    private KingdomVillagerModel(ModelPart root, boolean sharePose) {
         super(root);
+        poseParts = sharePose ? allParts().toArray(ModelPart[]::new) : null;
     }
 
     static KingdomVillagerModel create(boolean child) {
@@ -24,11 +32,22 @@ final class KingdomVillagerModel extends HumanoidModel<KingdomVillagerRenderer.S
         if (child) {
             layer = layer.apply(BABY_TRANSFORMER);
         }
-        return new KingdomVillagerModel(layer.bakeRoot());
+        return new KingdomVillagerModel(layer.bakeRoot(), true);
     }
 
     @Override
     public void setupAnim(KingdomVillagerRenderer.State state) {
+        if (state.hasPose(Pose.SLEEPING)) {
+            // The vanilla renderer has already oriented the whole model to the bed.
+            resetPose();
+            return;
+        }
+        PoseMemory pose = state.poseMemory;
+        boolean sharePose = poseParts != null && pose != null && pose.generation == state.poseGeneration;
+        if (sharePose && pose.sampledGeneration == state.poseGeneration) {
+            pose.apply(poseParts);
+            return;
+        }
         super.setupAnim(state);
         if (state.unhappy) {
             head.zRot += 0.15F * Mth.sin(state.ageInTicks * 0.45F);
@@ -44,6 +63,53 @@ final class KingdomVillagerModel extends HumanoidModel<KingdomVillagerRenderer.S
         }
         if (state.armMotion != null) {
             state.armMotion.apply(state, rightArm, leftArm);
+        }
+        if (sharePose) {
+            pose.capture(poseParts);
+        }
+    }
+
+    /** The body and clothing submissions reuse a pose computed for the same extracted frame. */
+    static final class PoseMemory {
+        private static final int TRANSFORMS_PER_PART = 9;
+
+        private float[] transforms;
+        long generation;
+        private long sampledGeneration = Long.MIN_VALUE;
+
+        void capture(ModelPart[] parts) {
+            int count = parts.length * TRANSFORMS_PER_PART;
+            if (transforms == null || transforms.length != count) {
+                transforms = new float[count];
+            }
+            int offset = 0;
+            for (ModelPart part : parts) {
+                transforms[offset++] = part.x;
+                transforms[offset++] = part.y;
+                transforms[offset++] = part.z;
+                transforms[offset++] = part.xRot;
+                transforms[offset++] = part.yRot;
+                transforms[offset++] = part.zRot;
+                transforms[offset++] = part.xScale;
+                transforms[offset++] = part.yScale;
+                transforms[offset++] = part.zScale;
+            }
+            sampledGeneration = generation;
+        }
+
+        void apply(ModelPart[] parts) {
+            int offset = 0;
+            for (ModelPart part : parts) {
+                part.x = transforms[offset++];
+                part.y = transforms[offset++];
+                part.z = transforms[offset++];
+                part.xRot = transforms[offset++];
+                part.yRot = transforms[offset++];
+                part.zRot = transforms[offset++];
+                part.xScale = transforms[offset++];
+                part.yScale = transforms[offset++];
+                part.zScale = transforms[offset++];
+            }
         }
     }
 

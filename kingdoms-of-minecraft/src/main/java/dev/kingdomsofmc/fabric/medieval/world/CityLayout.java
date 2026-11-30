@@ -4,6 +4,7 @@ import dev.kingdomsofmc.fabric.medieval.KingdomOptions;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 
 import java.util.ArrayDeque;
@@ -14,8 +15,10 @@ import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** Shared coordinates for city geometry, population posts and the exact generated territory. */
 public final class CityLayout {
@@ -114,6 +117,7 @@ public final class CityLayout {
     private final List<Plot> professionSites;
     private final List<House> compactHouses;
     private final Map<Plot, House> wideHouses;
+    private final List<ChunkPos> residentialChunks;
     private volatile List<List<BlockPos>> innerRoutes;
 
     public CityLayout(BlockPos center, int width, KingdomOptions.Scale scale) {
@@ -166,6 +170,7 @@ public final class CityLayout {
         plots = List.copyOf(plan);
         compactHouses = compact ? compactHousing() : List.of();
         wideHouses = !compact && upgradedHousing() ? wideHousing() : Map.of();
+        residentialChunks = planResidentialChunks();
         var primaryWorkshops = new EnumMap<Job, Plot>(Job.class);
         for (Plot plot : plots) if (plot.job() != Job.NONE) primaryWorkshops.putIfAbsent(plot.job(), plot);
         professionSites = List.copyOf(primaryWorkshops.values());
@@ -376,6 +381,51 @@ public final class CityLayout {
     House wideHouse(Plot plot) { return wideHouses.get(plot); }
 
     List<House> houses() { return compact ? compactHouses : List.copyOf(wideHouses.values()); }
+
+    /** Chunks that contain space for beds in the saved residential layout. */
+    public List<ChunkPos> residentialChunks() { return residentialChunks; }
+
+    /** Interior footprint of a three-design house, one block inside its walls. */
+    public boolean insideResidence(BlockPos entrance, BlockPos position) {
+        return Math.abs(entrance.getX() - position.getX()) <= 5
+                && position.getZ() >= entrance.getZ() - 14 && position.getZ() <= entrance.getZ() - 4
+                && position.getY() >= entrance.getY() && position.getY() <= entrance.getY() + 11;
+    }
+
+    public BlockPos residentialEntrance(BlockPos bed) {
+        int x = bed.getX();
+        int z = bed.getZ();
+        if (!contains(x, z, 0)) return null;
+        if (upgradedHousing()) {
+            House house = compact ? compactHouse(x, z) : wideHouse(plot(x, z));
+            return house != null && Math.abs(x - house.x()) <= 5 && Math.abs(z - house.z()) <= 5
+                    ? house.entrance(center.getY()) : null;
+        }
+        var plot = plot(x, z);
+        int extent = compact ? 4 : 12;
+        return plot.district() == District.RESIDENTIAL && Math.abs(x - plot.x()) <= extent && Math.abs(z - plot.z()) <= extent
+                ? plot.entrance(center.getY()) : null;
+    }
+
+    private List<ChunkPos> planResidentialChunks() {
+        var chunks = new LinkedHashSet<ChunkPos>();
+        if (upgradedHousing()) {
+            for (var house : houses()) addResidentialChunks(chunks, house.x(), house.z(), 5);
+        } else {
+            for (var plot : plots) {
+                if (plot.district() == District.RESIDENTIAL) addResidentialChunks(chunks, plot.x(), plot.z(), compact ? 4 : 12);
+            }
+        }
+        return List.copyOf(chunks);
+    }
+
+    private static void addResidentialChunks(Set<ChunkPos> chunks, int x, int z, int extent) {
+        for (int chunkZ = (z - extent) >> 4; chunkZ <= (z + extent) >> 4; chunkZ++) {
+            for (int chunkX = (x - extent) >> 4; chunkX <= (x + extent) >> 4; chunkX++) {
+                chunks.add(new ChunkPos(chunkX, chunkZ));
+            }
+        }
+    }
     public int minX() { return center.getX() - width / 2; }
     public int maxX() { return minX() + width - 1; }
     public int minZ() { return center.getZ() - width / 2; }

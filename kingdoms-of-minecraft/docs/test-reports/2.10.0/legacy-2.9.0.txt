@@ -1,0 +1,11 @@
+mods/kingdoms-release.jar: OK
+Recorded 2.9 house versions [2] preserved across all 1 stored city pieces.
+Exact 2.9 world reload: three houses, nine containers and 30,294 block states compared, all unchanged.
+Version 2.9.0 clone preserved 115 saved civilian and guard UUIDs and city fa856ab0-b8c9-3d25-9310-ca9c009941e3.
+Exact JAR SHA-256 b0bf6b75c8d8f2e6aad4e8819a5d0085630ab29399e4c4331b65e18f50f8c0ed
+Dedicated Server exited 0.
+[12:01:54] [main/INFO]: Loading Minecraft 26.3 with Fabric Loader 0.20.1
+[12:02:31] [Server thread/INFO]: Done (1.202s)! For help, type "help"
+[12:02:32] [Server thread/INFO]: System chat: Game rule random_tick_speed is now set to 0
+[12:02:46] [Server thread/INFO]: System chat: Saved the game
+[12:02:46] [Server thread/INFO]: Stopping server

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "kingdoms_game_test",
-  "version": "2.9.0",
+  "version": "2.10.0",
   "name": "Kingdoms of Minecraft GameTests",
   "environment": "*",
   "entrypoints": {
@@ -11,6 +11,7 @@
       "dev.kingdomsofmc.fabric.ZombieTacticsSmoke",
       "dev.kingdomsofmc.gametest.MilitarySmoke",
       "dev.kingdomsofmc.fabric.GeneratedPatrolSmoke",
+      "dev.kingdomsofmc.fabric.medieval.settlement.CivilianScheduleSmoke",
       "dev.kingdomsofmc.fabric.CompactUpdateSmoke",
       "dev.kingdomsofmc.gametest.MedievalSettlementSmoke",
       "dev.kingdomsofmc.fabric.medieval.golem.GolemSmoke",

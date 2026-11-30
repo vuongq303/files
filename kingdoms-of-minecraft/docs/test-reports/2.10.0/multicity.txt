@@ -1,0 +1,81 @@
+Dedicated Server chính thức Minecraft 26.3, Fabric Loader 0.20.1, Java 25. Seed Overworld 42.
+Ba người chơi nhúng đứng ở tâm ba vương quốc NPC, thuộc Plains, Swamp và Taiga.
+Hai bản đọc các bản sao độc lập của cùng thế giới seed 42 đã sinh và lưu cả ba thành cùng dân số. Vùng mô phỏng 5 chunk, tầm nhìn 7 chunk.
+Tắt sinh quái tự nhiên, đặt giữa trưa để đo lượt mô phỏng thành thường ngày.
+Xác nhận ba thành đã nạp. Làm nóng thêm 360 tick rồi đo 600 tick.
+Kiểm đếm NPC thuộc thành và 64 chunk đang tick ở mỗi thành tại hai đầu cửa sổ.
+Số dân thường gồm vua. Golem được xác nhận đang sống và có ít nhất 300 HP tối đa.
+SHA-256 trên tên đường dẫn và SHA-256 từng tệp của bản sao dùng chung 3057fde4b264c44ddeafd49a0f07deb0c7f155110219fcd09eeed61d22ee9531
+
+Fabric 2.9.0
+SHA-256 JAR 8202c4728cf06d2b7495d5188407cc5cbdeae0f2c10f306868fa9b9bfd28cb52
+SHA-256 bộ đo a3a3ea31a4b7d4284737a901f37878f6861427edcc2068dad9ba9c78940d901f
+MULTICITY_BEGIN tick=600 x=496 z=-752 kingdom=true guard=80 civilian=49 golem=8 ticking_chunks=64
+MULTICITY_BEGIN tick=600 x=-400 z=0 kingdom=true guard=80 civilian=49 golem=8 ticking_chunks=64
+MULTICITY_BEGIN tick=600 x=1456 z=-768 kingdom=true guard=80 civilian=41 golem=6 ticking_chunks=64
+MULTICITY_END tick=1200 x=496 z=-752 kingdom=true guard=80 civilian=49 golem=8 ticking_chunks=64
+MULTICITY_END tick=1200 x=-400 z=0 kingdom=true guard=80 civilian=49 golem=8 ticking_chunks=64
+MULTICITY_END tick=1200 x=1456 z=-768 kingdom=true guard=80 civilian=41 golem=6 ticking_chunks=64
+MULTICITY_RESULT ticks=600 seconds=41.772 tps=14.364 mspt=66.876 p50=62.370 p95=107.747 p99=139.770
+Cgroup trong cửa sổ đo {"usage_usec": 57196540, "user_usec": 55663124, "system_usec": 1533417, "nice_usec": 0, "nr_periods": 413, "nr_throttled": 9, "throttled_usec": 178237, "nr_bursts": 0, "burst_usec": 0}
+server CPU 116.8% trong 40.8 giây, RSS trung vị 1414.2 MiB, đầu/cuối/đỉnh 1412.4/1435.3/1435.3 MiB
+GC server trong cửa sổ đo
+[2026-11-30T11:52:57.548+0000][76467ms][gc] GC(38) Pause Young (Concurrent Start) (G1 Evacuation Pause) 1011M->328M(1200M) 34.318ms
+[2026-11-30T11:52:57.926+0000][76845ms][gc] GC(39) Pause Remark 416M->416M(1200M) 18.573ms
+[2026-11-30T11:52:58.051+0000][76971ms][gc] GC(39) Pause Cleanup 448M->448M(1200M) 0.040ms
+[2026-11-30T11:53:00.226+0000][79145ms][gc] GC(40) Pause Young (Prepare Mixed) (G1 Evacuation Pause) 1010M->329M(1200M) 32.787ms
+[2026-11-30T11:53:03.060+0000][81980ms][gc] GC(41) Pause Young (Mixed) (G1 Evacuation Pause) 1011M->328M(1200M) 53.077ms
+[2026-11-30T11:53:06.245+0000][85164ms][gc] GC(42) Pause Young (Concurrent Start) (G1 Evacuation Pause) 1010M->328M(1200M) 47.615ms
+[2026-11-30T11:53:06.650+0000][85569ms][gc] GC(43) Pause Remark 413M->413M(1200M) 28.736ms
+[2026-11-30T11:53:06.783+0000][85703ms][gc] GC(43) Pause Cleanup 442M->442M(1200M) 0.038ms
+[2026-11-30T11:53:08.848+0000][87767ms][gc] GC(44) Pause Young (Prepare Mixed) (G1 Evacuation Pause) 1010M->327M(1200M) 49.407ms
+[2026-11-30T11:53:11.461+0000][90381ms][gc] GC(45) Pause Young (Mixed) (G1 Evacuation Pause) 1009M->327M(1200M) 51.564ms
+[2026-11-30T11:53:14.142+0000][93062ms][gc] GC(46) Pause Young (Concurrent Start) (G1 Evacuation Pause) 1009M->328M(1200M) 51.104ms
+[2026-11-30T11:53:14.790+0000][93709ms][gc] GC(47) Pause Remark 419M->419M(1200M) 37.881ms
+[2026-11-30T11:53:14.923+0000][93843ms][gc] GC(47) Pause Cleanup 450M->450M(1200M) 0.041ms
+[2026-11-30T11:53:17.196+0000][96116ms][gc] GC(48) Pause Young (Prepare Mixed) (G1 Evacuation Pause) 1010M->329M(1200M) 48.959ms
+[2026-11-30T11:53:20.290+0000][99209ms][gc] GC(49) Pause Young (Mixed) (G1 Evacuation Pause) 1009M->328M(1200M) 47.447ms
+[2026-11-30T11:53:22.742+0000][101661ms][gc] GC(50) Pause Young (Concurrent Start) (G1 Evacuation Pause) 1014M->328M(1200M) 44.620ms
+[2026-11-30T11:53:23.141+0000][102061ms][gc] GC(51) Pause Remark 413M->413M(1200M) 22.873ms
+[2026-11-30T11:53:23.266+0000][102185ms][gc] GC(51) Pause Cleanup 446M->446M(1200M) 0.043ms
+[2026-11-30T11:53:25.558+0000][104478ms][gc] GC(52) Pause Young (Prepare Mixed) (G1 Evacuation Pause) 1024M->329M(1200M) 43.864ms
+[2026-11-30T11:53:27.890+0000][106810ms][gc] GC(53) Pause Young (Mixed) (G1 Evacuation Pause) 1027M->330M(1200M) 52.021ms
+[2026-11-30T11:53:30.320+0000][109239ms][gc] GC(54) Pause Young (Concurrent Start) (G1 Evacuation Pause) 1034M->330M(1200M) 26.858ms
+[2026-11-30T11:53:30.706+0000][109626ms][gc] GC(55) Pause Remark 425M->425M(1200M) 21.959ms
+[2026-11-30T11:53:30.833+0000][109752ms][gc] GC(55) Pause Cleanup 456M->456M(1200M) 0.044ms
+[2026-11-30T11:53:33.074+0000][111994ms][gc] GC(56) Pause Young (Prepare Mixed) (G1 Evacuation Pause) 1034M->331M(1200M) 30.359ms
+[2026-11-30T11:53:35.569+0000][114488ms][gc] GC(57) Pause Young (Mixed) (G1 Evacuation Pause) 1035M->330M(1200M) 33.285ms
+Heap sau 15 lần thu gom young hoặc mixed 327–331 MiB.
+
+Fabric 2.10.0
+SHA-256 JAR b0bf6b75c8d8f2e6aad4e8819a5d0085630ab29399e4c4331b65e18f50f8c0ed
+SHA-256 bộ đo a3a3ea31a4b7d4284737a901f37878f6861427edcc2068dad9ba9c78940d901f
+MULTICITY_BEGIN tick=600 x=496 z=-752 kingdom=true guard=80 civilian=49 golem=8 ticking_chunks=64
+MULTICITY_BEGIN tick=600 x=-400 z=0 kingdom=true guard=80 civilian=49 golem=8 ticking_chunks=64
+MULTICITY_BEGIN tick=600 x=1456 z=-768 kingdom=true guard=80 civilian=41 golem=6 ticking_chunks=64
+MULTICITY_END tick=1200 x=496 z=-752 kingdom=true guard=80 civilian=49 golem=8 ticking_chunks=64
+MULTICITY_END tick=1200 x=-400 z=0 kingdom=true guard=80 civilian=49 golem=8 ticking_chunks=64
+MULTICITY_END tick=1200 x=1456 z=-768 kingdom=true guard=80 civilian=41 golem=6 ticking_chunks=64
+MULTICITY_RESULT ticks=600 seconds=32.739 tps=18.327 mspt=52.028 p50=48.983 p95=79.725 p99=102.447
+Cgroup trong cửa sổ đo {"usage_usec": 38355901, "user_usec": 38132125, "system_usec": 223777, "nice_usec": 0, "nr_periods": 327, "nr_throttled": 0, "throttled_usec": 0, "nr_bursts": 0, "burst_usec": 0}
+server CPU 115.9% trong 32.2 giây, RSS trung vị 1442.2 MiB, đầu/cuối/đỉnh 1419.0/1453.5/1453.5 MiB
+GC server trong cửa sổ đo
+[2026-11-30T12:12:08.870+0000][67421ms][gc] GC(36) Pause Young (Normal) (G1 Evacuation Pause) 1013M->335M(1200M) 33.693ms
+[2026-11-30T12:12:10.734+0000][69285ms][gc] GC(37) Pause Young (Normal) (G1 Evacuation Pause) 1013M->335M(1200M) 39.299ms
+[2026-11-30T12:12:12.533+0000][71084ms][gc] GC(38) Pause Young (Normal) (G1 Evacuation Pause) 1013M->336M(1200M) 35.286ms
+[2026-11-30T12:12:14.563+0000][73114ms][gc] GC(39) Pause Young (Normal) (G1 Evacuation Pause) 1012M->336M(1200M) 40.852ms
+[2026-11-30T12:12:16.167+0000][74718ms][gc] GC(40) Pause Young (Normal) (G1 Evacuation Pause) 1012M->336M(1200M) 33.488ms
+[2026-11-30T12:12:17.727+0000][76278ms][gc] GC(41) Pause Young (Normal) (G1 Evacuation Pause) 1012M->337M(1200M) 43.168ms
+[2026-11-30T12:12:19.319+0000][77869ms][gc] GC(42) Pause Young (Normal) (G1 Evacuation Pause) 1017M->337M(1200M) 40.066ms
+[2026-11-30T12:12:20.896+0000][79446ms][gc] GC(43) Pause Young (Normal) (G1 Evacuation Pause) 1021M->337M(1200M) 39.236ms
+[2026-11-30T12:12:22.488+0000][81038ms][gc] GC(44) Pause Young (Normal) (G1 Evacuation Pause) 1029M->338M(1200M) 36.245ms
+[2026-11-30T12:12:24.068+0000][82619ms][gc] GC(45) Pause Young (Normal) (G1 Evacuation Pause) 1036M->339M(1200M) 29.337ms
+[2026-11-30T12:12:25.806+0000][84356ms][gc] GC(46) Pause Young (Normal) (G1 Evacuation Pause) 1037M->340M(1200M) 33.924ms
+[2026-11-30T12:12:27.406+0000][85956ms][gc] GC(47) Pause Young (Normal) (G1 Evacuation Pause) 1044M->340M(1200M) 18.240ms
+[2026-11-30T12:12:28.875+0000][87425ms][gc] GC(48) Pause Young (Normal) (G1 Evacuation Pause) 1044M->342M(1200M) 19.336ms
+[2026-11-30T12:12:30.638+0000][89188ms][gc] GC(49) Pause Young (Normal) (G1 Evacuation Pause) 1046M->341M(1200M) 20.646ms
+[2026-11-30T12:12:32.398+0000][90948ms][gc] GC(50) Pause Young (Normal) (G1 Evacuation Pause) 1045M->341M(1200M) 21.215ms
+[2026-11-30T12:12:34.341+0000][92891ms][gc] GC(51) Pause Young (Normal) (G1 Evacuation Pause) 1047M->341M(1200M) 18.650ms
+[2026-11-30T12:12:35.987+0000][94537ms][gc] GC(52) Pause Young (Normal) (G1 Evacuation Pause) 1047M->341M(1200M) 21.761ms
+[2026-11-30T12:12:37.697+0000][96247ms][gc] GC(53) Pause Young (Normal) (G1 Evacuation Pause) 1047M->341M(1200M) 21.284ms
+Heap sau 18 lần thu gom young hoặc mixed 335–342 MiB.

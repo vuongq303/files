@@ -303,6 +303,8 @@
   "kingdomsofmc.panel.grant_scope": "%s in %s",
   "kingdomsofmc.panel.guard": "Guard %s",
   "kingdomsofmc.panel.guards": "Guards %s/%s",
+  "kingdomsofmc.panel.housing_shortage": "%s penduduk yang dimuat belum memiliki tempat tidur.",
+  "kingdomsofmc.panel.home_missing": "Belum ditetapkan tempat tidur pribadi.",
   "kingdomsofmc.panel.health": "Kesehatan %s/%s",
   "kingdomsofmc.panel.hide_bounds": "Hide territory markers",
   "kingdomsofmc.panel.hold_stick": "Pegang Tongkat Komando untuk melanjutkan.",

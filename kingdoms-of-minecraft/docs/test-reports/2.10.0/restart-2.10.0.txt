@@ -1,0 +1,55 @@
+mods/kingdoms-release.jar: OK
+restart; site fa856ab0-b8c9-3d25-9310-ca9c009941e3; populated=True; planned={'house_version': 2, 'civilians': 48, 'golems': 8, 'guards': 80}
+  Loaded adult civilians 48, recorded home entries 42, observed private bed assignments 42 (42 unique).
+  Adult professions 24, observed within 8 horizontal blocks of their own assigned work 0:
+  Civilian sleeping position 0, verified actual bed block 0, occupied=true 0.
+  Adults without a reserved bed 6; under a building roof 5; sleeping 0.
+  Saved guards 80, loaded guards 76, observed sleeping positions 0.
+  Observed farm plot wheat ages {'(452, 77, -795)': 7, '(452, 77, -794)': 0, '(452, 77, -793)': 0, '(452, 77, -792)': 0, '(453, 77, -795)': 7, '(453, 77, -794)': 0, '(453, 77, -793)': 0, '(453, 77, -792)': 0}
+Private home records match resident UUID, realm, dimension, entrance and bed after restart: 42/42.
+Saved duty role and post mapping preserved for 137 citizens, guards and golems.
+Confirmed 37 preexisting native job-site memories by UUID and coordinates after reload.
+  d0bc7ee0-a31a-303a-94d0-119aee459f41 armorer -> [466, 77, -743]
+  46f563fb-4c61-393a-8c6a-a19e2155dcde builder -> [526, 77, -755]
+  5c9a13c3-87dc-374b-87b3-65e56f8673cc butcher -> [538, 77, -791]
+  7ff6ef87-0de6-38db-a998-e7cea48849be carpenter -> [454, 77, -755]
+  0fd8e166-1765-36ab-bc7f-6c6aa23007b3 cartographer -> [526, 77, -779]
+  12cfd46e-a297-32f9-ad1e-f571e9903efb civilian -> [487, 77, -735]
+  80350e26-075c-389b-a796-263692321d4c civilian -> [493, 77, -714]
+  15d77c71-d54e-3809-9602-1d732b9cc8b7 civilian -> [529, 77, -743]
+  64fc8363-18fe-3bf6-8a83-b687c35e7b19 civilian -> [512, 77, -720]
+  4973ed85-5bef-3f14-a791-ff6d898b4035 civilian -> [493, 77, -736]
+  beb577a4-8f25-376f-b03d-1b61d861531e civilian -> [487, 77, -736]
+  90900081-eeac-31f1-b8e3-43347cf09ebe civilian -> [487, 77, -737]
+  438c6f64-ecb3-3b0c-8312-3e813bd094ad civilian -> [493, 77, -713]
+  edc92b51-f030-3a84-8bf0-4d14c7d69ab6 civilian -> [493, 77, -712]
+  b15ccef6-bda6-3095-95c9-39b891c01522 civilian -> [491, 83, -710]
+  83f82fed-6ae2-347b-abe8-a96323ff0253 civilian -> [493, 77, -737]
+  d6d86c27-daa4-3fff-9279-ac7bde109363 civilian -> [479, 83, -710]
+  83755ebe-cd37-3eee-bb10-385e8154c153 cleric -> [538, 77, -779]
+  0987c97a-3373-3a0b-836e-38ea3a678a7e cook -> [478, 77, -731]
+  82a9fccf-c4f8-362e-8173-4ffd9e4a50b6 farmer -> [454, 77, -791]
+  0ceb9881-b763-32ca-93b1-a86a45fea38b fisherman -> [466, 77, -791]
+  a6145ac5-c461-3ca5-b7b2-fa5177141486 fletcher -> [538, 77, -767]
+  0dbb0421-4ba5-30c0-8b44-bfb0f8e16631 healer -> [502, 77, -731]
+  e0efdc75-c540-329c-99fb-cdc3e000345d hunter -> [538, 77, -743]
+  85028f3f-4416-315e-9e4e-750de0bc0a01 king -> [506, 86, -784]
+  a4aadb79-1edc-394b-afcd-c680cd0da232 leatherworker -> [454, 77, -779]
+  f95a5ffe-cc70-32bd-8643-76ea1654686b librarian -> [454, 77, -767]
+  6806f9cc-1a19-3155-8acc-b255b776347b mason -> [466, 77, -779]
+  2c3382b3-cfc6-3d1b-8835-a90714bd2d26 merchant -> [454, 77, -743]
+  54961985-2f11-3729-92ae-12aad37c2c70 miner -> [466, 77, -755]
+  b655fe31-fa99-3f31-94e4-e4776688a3d7 porter -> [535, 77, -760]
+  eb358808-c390-319e-b187-f8eca5844c32 rancher -> [454, 77, -731]
+  513dfdcb-68ab-38e4-9a77-481995973970 shepherd -> [526, 77, -791]
+  384dbd32-4edc-345c-ae4e-ee3bd5a695a9 smith -> [514, 77, -719]
+  3e041a61-1f8e-39a0-bdf8-505286d1907d storekeeper -> [490, 77, -731]
+  8a0a9fa7-448a-343c-bb81-82b610277e5b toolsmith -> [526, 77, -743]
+  30619d3f-a369-3a0f-9a61-fdc47c039a8d weaponsmith -> [538, 77, -731]
+Exact JAR SHA-256 b0bf6b75c8d8f2e6aad4e8819a5d0085630ab29399e4c4331b65e18f50f8c0ed
+Dedicated Server exited 0.
+[12:12:57] [main/INFO]: Loading Minecraft 26.3 with Fabric Loader 0.20.1
+	- kingdomsofmc 2.10.0
+[12:13:13] [Server thread/INFO]: Done (0.512s)! For help, type "help"
+[12:13:20] [Server thread/INFO]: System chat: Saved the game
+[12:13:20] [Server thread/INFO]: Stopping server

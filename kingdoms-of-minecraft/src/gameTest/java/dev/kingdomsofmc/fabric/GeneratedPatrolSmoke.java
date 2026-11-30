@@ -62,10 +62,14 @@ public final class GeneratedPatrolSmoke {
         });
         session.kingdoms.create(realm, "March" + realm.toString().substring(0, 8));
         train(session, realm, guard);
+        // A large realm has citizens outside the loaded area. Its nearby soldier receives the group order.
+        for (int index = 0; index < 128; index++) {
+            session.kingdoms.recruit(realm, new UUID(realm.getMostSignificantBits(), index));
+        }
         VillageDefense.assignGuard(guard, realm, VillageDefense.Role.INFANTRY, station, List.of());
         var ordered = test.absolutePos(new BlockPos(13, 1, 9));
         var expected = BlockPos.containing(Vec3.atBottomCenterOf(ordered).add(-2.25, 0, -2));
-        session.army.issue(session, owner, realm, ArmyOrders.Mode.HOLD, null, ordered, guard.getUUID(), null);
+        session.army.issue(session, owner, realm, ArmyOrders.Mode.HOLD, null, ordered, null, null);
         session.army.tick(session, level.getGameTime());
 
         boolean[] opened = {false};

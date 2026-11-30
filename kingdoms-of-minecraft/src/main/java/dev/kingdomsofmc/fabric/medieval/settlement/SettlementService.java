@@ -13,9 +13,11 @@ import dev.kingdomsofmc.fabric.military.VillageDefense;
 import dev.kingdomsofmc.fabric.territory.Rank;
 import dev.kingdomsofmc.fabric.territory.TerritoryBounds;
 import dev.kingdomsofmc.fabric.territory.TerritoryService;
+import dev.kingdomsofmc.fabric.territory.TerritoryStatus;
 import dev.kingdomsofmc.fabric.territory.defense.BorderDefense.PostKind;
 import dev.kingdomsofmc.fabric.territory.TerritoryService.NpcIdentity;
 import dev.kingdomsofmc.fabric.villager.VillagerPresentation;
+import dev.kingdomsofmc.fabric.wanderer.Wanderers;
 import dev.kingdomsofmc.simulation.NpcRoster;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -59,6 +61,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 import static dev.kingdomsofmc.fabric.medieval.settlement.SettlementData.Link;
 import static dev.kingdomsofmc.fabric.medieval.settlement.SettlementData.Site;
@@ -78,6 +81,7 @@ public final class SettlementService implements GolemSupport {
     private static final long IRON_NOTICE_INTERVAL = 600;
     private static final long AGGRESSION_WINDOW = 100;
     private static final int WAR_PROVOCATIONS = 3;
+    private static final int CIVILIAN_INTERVAL = 40;
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final Set<String> PROVINCES = Set.of("plains", "desert", "taiga", "snow", "savanna", "swamp", "jungle");
     private static final List<Duty> WORKERS = List.of(
@@ -97,15 +101,19 @@ public final class SettlementService implements GolemSupport {
     private final Kingdoms kingdoms;
     private final NpcRoster roster;
     private final SettlementData data;
+    private final CivilianSchedule civilianSchedule;
+    private final List<Map<UUID, Villager>> civilianPhases = new ArrayList<>(CIVILIAN_INTERVAL);
     private final Set<GlobalPos> existingWideCities;
     private final Map<UUID, Site> members = new HashMap<>();
     private final Set<Villager> relocatingGateGuards = new HashSet<>();
     private final Map<UUID, Marker> pending = new LinkedHashMap<>();
     private final Map<UUID, CityPopulation> cityPopulation = new HashMap<>();
     private final Map<UUID, Siege> sieges = new HashMap<>();
+    private final Set<UUID> besiegedCities = new HashSet<>();
     private final Map<UUID, Long> nextIronNotice = new HashMap<>();
     private final Map<Aggression, Incidents> provocations = new HashMap<>();
     private TerritoryService territories;
+    private Predicate<Villager> assignedProject = villager -> false;
     private int cursor;
 
     public SettlementService(MinecraftServer server, Kingdoms kingdoms, NpcRoster roster) {
@@ -113,6 +121,8 @@ public final class SettlementService implements GolemSupport {
         this.kingdoms = kingdoms;
         this.roster = roster;
         data = server.overworld().getDataStorage().computeIfAbsent(SettlementData.TYPE);
+        civilianSchedule = new CivilianSchedule(data);
+        for (int phase = 0; phase < CIVILIAN_INTERVAL; phase++) civilianPhases.add(new LinkedHashMap<>());
         existingWideCities = data.sites.values().stream().filter(site -> site.width() > KingdomOptions.COMPACT_CITY_WIDTH)
                 .map(site -> GlobalPos.of(ResourceKey.create(Registries.DIMENSION, site.dimension), site.center.atY(0)))
                 .collect(java.util.stream.Collectors.toUnmodifiableSet());
@@ -134,6 +144,18 @@ public final class SettlementService implements GolemSupport {
 
     public void territories(TerritoryService service) {
         territories = Objects.requireNonNull(service);
+    }
+
+    public void assignedProject(Predicate<Villager> active) {
+        assignedProject = Objects.requireNonNull(active);
+    }
+
+    public void trackCivilian(Villager villager) {
+        civilianPhases.get(civilianPhase(villager.getUUID())).put(villager.getUUID(), villager);
+    }
+
+    private static int civilianPhase(UUID id) {
+        return Math.floorMod(id.hashCode(), CIVILIAN_INTERVAL);
     }
 
     /** Immutable saved-city index for world generation workers. */
@@ -161,6 +183,7 @@ public final class SettlementService implements GolemSupport {
                 return;
             }
             reconcileGateGuard(level, villager, site, unit);
+            trackCivilian(villager);
         }
         if (entity instanceof Marker marker && settlementMarker(marker)
                 && !marker.entityTags().contains("kingdomsofmc.medieval_existing_village") && pending.size() < 128) {
@@ -178,7 +201,11 @@ public final class SettlementService implements GolemSupport {
     }
 
     public void onUnload(Entity entity, ServerLevel level) {
-        if (entity instanceof Villager villager) relocatingGateGuards.remove(villager);
+        if (entity instanceof Villager villager) {
+            relocatingGateGuards.remove(villager);
+            civilianPhases.get(civilianPhase(villager.getUUID())).remove(villager.getUUID(), villager);
+            civilianSchedule.unload(villager);
+        }
         if (entity instanceof Marker marker && settlementMarker(marker)) {
             BlockPos center = markerCenter(marker);
             if (center != null) pending.remove(siteId(level, center), marker);
@@ -187,6 +214,7 @@ public final class SettlementService implements GolemSupport {
 
     public void onDeath(LivingEntity entity) {
         if (!(entity instanceof Villager) && !(entity instanceof IronGolem)) return;
+        if (entity instanceof Villager villager) civilianSchedule.forget(villager);
         UUID unit = entity.getUUID();
         if (data.links.remove(unit) != null) data.setDirty();
         // Invalid smith links are removed so another owner-selected smith can take over.
@@ -254,6 +282,8 @@ public final class SettlementService implements GolemSupport {
         }
         seedLoaded(now);
         tickSieges(now);
+        besiegedCities.clear();
+        for (Siege siege : sieges.values()) besiegedCities.add(siege.settlement());
         if (data.sites.isEmpty()) return;
         List<Site> sites = List.copyOf(data.sites.values());
         int count = Math.min(MAX_UPDATES, sites.size());
@@ -267,10 +297,104 @@ public final class SettlementService implements GolemSupport {
                 seedCity(level, site, now);
             }
             if (owner.orElseThrow().equals(site.id)) considerSuccession(level, site, now);
-            SettlementWork.tick(level, site, owner.orElseThrow(), kingdoms, roster, now);
             replaceGolem(level, site, owner.orElseThrow(), now);
         }
         cursor = (cursor + count) % sites.size();
+    }
+
+    public void tickCivilians(long now) {
+        int phase = Math.floorMod(now, CIVILIAN_INTERVAL);
+        runCivilianPhase(civilianPhases.get(phase), now, false);
+        runCivilianPhase(civilianPhases.get((phase + CIVILIAN_INTERVAL / 2) % CIVILIAN_INTERVAL), now, true);
+    }
+
+    private void runCivilianPhase(Map<UUID, Villager> residents, long now, boolean nearOnly) {
+        for (var villager : residents.values()) {
+            if (!villager.isAlive() || villager.isNoAi() || !(villager.level() instanceof ServerLevel level)
+                    || !level.isPositionEntityTicking(villager.blockPosition())) continue;
+            Site site = members.get(villager.getUUID());
+            if (site != null && !site.dimension.equals(level.dimension().identifier())) continue;
+            Unit unit = site == null ? null : site.units.get(villager.getUUID());
+            if (unit != null && unit.duty() == Duty.KING) {
+                if (!nearOnly && kingdoms.citizenOwner(unit.id()).isPresent()) SettlementWork.tickCourt(villager, site);
+                continue;
+            }
+            UUID owner = civilianOwner(villager);
+            if (owner == null) {
+                if (!nearOnly) {
+                    if (civilianSchedule.isTracked(villager)) civilianSchedule.forget(villager);
+                    if (site != null && site.city != null && unit != null && unit.duty().military()) {
+                        civilianSchedule.releaseMilitaryHome(villager, site.city);
+                    }
+                }
+                continue;
+            }
+            if (nearOnly && !level.hasNearbyAlivePlayer(villager.getX(), villager.getY(), villager.getZ(), 96)) continue;
+            boolean alert = danger(villager, level, site, owner);
+            BlockPos anchor = civilianAnchor(villager, level, site, owner);
+            civilianSchedule.update(villager, owner, site == null ? null : site.city, anchor,
+                    pos -> ownsHome(level, site, owner, pos), now, alert);
+            if (unit != null && !alert && !CivilianSchedule.isNight(level) && !villager.isBaby() && !villager.isSleeping()
+                    && !villager.isPassenger()
+                    && Wanderers.orders(villager) == null && Wanderers.profession(villager) == null && !assignedProject.test(villager)) {
+                SettlementWork.tickWorker(level, site, owner, kingdoms, roster, now, unit, villager);
+            }
+        }
+    }
+
+    private UUID civilianOwner(Villager villager) {
+        UUID id = villager.getUUID();
+        Site site = members.get(id);
+        Unit unit = site == null ? null : site.units.get(id);
+        if (unit != null && (unit.dead() || unit.duty().military() || unit.duty() == Duty.KING || unit.duty() == Duty.DISCHARGED)) return null;
+        var profile = roster.find(id).orElse(null);
+        if (profile != null && (profile.role().military() || profile.training() != null)) return null;
+        return kingdoms.citizenOwner(id).orElse(null);
+    }
+
+    private boolean danger(Villager villager, ServerLevel level, Site site, UUID owner) {
+        if (site != null && (besiegedCities.contains(site.id) || VillageDefense.shelterAlarm(level, site.id))) return true;
+        if (VillageDefense.shelterAlarm(level, owner)) return true;
+        return territories != null && territories.at(level, villager.blockPosition())
+                .filter(territory -> territory.realmId().equals(owner) && territory.status() == TerritoryStatus.SIEGE).isPresent();
+    }
+
+    private boolean ownsHome(ServerLevel level, Site site, UUID owner, BlockPos pos) {
+        if (site != null && !site.dimension.equals(level.dimension().identifier())) return false;
+        if (site != null && site.city != null && !site.city.contains(pos.getX(), pos.getZ(), 0)) return false;
+        return territories != null && territories.owns(level, pos, owner)
+                || kingdoms.territory(land(level, pos)).map(Realm::owner).filter(owner::equals).isPresent();
+    }
+
+    private BlockPos civilianAnchor(Villager villager, ServerLevel level, Site site, UUID owner) {
+        if (site != null && site.dimension.equals(level.dimension().identifier())) {
+            if (site.city != null) return CityPopulation.closest(site.city, CityLayout.District.RESIDENTIAL, villager.blockPosition());
+            return site.adopted ? site.center : site.center.offset(-16, 0, 14);
+        }
+        var explicit = Wanderers.profession(villager);
+        if (explicit != null && explicit.station().dimension().equals(level.dimension()) && ownsHome(level, null, owner, explicit.station().pos())) {
+            return explicit.station().pos();
+        }
+        return villager.blockPosition();
+    }
+
+    public boolean managesCivilianShelter(Villager villager) {
+        return !villager.isNoAi() && civilianOwner(villager) != null;
+    }
+
+    public boolean permitsCivilianWork(Villager villager) {
+        if (!(villager.level() instanceof ServerLevel level)) return false;
+        UUID owner = civilianOwner(villager);
+        if (owner == null) return true; // Military training and travel keep their existing rules.
+        return !CivilianSchedule.isNight(level) && !danger(villager, level, members.get(villager.getUUID()), owner);
+    }
+
+    public int housingShortage(UUID owner) {
+        return civilianSchedule.shortage(owner);
+    }
+
+    public boolean lackingHome(Villager villager) {
+        return civilianSchedule.lackingHome(villager);
     }
 
     public Optional<Summary> settlementAt(ServerLevel level, BlockPos position) {
@@ -329,6 +453,7 @@ public final class SettlementService implements GolemSupport {
     }
 
     public void onReleased(Villager villager) {
+        civilianSchedule.forget(villager);
         if (members.containsKey(villager.getUUID())) detach(villager);
     }
 
@@ -336,6 +461,7 @@ public final class SettlementService implements GolemSupport {
         UUID id = villager.getUUID();
         Site site = members.remove(id);
         if (site == null) return;
+        civilianSchedule.forget(villager);
         if (site.initialized && (site.city == null || site.populated)) site.units.remove(id);
         else {
             Unit unit = site.units.get(id);

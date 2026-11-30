@@ -303,6 +303,8 @@
   "kingdomsofmc.panel.grant_scope": "%s in %s",
   "kingdomsofmc.panel.guard": "Guard %s",
   "kingdomsofmc.panel.guards": "Guards %s/%s",
+  "kingdomsofmc.panel.housing_shortage": "有 %s 名已加载的居民没有床位。",
+  "kingdomsofmc.panel.home_missing": "尚未分配专用床位。",
   "kingdomsofmc.panel.health": "生命值%s/%s",
   "kingdomsofmc.panel.hide_bounds": "Hide territory markers",
   "kingdomsofmc.panel.hold_stick": "手持指挥棒以继续。",

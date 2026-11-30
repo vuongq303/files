@@ -6,19 +6,77 @@ import dev.kingdomsofmc.simulation.NpcRoster;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
 public final class WandererSmoke {
+    @GameTest(structure = "kingdoms_game_test:royal_castle_arena")
+    public void generatedRanchAndClinicWorkFromExistingStock(GameTestHelper test) {
+        var level = test.getLevel();
+        var kingdoms = new Kingdoms();
+        var owner = UUID.randomUUID();
+        kingdoms.create(owner, "WorkshopQA");
+        var rancher = test.spawn(EntityTypes.VILLAGER, new BlockPos(9, 12, 10));
+        var corral = new BlockPos(10, 12, 10);
+        var provisions = new BlockPos(7, 12, 8);
+        test.setBlock(corral, Blocks.LOOM);
+        test.setBlock(provisions, Blocks.CHEST);
+        var feed = (ChestBlockEntity) level.getBlockEntity(test.absolutePos(provisions));
+        var table = ResourceKey.create(Registries.LOOT_TABLE,
+                Identifier.fromNamespaceAndPath("kingdomsofmc", "chests/city_rancher"));
+        feed.setLootTable(table);
+        var cow = test.spawn(EntityTypes.COW, new BlockPos(10, 12, 11));
+        var mate = test.spawn(EntityTypes.COW, new BlockPos(11, 12, 11));
+        cow.setAge(0);
+        mate.setAge(0);
+        var ranch = test.absolutePos(corral);
+        var stock = test.absolutePos(provisions);
+        test.assertFalse(Wanderers.isWorkplace(level, Wanderers.PastJob.RANCHER, GlobalPos.of(level.dimension(), ranch)),
+                "A loom cannot be assigned as a player-controlled feed barrel");
+        test.assertFalse(Wanderers.performSettlementWork(level, rancher, Wanderers.PastJob.RANCHER, ranch,
+                stock, owner, kingdoms, pos -> true), "Work leaves unopened generated loot alone");
+        test.assertValueEqual(feed.getLootTable(), table, "Unopened loot stays attached to the same chest");
+        feed.unpackLootTable(null);
+        feed.clearContent();
+        feed.setItem(0, new ItemStack(Items.WHEAT, 2));
+        test.assertTrue(Wanderers.performSettlementWork(level, rancher, Wanderers.PastJob.RANCHER, ranch,
+                stock, owner, kingdoms, pos -> true), "A working generated ranch can feed two eligible animals");
+        test.assertTrue(cow.isInLove() && mate.isInLove() && feed.isEmpty(), "Ranch work spends two real items");
+
+        var healer = test.spawn(EntityTypes.VILLAGER, new BlockPos(20, 12, 10));
+        var patient = test.spawn(EntityTypes.VILLAGER, new BlockPos(20, 12, 11));
+        kingdoms.recruit(owner, patient.getUUID());
+        patient.setHealth(6);
+        var clinic = new BlockPos(21, 12, 10);
+        var medicine = new BlockPos(18, 12, 8);
+        test.setBlock(clinic, Blocks.BREWING_STAND);
+        test.setBlock(medicine, Blocks.CHEST);
+        var apples = (ChestBlockEntity) level.getBlockEntity(test.absolutePos(medicine));
+        apples.setItem(0, new ItemStack(Items.GOLDEN_APPLE, 2));
+        test.assertTrue(Wanderers.performSettlementWork(level, healer, Wanderers.PastJob.HEALER, test.absolutePos(clinic),
+                test.absolutePos(medicine), owner, kingdoms, pos -> true), "The clinic treats a nearby injured citizen");
+        test.assertValueEqual(patient.getHealth(), 12.0F, "Clinic work keeps the existing six-point heal");
+        test.assertValueEqual(apples.getItem(0).getCount(), 1, "Clinic work spends one real golden apple");
+        test.succeed();
+    }
+
     @GameTest(maxTicks = 800)
     public void naturalSpawnRecruitmentWorkAndTraining(GameTestHelper test) {
         var level = test.getLevel();

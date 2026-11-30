@@ -37,6 +37,7 @@ import net.minecraft.world.entity.npc.villager.Villager;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -185,6 +186,10 @@ final class ManagementPages {
         boolean wanderersOnly = page == Page.WANDERERS;
         boolean workOnly = page == Page.PROFESSIONS;
         var rows = new ArrayList<Row>();
+        if (page == Page.POPULATION && owner != null) {
+            int shortage = session.settlements.housingShortage(owner);
+            if (shortage > 0) rows.add(translatedRow("housing", text("panel.housing_shortage", shortage), Component.empty()));
+        }
         for (var villager : villagers) {
             boolean owns = owns(villager);
             boolean wanderer = Wanderers.isWanderer(villager);
@@ -192,7 +197,9 @@ final class ManagementPages {
             rows.add(villagerRow(villager));
         }
         if (page == Page.POPULATION && realm != null) {
-            realm.citizens().stream().filter(id -> villagers.stream().noneMatch(villager -> villager.getUUID().equals(id)))
+            var local = new HashSet<UUID>();
+            for (Villager villager : villagers) local.add(villager.getUUID());
+            realm.citizens().stream().filter(id -> !local.contains(id))
                     .limit(76).forEach(id -> rows.add(translatedRow(id.toString(), text("panel.citizen", shortId(id)), text("panel.out_of_range"))));
         }
         return translatedSection(page, text(switch (page) {
@@ -210,6 +217,7 @@ final class ManagementPages {
         boolean free = session.kingdoms.citizenOwner(villager.getUUID()).isEmpty();
         var details = new ArrayList<Component>();
         details.add(text("panel.health", Math.round(villager.getHealth()), Math.round(villager.getMaxHealth())));
+        if (own && session.settlements.lackingHome(villager)) details.add(text("panel.home_missing"));
         if (profile != null) {
             details.add(text("panel.profile", enumText(profile.sex()), enumText(profile.stage()), profile.experience()));
             if (profile.training() != null) details.add(text("panel.training", enumText(profile.training().role()), profile.training().remainingTicks()));

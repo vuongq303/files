@@ -303,6 +303,8 @@
   "kingdomsofmc.panel.grant_scope": "%s in %s",
   "kingdomsofmc.panel.guard": "Guard %s",
   "kingdomsofmc.panel.guards": "Guards %s/%s",
+  "kingdomsofmc.panel.housing_shortage": "Нет кровати у %s загруженных жителей.",
+  "kingdomsofmc.panel.home_missing": "Личная кровать не назначена.",
   "kingdomsofmc.panel.health": "Здоровье %s/%s",
   "kingdomsofmc.panel.hide_bounds": "Hide territory markers",
   "kingdomsofmc.panel.hold_stick": "Возьмите командный жезл, чтобы продолжить.",

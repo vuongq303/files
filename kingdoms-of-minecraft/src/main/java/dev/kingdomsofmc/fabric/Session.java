@@ -71,6 +71,7 @@ final class Session {
         territories = TerritoryService.load(storage.resolve("territory.dat"), kingdoms, roster);
         territories.configure(Settings.current().territoryLimits());
         settlements.territories(territories);
+        settlements.assignedProject(villager -> work.hasAssignment(villager, kingdoms, roster));
         territories.setNpcIdentity(settlements::npcIdentity);
         territories.setCombatNpcIdentity(settlements::npcIdentity);
         territories.setNativeArmy(settlements::militaryIds);
@@ -91,6 +92,9 @@ final class Session {
             @Override public boolean workerEligible(UUID owner, Villager actor) {
                 return territories.badge(actor).filter(badge -> badge.active() && badge.realmId().equals(owner)
                         && badge.rank().isAtLeast(Rank.COPPER)).isPresent();
+            }
+            @Override public boolean withinWorkHours(Villager actor) {
+                return settlements.permitsCivilianWork(actor);
             }
             @Override public boolean permitsSpawn(ServerLevel level, BlockPos pos) {
                 return territories.at(level, pos).isEmpty();
@@ -148,13 +152,14 @@ final class Session {
         flushDeaths();
         long now = time();
         management.tick(now);
-        wanderers.tick(now);
         gates.tick(now);
         defense.tick(now);
+        settlements.tickCivilians(now);
+        wanderers.tick(now);
         int phase = Math.floorMod(now, 20);
         refreshBadges(phase);
         if (phase == 7 && Settings.current().work()) {
-            work.tick(server, kingdoms, roster, now);
+            work.tick(server, kingdoms, roster, settlements::permitsCivilianWork, now);
         }
         if (phase == 12 && Settings.current().army()) {
             army.tick(this, now);

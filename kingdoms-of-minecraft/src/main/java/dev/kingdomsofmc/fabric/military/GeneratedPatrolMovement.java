@@ -67,7 +67,7 @@ final class GeneratedPatrolMovement {
                 || onDeck && position.getY() == deckY + 1 && onDeck(position.atY(deckY));
     }
 
-    boolean safeDeck(ServerLevel level, BlockPos position) { return onDeck(position) && standable(level, position); }
+    boolean safeDeck(ServerLevel level, BlockPos position) { return onDeck(position) && clearStandingSpace(level, position); }
 
     void pause() {
         if (destination != null) {
@@ -186,7 +186,7 @@ final class GeneratedPatrolMovement {
         BlockPos current = guard.blockPosition();
         for (int i = 0; i < stairs.size(); i += 3) {
             if (!level.hasChunkAt(stairs.get(i))) continue;
-            double distance = stairs.get(i).atY(current.getY()).distSqr(current);
+            double distance = horizontalDistanceSquared(stairs.get(i), current);
             if (distance < best) {
                 alternate = closest;
                 secondBest = best;
@@ -234,18 +234,32 @@ final class GeneratedPatrolMovement {
     }
 
     private boolean validPath(ServerLevel level, Villager guard, Path candidate, boolean wall, int next) {
-        BlockPos previous = guard.blockPosition();
+        int previousY = guard.blockPosition().getY();
+        int chunkX = Integer.MAX_VALUE;
+        int chunkZ = Integer.MAX_VALUE;
+        var position = new BlockPos.MutableBlockPos();
         for (int i = next; i < candidate.getNodeCount(); i++) {
-            BlockPos node = candidate.getNodePos(i);
-            if (!level.hasChunkAt(node) || Math.abs(node.getY() - previous.getY()) > 1
-                    || wall && !safeDeck(level, node)) return false;
-            previous = node;
+            var node = candidate.getNode(i);
+            position.set(node.x, node.y, node.z);
+            int nextChunkX = node.x >> 4;
+            int nextChunkZ = node.z >> 4;
+            if (nextChunkX != chunkX || nextChunkZ != chunkZ) {
+                if (!level.hasChunkAt(position)) return false;
+                chunkX = nextChunkX;
+                chunkZ = nextChunkZ;
+            }
+            if (Math.abs(node.y - previousY) > 1 || wall && !safeDeck(level, position)) return false;
+            previousY = node.y;
         }
         return true;
     }
 
     private static boolean standable(ServerLevel level, BlockPos point) {
-        return level.hasChunkAt(point) && level.isInsideBuildHeight(point.above())
+        return level.hasChunkAt(point) && clearStandingSpace(level, point);
+    }
+
+    private static boolean clearStandingSpace(ServerLevel level, BlockPos point) {
+        return level.isInsideBuildHeight(point.above())
                 && level.isInsideBuildHeight(point.below()) && level.getFluidState(point).isEmpty()
                 && level.getBlockState(point).getCollisionShape(level, point).isEmpty()
                 && level.getBlockState(point.above()).getCollisionShape(level, point.above()).isEmpty()
@@ -253,23 +267,29 @@ final class GeneratedPatrolMovement {
     }
 
     private static boolean near(Villager guard, BlockPos point) {
-        return guard.distanceToSqr(Vec3.atBottomCenterOf(point)) <= ARRIVAL_RADIUS_SQUARED;
+        return guard.distanceToSqr(point.getX() + 0.5D, point.getY(), point.getZ() + 0.5D) <= ARRIVAL_RADIUS_SQUARED;
     }
 
     private int wrap(int waypoint) { return Math.floorMod(waypoint, route.points().size()); }
 
     private int nearest(BlockPos point) {
         int closest = 0;
-        long distance = Long.MAX_VALUE;
+        double distance = Double.POSITIVE_INFINITY;
         for (int i = 0; i < route.points().size(); i++) {
             var candidate = route.points().get(i);
             // Street Y is a placeholder, while all deck points already have their exact elevation.
-            long squared = (long) candidate.atY(point.getY()).distSqr(point);
+            double squared = horizontalDistanceSquared(candidate, point);
             if (squared < distance) {
                 closest = i;
                 distance = squared;
             }
         }
         return closest;
+    }
+
+    private static double horizontalDistanceSquared(BlockPos first, BlockPos second) {
+        double dx = (double) first.getX() - second.getX();
+        double dz = (double) first.getZ() - second.getZ();
+        return dx * dx + dz * dz;
     }
 }
