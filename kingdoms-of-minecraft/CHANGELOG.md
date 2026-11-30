@@ -1,5 +1,13 @@
 # Nhật ký thay đổi
 
+## 2.9.0 cho Fabric 26.3
+
+- Ba mẫu nhà 2.8.0 được phân bổ vào các lô nội thành theo vị trí của mỗi vương quốc. Phần mái, ban công và tầng hầm nằm trong diện tích dành riêng cho từng nhà. Lối trước mỗi căn nối với đường chính.
+- 24 nghề có công trình riêng với hình dáng, vật liệu, vật trưng bày, trạm nghề và rương tương ứng. Các trạm tiếp tục dùng hệ thống công việc hiện có.
+- Các phần công trình dùng chung bố cục đã tính cho cùng vương quốc. Chia việc kiểm tra nghề nghiệp, quân đội và huy hiệu sang các tick khác nhau. Gói đồng bộ huy hiệu chỉ mang thông tin hiển thị và được cập nhật khi nội dung đó thay đổi.
+- Lính giữ mục tiêu khi mất tầm nhìn trong thời gian ngắn, giảm tốc khi đến gần tầm cận chiến, phân tán hướng tiếp cận và hạn chế số lần tính đường đổi vị trí bắn. Tuyến tuần tra đang đi được tiếp tục sau giao tranh.
+- Thành đã sinh dùng phiên bản bố cục lưu trong thế giới để các phần công trình được tải sau nối đúng với phần đã sinh.
+
 ## 2.8.0 cho Fabric 26.3
 
 - Khu nhà dân của thành mới có ba mẫu theo ảnh tham khảo, gồm nhà mái phẳng bậc viền gỗ, nhà gỗ mái chữ A có ban công và nhà khung gỗ mái đồng xanh. Các lô nhà dùng chung mạng đường phố 128 × 128 block của thành.

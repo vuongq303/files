@@ -53,13 +53,74 @@ public final class RoyalCityLayoutSmoke {
         helper.succeed();
     }
 
+    @GameTest(structure = "kingdoms_game_test:castle_arena")
+    public void compactHomeLotsVaryAndAllFrontDoorsJoinTheStreet(GameTestHelper helper) {
+        var parcelChoices = new HashSet<BlockPos>();
+        for (int index = 0; index < 16; index++) {
+            var center = new BlockPos(496 + index * 480, 77, -752 + index * 224);
+            var city = CityLayout.generated(center, 128, KingdomOptions.Scale.MEDIUM, true, CityLayout.HOUSE_VERSION);
+            var reloaded = new CityLayout(center, 128, KingdomOptions.Scale.MEDIUM, true, CityLayout.HOUSE_VERSION);
+            helper.assertTrue(city.houses().equals(reloaded.houses()), "Persisted geometry retains the same houses and variant order");
+            helper.assertTrue(city.houses().size() == 3 && city.compactHousesFitHeight(-64, 319),
+                    "Every city fits all three houses in the full build height");
+            helper.assertTrue(!city.compactHousesFitHeight(70, 319) && !city.compactHousesFitHeight(-64, 99),
+                    "A clipped basement or roof rejects the layout");
+            var westHouse = city.houses().getFirst();
+            parcelChoices.add(new BlockPos(westHouse.x() - center.getX(), westHouse.variant(), westHouse.z() - center.getZ()));
+            int streetZ = center.getZ() + 45;
+            for (var home : city.houses()) {
+                var box = home.bounds(CityFortifications.floor(city));
+                helper.assertTrue(city.contains(box.minX(), box.minZ(), -18)
+                                && city.contains(box.maxX(), box.maxZ(), -18),
+                        "Roofs, balconies, cellars and forecourts are entirely clear of the fortified perimeter");
+                for (var job : city.professionSites()) {
+                    helper.assertTrue(!box.intersects(job.x() - 4, job.z() - 5, job.x() + 4, job.z() + 5),
+                            "House geometry cannot obstruct a trade lot or entrance");
+                }
+                for (int z = home.entrance(center.getY()).getZ(); z <= streetZ; z++) {
+                    helper.assertTrue(city.compactHousingRoad(home.x(), z), "The front door joins a paved connector");
+                }
+                int minX = Math.min(home.x(), center.getX());
+                int maxX = Math.max(home.x(), center.getX());
+                for (int x = minX; x <= maxX; x++) {
+                    helper.assertTrue(city.compactHousingRoad(x, streetZ), "Every connector reaches the main avenue");
+                }
+            }
+            helper.assertTrue(new HashSet<>(city.innerPosts()).size() == 20, "All twenty inner guard posts remain distinct");
+            var visited = new HashSet<BlockPos>();
+            for (int guard = 0; guard < 20; guard++) {
+                for (var waypoint : city.innerPatrol(guard)) {
+                    visited.add(waypoint);
+                    helper.assertTrue(city.houses().stream().noneMatch(home -> home.contains(waypoint.getX(), waypoint.getZ())),
+                            "Patrol routes stay out of houses");
+                }
+            }
+            helper.assertTrue(city.houses().stream().allMatch(home -> visited.contains(home.entrance(center.getY()))),
+                    "The ground patrol network still covers the residential entrances");
+        }
+        helper.assertTrue(parcelChoices.size() > 1, "Different cities vary both the site and style of their residences");
+        helper.succeed();
+    }
+
     private static void assertHousingPlan(GameTestHelper helper, BlockPos center, int width) {
         var original = new CityLayout(center, width, KingdomOptions.Scale.MEDIUM, true);
         var revised = new CityLayout(center, width, KingdomOptions.Scale.MEDIUM, true, CityLayout.HOUSE_VERSION);
         helper.assertTrue(original.houses().isEmpty() && original.houseVersion() == 0, "Older layouts continue with their saved housing design");
-        helper.assertTrue(original.professionSites().equals(revised.professionSites()) && original.gates().equals(revised.gates())
+        var before = new CityLayout(center, width, KingdomOptions.Scale.MEDIUM, true, 1);
+        helper.assertTrue(original.professionSites().equals(before.professionSites()), "Version 1 keeps its established workplaces");
+        var expectedSites = new HashSet<>(before.professionSites());
+        if (revised.compact()) {
+            helper.assertTrue(before.houses().contains(new CityLayout.House(center.getX() - 45, center.getZ() + 37, 0)),
+                    "Partly generated version 1 cities retain their saved house locations");
+            var weaponForge = expectedSites.stream().filter(plot -> plot.job() == CityLayout.Job.WEAPONSMITH)
+                    .findFirst().orElseThrow();
+            expectedSites.remove(weaponForge);
+            expectedSites.add(new CityLayout.Plot(CityLayout.District.FORGE, center.getX() + 42, center.getZ() + 18,
+                    CityLayout.Job.WEAPONSMITH, true));
+        }
+        helper.assertTrue(expectedSites.equals(new HashSet<>(revised.professionSites())) && original.gates().equals(revised.gates())
                         && original.quarterPosts().equals(revised.quarterPosts()) && original.golemPosts().equals(revised.golemPosts()),
-                "Housing keeps all existing workplaces, gate locations, troop posts and golem posts");
+                "Housing preserves every occupation, gate, quarter post and golem post");
         var homes = revised.houses();
         var variants = new HashSet<Integer>();
         for (int i = 0; i < homes.size(); i++) {

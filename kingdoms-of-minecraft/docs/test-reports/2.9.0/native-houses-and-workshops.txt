@@ -1,0 +1,108 @@
+Native Minecraft Java 26.3, independent Dedicated Server and desktop client, software OpenGL by Mesa.
+Server and client mods/kingdoms-release.jar verified by sha256sum before boot.
+SHA-256 8202c4728cf06d2b7495d5188407cc5cbdeae0f2c10f306868fa9b9bfd28cb52
+Seed 42, compact Plains city around (496, 77, -752), localhost only.
+Native server process exit 0; native client process exit 0.
+
+Dedicated Server
+[11:18:29] [main/INFO]: Loading Minecraft 26.3 with Fabric Loader 0.20.1
+	- kingdomsofmc 2.9.0
+[11:19:09] [Server thread/INFO]: Done (8.789s)! For help, type "help"
+[11:19:10] [Server thread/INFO]: Kingdoms of Minecraft world data loaded
+[11:19:58] [Server thread/INFO]: KingdomsQA[IP hidden] logged in with entity id 174 at (-32.5, 64.0, -3.5)
+[11:19:58] [Server thread/INFO]: System chat: KingdomsQA joined the game
+[11:19:58] [Server thread/INFO]: System chat: Teleported KingdomsQA to 496.500000, 77.000000, -705.500000
+[11:20:28] [Server thread/INFO]: System chat: Teleported KingdomsQA to 496.500000, 113.000000, -719.500000
+[11:20:34] [Server thread/INFO]: System chat: Saving the game (this may take a moment!)
+[11:20:37] [Server thread/INFO]: System chat: Saved the game
+[11:20:38] [Server thread/INFO]: System chat: Teleported KingdomsQA to 496.500000, 156.000000, -719.500000
+[11:21:02] [Server thread/INFO]: System chat: Teleported KingdomsQA to 496.500000, 94.000000, -736.500000
+[11:22:10] [Server thread/INFO]: System chat: Saving the game (this may take a moment!)
+[11:22:10] [Server thread/INFO]: System chat: Saved the game
+[11:22:10] [Server thread/INFO]: Stopping server
+
+Fabric client
+[11:19:15] [main/INFO]: Loading Minecraft 26.3 with Fabric Loader 0.20.0
+	- kingdomsofmc 2.9.0
+[11:19:43] [Render thread/INFO]: Using graphics backend OpenGL, using drivers: 4.5 (Core Profile) Mesa 25.0.7-2+deb13u1
+[11:19:45] [Render thread/INFO]: Reloading ResourceManager: vanilla, vanilla, fabric-advancement-api-v1, fabric-api, fabric-api-base, fabric-api-lookup-api-v1, fabric-biome-api-v1, fabric-block-api-v1, fabric-block-getter-api-v2, fabric-command-api-v2, fabric-content-registries-v0, fabric-convention-tags-v2, fabric-crash-report-info-v1, fabric-creative-tab-api-v1, fabric-data-attachment-api-v1, fabric-data-generation-api-v1, fabric-debug-api-v1, fabric-dimensions-v1, fabric-entity-events-v1, fabric-events-interaction-v0, fabric-game-rule-api-v1, fabric-item-api-v1, fabric-key-mapping-api-v1, fabric-lifecycle-events-v1, fabric-loot-api-v3, fabric-menu-api-v1, fabric-message-api-v1, fabric-mod-protocol-api-v1, fabric-model-loading-api-v1, fabric-networking-api-v1, fabric-object-builder-api-v1, fabric-particles-v1, fabric-permission-api-v1, fabric-recipe-api-v1, fabric-registry-sync-v0, fabric-renderer-api-v1, fabric-renderer-indigo, fabric-rendering-fluids-v1, fabric-rendering-v1, fabric-resource-conditions-api-v1, fabric-resource-loader-v0, fabric-resource-loader-v1, fabric-screen-api-v1, fabric-serialization-api-v1, fabric-sound-api-v1, fabric-tag-api-v1, fabric-transfer-api-v1, fabric-transitive-access-wideners-v1, fabricloader, kingdomsofmc
+[11:19:51] [Render thread/INFO]: Connecting to 127.0.0.1, 25747
+[11:22:01] [Render thread/INFO]: Reloading ResourceManager: vanilla, vanilla, fabric-advancement-api-v1, fabric-api, fabric-api-base, fabric-api-lookup-api-v1, fabric-biome-api-v1, fabric-block-api-v1, fabric-block-getter-api-v2, fabric-command-api-v2, fabric-content-registries-v0, fabric-convention-tags-v2, fabric-crash-report-info-v1, fabric-creative-tab-api-v1, fabric-data-attachment-api-v1, fabric-data-generation-api-v1, fabric-debug-api-v1, fabric-dimensions-v1, fabric-entity-events-v1, fabric-events-interaction-v0, fabric-game-rule-api-v1, fabric-item-api-v1, fabric-key-mapping-api-v1, fabric-lifecycle-events-v1, fabric-loot-api-v3, fabric-menu-api-v1, fabric-message-api-v1, fabric-mod-protocol-api-v1, fabric-model-loading-api-v1, fabric-networking-api-v1, fabric-object-builder-api-v1, fabric-particles-v1, fabric-permission-api-v1, fabric-recipe-api-v1, fabric-registry-sync-v0, fabric-renderer-api-v1, fabric-renderer-indigo, fabric-rendering-fluids-v1, fabric-rendering-v1, fabric-resource-conditions-api-v1, fabric-resource-loader-v0, fabric-resource-loader-v1, fabric-screen-api-v1, fabric-serialization-api-v1, fabric-sound-api-v1, fabric-tag-api-v1, fabric-transfer-api-v1, fabric-transitive-access-wideners-v1, fabricloader, kingdomsofmc
+[11:22:10] [Render thread/WARN]: Client disconnected with reason: Server closed
+[11:22:15] [Render thread/INFO]: Stopping!
+
+City blocks after save-all flush
+  armorer: lot (466, 76, -746); blast_furnace; silhouette a07e9374aaa9; 7 above-floor block types.
+  builder: lot (526, 76, -758); stonecutter; silhouette 251cd84f093b; 9 above-floor block types.
+  butcher: lot (538, 76, -794); smoker; silhouette b3ce363e91a8; 8 above-floor block types.
+  carpenter: lot (454, 76, -758); fletching_table; silhouette 3ca6e2a39065; 5 above-floor block types.
+  cartographer: lot (526, 76, -782); cartography_table; silhouette 4367d9bb5106; 11 above-floor block types.
+  cleric: lot (538, 76, -782); brewing_stand; silhouette 4272217fe892; 12 above-floor block types.
+  cook: lot (478, 76, -734); smoker; silhouette 635699d318f8; 10 above-floor block types.
+  farmer: lot (454, 76, -794); composter; silhouette a491f7b2aa39; 7 above-floor block types.
+  fisherman: lot (466, 76, -794); barrel; silhouette de4eab10c842; 7 above-floor block types.
+  fletcher: lot (538, 76, -770); fletching_table; silhouette 6456f9617bcc; 6 above-floor block types.
+  healer: lot (502, 76, -734); brewing_stand; silhouette ea9fe25d9ae2; 8 above-floor block types.
+  hunter: lot (538, 76, -746); fletching_table; silhouette d6ae68372568; 5 above-floor block types.
+  leatherworker: lot (454, 76, -782); cauldron; silhouette 39201d6d5f3c; 7 above-floor block types.
+  librarian: lot (454, 76, -770); lectern; silhouette 13b75198ba79; 7 above-floor block types.
+  mason: lot (466, 76, -782); stonecutter; silhouette 958d9a2e3d7c; 7 above-floor block types.
+  merchant: lot (454, 76, -746); cartography_table; silhouette 541b7a31c72b; 5 above-floor block types.
+  miner: lot (466, 76, -758); blast_furnace; silhouette 039366dbf702; 6 above-floor block types.
+  porter: lot (538, 76, -758); barrel; silhouette 4d69cd61a6c0; 5 above-floor block types.
+  rancher: lot (454, 76, -734); loom; silhouette 6c49ac81fc76; 5 above-floor block types.
+  shepherd: lot (526, 76, -794); loom; silhouette 83ad782262fc; 7 above-floor block types.
+  smith: lot (514, 76, -722); smithing_table; silhouette a9a41f7a6d83; 8 above-floor block types.
+  storekeeper: lot (490, 76, -734); barrel; silhouette 84e63672c4c2; 11 above-floor block types.
+  toolsmith: lot (526, 76, -746); smithing_table; silhouette bb6d09bf6d78; 6 above-floor block types.
+  weaponsmith: lot (538, 76, -734); grindstone; silhouette 4a58ea3e6b62; 10 above-floor block types.
+Profession buildings: 24 chests and workstations, 24 different saved roof-height grids.
+copper (458, 76, -718)
+terrace (533, 76, -718)
+chalet (485, 76, -717)
+  copper: center (458, 76, -718); envelope X[450,466] Z[-727,-710]; nearest boundary 18 blocks; road 40 blocks to avenue.
+  terrace: center (533, 76, -718); envelope X[525,541] Z[-727,-710]; nearest boundary 18 blocks; road 37 blocks to avenue.
+  chalet: center (485, 76, -717); envelope X[477,493] Z[-726,-709]; nearest boundary 20 blocks; road 12 blocks to avenue.
+City pieces checked: 1 house version flags: {2: 1}
+copper center: (458, 76, -718)
+  ground: 71 walking cells, native block light range 7–11.
+    lower-room blocks: {'bookshelf': 2, 'chest': 1, 'dark_oak_fence': 16, 'birch_planks': 3, 'cyan_bed': 4, 'crafting_table': 1, 'cyan_carpet': 4, 'furnace': 1, 'dark_oak_stairs': 4}
+  upper: 60 walking cells, native block light range 7–11.
+    lower-room blocks: {'cyan_bed': 24, 'birch_planks': 3, 'bookshelf': 2, 'cyan_carpet': 9, 'dark_oak_fence': 12, 'dark_oak_stairs': 1}
+  cellar: 111 walking cells, native block light range 9–14.
+    lower-room blocks: {'cobblestone': 2, 'stone_brick_stairs': 2, 'chest': 2, 'hay_block': 2}
+  upstairs flight: 12 stair blocks, headroom light range 9–12.
+  cellar flight: 14 stair blocks, headroom light range 9–12.
+  cellar chest (459, 70, -723): loot=kingdomsofmc:chests/city_cellar_supplies, seed=6093848500151359790, item IDs=[]
+  cellar chest (462, 70, -723): loot=kingdomsofmc:chests/city_cellar_heirloom, seed=2761184779365882158, item IDs=[]
+terrace center: (533, 76, -718)
+  ground: 71 walking cells, native block light range 7–11.
+    lower-room blocks: {'bookshelf': 2, 'chest': 1, 'dark_oak_fence': 16, 'oak_planks': 3, 'red_bed': 4, 'crafting_table': 1, 'red_carpet': 4, 'furnace': 1, 'oak_stairs': 4}
+  upper: 60 walking cells, native block light range 7–11.
+    lower-room blocks: {'red_bed': 24, 'oak_planks': 3, 'bookshelf': 2, 'red_carpet': 9, 'dark_oak_fence': 12, 'oak_stairs': 1}
+  cellar: 111 walking cells, native block light range 9–14.
+    lower-room blocks: {'cobblestone': 2, 'stone_brick_stairs': 2, 'chest': 2, 'hay_block': 2}
+  upstairs flight: 12 stair blocks, headroom light range 9–12.
+  cellar flight: 14 stair blocks, headroom light range 9–12.
+  cellar chest (534, 70, -723): loot=kingdomsofmc:chests/city_cellar_supplies, seed=-3435768310546720466, item IDs=[]
+  cellar chest (537, 70, -723): loot=kingdomsofmc:chests/city_cellar_heirloom, seed=-6768432035627165394, item IDs=[]
+chalet center: (485, 76, -717)
+  ground: 71 walking cells, native block light range 7–11.
+    lower-room blocks: {'bookshelf': 2, 'chest': 1, 'spruce_fence': 16, 'spruce_planks': 3, 'yellow_bed': 4, 'crafting_table': 1, 'yellow_carpet': 4, 'furnace': 1, 'spruce_stairs': 4}
+  upper: 60 walking cells, native block light range 7–11.
+    lower-room blocks: {'yellow_bed': 24, 'spruce_planks': 3, 'bookshelf': 2, 'yellow_carpet': 9, 'spruce_fence': 12, 'spruce_stairs': 1}
+  cellar: 111 walking cells, native block light range 9–14.
+    lower-room blocks: {'cobblestone': 2, 'stone_brick_stairs': 2, 'chest': 2, 'hay_block': 2}
+  upstairs flight: 12 stair blocks, headroom light range 9–12.
+  cellar flight: 14 stair blocks, headroom light range 9–12.
+  cellar chest (486, 70, -722): loot=kingdomsofmc:chests/city_cellar_supplies, seed=-7312359561120213190, item IDs=[]
+  cellar chest (489, 70, -722): loot=kingdomsofmc:chests/city_cellar_heirloom, seed=7801720787508893498, item IDs=[]
+
+Focused resource-reload run in the same city copy with the same exact JAR.
+A generated Fisherman was positioned in the open street and held in the same pose for both captures.
+[11:23:40] [Server thread/INFO]: Done (0.654s)! For help, type "help"
+[11:24:24] [Server thread/INFO]: System chat: Added tag 'visual_subject' to Fisherman
+[11:24:38] [Server thread/INFO]: Stopping server
+[11:24:10] [Render thread/INFO]: Reloading ResourceManager (includes kingdomsofmc)
+[11:24:30] [Render thread/INFO]: Reloading ResourceManager (includes kingdomsofmc)
+[11:24:43] [Render thread/INFO]: Stopping!

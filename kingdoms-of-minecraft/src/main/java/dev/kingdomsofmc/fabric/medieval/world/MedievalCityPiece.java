@@ -13,6 +13,8 @@ import net.minecraft.world.RandomizableContainer;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.WorldGenLevel;
@@ -23,6 +25,7 @@ import net.minecraft.world.level.block.FarmlandBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.entity.ShelfBlockEntity;
 import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkGenerator;
@@ -127,7 +130,7 @@ final class MedievalCityPiece extends StructurePiece {
         treasureChests = tag.getIntOr("TreasureChests", KingdomOptions.DEFAULT_TREASURE_CHESTS);
         castleVersion = tag.getIntOr("CastleVersion", 1);
         gatehouseVersion = tag.getIntOr("GatehouseVersion", CityFortifications.FENCE_GATEHOUSE);
-        layout = new CityLayout(new BlockPos(tag.getIntOr("X", 0), tag.getIntOr("Y", 64), tag.getIntOr("Z", 0)),
+        layout = CityLayout.generated(new BlockPos(tag.getIntOr("X", 0), tag.getIntOr("Y", 64), tag.getIntOr("Z", 0)),
                 tag.getIntOr("Width", scale.defaults().width()), scale, tag.getIntOr("LayoutVersion", 1) >= 2,
                 tag.getIntOr("HouseVersion", 0));
         gradeColumns = samples(getBoundingBox().getXSpan());
@@ -264,9 +267,11 @@ final class MedievalCityPiece extends StructurePiece {
         CityLayout.Plot plot = layout.plot(c.x, c.z);
         var house = layout.compactHouse(c.x, c.z);
         if (house != null && enabled(HOMES) && placeHouse(c, house, floor)) return;
-        if (layout.compactRoad(c.x, c.z)) {
+        boolean residentialStreet = layout.compactHousingRoad(c.x, c.z);
+        if (residentialStreet || layout.compactRoad(c.x, c.z)) {
             c.pad(floor, palette.road, 4);
-            if (c.x - plot.x() == -5 && c.z - plot.z() == -5 && Math.abs(c.x - layout.center().getX()) > 4) {
+            if (!residentialStreet && c.x - plot.x() == -5 && c.z - plot.z() == -5
+                    && Math.abs(c.x - layout.center().getX()) > 4) {
                 c.put(floor + 1, Blocks.STONE_BRICK_WALL.defaultBlockState());
                 c.put(floor + 2, Blocks.LANTERN.defaultBlockState());
             }
@@ -668,6 +673,9 @@ final class MedievalCityPiece extends StructurePiece {
         final WorldGenLevel level;
         private final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
         private final List<BoundingBox> reserved;
+        private final List<BoundingBox> columnReserved = new ArrayList<>();
+        private int reservedX = Integer.MIN_VALUE;
+        private int reservedZ = Integer.MIN_VALUE;
         int x;
         int z;
 
@@ -679,13 +687,35 @@ final class MedievalCityPiece extends StructurePiece {
         int grade(int x, int z) { return MedievalCityPiece.this.grade(x, z); }
 
         void put(int y, BlockState material) {
-            if (!level.isInsideBuildHeight(y)) return;
-            cursor.set(x, y, z);
-            if (!preserved(reserved, cursor)) level.setBlock(cursor, material, Block.UPDATE_CLIENTS);
+            if (level.isInsideBuildHeight(y) && !reservedAt(y)) {
+                level.setBlock(cursor.set(x, y, z), material, Block.UPDATE_CLIENTS);
+            }
         }
 
         void fill(int bottom, int top, BlockState material) {
-            for (int y = bottom; y <= top; y++) put(y, material);
+            int low = Math.max(bottom, level.getMinY());
+            int high = Math.min(top, level.getMaxY());
+            for (int y = low; y <= high; y++) {
+                if (!reservedAt(y)) level.setBlock(cursor.set(x, y, z), material, Block.UPDATE_CLIENTS);
+            }
+        }
+
+        private boolean reservedAt(int y) {
+            if (reserved.isEmpty()) return false;
+            if (reservedX != x || reservedZ != z) {
+                columnReserved.clear();
+                for (BoundingBox box : reserved) {
+                    if (x >= box.minX() && x <= box.maxX() && z >= box.minZ() && z <= box.maxZ()) {
+                        columnReserved.add(box);
+                    }
+                }
+                reservedX = x;
+                reservedZ = z;
+            }
+            for (BoundingBox box : columnReserved) {
+                if (y >= box.minY() && y <= box.maxY()) return true;
+            }
+            return false;
         }
 
         void pad(int floor, BlockState surface, int clearance) {
@@ -702,14 +732,37 @@ final class MedievalCityPiece extends StructurePiece {
             }
         }
 
+        void tradePad(int floor, BlockState surface, boolean clearUnevenTerrain) {
+            pad(floor, surface, 0);
+            if (!clearUnevenTerrain) return;
+            int top = Math.min(floor + 12, level.getHeight(Heightmap.Types.WORLD_SURFACE_WG, x, z) - 1);
+            for (int y = floor + 1; y <= top; y++) {
+                var state = level.getBlockState(cursor.set(x, y, z));
+                if (!state.isAir() && !state.hasBlockEntity()) put(y, AIR);
+            }
+        }
+
         void loot(int y, BlockState material, String table) {
             if (!level.isInsideBuildHeight(y)) return;
             cursor.set(x, y, z);
-            if (preserved(reserved, cursor) || level.getBlockState(cursor).is(material.getBlock())) return;
+            if (reservedAt(y) || level.getBlockState(cursor).is(material.getBlock())) return;
             put(y, material);
             var key = ResourceKey.create(Registries.LOOT_TABLE, Identifier.fromNamespaceAndPath("kingdomsofmc", "chests/" + table));
             long seed = level.getSeed() ^ cursor.asLong();
             RandomizableContainer.setBlockEntityLootTable(level, RandomSource.create(seed), cursor, key);
+        }
+
+        void display(int y, BlockState shelf, Item... wares) {
+            if (!level.isInsideBuildHeight(y)) return;
+            cursor.set(x, y, z);
+            if (reservedAt(y) || level.getBlockState(cursor).is(shelf.getBlock())) return;
+            put(y, shelf);
+            if (level.getBlockEntity(cursor) instanceof ShelfBlockEntity inventory) {
+                for (int slot = 0; slot < wares.length; slot++) {
+                    inventory.swapItemNoUpdate(slot, new ItemStack(wares[slot]));
+                }
+                inventory.setChanged();
+            }
         }
     }
 }

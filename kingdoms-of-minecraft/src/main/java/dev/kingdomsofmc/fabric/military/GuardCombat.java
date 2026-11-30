@@ -38,6 +38,12 @@ final class GuardCombat {
     private static final double ARROW_AIR_DRAG_LOSS = 0.01D;
     private static final int PATH_RETRY_TICKS = 15;
     private static final double REPLAN_DISTANCE_SQUARED = 4D;
+    private static final int SIGHT_GRACE_TICKS = 10;
+    private static final int[][] APPROACH = {{2, 0}, {2, 1}, {0, 2}, {-1, 2},
+            {-2, 0}, {-2, -1}, {0, -2}, {1, -2}};
+    private static final int[] LANE_HEIGHTS = {0, 1, -1};
+    private static final int LANE_CHOICES = 12;
+    private static final int LANE_PATH_BUDGET = 2;
 
     private UUID targetId;
     private EntityTracker lookTarget;
@@ -49,6 +55,8 @@ final class GuardCombat {
     private long nextStrike;
     private long nextPath;
     private long nextFiringLane;
+    private int laneCursor;
+    private long lastVisibleAt = Long.MIN_VALUE;
     private long outsideReachSince = -1;
     private boolean holding;
     private boolean seekingLane;
@@ -59,6 +67,11 @@ final class GuardCombat {
 
     boolean movingToFiringLane(LivingEntity target) {
         return targets(target) && chase != null && chase.firingLane() && chase.navigation().isInProgress();
+    }
+
+    boolean holdsFocusThroughCover(LivingEntity target, long now) {
+        return targets(target) && (movingToFiringLane(target)
+                || lastVisibleAt + SIGHT_GRACE_TICKS >= now);
     }
 
     boolean targets(LivingEntity victim) {
@@ -88,6 +101,8 @@ final class GuardCombat {
             seekingLane = false;
             outsideReachSince = -1;
             nextFiringLane = 0;
+            laneCursor = 0;
+            lastVisibleAt = Long.MIN_VALUE;
             firingPost = holdRangedPost ? guard.blockPosition() : null;
             targetId = target.getUUID();
         }
@@ -114,7 +129,7 @@ final class GuardCombat {
             if (visible && waitAtReach(now, distance, reach)) return true;
             stopUsing(guard);
             holding = false;
-            return chase(level, guard, target, now, chaseArea);
+            return chase(level, guard, target, now, chaseArea, visible ? reach : 0);
         }
         outsideReachSince = -1;
         holdPosition(guard);
@@ -144,14 +159,16 @@ final class GuardCombat {
                           boolean crossbow, boolean holdPost, long now, Predicate<BlockPos> chaseArea) {
         double range = holdPost ? 27D : 18D;
         float velocity = crossbow ? 3.15F : 1.7F;
-        if (chase != null && chase.firingLane() && followPath(level, guard, chaseArea)) return true;
         double distance = guard.distanceToSqr(target);
         boolean visible = guard.getSensing().hasLineOfSight(target);
+        if (visible) lastVisibleAt = now;
+        if (chase != null && chase.firingLane() && followPath(level, guard, chaseArea)) return true;
         if (distance > range * range || !visible) {
             if (visible && waitAtReach(now, distance, range)) return true;
+            if (!visible && distance <= range * range && lastVisibleAt + SIGHT_GRACE_TICKS >= now) return true;
             stopUsing(guard);
             holding = false;
-            return !holdPost && chase(level, guard, target, now, chaseArea);
+            return !holdPost && chase(level, guard, target, now, chaseArea, 0);
         }
         outsideReachSince = -1;
         if (seekingLane) {
@@ -214,6 +231,10 @@ final class GuardCombat {
         var allies = level.getEntitiesOfClass(LivingEntity.class, new AABB(origin, destination).inflate(0.75D, 3.5D, 0.75D),
                 entity -> entity != guard && entity != target && entity.isAlive() && FriendlyFire.blocks(level, guard, entity));
         if (allies.isEmpty()) return false;
+        var allyBoxes = new AABB[allies.size()];
+        for (int index = 0; index < allyBoxes.length; index++) {
+            allyBoxes[index] = allies.get(index).getBoundingBox().inflate(0.3D);
+        }
         Vec3 movement = aimAtTarget(origin, target, speed).normalize().scale(speed);
         var targetBox = target.getBoundingBox().inflate(0.3D);
         Vec3 position = origin;
@@ -222,8 +243,7 @@ final class GuardCombat {
             Vec3 next = position.add(movement);
             var enemyHit = targetBox.clip(position, next);
             double limit = enemyHit.isPresent() ? position.distanceToSqr(enemyHit.get()) : Double.POSITIVE_INFINITY;
-            for (LivingEntity ally : allies) {
-                var box = ally.getBoundingBox().inflate(0.3D);
+            for (AABB box : allyBoxes) {
                 var hit = box.clip(position, next);
                 if (box.contains(position) || hit.isPresent() && position.distanceToSqr(hit.get()) < limit) return true;
             }
@@ -243,32 +263,35 @@ final class GuardCombat {
         if (sideways.lengthSqr() == 0) return;
         PathNavigation navigation = navigation(guard);
         int firstSide = (phase & 1) == 0 ? 1 : -1;
-        for (int radius = 2; radius <= 3; radius++) {
-            for (int side : new int[]{firstSide, -firstSide}) {
-                var offset = BlockPos.containing(guard.position().add(sideways.scale(side * radius)));
-                for (int dy : new int[]{0, 1, -1}) {
-                    var point = offset.above(dy);
-                    if (!level.hasChunkAt(point) || area != null && !area.test(point)
-                            || firingPost != null && firingPost.distSqr(point) > 36D) continue;
-                    Vec3 position = Vec3.atBottomCenterOf(point);
-                    if (position.distanceToSqr(target.position()) > range * range) continue;
-                    var body = guard.getBoundingBox().move(position.subtract(guard.position()));
-                    if (!level.noCollision(guard, body) || !level.getEntitiesOfClass(LivingEntity.class, body.inflate(0.1D),
-                            other -> other != guard && other.isAlive() && FriendlyFire.blocks(level, guard, other)).isEmpty()) continue;
-                    Vec3 eye = position.add(0, guard.getEyeHeight(), 0);
-                    var visual = new ClipContext(eye, target.getEyePosition(), ClipContext.Block.COLLIDER,
-                            ClipContext.Fluid.NONE, CollisionContext.of(guard));
-                    if (level.clip(visual).getType() != HitResult.Type.MISS
-                            || allyBlocksShot(level, guard, target, eye.subtract(0, 0.1D, 0), velocity)) continue;
-                    var route = navigation.createPath(point, 0);
-                    if (route == null || !route.canReach() || !validPath(level, route, area)) continue;
-                    guard.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
-                    if (navigation.moveTo(route, 0.9F) && navigation.isInProgress()) {
-                        chase = new Chase(navigation, navigation.getPath(), point, true);
-                        holding = false;
-                        return;
-                    }
-                }
+        int paths = 0;
+        for (int inspected = 0; inspected < LANE_CHOICES && paths < LANE_PATH_BUDGET; inspected++) {
+            int lane = laneCursor;
+            laneCursor = (laneCursor + 1) % LANE_CHOICES;
+            int radius = 2 + lane / 6;
+            int side = lane % 6 < 3 ? firstSide : -firstSide;
+            var point = BlockPos.containing(guard.position().add(sideways.scale(side * radius)))
+                    .above(LANE_HEIGHTS[lane % 3]);
+            if (!level.hasChunkAt(point) || area != null && !area.test(point)
+                    || firingPost != null && firingPost.distSqr(point) > 36D
+                    || level.getBlockState(point.below()).getCollisionShape(level, point.below()).isEmpty()) continue;
+            Vec3 position = Vec3.atBottomCenterOf(point);
+            if (position.distanceToSqr(target.position()) > range * range) continue;
+            var body = guard.getBoundingBox().move(position.subtract(guard.position()));
+            if (!level.noCollision(guard, body) || !level.getEntitiesOfClass(LivingEntity.class, body.inflate(0.1D),
+                    other -> other != guard && other.isAlive() && FriendlyFire.blocks(level, guard, other)).isEmpty()) continue;
+            Vec3 eye = position.add(0, guard.getEyeHeight(), 0);
+            var visual = new ClipContext(eye, target.getEyePosition(), ClipContext.Block.COLLIDER,
+                    ClipContext.Fluid.NONE, CollisionContext.of(guard));
+            if (level.clip(visual).getType() != HitResult.Type.MISS
+                    || allyBlocksShot(level, guard, target, eye.subtract(0, 0.1D, 0), velocity)) continue;
+            paths++;
+            var route = navigation.createPath(point, 0);
+            if (route == null || !route.canReach() || !validPath(level, route, area)) continue;
+            guard.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
+            if (navigation.moveTo(route, 0.9F) && navigation.isInProgress()) {
+                chase = new Chase(navigation, navigation.getPath(), point, true);
+                holding = false;
+                return;
             }
         }
     }
@@ -286,23 +309,52 @@ final class GuardCombat {
         return new Vec3(offset.x, height, offset.z);
     }
 
-    private boolean chase(ServerLevel level, Villager guard, LivingEntity target, long now, Predicate<BlockPos> area) {
+    private boolean chase(ServerLevel level, Villager guard, LivingEntity target, long now, Predicate<BlockPos> area,
+                          double reach) {
         BlockPos destination = target.blockPosition();
         PathNavigation navigation = navigation(guard);
         boolean active = chase != null && !chase.firingLane() && followPath(level, guard, area);
+        // Ease the last part of a melee approach on the active route without restarting it.
+        double speed = reach > 0 ? 0.8 + 0.3 * Math.clamp((guard.distanceTo(target) - reach) / 2.5, 0, 1) : 1.1;
+        if (active) navigation.setSpeedModifier(speed);
         if (active && chase.destination().distSqr(destination) < REPLAN_DISTANCE_SQUARED) return true;
         if (now < nextPath) return active || canPursue(target, now);
         nextPath = now + PATH_RETRY_TICKS + Math.floorMod(guard.getUUID().hashCode(), 5);
         if (!level.hasChunkAt(destination)) return pathUnavailable(target, now, active);
 
-        var route = navigation.createPath(destination, 1);
+        BlockPos approach = reach > 0 && guard.getVehicle() == null ? chooseApproach(level, guard, target, reach, area) : null;
+        var route = approach == null ? null : navigation.createPath(approach, 0);
+        if (route == null || !route.canReach() || !validPath(level, route, area)) route = navigation.createPath(destination, 1);
         if (route == null || area != null && !route.canReach() || !validPath(level, route, area)) {
             return pathUnavailable(target, now, active);
         }
         guard.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
-        if (!navigation.moveTo(route, 1.1F) || navigation.isDone()) return pathUnavailable(target, now, false);
+        if (!navigation.moveTo(route, speed) || navigation.isDone()) return pathUnavailable(target, now, false);
         chase = new Chase(navigation, navigation.getPath(), destination, false);
         return true;
+    }
+
+    private static BlockPos chooseApproach(ServerLevel level, Villager guard, LivingEntity target,
+                                           double reach, Predicate<BlockPos> area) {
+        Vec3 incoming = guard.position().subtract(target.position());
+        if (incoming.horizontalDistanceSqr() < reach * reach) return null;
+        int near = Math.floorMod((int) Math.round(Math.atan2(incoming.z, incoming.x) / (Math.PI / 4)), APPROACH.length);
+        int spread = (guard.getUUID().hashCode() & 1) == 0 ? 1 : -1;
+        BlockPos origin = target.blockPosition();
+        for (int step = 0; step < 2; step++) {
+            int[] offset = APPROACH[Math.floorMod(near + (step == 0 ? spread : 0), APPROACH.length)];
+            BlockPos point = origin.offset(offset[0], 0, offset[1]);
+            if (!level.hasChunkAt(point) || area != null && !area.test(point)
+                    || !level.getFluidState(point).isEmpty()
+                    || level.getBlockState(point.below()).getCollisionShape(level, point.below()).isEmpty()) continue;
+            Vec3 position = Vec3.atBottomCenterOf(point);
+            if (position.distanceToSqr(target.position()) > reach * reach
+                    || !level.noCollision(guard, guard.getBoundingBox().move(position.subtract(guard.position())))) continue;
+            var sight = new ClipContext(position.add(0, guard.getEyeHeight(), 0), target.getEyePosition(),
+                    ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, CollisionContext.of(guard));
+            if (level.clip(sight).getType() == HitResult.Type.MISS) return point;
+        }
+        return null;
     }
 
     private boolean followPath(ServerLevel level, Villager guard, Predicate<BlockPos> area) {

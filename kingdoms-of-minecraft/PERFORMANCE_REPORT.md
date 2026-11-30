@@ -1,5 +1,37 @@
 # Báo cáo hiệu năng
 
+## Fabric 2.9.0 so với 2.8.0
+
+Hai JAR phát hành chạy tuần tự trên Minecraft Java 26.3, Java Temurin 25 và Fabric API 0.167.0+26.3. Môi trường Linux có quota 4 vCPU. Mỗi lượt dùng sân Flat seed 42, độ khó Normal và thời gian cố định ở nửa đêm. Trong từng loại phép đo, hai bản dùng cùng thiết lập vật cản, trang bị, vị trí và UUID. Mỗi lượt giữ đủ 80 lính và 80 Zombie, với sát thương thực tế ở cả hai phía. Bộ đo lấy 400 tick sau 240 tick làm nóng.
+
+### Dedicated Server
+
+Bộ binh đi qua quy trình tuyển mộ và bổ nhiệm trong vương quốc. Máy chủ Fabric Loader 0.20.1 dùng người chơi kiểm thử nhúng.
+
+| JAR phát hành | TPS | MSPT trung bình | P50 (ms) | P95 (ms) | P99 (ms) |
+|---|---:|---:|---:|---:|---:|
+| 2.8.0 `6cdaf849` | 20,006 | 13,860 | 11,555 | 27,173 | 37,227 |
+| 2.9.0 `8202c472` | 19,969 | 10,063 | 8,527 | 14,911 | 36,199 |
+
+MSPT trung bình giảm 27,4%, P95 giảm 45,1% và P99 giảm 2,8%. CPU Java 49,9% → 35,2%, RSS trung vị 1.200,9 → 1.253,8 MiB. Một lần thu gom G1 trong mỗi lượt để lại 177 MiB heap ở bản 2.8.0 và 178 MiB ở bản 2.9.0. [Số liệu tick, CPU, RSS và thu gom rác](docs/test-reports/2.9.0/dedicated-battle.txt)
+
+### Minecraft Client kết nối Dedicated Server
+
+Máy khách Minecraft Fabric Loader 0.20.0 kết nối localhost với Dedicated Server Loader 0.20.1. Hai tiến trình nạp cùng JAR phát hành. Máy khách dựng hình bằng Mesa llvmpipe ở 1.024 × 768, giữ camera cố định và lấy FPS từ Minecraft khoảng mỗi giây. Đội hình 80 bộ binh có kiểu hiển thị lính. Ca đồ họa dùng đơn vị gán vai trò trực tiếp, chưa có hồ sơ huy hiệu cá nhân. Tầm nhìn và tầm mô phỏng của máy chủ đều là 5 chunk.
+
+| JAR phát hành | TPS | MSPT trung bình | P50 (ms) | P95 (ms) | P99 (ms) | FPS trung vị |
+|---|---:|---:|---:|---:|---:|---:|
+| 2.8.0 `6cdaf849` | 20,000 | 10,786 | 9,712 | 17,011 | 29,726 | 12,0 (8–13, 19 mẫu) |
+| 2.9.0 `8202c472` | 20,003 | 13,760 | 12,491 | 21,983 | 43,446 | 11,0 (9–12, 19 mẫu) |
+
+MSPT trung bình tăng 27,6% và P95 tăng 29,2%. CPU máy chủ 41,0% → 47,8%, RSS trung vị 1.275,4 → 1.289,9 MiB. CPU máy khách 114,1% → 113,9%, RSS trung vị 1.482,7 → 1.479,9 MiB. 100% CPU tương đương một nhân. [SHA-256 và mẫu FPS](docs/test-reports/2.9.0/graphics-battle.txt)
+
+### Sinh thành trong Overworld mới
+
+Phép đo riêng trên Dedicated Server dùng Overworld thường seed 42 và một vương quốc tại tâm gần (496, −752). Tải theo thứ tự cố định 64 chunk chưa nạp đến trạng thái FULL mất 6,364 giây ở 2.8.0 và 5,973 giây ở 2.9.0, giảm 6,1% trong cặp lượt này. Cả hai lượt xác nhận có cấu trúc thành trong vùng đo. Thời gian bao gồm địa hình, công trình, ánh sáng và các chunk phụ thuộc. Hệ thống ghi nhận bốn kỳ bị giới hạn CPU ở lượt 2.8.0, tổng 278 ms, và không ghi nhận kỳ bị giới hạn ở lượt 2.9.0. [Nhật ký sinh chunk](docs/test-reports/2.9.0/worldgen.txt)
+
+Không có kỳ bị hạn chế bởi quota CPU trong bốn cửa sổ đo chiến đấu. Lượt lập hồ sơ Java Flight Recorder riêng trên 2.8.0 ghi nhận xử lý AI, truy vấn thực thể, va chạm và tìm đường trong các mẫu luồng máy chủ. Mỗi phép đo so sánh có một lượt trước và một lượt sau. Chưa có số đo FPS trên GPU, nhiều người chơi hoặc RAM qua nhiều chu kỳ tải và dỡ thành. [Số mẫu JFR](docs/test-reports/2.9.0/jfr-baseline.txt)
+
 ## Fabric 2.7.0 so với 2.6.0
 
 ### Trận chiến có máy khách đồ họa

@@ -28,6 +28,7 @@ final class CityBuildings {
     private static final int[] HOUSE_HALF_DEPTHS = {3, 4, 5, 5};
     private static final int STAND_Z = 12;
     private static final int WORKSTATION_Z = 9;
+    private static final int PROFESSION_HOUSE_VERSION = 2;
     private static final BlockState LANTERN = Blocks.LANTERN.defaultBlockState();
     private static final BlockState BARREL = Blocks.BARREL.defaultBlockState();
     private static final BlockState CHEST = Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, Direction.SOUTH);
@@ -84,6 +85,10 @@ final class CityBuildings {
     static void place(Columns c, CityLayout layout, CityLayout.Plot plot, Palette m, int floor) {
         int x = c.x - plot.x();
         int z = c.z - plot.z();
+        if (layout.houseVersion() >= PROFESSION_HOUSE_VERSION && plot.job() != Job.NONE) {
+            trade(c, plot, m, floor, x, z);
+            return;
+        }
         if (plot.compact()) {
             compact(c, plot, m, Style.fromProvince(m.province()), floor, x, z);
             return;
@@ -104,6 +109,39 @@ final class CityBuildings {
             case MILITARY -> barracks(c, m, style, floor, x, z);
             case PARK -> { }
         }
+    }
+
+    private static void trade(Columns c, CityLayout.Plot plot, Palette m, int floor, int x, int z) {
+        int frontage = plot.compact() ? 0 : WORKSTATION_Z - 3;
+        int localZ = z - frontage;
+        if (Math.abs(x) > 4 || localZ < -4 || localZ > 4) {
+            if (plot.compact() || localZ < 5 || z > STAND_Z) return;
+            if (Math.abs(x) <= 1) c.tradePad(floor, m.road(), true);
+            if (localZ == 5 && Math.abs(x) == 3) {
+                if (plot.job() == Job.CARPENTER && x < 0) {
+                    c.tradePad(floor, m.trim(), true);
+                    c.put(floor + 1, Blocks.OAK_LOG.defaultBlockState());
+                } else if (plot.job() == Job.MINER && x > 0) {
+                    c.tradePad(floor, m.trim(), true);
+                    c.put(floor + 1, Blocks.STONE.defaultBlockState());
+                }
+            }
+            return;
+        }
+        c.tradePad(floor, x == 0 ? m.road() : m.trim(), !plot.compact());
+        Job job = plot.job();
+        // Keep the recorded work post open to the sky for the population heightmap lookup.
+        if (x == 0 && localZ >= 3) {
+            if (localZ == 3) c.put(floor + 1, workplace(job));
+            return;
+        }
+        switch (job) {
+            case FARMER, FISHERMAN, SHEPHERD, RANCHER, BUTCHER, COOK, HUNTER, MERCHANT ->
+                    CityTradeYards.place(c, m, job, floor, x, localZ);
+            default -> CityWorkshops.place(c, m, job, floor, x, localZ);
+        }
+        if (x == -3 && localZ == 1) c.loot(floor + 1, CHEST, loot(job, "city_workshop"));
+        if (x == -4 && localZ == 3) c.put(floor + 1, LANTERN);
     }
 
     private static void compact(Columns c, CityLayout.Plot plot, Palette m, Style style, int floor, int x, int z) {

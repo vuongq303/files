@@ -3,6 +3,8 @@ package dev.kingdomsofmc.fabric.medieval.world;
 import dev.kingdomsofmc.fabric.medieval.KingdomOptions;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -28,7 +30,15 @@ public final class CityLayout {
     public static final String GATE_ALONG_Z_TAG = "kingdomsofmc.medieval_station.gate.along_z";
     public static final String MODERN_TAG = "kingdomsofmc.medieval_city.royal_quarter";
     public static final String HOUSE_VERSION_TAG = "kingdomsofmc.medieval_city.house_version.";
-    public static final int HOUSE_VERSION = 1;
+    public static final int HOUSE_VERSION = 2;
+    private static final int ORIGINAL_HOUSE_VERSION = 1;
+    private static final int HOUSE_WALL_SETBACK = 18;
+    private static final int HOUSE_STREET_Z = 45;
+    private static final int WEST_HOUSE_PASSAGE = -25;
+    private static final int EAST_HOUSE_PASSAGE = 23;
+    private static final int HOUSE_PASSAGE_START = 35;
+    private static final int GENERATED_LAYOUT_LIMIT = 128;
+    private static final LinkedHashMap<GeneratedCity, CityLayout> GENERATED_LAYOUTS = new LinkedHashMap<>(32, 0.75F, true);
     private static final int INNER_SQUADS = 5;
     private static final int PATROL_SQUAD_SIZE = 4;
     private static final int PATROL_STEP = 8;
@@ -55,10 +65,18 @@ public final class CityLayout {
         public BlockPos post(int y) { return outsideWall(y).relative(outward.getOpposite(), 5); }
     }
 
+    private record GeneratedCity(BlockPos center, int width, KingdomOptions.Scale scale, boolean modern, int houseVersion) {}
+
     record House(int x, int z, int variant) {
         private static final int HALF_WIDTH = 8;
         private static final int BACK = -9;
         private static final int FRONT = 8;
+        private static final int ROOF_TOP = 24;
+
+        BoundingBox bounds(int floor) {
+            return new BoundingBox(x - HALF_WIDTH, floor + CityHouses.CELLAR_FLOOR, z + BACK,
+                    x + HALF_WIDTH, floor + ROOF_TOP, z + FRONT + 1);
+        }
 
         boolean contains(int columnX, int columnZ) {
             return Math.abs(columnX - x) <= HALF_WIDTH && columnZ - z >= BACK && columnZ - z <= FRONT;
@@ -69,6 +87,18 @@ public final class CityLayout {
         }
 
         BlockPos entrance(int y) { return new BlockPos(x, y, z + FRONT + 1); }
+    }
+
+    static CityLayout generated(BlockPos center, int width, KingdomOptions.Scale scale, boolean modern, int houseVersion) {
+        var key = new GeneratedCity(center.immutable(), width, scale, modern, houseVersion);
+        synchronized (GENERATED_LAYOUTS) {
+            var layout = GENERATED_LAYOUTS.get(key);
+            if (layout != null) return layout;
+            layout = new CityLayout(key.center(), width, scale, modern, houseVersion);
+            GENERATED_LAYOUTS.put(key, layout);
+            if (GENERATED_LAYOUTS.size() > GENERATED_LAYOUT_LIMIT) GENERATED_LAYOUTS.pollFirstEntry();
+            return layout;
+        }
     }
 
     private final BlockPos center;
@@ -134,10 +164,7 @@ public final class CityLayout {
             }
         }
         plots = List.copyOf(plan);
-        compactHouses = compact && upgradedHousing() ? List.of(
-                new House(center.getX() - 45, center.getZ() + 37, 0),
-                new House(center.getX() + 42, center.getZ() + 21, 1),
-                new House(center.getX() + 37, center.getZ() + 43, 2)) : List.of();
+        compactHouses = compact ? compactHousing() : List.of();
         wideHouses = !compact && upgradedHousing() ? wideHousing() : Map.of();
         var primaryWorkshops = new EnumMap<Job, Plot>(Job.class);
         for (Plot plot : plots) if (plot.job() != Job.NONE) primaryWorkshops.putIfAbsent(plot.job(), plot);
@@ -162,6 +189,57 @@ public final class CityLayout {
             }
         }
         gates = List.copyOf(entrances);
+    }
+
+    private List<House> compactHousing() {
+        if (!upgradedHousing()) return List.of();
+        if (!interiorHousing()) {
+            return List.of(new House(center.getX() - 45, center.getZ() + 37, 0),
+                    new House(center.getX() + 42, center.getZ() + 21, 1),
+                    new House(center.getX() + 37, center.getZ() + 43, 2));
+        }
+        var random = RandomSource.create(center.asLong() ^ 0x43c4c82411254b7bL);
+        var styles = new ArrayList<>(List.of(0, 1, 2));
+        var homes = new ArrayList<House>(3);
+        var golemPosts = golemPosts();
+        // Three residential parcels share a public street south of their entrances.
+        // The west and middle parcels leave a three-block passage for the existing golem post.
+        for (int[] parcel : new int[][] {{-38, -35}, {-15, -11}, {33, 37}}) {
+            int style = styles.remove(random.nextInt(styles.size()));
+            var choices = new ArrayList<House>();
+            for (int dx = parcel[0]; dx <= parcel[1]; dx++) {
+                for (int dz = 33; dz <= 35; dz++) {
+                    var house = new House(center.getX() + dx, center.getZ() + dz, style);
+                    if (fitsCompactHouse(house, homes, golemPosts)) choices.add(house);
+                }
+            }
+            if (choices.isEmpty()) return List.of();
+            homes.add(choices.get(random.nextInt(choices.size())));
+        }
+        return List.copyOf(homes);
+    }
+
+    private boolean fitsCompactHouse(House house, List<House> existing, List<BlockPos> golemPosts) {
+        int floor = center.getY() - 1;
+        var box = house.bounds(floor);
+        if (!contains(box.minX(), box.minZ(), -HOUSE_WALL_SETBACK)
+                || !contains(box.maxX(), box.maxZ(), -HOUSE_WALL_SETBACK)) return false;
+        int cityX = center.getX();
+        int cityZ = center.getZ();
+        if (box.intersects(cityX - RoyalCastle.KEEP_HALF_WIDTH, cityZ + RoyalCastle.KEEP_NORTH,
+                cityX + RoyalCastle.KEEP_HALF_WIDTH, cityZ + RoyalCastle.KEEP_SOUTH)
+                || box.intersects(cityX - 2, cityZ + 5, cityX + 2, maxZ())) return false;
+        for (Plot plot : plots) {
+            if (plot.district() != District.PARK && plot.district() != District.RESIDENTIAL
+                    && box.intersects(plot.x() - 4, plot.z() - 5, plot.x() + 4, plot.z() + 5)) return false;
+        }
+        for (BlockPos post : golemPosts) {
+            if (box.intersects(post.getX() - 1, post.getZ() - 1, post.getX() + 1, post.getZ() + 1)) return false;
+        }
+        for (House other : existing) {
+            if (box.intersects(other.bounds(floor))) return false;
+        }
+        return true;
     }
 
     private Map<Plot, House> wideHousing() {
@@ -196,7 +274,12 @@ public final class CityLayout {
         }
         if (row == 4 && column == 1) return new Plot(District.FORGE, x, z, Job.ARMORER, true);
         if (row == 4 && column == 6) return new Plot(District.REPAIR, x, z, Job.TOOLSMITH, true);
-        if (row == 6 && column == 2) return new Plot(District.FORGE, x, z, Job.WEAPONSMITH, true);
+        // Transfer one forge to an unused lot so all three full-size homes can clear the fortifications.
+        if (interiorHousing() && row == 5 && column == 7
+                || !interiorHousing() && row == 6 && column == 2) {
+            return new Plot(District.FORGE, x, z, Job.WEAPONSMITH, true);
+        }
+        if (interiorHousing() && row == 6 && column == 2) return new Plot(District.RESIDENTIAL, x, z, Job.NONE, true);
         if (row == 6 && column == 5) return new Plot(District.FORGE, x, z, Job.SMITH, true);
         if (jobIndex < GENERAL_JOBS.size()) {
             Job job = GENERAL_JOBS.get(jobIndex);
@@ -271,7 +354,17 @@ public final class CityLayout {
     public boolean modern() { return modern; }
     public boolean compact() { return compact; }
     public int houseVersion() { return houseVersion; }
-    boolean upgradedHousing() { return houseVersion >= HOUSE_VERSION; }
+    boolean upgradedHousing() { return houseVersion >= ORIGINAL_HOUSE_VERSION; }
+    private boolean interiorHousing() { return houseVersion >= HOUSE_VERSION; }
+
+    boolean compactHousesFitHeight(int minY, int maxY) {
+        if (!compact || !interiorHousing()) return true;
+        int floor = center.getY() - 1;
+        return compactHouses.size() == 3 && compactHouses.stream().allMatch(house -> {
+            var box = house.bounds(floor);
+            return box.minY() >= minY && box.maxY() <= maxY;
+        });
+    }
 
     House compactHouse(int x, int z) {
         for (House house : compactHouses) {
@@ -348,7 +441,11 @@ public final class CityLayout {
         }
         int plazaRow = (center.getZ() + 6 - lotsNorth()) / plotSize() + 1;
         connectAvenue(streets, plazaRow, center.south(5));
-        connectAvenue(streets, columns - 1, new BlockPos(center.getX(), center.getY(), maxZ() - 20));
+        if (compact && interiorHousing() && !compactHouses.isEmpty()) {
+            connectHousingStreets(streets, plazaRow);
+        } else {
+            connectAvenue(streets, columns - 1, new BlockPos(center.getX(), center.getY(), maxZ() - 20));
+        }
 
         // Travel each connected street in both directions and divide that walk among the existing squads.
         var pending = new HashMap<BlockPos, ArrayDeque<BlockPos>>();
@@ -396,8 +493,39 @@ public final class CityLayout {
         int north = compact ? -RoyalCastle.KEEP_NORTH : 53;
         if (Math.max(from.getX(), to.getX()) >= center.getX() - half && Math.min(from.getX(), to.getX()) <= center.getX() + half
                 && Math.max(from.getZ(), to.getZ()) >= center.getZ() - north && Math.min(from.getZ(), to.getZ()) < center.getZ() + 5) return;
+        if (compact && interiorHousing()) {
+            int minX = Math.min(from.getX(), to.getX());
+            int maxX = Math.max(from.getX(), to.getX());
+            int minZ = Math.min(from.getZ(), to.getZ());
+            int maxZ = Math.max(from.getZ(), to.getZ());
+            for (House home : compactHouses) {
+                if (minX <= home.x() + House.HALF_WIDTH && maxX >= home.x() - House.HALF_WIDTH
+                        && minZ <= home.z() + House.FRONT && maxZ >= home.z() + House.BACK) return;
+            }
+        }
         streets.computeIfAbsent(from, ignored -> new ArrayList<>()).add(to);
         streets.computeIfAbsent(to, ignored -> new ArrayList<>()).add(from);
+    }
+
+    private void connectHousingStreets(Map<BlockPos, List<BlockPos>> streets, int plazaRow) {
+        int cityX = center.getX();
+        var avenue = center.south(HOUSE_STREET_Z);
+        var crossing = streetJunction(columns / 2, plazaRow).east();
+        connectStreet(streets, crossing, avenue);
+        var previous = center.offset(compactHouses.getFirst().x() - cityX, 0, HOUSE_STREET_Z);
+        for (int x : new int[] {cityX + WEST_HOUSE_PASSAGE, compactHouses.get(1).x(), cityX,
+                cityX + EAST_HOUSE_PASSAGE, compactHouses.getLast().x()}) {
+            var next = new BlockPos(x, center.getY(), avenue.getZ());
+            connectStreet(streets, previous, next);
+            previous = next;
+        }
+        for (int passage : new int[] {WEST_HOUSE_PASSAGE, EAST_HOUSE_PASSAGE}) {
+            connectStreet(streets, center.offset(passage, 0, HOUSE_PASSAGE_START), center.offset(passage, 0, HOUSE_STREET_Z));
+        }
+        for (House home : compactHouses) {
+            int y = center.getY();
+            connectStreet(streets, home.entrance(y), new BlockPos(home.x(), y, avenue.getZ()));
+        }
     }
 
     private void connectAvenue(Map<BlockPos, List<BlockPos>> streets, int row, BlockPos landmark) {
@@ -470,6 +598,21 @@ public final class CityLayout {
         if (!insideCompactLots(x, z)) return false;
         var plot = plot(x, z);
         return Math.abs(x - plot.x()) >= 5 || Math.abs(z - plot.z()) >= 5;
+    }
+
+    boolean compactHousingRoad(int x, int z) {
+        if (!interiorHousing() || compactHouses.isEmpty()) return false;
+        int dz = z - center.getZ();
+        if (dz < HOUSE_PASSAGE_START || dz > HOUSE_STREET_Z + 1) return false;
+        if (Math.abs(dz - HOUSE_STREET_Z) <= 1) {
+            return x >= compactHouses.getFirst().x() - 1 && x <= compactHouses.getLast().x() + 1;
+        }
+        int dx = x - center.getX();
+        if (Math.abs(dx - WEST_HOUSE_PASSAGE) <= 1 || Math.abs(dx - EAST_HOUSE_PASSAGE) <= 1) return true;
+        for (House home : compactHouses) {
+            if (Math.abs(x - home.x()) <= 1 && z > home.z() + House.FRONT) return true;
+        }
+        return false;
     }
 
     public List<BlockPos> entrances(District district) { return entrances.get(district); }

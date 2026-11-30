@@ -118,6 +118,9 @@ final class KingdomVillagerRenderer
         boolean royal;
         float standingHeight;
         KingdomVillagerModel.ArmMotion armMotion;
+        KingdomVillagerModel.ArmMotion.BlendOrigin armBlendOrigin;
+        float armBlendFraction;
+        boolean armPoseSampled;
     }
 
     private static final class ProfessionLayer extends RenderLayer<State, KingdomVillagerModel> {

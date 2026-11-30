@@ -1,0 +1,20 @@
+Dedicated Server tạo Overworld thường mới, seed 42 và bật sinh công trình.
+Bộ đo gọi Minecraft nạp 64 chunk
+chưa nạp ở cấp FULL trong hình vuông thành 128 × 128 tại tâm gần (496, −752).
+Phép đo gọi từng chunk theo cùng thứ tự trên luồng máy chủ và có thể kích hoạt các chunk
+vành đệm. Kết quả bao gồm pipeline terrain, cấu trúc, ánh sáng, và tạo chunk hoàn chỉnh.
+Probe kiểm tra thực tế có MedievalCityPiece của Kingdoms trong vùng đo.
+
+Fabric 2.8.0
+SHA-256 JAR 6cdaf8492bbf8879694e1ece0435222cc6ce4182ea22066bd7fbc477cc3ad208
+SHA-256 probe bbc9d6478169d13b0e4c243f32582ef04facb675a95765be8511d8727b739e5b
+CITYGEN_RESULT chunks=64 full_ms=6364.131 city_pieces=1
+RSS Java trong lúc tạo chunk 1164.7–1235.1 MiB
+Cgroup trong cửa sổ đo {"usage_usec": 16308698, "user_usec": 15507666, "system_usec": 801033, "nice_usec": 0, "nr_periods": 67, "nr_throttled": 4, "throttled_usec": 278430, "nr_bursts": 0, "burst_usec": 0}
+
+Fabric 2.9.0
+SHA-256 JAR 8202c4728cf06d2b7495d5188407cc5cbdeae0f2c10f306868fa9b9bfd28cb52
+SHA-256 probe bbc9d6478169d13b0e4c243f32582ef04facb675a95765be8511d8727b739e5b
+CITYGEN_RESULT chunks=64 full_ms=5973.489 city_pieces=1
+RSS Java trong lúc tạo chunk 1184.3–1225.1 MiB
+Cgroup trong cửa sổ đo {"usage_usec": 14539569, "user_usec": 13846245, "system_usec": 693323, "nice_usec": 0, "nr_periods": 61, "nr_throttled": 0, "throttled_usec": 0, "nr_bursts": 0, "burst_usec": 0}

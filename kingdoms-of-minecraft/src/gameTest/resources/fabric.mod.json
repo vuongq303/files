@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "kingdoms_game_test",
-  "version": "2.8.0",
+  "version": "2.9.0",
   "name": "Kingdoms of Minecraft GameTests",
   "environment": "*",
   "entrypoints": {
@@ -29,6 +29,7 @@
       "dev.kingdomsofmc.fabric.territory.defense.BorderDefenseSmoke",
       "dev.kingdomsofmc.fabric.medieval.world.CityFootprintSmoke",
       "dev.kingdomsofmc.fabric.medieval.world.CityHousesSmoke",
+      "dev.kingdomsofmc.fabric.medieval.world.CityTradesSmoke",
       "dev.kingdomsofmc.fabric.medieval.world.CellarLootSmoke",
       "dev.kingdomsofmc.fabric.medieval.world.CityFortificationSmoke",
       "dev.kingdomsofmc.fabric.medieval.world.RoyalCastleSmoke",

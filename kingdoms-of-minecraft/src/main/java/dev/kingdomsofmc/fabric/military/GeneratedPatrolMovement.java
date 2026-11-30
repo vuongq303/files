@@ -36,6 +36,7 @@ final class GeneratedPatrolMovement {
     private int obstructedWaypoint = -1;
     private Vec3 lastPosition;
     private boolean onDeck;
+    private boolean resuming;
 
     GeneratedPatrolMovement(GeneratedPatrol route, Villager guard) {
         this.route = route;
@@ -61,19 +62,30 @@ final class GeneratedPatrolMovement {
                 || Math.abs(z - minZ) <= 2 || Math.abs(z - maxZ) <= 2;
     }
 
-    boolean mayFightFrom(BlockPos position) { return !route.wall() || onDeck(position); }
+    boolean mayFightFrom(BlockPos position) {
+        return !route.wall() || onDeck(position)
+                || onDeck && position.getY() == deckY + 1 && onDeck(position.atY(deckY));
+    }
 
     boolean safeDeck(ServerLevel level, BlockPos position) { return onDeck(position) && standable(level, position); }
 
     void pause() {
+        if (destination != null) {
+            resuming = true;
+            nextAttempt = 0;
+            clearLeg();
+        }
+    }
+
+    private void clearLeg() {
         path = null;
         destination = null;
     }
 
     void tick(ServerLevel level, Villager guard, long now, float speed) {
-        boolean reachedDeck = !route.wall() || onDeck(guard.blockPosition());
+        boolean reachedDeck = mayFightFrom(guard.blockPosition());
         if (reachedDeck != onDeck) {
-            pause();
+            clearLeg();
             GuardCombat.stopMovement(guard);
             onDeck = reachedDeck;
             nextAttempt = now;
@@ -89,8 +101,9 @@ final class GeneratedPatrolMovement {
             if (near(guard, destination)) {
                 var finished = destination;
                 int finishedIndex = destinationIndex;
-                pause();
+                clearLeg();
                 if (finishedIndex >= 0) {
+                    resuming = false;
                     anchor = finished;
                     previousIndex = finishedIndex;
                     index = wrap(finishedIndex + direction);
@@ -119,7 +132,7 @@ final class GeneratedPatrolMovement {
                     avoidUntil = now + NO_PROGRESS;
                     navigation.stop();
                 }
-                pause();
+                clearLeg();
             }
         }
 
@@ -152,6 +165,7 @@ final class GeneratedPatrolMovement {
                 point.getX(), point.getZ()));
         if (!standable(level, goal)) return false;
         if (near(guard, goal)) {
+            resuming = false;
             anchor = goal;
             previousIndex = waypoint;
             index = wrap(waypoint + direction);
@@ -159,7 +173,7 @@ final class GeneratedPatrolMovement {
             return true;
         }
         return beginPath(level, guard, goal, waypoint, now, speed, route.wall(),
-                !route.wall() && previousIndex < 0);
+                !route.wall() && (previousIndex < 0 || resuming));
     }
 
     private void climb(ServerLevel level, Villager guard, long now, float speed) {

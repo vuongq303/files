@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'dev.kingdomsofmc'
-version = '2.8.0'
+version = '2.9.0'
 
 base {
     archivesName = 'kingdoms-of-minecraft-fabric-26.3'
@@ -125,7 +125,7 @@ tasks.register('verifyReleaseJar') {
             requireEntry('data/kingdomsofmc/structure/undead_castle.nbt')
             requireEntry('data/minecraft/worldgen/structure_set/villages.json')
             ['RoyalCastle', 'CityBuildings', 'CityFortifications', 'CityHouses',
-             'CityHouseTerrace', 'CityHouseChalet', 'CityHouseCopper'].each { piece ->
+             'CityHouseTerrace', 'CityHouseChalet', 'CityHouseCopper', 'CityTradeYards', 'CityWorkshops'].each { piece ->
                 requireEntry("dev/kingdomsofmc/fabric/medieval/world/${piece}.class")
             }
             requireEntry('dev/kingdomsofmc/fabric/territory/gate/GateKit.class')

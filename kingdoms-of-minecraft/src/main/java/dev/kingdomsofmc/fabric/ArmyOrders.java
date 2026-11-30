@@ -191,10 +191,12 @@ final class ArmyOrders {
             List<LivingEntity> candidates = soldiers.isEmpty() ? List.of() : candidates(session, level, order, destination, defending);
             order.formation().update(soldiers);
             if (order.mode() == Mode.FOLLOW || order.mode() == Mode.ATTACK) order.formation().faceTravel(player.position());
+            double facingX = Math.cos(order.formation().yaw);
+            double facingZ = Math.sin(order.formation().yaw);
             for (Villager npc : soldiers) {
                 LivingEntity target = selectTarget(npc, destination, defending, candidates);
                 if (target == null) {
-                    rally(player, npc, order, destination);
+                    rally(player, npc, order, destination, facingX, facingZ);
                 } else {
                     VillageDefense.attackOrdered(npc, target, () -> session.roster.addExperience(npc.getUUID(), 1));
                 }
@@ -204,17 +206,26 @@ final class ArmyOrders {
     }
 
     private static List<Villager> nearbySoldiers(Session session, ServerPlayer player, Realm realm, UUID selected) {
+        int limit = Settings.current().activeSoldiers();
+        if (limit == 0) return List.of();
+        if (selected != null) {
+            Villager soldier = nearbySoldier(session, player, selected);
+            return soldier == null ? List.of() : List.of(soldier);
+        }
         List<Villager> result = new ArrayList<>();
         for (UUID id : realm.citizens()) {
-            if (selected != null && !id.equals(selected)) continue;
-            if (player.level().getEntity(id) instanceof Villager npc && npc.isAlive() && !npc.isBaby()
-                    && !npc.isSleeping() && npc.distanceToSqr(player) <= 48 * 48
-                    && session.roster.find(id).map(ArmyOrders::isSoldier).orElse(false)) {
-                result.add(npc);
-            }
+            Villager soldier = nearbySoldier(session, player, id);
+            if (soldier != null) result.add(soldier);
         }
         result.sort(Comparator.comparingDouble((Villager npc) -> npc.distanceToSqr(player)).thenComparing(Villager::getUUID));
-        return result.subList(0, Math.min(result.size(), Settings.current().activeSoldiers()));
+        return result.subList(0, Math.min(result.size(), limit));
+    }
+
+    private static Villager nearbySoldier(Session session, ServerPlayer player, UUID id) {
+        if (player.level().getEntity(id) instanceof Villager npc && npc.isAlive() && !npc.isBaby()
+                && !npc.isSleeping() && npc.distanceToSqr(player) <= 48 * 48
+                && session.roster.find(id).map(ArmyOrders::isSoldier).orElse(false)) return npc;
+        return null;
     }
 
     private static boolean hasDefender(Session session, ServerLevel level, Land land, String rival) {
@@ -260,37 +271,35 @@ final class ArmyOrders {
         if (candidates.isEmpty() || defending && destination.distSqr(npc.blockPosition()) > 14 * 14) return null;
         AABB nearby = defending ? npc.getBoundingBox().inflate(10) : null;
         LivingEntity previous = VillageDefense.orderedTarget(npc);
-        if (previous != null && candidates.contains(previous) && inOrderRange(npc, previous, nearby)
+        if (previous != null && candidates.contains(previous) && inOrderRange(npc.distanceToSqr(previous), previous, nearby)
                 && VillageDefense.canPursue(npc, previous)) return previous;
 
         LivingEntity closest = null;
         double distance = Double.POSITIVE_INFINITY;
         for (LivingEntity target : candidates) {
-            if (!inOrderRange(npc, target, nearby) || !VillageDefense.canPursue(npc, target)) continue;
             double squared = npc.distanceToSqr(target);
-            if (squared < distance) {
-                distance = squared;
-                closest = target;
-            }
+            if (squared >= distance || !inOrderRange(squared, target, nearby)
+                    || !VillageDefense.canPursue(npc, target)) continue;
+            closest = target;
+            distance = squared;
         }
         return closest;
     }
 
-    private static boolean inOrderRange(Villager npc, LivingEntity target, AABB nearby) {
-        return nearby == null ? npc.distanceToSqr(target) < 12 * 12 : nearby.intersects(target.getBoundingBox());
+    private static boolean inOrderRange(double squared, LivingEntity target, AABB nearby) {
+        return nearby == null ? squared < 12 * 12 : nearby.intersects(target.getBoundingBox());
     }
 
-    private static void rally(ServerPlayer player, Villager npc, Order order, BlockPos destination) {
+    private static void rally(ServerPlayer player, Villager npc, Order order, BlockPos destination, double facingX, double facingZ) {
         Vec3 center = switch (order.mode()) {
             case FOLLOW, ATTACK -> player.position();
             case HOLD, DEFEND, RETREAT, CAPTURE, PATROL, GUARD_GATE, GUARD_KING, GUARD_GOLEM, BARRACKS -> Vec3.atBottomCenterOf(destination);
         };
-        double rotation = order.formation().yaw;
         int index = order.formation().slots.get(npc.getUUID());
         double sideways = (index % 4 - 1.5) * 1.5;
         double back = 2 + (index / 4) * 1.5;
-        double x = center.x + Math.cos(rotation) * sideways + Math.sin(rotation) * back;
-        double z = center.z + Math.sin(rotation) * sideways - Math.cos(rotation) * back;
+        double x = center.x + facingX * sideways + facingZ * back;
+        double z = center.z + facingZ * sideways - facingX * back;
         VillageDefense.moveOrdered(npc, new Vec3(x, center.y, z));
     }
 }

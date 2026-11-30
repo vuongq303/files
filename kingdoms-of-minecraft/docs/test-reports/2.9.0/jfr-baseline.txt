@@ -1,0 +1,30 @@
+Minecraft Java 26.3, Fabric Loader 0.20.1, Fabric API 0.167.0+26.3, JDK Temurin 25.
+Lính bộ binh và Zombie giữ quân số 80 + 80 trên sân Flat seed 42 khi đo.
+SHA-256 JAR 6cdaf8492bbf8879694e1ece0435222cc6ce4182ea22066bd7fbc477cc3ad208
+SHA-256 bản ghi JFR cb4014ef579c53d2b682098050205030bc48b525bd175d972621b8fd27783de3
+Hồ sơ JFR từ trận chẩn đoán riêng trên Dedicated Fabric 2.8.0.
+Cửa sổ trận chiến 20.082 giây, 475 mẫu luồng Server thread, 463 mẫu trong hàm tick.
+Các nhóm phương thức có thể xuất hiện cùng một stack trace.
+Tìm đường/điều hướng 39/463
+Cảm biến và hành vi AI 169/463
+Truy vấn thực thể/va chạm 68/463
+Điều khiển lính Kingdoms 26/463
+Dữ liệu lãnh thổ Kingdoms 6/463
+Mô phỏng xác sống Kingdoms 11/463
+Các phương thức Kingdoms xuất hiện nhiều nhất, mỗi mẫu chỉ đếm một lần cho mỗi phương thức.
+ 25 dev.kingdomsofmc.fabric.military.VillageDefense.lambda$register$5
+ 25 dev.kingdomsofmc.fabric.military.VillageDefense$Defense.tick
+ 25 dev.kingdomsofmc.fabric.military.VillageDefense$Defense.update
+ 22 dev.kingdomsofmc.fabric.military.GuardCombat.attack
+ 14 dev.kingdomsofmc.fabric.military.GuardCombat.chase
+  8 dev.kingdomsofmc.fabric.undead.ZombieTactics$ApproachGoal.canUse
+  6 dev.kingdomsofmc.fabric.undead.ZombieTactics$ApproachGoal.plan
+  5 dev.kingdomsofmc.fabric.Session.tick
+  5 dev.kingdomsofmc.fabric.KingdomsMod.lambda$onInitialize$15
+  3 dev.kingdomsofmc.fabric.KingdomsMod.lambda$onInitialize$18
+  2 dev.kingdomsofmc.fabric.territory.gate.GateService.onHostileAttack
+  2 dev.kingdomsofmc.fabric.territory.defense.BorderDefense.tick
+  2 dev.kingdomsofmc.fabric.wanderer.Wanderers.tick
+  2 dev.kingdomsofmc.fabric.undead.ZombieTactics$ApproachGoal.canContinueToUse
+Heap JVM sau GC trong cửa sổ đo.
+189.0 MiB

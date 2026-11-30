@@ -1,5 +1,29 @@
 # Báo cáo kiểm thử
 
+## Fabric 2.9.0 cho Minecraft Java 26.3
+
+**85/85 GameTest đạt** với Fabric Loader 0.20.0 và đúng JAR phát hành. Bộ thử kiểm tra bố cục nhà, kiến trúc và trạm nghề, cung thủ giữ ngắm khi mục tiêu khuất trong thời gian ngắn hoặc chuyển góc khi có đồng minh chắn, lính điều động giữ mục tiêu hợp lệ, tuần tra trở lại sau giao tranh và các ca hồi quy sát thương đồng minh. [XML GameTest](docs/test-reports/2.9.0/packaged-gametest.xml)
+
+Dedicated Server Loader 0.20.1 tạo thế giới seed 42 bằng JAR phát hành và báo `Done`. Máy khách đồ họa Loader 0.20.0 dùng cùng JAR, kết nối qua localhost và chụp thành Đồng bằng rộng 128 × 128 block ở tâm `(496, 77, -752)`. Hai tiến trình thoát mã 0. [Toàn cảnh thành](docs/test-reports/2.9.0/city-overview.webp) · [Nhật ký và dữ liệu chunk](docs/test-reports/2.9.0/native-houses-and-workshops.txt)
+
+| Mẫu nhà | Tâm nền | Khoảng cách gần nhất từ khung nhà đến mép lãnh thổ | Đường tới trục chính | Ảnh trong Minecraft |
+|---|---|---:|---:|---|
+| Mái phẳng viền gỗ | `(533, 76, -718)` | 18 block | 37 block | [Mặt ngoài](docs/test-reports/2.9.0/terrace-exterior.webp) · [Lối vào](docs/test-reports/2.9.0/terrace-approach.webp) · [Tầng hầm](docs/test-reports/2.9.0/terrace-cellar.webp) |
+| Gỗ mái chữ A | `(485, 76, -717)` | 20 block | 12 block | [Mặt ngoài](docs/test-reports/2.9.0/chalet-exterior.webp) · [Mặt sau](docs/test-reports/2.9.0/chalet-rear.webp) · [Tầng hầm](docs/test-reports/2.9.0/chalet-cellar.webp) |
+| Khung gỗ mái đồng xanh | `(458, 76, -718)` | 18 block | 40 block | [Mặt ngoài](docs/test-reports/2.9.0/copper-exterior.webp) · [Lối vào](docs/test-reports/2.9.0/copper-approach.webp) · [Tầng hầm](docs/test-reports/2.9.0/copper-cellar.webp) |
+
+Dữ liệu Minecraft sau khi lưu xác nhận ba khung nhà riêng biệt, các điểm kiểm tra ở mái, lan can ban công, cửa, nội thất và cầu thang. Sáu rương tầng hầm giữ hai loại bảng loot cùng sáu seed khác nhau. Các ô đi bộ được đo có ánh sáng block từ 7–11 ở hai tầng nổi, 9–14 ở tầng hầm và 9–12 ở khoảng trống trên bậc thang. Tuyến từ nhà phía tây vòng qua một cây tự sinh và vẫn đi trên mặt đường. [Kiểm tra block và ánh sáng](docs/test-reports/2.9.0/native-houses-and-workshops.txt)
+
+Đã chụp 24 công trình nghề nghiệp trong Minecraft. Dữ liệu chunk có 24 trạm làm việc, 24 rương với bảng loot của từng nghề và 24 lưới độ cao công trình khác nhau. Đã kiểm tra trực tiếp chuông của nhà nguyện, kệ sách, bia tập bắn, ống khói lò giáp và than lộ thiên ở xưởng mỏ. [Nông nghiệp và thực phẩm](docs/test-reports/2.9.0/jobs-produce.webp) · [Thủ công và khai thác](docs/test-reports/2.9.0/jobs-craft.webp) · [Lò rèn và kho](docs/test-reports/2.9.0/jobs-metal.webp) · [Dịch vụ](docs/test-reports/2.9.0/jobs-services.webp)
+
+Huy hiệu đồng hiện trên ngực cùng một dân làng trước và sau khi tải lại tài nguyên bằng `F3 + T`. Ở lượt này, dân làng được đặt trên đường phố để có cùng góc nhìn ở cả hai ảnh. [Trước khi tải lại](docs/test-reports/2.9.0/badge-before.webp) · [Sau khi tải lại](docs/test-reports/2.9.0/badge-after.webp)
+
+Đã mở và lưu bản sao một thành 2.8.0 bằng đúng JAR 2.9.0. Ba vị trí nhà, phiên bản bố cục đã lưu và chín rương đều khớp. Lượt dùng random tick mặc định ghi nhận năm ô cỏ đổi thành đất, còn đối chiếu với random tick tắt khớp toàn bộ 30.294 trạng thái block đã đo. [Bản đối chiếu](docs/test-reports/2.9.0/legacy-2.8.0.txt)
+
+Trong trận 80 lính đấu 80 Zombie, MSPT trung bình trên Dedicated Server giảm từ 13,860 xuống 10,063 ms. Ở lượt có máy khách kết xuất phần mềm, MSPT tăng từ 10,786 lên 13,760 ms và FPS trung vị giảm từ 12 xuống 11. Cả hai phép đo giữ xấp xỉ 20 TPS. Lượt riêng sinh 64 chunk giảm từ 6,364 xuống 5,973 giây. Mỗi phép đo có một lượt trước và một lượt sau. [Báo cáo hiệu năng](PERFORMANCE_REPORT.md)
+
+Ảnh và kiểm tra chunk bao phủ một thành đồng bằng duy nhất. Worldgen tiếp tục dành chỗ cho công trình có sẵn khi trùng với một phần thành. Chưa kiểm thử tình huống này trên mọi hạt giống, cấu hình Minecraft khác nhau hay GPU rời.
+
 ## Fabric 2.8.0 cho Minecraft Java 26.3
 
 **81/81 GameTest đạt** trên Fabric Loader 0.20.0 với đúng JAR phát hành. Các ca nhà dân kiểm tra hình khối riêng của cả ba mẫu, nội thất, đường đi của Villager qua cầu thang, khoảng cách giữa các lô, ánh sáng và hai bảng loot tầng hầm. Các ca hồi quy tiếp tục chạy trên cùng JAR. [XML GameTest](docs/test-reports/2.8.0/packaged-gametest.xml)

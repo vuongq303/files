@@ -1,5 +1,11 @@
 # Báo cáo nâng cấp dữ liệu
 
+## Từ 2.8.0 lên 2.9.0
+
+Thành sinh mới ghi `HouseVersion=2` để dùng cách chọn lô nhà và công trình nghề mới. Các phần thành đã sinh hoặc đã có bản ghi công trình tiếp tục dùng phiên bản đã lưu khi người chơi mở rộng vùng khám phá. Phiên bản 1 vẫn đọc vị trí nhà và nghề của 2.8.0. Mọi vật phẩm trong các rương đã có tiếp tục nằm trong dữ liệu chunk của Minecraft.
+
+Đã mở và lưu bản sao thế giới 2.8.0 bằng JAR 2.9.0 trên Fabric Dedicated Server. Với random tick tắt, 30.294 trạng thái khối, chín rương và phiên bản bố cục đã lưu đều khớp trước và sau nâng cấp. Lượt đầu có random tick ghi nhận năm khối cỏ trở thành đất. [Kết quả đối chiếu](docs/test-reports/2.9.0/legacy-2.8.0.txt)
+
 ## Từ 2.7.0 lên 2.8.0
 
 Các phần công trình của thành sinh mới ghi `HouseVersion=1` để những chunk thuộc cùng thành dùng chung mẫu nhà. Phần công trình từ 2.7.0 thiếu trường này tiếp tục dựng nhà theo mẫu cũ, kể cả khi người chơi chỉ mới khám phá một phần thành. Khi mở lại thế giới, Minecraft đọc các khối, rương và vật phẩm đã có trong chunk như trước.

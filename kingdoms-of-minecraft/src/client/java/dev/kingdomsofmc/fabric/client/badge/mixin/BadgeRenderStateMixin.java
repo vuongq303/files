@@ -16,8 +16,11 @@ abstract class BadgeRenderStateMixin {
     @Inject(method = "extractRenderState(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;F)V",
             at = @At("TAIL"))
     private void extractBadge(LivingEntity entity, LivingEntityRenderState state, float partialTick, CallbackInfo callback) {
-        if (BadgePresentation.supports(entity)) {
-            ((FabricRenderState) state).setData(BadgeLayer.DISPLAY, BadgePresentation.display(entity));
+        if (BadgeLayer.canShowBadge(state) && BadgePresentation.supports(entity)) {
+            BadgePresentation.Appearance appearance = BadgePresentation.display(entity);
+            if (appearance != null) {
+                ((FabricRenderState) state).setData(BadgeLayer.DISPLAY, appearance);
+            }
         }
     }
 }

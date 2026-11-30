@@ -126,8 +126,10 @@ final class Session {
         badgeCandidates.remove(entity.getUUID(), entity);
     }
 
-    private void refreshBadges() {
-        for (int count = Math.min(badgeCandidates.size(), 64); count > 0; count--) {
+    private void refreshBadges(int phase) {
+        int batch = Math.min(badgeCandidates.size(), 64);
+        int updates = (phase + 1) * batch / 20 - phase * batch / 20;
+        for (int count = updates; count > 0; count--) {
             var entry = badgeCandidates.pollFirstEntry();
             if (!entry.getValue().isRemoved()) {
                 BadgePresentation.refresh(entry.getValue(), territories);
@@ -149,22 +151,23 @@ final class Session {
         wanderers.tick(now);
         gates.tick(now);
         defense.tick(now);
-        if (now % 20 != 0) {
+        int phase = Math.floorMod(now, 20);
+        refreshBadges(phase);
+        if (phase == 7 && Settings.current().work()) {
+            work.tick(server, kingdoms, roster, now);
+        }
+        if (phase == 12 && Settings.current().army()) {
+            army.tick(this, now);
+        }
+        if (phase != 0) {
             return;
         }
         territories.tick();
         roster.advance(now);
         settlements.tick(now);
         campaigns.tick(now);
-        refreshBadges();
         if (Settings.current().families()) {
             families.tick(this, now);
-        }
-        if (Settings.current().work()) {
-            work.tick(server, kingdoms, roster, now);
-        }
-        if (Settings.current().army()) {
-            army.tick(this, now);
         }
         castles.tick(server, kingdoms, now, Settings.current().castles() && Settings.current().capture());
         if (now % AUTOSAVE_TICKS == 0 && pendingSave.isDone()) {

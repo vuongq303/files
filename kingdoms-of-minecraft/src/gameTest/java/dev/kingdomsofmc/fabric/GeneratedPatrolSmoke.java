@@ -103,7 +103,7 @@ public final class GeneratedPatrolSmoke {
         }
         var owner = test.makeMockServerPlayerInLevel();
         var ally = test.makeMockServerPlayerInLevel();
-        owner.snapTo(Vec3.atBottomCenterOf(test.absolutePos(new BlockPos(2, 1, 2))));
+        owner.snapTo(Vec3.atBottomCenterOf(test.absolutePos(new BlockPos(1, 1, 8))));
         ally.snapTo(Vec3.atBottomCenterOf(test.absolutePos(new BlockPos(13, 1, 13))));
         UUID realm = owner.getUUID();
         UUID friendly = ally.getUUID();
@@ -139,6 +139,8 @@ public final class GeneratedPatrolSmoke {
         train(session, enemy, target);
         session.kingdoms.recruit(friendly, blocker.getUUID());
         VillageDefense.assignGuard(guard, realm, VillageDefense.Role.ARCHER, guard.blockPosition(), List.of());
+        // Vanilla trade display normally clears the actor's main hand when a nearby player presents no held item.
+        guard.getBrain().setMemory(MemoryModuleType.INTERACTION_TARGET, owner);
         test.assertTrue(FriendlyFire.blocks(level, guard, blocker), "The blocker is resolved as an ally by server diplomacy");
         session.kingdoms.war(realm, enemyName);
         session.army.issue(session, owner, realm, ArmyOrders.Mode.ATTACK, enemyName, target.blockPosition(), guard.getUUID(), null);
@@ -157,10 +159,67 @@ public final class GeneratedPatrolSmoke {
             test.assertTrue(blocker.getHealth() == health && blocker.getLastHurtByMob() == null,
                     "The allied blocker receives no damage or retaliation state");
         });
-        test.startSequence().thenWaitUntil(() -> test.assertTrue(guard.getMainHandItem().is(Items.BOW)
-                        && target.getHealth() < target.getMaxHealth(), "A real arrow damages the same legal target from a new lane"))
-                .thenExecute(() -> test.assertTrue(Math.abs(guard.position().subtract(startingLine).dot(side)) >= 1D,
-                        "The archer actively paths sideways around the ally"))
+        test.startSequence().thenWaitUntil(() -> test.assertTrue(target.getHealth() < target.getMaxHealth()
+                        && target.getLastDamageSource() != null
+                        && target.getLastDamageSource().getDirectEntity() instanceof AbstractArrow arrow
+                        && arrow.getOwner() == guard, "A real arrow damages the same legal target from a new lane"))
+                .thenExecute(() -> {
+                    test.assertTrue(Math.abs(guard.position().subtract(startingLine).dot(side)) >= 1D,
+                            "The archer actively paths sideways around the ally");
+                    test.assertTrue(guard.getMainHandItem().is(Items.BOW),
+                            "The archer keeps its bow instead of displaying trades for a nearby player");
+                })
+                .thenSucceed();
+    }
+
+    @GameTest(structure = "kingdoms_game_test:castle_arena", maxTicks = 180)
+    public void archerKeepsDrawingThroughBriefCover(GameTestHelper test) {
+        var level = test.getLevel();
+        var session = KingdomsMod.active(level.getServer());
+        if (session == null) throw test.assertionException("Kingdoms session is inactive");
+        for (int x = 1; x <= 15; x++) {
+            for (int z = 1; z <= 15; z++) test.setBlock(x, 0, z, Blocks.STONE);
+        }
+        var owner = test.makeMockServerPlayerInLevel();
+        owner.snapTo(Vec3.atBottomCenterOf(test.absolutePos(new BlockPos(2, 1, 2))));
+        UUID kingdom = owner.getUUID();
+        UUID rival = UUID.randomUUID();
+        String rivalName = "CoverFoe" + rival.toString().substring(0, 8);
+        var guard = spawnAt(test, test.absolutePos(new BlockPos(3, 1, 8)));
+        var target = spawnAt(test, test.absolutePos(new BlockPos(11, 1, 8)));
+        target.setNoAi(true);
+        target.getAttribute(Attributes.MAX_HEALTH).setBaseValue(200);
+        target.setHealth(target.getMaxHealth());
+        test.runBeforeTestEnd(() -> {
+            session.army.remove(kingdom);
+            for (Villager soldier : List.of(guard, target)) {
+                session.roster.remove(soldier.getUUID());
+                soldier.discard();
+            }
+            if (session.kingdoms.hasRealm(kingdom)) session.kingdoms.disband(kingdom);
+            if (session.kingdoms.hasRealm(rival)) session.kingdoms.disband(rival);
+            level.getServer().getPlayerList().remove(owner);
+        });
+        session.kingdoms.create(kingdom, "Cover" + kingdom.toString().substring(0, 8));
+        session.kingdoms.create(rival, rivalName);
+        train(session, kingdom, guard);
+        train(session, rival, target);
+        VillageDefense.assignGuard(guard, kingdom, VillageDefense.Role.ARCHER, guard.blockPosition(), List.of());
+        session.kingdoms.war(kingdom, rivalName);
+        session.army.issue(session, owner, kingdom, ArmyOrders.Mode.ATTACK, rivalName, target.blockPosition(), guard.getUUID(), null);
+        test.startSequence().thenWaitUntil(() -> test.assertTrue(guard.isUsingItem() && guard.getMainHandItem().is(Items.BOW),
+                        "The archer starts drawing at a visible wartime target"))
+                .thenExecute(() -> {
+                    test.setBlock(7, 1, 8, Blocks.STONE);
+                    test.setBlock(7, 2, 8, Blocks.STONE);
+                }).thenIdle(7).thenExecute(() -> {
+                    test.assertTrue(!guard.getSensing().hasLineOfSight(target), "The temporary wall blocks the native line of sight");
+                    test.assertTrue(guard.isUsingItem(), "A short obstruction does not make the archer stutter or drop the drawn bow");
+                    test.assertTrue(target.getHealth() == target.getMaxHealth(), "The archer does not fire while the target is hidden");
+                    test.setBlock(7, 1, 8, Blocks.AIR);
+                    test.setBlock(7, 2, 8, Blocks.AIR);
+                }).thenWaitUntil(() -> test.assertTrue(target.getHealth() < target.getMaxHealth(),
+                        "The archer resumes the shot against the same target when cover clears"))
                 .thenSucceed();
     }
 

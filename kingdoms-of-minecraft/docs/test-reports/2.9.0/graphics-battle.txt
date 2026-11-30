@@ -1,0 +1,53 @@
+Sân Flat seed 42, độ khó Normal, nửa đêm, trời quang, 80 bộ binh và 80 Zombie.
+Hai lượt dùng cùng mã định danh, vị trí sinh, vật cản, trang bị và mức máu thử.
+400 tick đo sau 240 tick làm nóng. Mỗi bản chạy độc lập trên Minecraft Java 26.3,
+Temurin 25 và Fabric API 0.167.0+26.3. Quota môi trường là 4 vCPU.
+Tiến trình lấy mẫu CPU và RSS của từng JVM từ /proc mỗi 0,5 giây trong cửa sổ đo.
+100% CPU tương đương một nhân. RSS gồm bộ nhớ JVM, thư viện và trang đã cư trú.
+Dedicated Loader 0.20.1 và máy khách Loader 0.20.0 kết nối localhost.
+Máy khách báo FPS khoảng mỗi giây, Mesa llvmpipe kết xuất phần mềm ở 1.024 × 768.
+Bộ binh mang kiểu hiển thị lính và được gán vai trò trên sân thử.
+Phép đo FPS áp dụng cho dựng hình bộ binh trong chiến đấu. Huy hiệu có phép thử riêng.
+
+Fabric 2.8.0
+SHA-256 JAR 6cdaf8492bbf8879694e1ece0435222cc6ce4182ea22066bd7fbc477cc3ad208
+SHA-256 bộ đo 612d8f7ee49386a44739cdcd781de42e87403729e8a7ac3c3b95bf6b731af0b9
+[10:59:42] [Server thread/INFO]: [STDOUT]: BATTLE_ARMED tick=608 soldiers=80 zombies=80 camera=0.5,-34,40.5 yaw=180 pitch=30 gear_guard=diamond_sword gear_zombie=iron_sword
+BATTLE_BEGIN tick=848 soldiers=80 zombies=80 normalized_guard=80 normalized_zombie=80 infantry_outfit=80 total_guard_hp=81184.0 total_zombie_hp=80824.8
+BATTLE_END tick=1248 soldiers=80 zombies=80 normalized_guard=80 normalized_zombie=80 infantry_outfit=80 total_guard_hp=78696.0 total_zombie_hp=76361.4
+BATTLE_RESULT ticks=400 tps=20.000 mspt=10.786 p50=9.712 p95=17.011 p99=29.726 max_aggressive=79 active_snapshots=20
+Cgroup trong cửa sổ đo {"usage_usec": 33163984, "user_usec": 31951053, "system_usec": 1212931, "nice_usec": 0, "nr_periods": 200, "nr_throttled": 0, "throttled_usec": 0, "nr_bursts": 0, "burst_usec": 0}
+server CPU 41.0% trên 19.5s, RSS trung vị 1275.4 MiB, đầu/cuối/đỉnh 1273.9/1275.9/1275.9 MiB
+server GC trong cửa sổ đo
+[2026-11-30T11:00:04.710+0000][77886ms][gc] GC(17) Pause Young (Concurrent Start) (G1 Evacuation Pause) 891M->178M(1200M) 13.926ms
+[2026-11-30T11:00:05.082+0000][78258ms][gc] GC(18) Pause Remark 191M->191M(1200M) 45.130ms
+[2026-11-30T11:00:05.194+0000][78370ms][gc] GC(18) Pause Cleanup 196M->196M(1200M) 0.070ms
+client CPU 114.1% trên 19.5s, RSS trung vị 1482.7 MiB, đầu/cuối/đỉnh 1478.4/1485.2/1485.2 MiB
+client GC trong cửa sổ đo
+[2026-11-30T10:59:54.654+0000][42033ms][gc] GC(30) Pause Young (Prepare Mixed) (G1 Evacuation Pause) 423M->263M(478M) 24.516ms
+[2026-11-30T11:00:08.330+0000][55709ms][gc] GC(31) Pause Young (Mixed) (G1 Evacuation Pause) 428M->259M(478M) 27.833ms
+[10:59:30] [Render thread/INFO]: Using graphics device: llvmpipe (LLVM 19.1.7, 256 bits) (Mesa)
+FPS trung vị 12.0, khoảng 8–13, 19 mẫu.
+Các mẫu FPS [12, 12, 11, 13, 12, 13, 11, 12, 11, 12, 12, 11, 13, 11, 12, 12, 12, 8, 12]
+
+Fabric 2.9.0
+SHA-256 JAR 8202c4728cf06d2b7495d5188407cc5cbdeae0f2c10f306868fa9b9bfd28cb52
+SHA-256 bộ đo 612d8f7ee49386a44739cdcd781de42e87403729e8a7ac3c3b95bf6b731af0b9
+[11:16:51] [Server thread/INFO]: [STDOUT]: BATTLE_ARMED tick=617 soldiers=80 zombies=80 camera=0.5,-34,40.5 yaw=180 pitch=30 gear_guard=diamond_sword gear_zombie=iron_sword
+BATTLE_BEGIN tick=857 soldiers=80 zombies=80 normalized_guard=80 normalized_zombie=80 infantry_outfit=80 total_guard_hp=81176.0 total_zombie_hp=80817.9
+BATTLE_END tick=1257 soldiers=80 zombies=80 normalized_guard=80 normalized_zombie=80 infantry_outfit=80 total_guard_hp=79160.0 total_zombie_hp=75734.6
+BATTLE_RESULT ticks=400 tps=20.003 mspt=13.760 p50=12.491 p95=21.983 p99=43.446 max_aggressive=80 active_snapshots=20
+Cgroup trong cửa sổ đo {"usage_usec": 34690265, "user_usec": 33026746, "system_usec": 1663519, "nice_usec": 0, "nr_periods": 201, "nr_throttled": 0, "throttled_usec": 0, "nr_bursts": 0, "burst_usec": 0}
+server CPU 47.8% trên 19.6s, RSS trung vị 1289.9 MiB, đầu/cuối/đỉnh 1288.3/1290.6/1290.6 MiB
+server GC trong cửa sổ đo
+[2026-11-30T11:17:14.121+0000][77477ms][gc] GC(17) Pause Young (Normal) (G1 Evacuation Pause) 889M->178M(1200M) 25.852ms
+client CPU 113.9% trên 19.6s, RSS trung vị 1479.9 MiB, đầu/cuối/đỉnh 1478.3/1484.0/1484.0 MiB
+client GC trong cửa sổ đo
+[2026-11-30T11:17:05.711+0000][45338ms][gc] GC(29) Pause Young (Prepare Mixed) (G1 Evacuation Pause) 427M->263M(477M) 39.510ms
+[2026-11-30T11:17:20.978+0000][60604ms][gc] GC(30) Pause Young (Mixed) (G1 Evacuation Pause) 432M->262M(477M) 33.377ms
+[11:16:37] [Render thread/INFO]: Using graphics device: llvmpipe (LLVM 19.1.7, 256 bits) (Mesa)
+FPS trung vị 11.0, khoảng 9–12, 19 mẫu.
+Các mẫu FPS [9, 10, 11, 10, 10, 10, 11, 11, 9, 11, 11, 11, 10, 10, 11, 12, 11, 11, 12]
+
+Cùng bản cấu hình máy chủ, SHA-256 3914f8d9440b60170e90c888854da0cf7b7026d9a445b61b6e6960d247594af4
+RSS và GC là số đo ngắn của hai lượt. Cần thời gian dài và theo dõi heap qua nhiều chu kỳ tải để suy luận rò rỉ bộ nhớ.

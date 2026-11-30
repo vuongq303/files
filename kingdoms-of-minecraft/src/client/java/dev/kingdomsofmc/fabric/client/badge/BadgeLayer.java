@@ -8,6 +8,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.LivingEntityRenderLayerRegist
 import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey;
 import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.model.HumanoidModel;
+import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.Sheets;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
@@ -18,6 +19,7 @@ import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.item.Items;
 import org.joml.Quaternionfc;
+import org.jspecify.annotations.Nullable;
 
 public final class BadgeLayer<S extends LivingEntityRenderState, M extends EntityModel<? super S>>
         extends RenderLayer<S, M> {
@@ -46,6 +48,9 @@ public final class BadgeLayer<S extends LivingEntityRenderState, M extends Entit
     }
 
     private final Placement placement;
+    private @Nullable M torsoModel;
+    private @Nullable ModelPart torso;
+    private int[] tint = {0};
 
     private BadgeLayer(RenderLayerParent<S, M> renderer, Placement placement) {
         super(renderer);
@@ -70,18 +75,23 @@ public final class BadgeLayer<S extends LivingEntityRenderState, M extends Entit
         helper.register(new BadgeLayer(renderer, placement));
     }
 
+    public static boolean canShowBadge(LivingEntityRenderState state) {
+        return !state.isInvisible && state.distanceToCameraSq <= MAX_VISIBLE_DISTANCE_SQUARED;
+    }
+
     @Override
     public void submit(PoseStack poses, SubmitNodeCollector output, int light, S state, float yaw, float pitch) {
-        if (state.isInvisible || state.distanceToCameraSq > MAX_VISIBLE_DISTANCE_SQUARED) {
-            return;
-        }
         BadgePresentation.Appearance appearance = ((FabricRenderState) state).getData(DISPLAY);
-        var root = getParentModel().root();
-        if (appearance == null || !root.hasChild("body")) {
+        if (appearance == null) {
             return;
         }
-        var torso = root.getChild("body");
-        if (!torso.visible) {
+        M model = getParentModel();
+        if (torsoModel != model) {
+            torsoModel = model;
+            var root = model.root();
+            torso = root.hasChild("body") ? root.getChild("body") : null;
+        }
+        if (torso == null || !torso.visible) {
             return;
         }
         var parts = BadgeModels.parts(appearance.rank(), appearance.icon());
@@ -101,7 +111,10 @@ public final class BadgeLayer<S extends LivingEntityRenderState, M extends Entit
         poses.rotate(MODEL_UPRIGHT);
         poses.scale(placement.size, placement.size, placement.size);
         poses.translate(-0.5F, -0.5F, -0.5F);
-        int[] tint = {0xff000000 | appearance.color()};
+        if (tint[0] != appearance.tint()) {
+            // Render submissions may still reference the previous color array.
+            tint = new int[] {appearance.tint()};
+        }
         output.order(1).submitBlockModel(poses, Sheets.cutoutBlockItemSheet(), parts, tint,
                 light, LivingEntityRenderer.getOverlayCoords(state, 0), state.outlineColor);
         poses.popPose();

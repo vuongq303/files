@@ -9,7 +9,6 @@ import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentSyncPredicate;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentTarget;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
-import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.Identifier;
@@ -20,23 +19,22 @@ import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.player.Player;
 import org.jspecify.annotations.Nullable;
 
-import java.util.Objects;
-import java.util.UUID;
+import java.util.List;
 
 /** Render data derived from the server's credential store on load and when authority changes. */
 public final class BadgePresentation {
-    public record Appearance(UUID badgeId, UUID realmId, Rank rank, int color, String icon) {}
+    public record Appearance(Rank rank, int tint, String icon) {}
 
+    private static final Rank[] RANKS = Rank.values();
+    private static final List<String> ICON_IDS = RealmStyle.ICONS.stream().sorted().toList();
     private static final StreamCodec<ByteBuf, Appearance> CODEC = StreamCodec.composite(
-            UUIDUtil.STREAM_CODEC, Appearance::badgeId,
-            UUIDUtil.STREAM_CODEC, Appearance::realmId,
-            ByteBufCodecs.STRING_UTF8.map(Rank::valueOf, Rank::name), Appearance::rank,
-            ByteBufCodecs.INT, Appearance::color,
-            ByteBufCodecs.STRING_UTF8, Appearance::icon,
+            ByteBufCodecs.idMapper((int id) -> RANKS[id], Rank::ordinal), Appearance::rank,
+            ByteBufCodecs.RGB_COLOR, Appearance::tint,
+            ByteBufCodecs.idMapper(ICON_IDS::get, ICON_IDS::indexOf), Appearance::icon,
             Appearance::new);
 
     private static final AttachmentType<Appearance> DISPLAY = AttachmentRegistry.create(
-            Identifier.fromNamespaceAndPath("kingdomsofmc", "badge_display"),
+            Identifier.fromNamespaceAndPath("kingdomsofmc", "badge_visual"),
             builder -> builder.syncWith(CODEC, AttachmentSyncPredicate.all()));
 
     private BadgePresentation() {}
@@ -55,20 +53,17 @@ public final class BadgePresentation {
         if (!(entity.level() instanceof ServerLevel) || !supports(entity)) {
             return;
         }
+        AttachmentTarget attachments = (AttachmentTarget) entity;
+        Appearance shown = attachments.getAttached(DISPLAY);
         Badge badge = territory.badge(entity).orElse(null);
-        Appearance next = null;
         if (badge != null && badge.active() && badge.holder().equals(entity.getUUID())) {
             RealmStyle style = territory.style(badge.realmId());
-            next = new Appearance(badge.id(), badge.realmId(), badge.rank(), style.color(), style.icon());
-        }
-        if (Objects.equals(next, display(entity))) {
-            return;
-        }
-        AttachmentTarget attachments = (AttachmentTarget) entity;
-        if (next == null) {
+            int tint = 0xff000000 | style.color();
+            if (shown == null || shown.rank() != badge.rank() || shown.tint() != tint || !shown.icon().equals(style.icon())) {
+                attachments.setAttached(DISPLAY, new Appearance(badge.rank(), tint, style.icon()));
+            }
+        } else if (shown != null) {
             attachments.removeAttached(DISPLAY);
-        } else {
-            attachments.setAttached(DISPLAY, next);
         }
     }
 }

@@ -42,7 +42,9 @@ final class KingdomVillagerModel extends HumanoidModel<KingdomVillagerRenderer.S
                 hand.yRot = arm == HumanoidArm.RIGHT ? -0.37F : 0.37F;
             }
         }
-        if (state.armMotion != null) state.armMotion.apply(state, rightArm, leftArm);
+        if (state.armMotion != null) {
+            state.armMotion.apply(state, rightArm, leftArm);
+        }
     }
 
     /** Eases the switch between item poses. Entity movement, aim and swings still use vanilla tracking. */
@@ -54,47 +56,65 @@ final class KingdomVillagerModel extends HumanoidModel<KingdomVillagerRenderer.S
         private ArmPose previousRight;
         private ArmPose previousLeft;
         private float lastFrame = Float.NEGATIVE_INFINITY;
-        private float blendStarted = Float.NEGATIVE_INFINITY;
+        private float blendStarted;
+        private BlendOrigin origin;
 
         void apply(KingdomVillagerRenderer.State state, ModelPart rightArm, ModelPart leftArm) {
+            boolean firstPass = !state.armPoseSampled;
+            if (firstPass) {
+                sample(state);
+            }
+            if (state.armBlendOrigin != null) {
+                state.armBlendOrigin.apply(rightArm, leftArm, state.armBlendFraction);
+            }
+            // Model and equipment passes share this frame's sample. The primary model owns the history.
+            if (firstPass) {
+                right.capture(rightArm);
+                left.capture(leftArm);
+            }
+        }
+
+        private void sample(KingdomVillagerRenderer.State state) {
+            state.armPoseSampled = true;
             float now = state.ageInTicks;
             boolean continuous = now >= lastFrame && now - lastFrame <= 5F;
             if (!continuous || state.swingAnimation > 0F) {
-                blendStarted = Float.NEGATIVE_INFINITY;
+                origin = null;
             } else if (previousRight != state.rightArmPose || previousLeft != state.leftArmPose) {
                 blendStarted = now;
-                right.beginBlend();
-                left.beginBlend();
+                origin = new BlendOrigin(right.x, right.y, right.z, left.x, left.y, left.z);
             }
-            float blend = Math.clamp((now - blendStarted) / BLEND_TICKS, 0F, 1F);
-            float fraction = blend * blend * (3F - 2F * blend);
-            right.apply(rightArm, fraction);
-            left.apply(leftArm, fraction);
+            if (origin != null) {
+                float progress = (now - blendStarted) / BLEND_TICKS;
+                if (progress < 1F) {
+                    state.armBlendOrigin = origin;
+                    state.armBlendFraction = progress * progress * (3F - 2F * progress);
+                } else {
+                    origin = null;
+                }
+            }
             lastFrame = now;
             previousRight = state.rightArmPose;
             previousLeft = state.leftArmPose;
+        }
+
+        record BlendOrigin(float rightX, float rightY, float rightZ, float leftX, float leftY, float leftZ) {
+            void apply(ModelPart right, ModelPart left, float fraction) {
+                right.xRot = Mth.rotLerpRad(fraction, rightX, right.xRot);
+                right.yRot = Mth.rotLerpRad(fraction, rightY, right.yRot);
+                right.zRot = Mth.rotLerpRad(fraction, rightZ, right.zRot);
+                left.xRot = Mth.rotLerpRad(fraction, leftX, left.xRot);
+                left.yRot = Mth.rotLerpRad(fraction, leftY, left.yRot);
+                left.zRot = Mth.rotLerpRad(fraction, leftZ, left.zRot);
+            }
         }
 
         private static final class ArmRotation {
             private float x;
             private float y;
             private float z;
-            private float startX;
-            private float startY;
-            private float startZ;
 
-            void beginBlend() {
-                startX = x;
-                startY = y;
-                startZ = z;
-            }
-
-            void apply(ModelPart arm, float fraction) {
-                if (fraction < 1F) {
-                    arm.xRot = Mth.rotLerpRad(fraction, startX, arm.xRot);
-                    arm.yRot = Mth.rotLerpRad(fraction, startY, arm.yRot);
-                    arm.zRot = Mth.rotLerpRad(fraction, startZ, arm.zRot);
-                }
+            void capture(ModelPart arm) {
                 x = arm.xRot;
                 y = arm.yRot;
                 z = arm.zRot;
