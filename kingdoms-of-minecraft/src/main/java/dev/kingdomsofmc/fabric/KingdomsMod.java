@@ -12,6 +12,7 @@ import dev.kingdomsofmc.fabric.recruitment.RecruitmentService;
 import dev.kingdomsofmc.fabric.territory.protection.TerritoryProtection;
 import dev.kingdomsofmc.fabric.wanderer.Wanderers;
 import dev.kingdomsofmc.fabric.items.ItemRules;
+import dev.kingdomsofmc.fabric.items.NaturalKingdomLoot;
 import dev.kingdomsofmc.fabric.medieval.golem.GolemController;
 import dev.kingdomsofmc.fabric.medieval.golem.GolemSupport;
 import dev.kingdomsofmc.fabric.medieval.world.MedievalVillageWorld;
@@ -28,12 +29,8 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.TraceableEntity;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.LivingEntity;
 import org.slf4j.Logger;
@@ -64,15 +61,10 @@ public final class KingdomsMod implements ModInitializer {
         return running != null && running.settlements.protectsExistingCity(level, center);
     }
 
-    public static boolean isRoyalCombatant(Entity entity) {
-        if (!(entity.level() instanceof ServerLevel level)) return false;
-        var running = active(level.getServer());
-        return running != null && running.settlements.isRoyalCombatant(entity);
-    }
-
     @Override
     public void onInitialize() {
         Settings.load(FabricLoader.getInstance().getConfigDir().resolve("kingdomsofmc.json"));
+        NaturalKingdomLoot.register();
         ManagementPayloads.registerTypes();
         ManagementService.initialize();
         FoundingTerrain.initialize();
@@ -88,14 +80,14 @@ public final class KingdomsMod implements ModInitializer {
         TerritoryProtection.register(KingdomsMod::territories, (level, attacker, victim) -> {
             var running = active(level.getServer());
             if (running != null) {
-                running.defense.onAttackAttempt(level, attacker, victim);
-                running.gates.onHostileAttack(level, attacker, victim);
+                running.territories.at(level, victim.blockPosition())
+                        .filter(land -> running.territories.belongsTo(victim, land))
+                        .ifPresent(land -> {
+                            running.defense.onAttackAttempt(level, attacker, victim);
+                            running.gates.onHostileAttack(level, attacker, victim);
+                        });
             }
-        }, () -> Settings.current().protection(), (level, territory, position) -> {
-            var running = active(level.getServer());
-            return running != null && (running.gates.historicallyGated(level, territory)
-                    || running.settlements.isFortressLand(level, position, territory.realmId()));
-        });
+        }, () -> Settings.current().preventNaturalHostileSpawns());
         Castles.registerWorldgen(() -> Settings.current().castles());
         MedievalVillageWorld.register();
         VillageDefense.register(this::trainedRole, (villager, assignment) -> {
@@ -146,32 +138,12 @@ public final class KingdomsMod implements ModInitializer {
                 if (entity instanceof LivingEntity living) session.unloadBadge(living);
             }
         });
-        ServerLivingEntityEvents.ALLOW_DAMAGE.register((victim, source, amount) -> {
-            if (!(victim.level() instanceof ServerLevel level)) return true;
-            var running = active(level.getServer());
-            if (running == null) return true;
-            Entity attacker = source.getEntity();
-            if (attacker == null && source.getDirectEntity() instanceof TraceableEntity projectile) attacker = projectile.getOwner();
-            if (attacker == null || attacker == victim || !running.settlements.royalGuardProtects(victim)) return true;
-            if (attacker instanceof ServerPlayer player) {
-                player.sendSystemMessage(Component.translatable("kingdomsofmc.conquest.royal_guards_survive"), true);
-            }
-            return false;
-        });
         ServerLivingEntityEvents.AFTER_DAMAGE.register((entity, source, baseDamage, damageTaken, blocked) -> {
             if (!blocked && damageTaken > 0 && session != null
                     && entity.level() instanceof ServerLevel level && session.server == level.getServer()) {
                 session.defense.onDamage(entity, source);
-                if (!Settings.current().protection().protectAssets()) {
-                    session.gates.onHostileAttack(level, source.getEntity(), entity);
-                }
                 if (Settings.current().war()) session.settlements.onDamage(entity, source);
             }
-        });
-        ServerLivingEntityEvents.ALLOW_DEATH.register((entity, source, amount) -> {
-            if (!(entity.level() instanceof ServerLevel level)) return true;
-            var running = active(level.getServer());
-            return running == null || running.campaigns.allowsMonarchDeath(entity, source);
         });
         ServerLivingEntityEvents.AFTER_DEATH.register((entity, damageSource) -> {
             if (session != null && entity.level() instanceof ServerLevel level && session.server == level.getServer()) {

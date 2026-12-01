@@ -39,7 +39,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -47,7 +46,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -126,7 +124,6 @@ public final class GateService {
     private final LinkedHashSet<GateData.Entry> moving = new LinkedHashSet<>();
     private final LinkedHashSet<GateData.Entry> recheck = new LinkedHashSet<>();
     private final Map<UUID, Marker> markers = new LinkedHashMap<>();
-    private final Set<TerritoryKey> gateTerritories = new HashSet<>();
     private final Map<TerritoryKey, List<GateData.Entry>> scheduledByTerritory = new HashMap<>();
     private long territoryRevision = Long.MIN_VALUE;
     private int cursor;
@@ -225,11 +222,6 @@ public final class GateService {
         if (gate.large) return onLargePanel(gate, pos);
         return pos.getY() >= gate.shape.base().getY()
                 || gate.raised && gate.shape.center().below().equals(pos);
-    }
-
-    public boolean historicallyGated(ServerLevel level, Territory territory) {
-        refreshTerritories();
-        return gateTerritories.contains(territoryKey(level, territory));
     }
 
     /** Raises the same alarm for an attack on a realm resident anywhere in this gate's territory. */
@@ -347,9 +339,7 @@ public final class GateService {
         }
         for (var staff : List.copyOf(gate.staff)) unassign(actor.level(), gate, staff);
         unlock(gate);
-        gate.retired = true;
-        data.gates.values().removeIf(old -> old != gate && old.retired && old.naturalSite.isEmpty()
-                && old.staff.isEmpty() && old.dimension.equals(gate.dimension) && old.shape.center().equals(gate.shape.center()));
+        data.gates.remove(gate.id);
         queue.remove(gate);
         moving.remove(gate);
         recheck.remove(gate);
@@ -1018,16 +1008,15 @@ public final class GateService {
     private void refreshTerritories() {
         long revision = territories.revision();
         if (territoryRevision == revision) return;
-        gateTerritories.clear();
         scheduledByTerritory.clear();
-        for (var gate : data.gates.values()) {
+        for (var gate : queue) {
+            if (!gate.scheduled()) continue;
             var level = level(gate.dimension);
             if (level == null) continue;
             var territory = territories.at(level, gate.shape.center()).orElse(null);
             if (territory == null) continue;
             var key = territoryKey(level, territory);
-            gateTerritories.add(key);
-            if (gate.scheduled() && !gate.retired) scheduledByTerritory.computeIfAbsent(key, ignored -> new ArrayList<>()).add(gate);
+            scheduledByTerritory.computeIfAbsent(key, ignored -> new ArrayList<>()).add(gate);
         }
         territoryRevision = revision;
     }

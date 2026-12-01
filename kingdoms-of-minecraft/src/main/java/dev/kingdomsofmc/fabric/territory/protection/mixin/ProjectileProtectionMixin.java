@@ -1,11 +1,12 @@
 package dev.kingdomsofmc.fabric.territory.protection.mixin;
 
-import dev.kingdomsofmc.fabric.territory.protection.TerritoryProtection;
+import dev.kingdomsofmc.fabric.territory.protection.FriendlyFire;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.projectile.ProjectileDeflection;
+import net.minecraft.world.entity.projectile.throwableitemprojectile.AbstractThrownPotion;
 import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEnderpearl;
-import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownExperienceBottle;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import org.spongepowered.asm.mixin.Mixin;
@@ -18,16 +19,12 @@ abstract class ProjectileProtectionMixin {
     @Inject(method = "hitTargetOrDeflectSelf", at = @At("HEAD"), cancellable = true)
     private void kingdoms$hit(HitResult hit, CallbackInfoReturnable<ProjectileDeflection> callback) {
         Projectile projectile = (Projectile) (Object) this;
-        if (!(projectile.level() instanceof ServerLevel level) || projectile instanceof ThrownEnderpearl) {
+        if (!(projectile.level() instanceof ServerLevel level) || !(hit instanceof EntityHitResult entity)
+                || projectile instanceof ThrownEnderpearl || projectile instanceof ThrownExperienceBottle
+                || projectile instanceof AbstractThrownPotion) {
             return;
         }
-        boolean allowed = switch (hit) {
-            case EntityHitResult entity -> TerritoryProtection.mayProjectileHitEntity(level, projectile, entity.getEntity());
-            case BlockHitResult block -> block.getType() == HitResult.Type.MISS
-                    || TerritoryProtection.mayProjectileHitBlock(level, projectile, block.getBlockPos());
-            default -> true;
-        };
-        if (!allowed) {
+        if (FriendlyFire.blocks(level, projectile, entity.getEntity())) {
             projectile.discard();
             callback.setReturnValue(ProjectileDeflection.NONE);
         }

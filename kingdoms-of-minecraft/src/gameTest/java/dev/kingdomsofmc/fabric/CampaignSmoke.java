@@ -34,7 +34,7 @@ import java.util.List;
 
 public final class CampaignSmoke {
     @GameTest(structure = "kingdoms_game_test:royal_castle_arena", maxTicks = 100)
-    public void royalGuardsMustDieBeforeTheKillerInheritsTheCastle(GameTestHelper test) {
+    public void livingRoyalGuardsCannotCancelDamageOrConquest(GameTestHelper test) {
         var level = test.getLevel();
         var session = KingdomsMod.active(level.getServer());
         var local = new BlockPos(25, 12, 25);
@@ -67,45 +67,52 @@ public final class CampaignSmoke {
             level.getServer().getPlayerList().remove(killer);
         });
 
-        test.assertTrue(session.settlements.royalGuardProtects(king) && !king.hurtServer(level, strike, 1_000)
-                && king.getHealth() == king.getMaxHealth(), "The assigned royal guard blocks actual hostile damage");
+        float initialHealth = king.getHealth();
+        test.assertTrue(guard.isAlive() && king.hurtServer(level, strike, 2) && king.getHealth() < initialHealth,
+                "A living assigned royal guard does not cancel hostile damage");
+        float woundedHealth = king.getHealth();
+        test.assertTrue(!king.hurtServer(level, strike, 2) && king.getHealth() == woundedHealth,
+                "Minecraft still ignores another same-strength hit during the native hurt cooldown");
         UUID royalId = guard.getUUID();
         BlockPos post = guard.blockPosition();
         guard.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
-        test.assertTrue(level.getEntity(royalId) == null && session.settlements.royalGuardProtects(king),
-                "Unload cannot dismiss a living assigned royal guard");
+        test.assertTrue(level.getEntity(royalId) == null && guard.getHealth() > 0,
+                "A living guard may unload while the wounded ruler remains");
 
-        test.runAfterDelay(2, () -> {
+        test.runAfterDelay(22, () -> {
+            test.assertTrue(king.hurtServer(level, strike, 2) && king.getHealth() < woundedHealth,
+                    "An unloaded royal guard does not stop the next hostile hit");
             var reloaded = EntityTypes.VILLAGER.create(level, EntitySpawnReason.LOAD);
             reloaded.setUUID(royalId);
             reloaded.setNoAi(true);
             reloaded.snapTo(Vec3.atBottomCenterOf(post));
             VillageDefense.assignGuard(reloaded, site.id(), VillageDefense.Role.ROYAL_GUARD, post, List.of());
             test.assertTrue(level.addFreshEntity(reloaded), "The same guard UUID can return to its loaded chunk");
-            test.assertTrue(reloaded.hurtServer(level, strike, 1_000) && !reloaded.isAlive()
-                    && infantry.isAlive(), "A foreign player can kill the royal guard without a declaration of war");
-            test.assertFalse(session.settlements.royalGuardProtects(king), "Living ordinary infantry do not protect the monarch");
-            king.damageCooldownTime = 0;
-            test.assertTrue(king.hurtServer(level, strike, 1_000) && !king.isAlive(), "The monarch dies after the last royal guard");
-            var realm = session.kingdoms.realm(killer.getUUID()).orElseThrow();
-            test.assertTrue(realm.id().equals(former.id()) && realm.name().equals(former.name())
-                    && realm.claims().equals(former.claims()) && realm.resources().equals(former.resources())
-                    && realm.citizens().contains(civilian.getUUID()), "The killer inherits the original title, land, stock and residents");
-            var inherited = session.territories.at(level, center).orElseThrow();
-            test.assertTrue(inherited.id().equals(parcel.id()) && inherited.realmId().equals(killer.getUUID())
-                    && chest.getItem(0).getCount() == 5 && session.settlements.settlementAt(level, center).orElseThrow().occupied(),
-                    "The same castle site, parcel and strongbox remain in place");
-            test.assertTrue(session.territories.member(killer.getUUID()).isEmpty() && session.kingdoms.hasRealm(previousSovereign),
-                    "A non-owner member receives the crown personally");
-            session.campaigns.onMonarchKilled(king, strike);
-            test.assertValueEqual(session.kingdoms.realm(killer.getUUID()).orElseThrow().resources(), realm.resources(),
-                    "Replaying the death cannot transfer resources a second time");
-            test.succeed();
+            test.assertTrue(reloaded.hurtServer(level, strike, 2) && reloaded.getHealth() < reloaded.getMaxHealth()
+                    && infantry.isAlive(), "A foreign player can wound the living royal guard without a declaration of war");
+            test.runAfterDelay(22, () -> {
+                test.assertTrue(reloaded.isAlive() && king.hurtServer(level, strike, 1_000) && !king.isAlive(),
+                        "The monarch dies with his original royal guard alive");
+                var realm = session.kingdoms.realm(killer.getUUID()).orElseThrow();
+                test.assertTrue(realm.id().equals(former.id()) && realm.name().equals(former.name())
+                        && realm.claims().equals(former.claims()) && realm.resources().equals(former.resources())
+                        && realm.citizens().contains(civilian.getUUID()), "The killer inherits the original title, land, stock and residents");
+                var inherited = session.territories.at(level, center).orElseThrow();
+                test.assertTrue(inherited.id().equals(parcel.id()) && inherited.realmId().equals(killer.getUUID())
+                        && chest.getItem(0).getCount() == 5 && session.settlements.settlementAt(level, center).orElseThrow().occupied(),
+                        "The same castle site, parcel and strongbox remain in place");
+                test.assertTrue(session.territories.member(killer.getUUID()).isEmpty() && session.kingdoms.hasRealm(previousSovereign),
+                        "A non-owner member receives the crown personally");
+                session.campaigns.onMonarchKilled(king, strike);
+                test.assertValueEqual(session.kingdoms.realm(killer.getUUID()).orElseThrow().resources(), realm.resources(),
+                        "Replaying the death cannot transfer resources a second time");
+                test.succeed();
+            });
         });
     }
 
-    @GameTest(structure = "kingdoms_game_test:royal_castle_arena", maxTicks = 100)
-    public void aManagedSoldierCanInheritWithoutWarOnceStockFits(GameTestHelper test) {
+    @GameTest(structure = "kingdoms_game_test:royal_castle_arena", maxTicks = 260)
+    public void aManagedSoldierKillsEvenWhenTheVictorsStockIsFull(GameTestHelper test) {
         var level = test.getLevel();
         var session = KingdomsMod.active(level.getServer());
         var local = new BlockPos(25, 12, 25);
@@ -126,19 +133,28 @@ public final class CampaignSmoke {
             if (session.kingdoms.hasRealm(winner)) session.actions.disband(player);
             level.getServer().getPlayerList().remove(player);
         });
-        king.hurtServer(level, level.damageSources().playerAttack(player), 1_000);
-        test.assertTrue(king.isAlive() && king.getHealth() == 1.0F && session.kingdoms.hasRealm(fortress.id())
-                && session.kingdoms.realm(winner).orElseThrow().balance(Resource.IRON) == Kingdoms.MAX_RESOURCE,
-                "An overflowing lethal conquest preserves the monarch and both holdings");
-        session.kingdoms.spend(winner, Resource.IRON, defeated.balance(Resource.IRON));
-        king.damageCooldownTime = 0;
         VillageDefense.attackOrdered(soldier, king, () -> { });
-        test.assertTrue(king.hurtServer(level, level.damageSources().mobAttack(soldier), 1_000) && !king.isAlive(),
+        var strike = level.damageSources().mobAttack(soldier);
+        test.assertTrue(king.hurtServer(level, strike, 1_000) && !king.isAlive(),
                 "The army's actual attributed killing blow can defeat a king in peacetime");
-        test.assertTrue(!session.kingdoms.hasRealm(fortress.id()) && session.kingdoms.realm(winner).orElseThrow()
-                .balance(Resource.IRON) == Kingdoms.MAX_RESOURCE && session.territories.owns(level, center, winner),
-                "The managing player realm receives the holding and complete stock without war");
-        test.succeed();
+        test.assertTrue(session.kingdoms.realm(fortress.id()).orElseThrow().resources().equals(defeated.resources())
+                && !session.settlements.hasMonarch(fortress.id())
+                && session.kingdoms.realm(winner).orElseThrow().balance(Resource.IRON) == Kingdoms.MAX_RESOURCE,
+                "A full treasury cannot save the monarch or destroy either holding's stock");
+        test.assertValueEqual(RoyalGuardFixture.savedConqueror(level, fortress.id()), winner,
+                "The saved settlement codec retains the original managing player's claim");
+        session.campaigns.onMonarchKilled(king, strike);
+        test.assertValueEqual(session.settlements.pendingOccupations().get(fortress.id()), winner,
+                "Replaying the killing blow leaves the original claim intact");
+        session.kingdoms.spend(winner, Resource.IRON, defeated.balance(Resource.IRON));
+        test.startSequence().thenWaitUntil(() -> test.assertFalse(session.settlements.occupationPending(fortress.id()),
+                "The physical holding transfers once capacity becomes available")).thenExecute(() -> {
+            test.assertTrue(!session.kingdoms.hasRealm(fortress.id()) && session.kingdoms.realm(winner).orElseThrow()
+                    .balance(Resource.IRON) == Kingdoms.MAX_RESOURCE && session.territories.owns(level, center, winner),
+                    "The managing player's kingdom receives the same holding and complete stock without war");
+            test.assertTrue(session.settlements.resolvePendingOccupation(fortress.id()).isEmpty(),
+                    "No pending transfer survives a successful conquest");
+        }).thenSucceed();
     }
 
     private static Villager courtResident(GameTestHelper test, BlockPos pos) {

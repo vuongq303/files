@@ -1,5 +1,13 @@
 # Báo cáo nâng cấp dữ liệu
 
+## Lên 2.17.0
+
+Dữ liệu sở hữu, tường và cổng tiếp tục dùng các hồ sơ đã lưu. Tương tác block và sát thương đi qua quy tắc Minecraft cùng kiểm tra đồng minh. Khóa `borderProtection.protectAssets` cũ được bỏ qua.
+
+Rương đã mở giữ nguyên vật phẩm đang có. Rương tự sinh chưa mở tiếp tục dùng mã bảng loot đã lưu và nhận phần thưởng mới ở lần sinh vật phẩm đầu tiên. Công trình dựng qua Que Chỉ Huy giữ quy tắc rương trống của công trình người chơi.
+
+Bản ghi khu định cư có thể chứa người thắng đang chờ tiếp quản nếu vương quốc của họ đã hết sức chứa. Máy chủ lưu quyền của người thắng ngay sau khi vua chết và tự thử lại khi có chỗ. Dữ liệu cũ đọc trường này với danh sách trống.
+
 ## Lên 2.16.0
 
 `kingdomsofmc/realm_gates.dat` lưu theo schema 3. Dữ liệu cổng đang hoạt động giữ UUID, khung, lính gác, chế độ và nấc nâng. Trường HP cũ được bỏ khi ghi lại. Bản ghi cổng đã mất cánh được giữ ở trạng thái ngừng vận hành để máy chủ nhận ra vị trí và tránh sinh lại cổng.

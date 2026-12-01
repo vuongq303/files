@@ -1,14 +1,12 @@
 package dev.kingdomsofmc.fabric;
 
 import com.mojang.authlib.GameProfile;
-import dev.kingdomsofmc.fabric.territory.Permission;
 import dev.kingdomsofmc.fabric.territory.Rank;
 import dev.kingdomsofmc.fabric.territory.RealmStyle;
 import dev.kingdomsofmc.fabric.territory.TerritoryBounds;
 import dev.kingdomsofmc.fabric.territory.TerritoryService.AccessStatus;
 import dev.kingdomsofmc.fabric.territory.gate.GateKit;
 import dev.kingdomsofmc.fabric.territory.gate.GateService;
-import dev.kingdomsofmc.fabric.territory.protection.TerritoryProtection;
 import dev.kingdomsofmc.simulation.NpcRoster.Role;
 import io.netty.channel.embedded.EmbeddedChannel;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -29,9 +27,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.portal.TeleportTransition;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -141,92 +137,92 @@ public final class TerritoryProtectionSmoke {
     }
 
     @GameTest(structure = "kingdoms_game_test:castle_arena")
-    public void assetsRejectNativeUseDamageArrowsAndExplosion(GameTestHelper test) {
+    public void normalWorldInteractionsCrossClaimBoundaries(GameTestHelper test) {
         var level = test.getLevel();
         var territories = KingdomsMod.territories(level.getServer());
         UUID owner = UUID.randomUUID();
-        var outsider = test.makeMockServerPlayerInLevel();
-        Vec3 outside = at(test, 7, 2, 6);
-        BlockPos barrel = test.absolutePos(new BlockPos(8, 2, 6));
-        territories.found(level, owner, name(owner), "Protection", bounds(test), RealmStyle.DEFAULT);
-        try {
-            outsider.snapTo(outside);
-            outsider.move(MoverType.SELF, new Vec3(2, 0, 0));
-            test.assertTrue(outsider.getX() > outside.x, "A trespasser can reach the inside of the claim");
-            level.setBlockAndUpdate(barrel, Blocks.BARREL.defaultBlockState());
-            var hit = new BlockHitResult(Vec3.atCenterOf(barrel), Direction.WEST, barrel, false);
-            var empty = outsider.gameMode.useItemOn(outsider, level, ItemStack.EMPTY, InteractionHand.MAIN_HAND, hit);
-            test.assertTrue(empty == InteractionResult.FAIL, "Trespass does not grant access to the barrel");
-            test.assertTrue(!outsider.gameMode.destroyBlock(barrel), "Trespass does not grant permission to break an owned barrel");
-
-            BlockPos column = test.absolutePos(new BlockPos(11, 2, 10));
-            var chunks = level.getChunkSource();
-            int naturalSurface = chunks.getGenerator().getBaseHeight(column.getX(), column.getZ(),
-                    Heightmap.Types.OCEAN_FLOOR_WG, level, chunks.randomState());
-            BlockPos tunnel = column.atY(naturalSurface - 3);
-            test.assertTrue(!level.isOutsideBuildHeight(tunnel), "The terrain has a natural excavation layer");
-            level.setBlockAndUpdate(column, Blocks.STONE.defaultBlockState());
-            level.setBlockAndUpdate(tunnel, Blocks.STONE.defaultBlockState());
-            test.assertTrue(outsider.gameMode.destroyBlock(tunnel), "Natural substrate can be excavated below the surface");
-            test.assertTrue(!outsider.gameMode.destroyBlock(column), "Raw stone above the natural surface stays protected");
-            level.setBlockAndUpdate(tunnel, Blocks.STONE_BRICKS.defaultBlockState());
-            test.assertTrue(!outsider.gameMode.destroyBlock(tunnel), "Crafted blocks remain protected at excavation depth");
-
-            outsider.snapTo(outside);
-            BlockPos support = test.absolutePos(new BlockPos(7, 2, 5));
-            BlockPos placement = support.east();
-            level.setBlockAndUpdate(support, Blocks.STONE.defaultBlockState());
-            var place = new ItemStack(Items.OAK_PLANKS);
-            outsider.setItemInHand(InteractionHand.MAIN_HAND, place);
-            var face = new BlockHitResult(Vec3.atCenterOf(support), Direction.EAST, support, false);
-            outsider.gameMode.useItemOn(outsider, level, place, InteractionHand.MAIN_HAND, face);
-            test.assertTrue(level.getBlockState(placement).isAir(), "Placement through an outside block face is denied");
-
-            var villager = test.spawn(EntityTypes.VILLAGER, new BlockPos(9, 2, 7));
-            float health = villager.getHealth();
-            test.assertTrue(!villager.hurtServer(level, villager.damageSources().playerAttack(outsider), 6F)
-                    && villager.getHealth() == health, "Outsider cannot hurt a villager across the border");
-            var target = test.spawn(EntityTypes.VILLAGER, new BlockPos(11, 2, 8));
-            target.setNoAi(true);
-            float targetHealth = target.getHealth();
-            var arrow = EntityTypes.ARROW.create(level, EntitySpawnReason.COMMAND);
-            test.assertTrue(arrow != null, "Arrow was created");
-            arrow.snapTo(at(test, 7, 3, 8));
-            arrow.setOwner(outsider);
-            arrow.shoot(1, 0, 0, 2, 0);
-            test.assertTrue(level.addFreshEntity(arrow), "Arrow was launched into the server level");
-            level.tickNonPassenger(arrow);
-            test.assertTrue(!arrow.isRemoved() && arrow.getX() >= barrel.getX(),
-                    "The live arrow crosses the claim line without vanishing");
-            for (int i = 0; i < 3 && !arrow.isRemoved(); i++) {
-                level.tickNonPassenger(arrow);
-            }
-            test.assertTrue(arrow.isRemoved() && target.getHealth() == targetHealth,
-                    "A forbidden projectile impact cannot injure a protected resident");
-
-            BlockPos wildernessBlock = test.absolutePos(new BlockPos(7, 2, 9));
-            BlockPos protectedBlock = test.absolutePos(new BlockPos(8, 2, 9));
-            level.setBlockAndUpdate(wildernessBlock, Blocks.DIRT.defaultBlockState());
-            level.setBlockAndUpdate(protectedBlock, Blocks.DIRT.defaultBlockState());
-            Vec3 blast = at(test, 7, 2, 9);
-            level.explode(outsider, blast.x, blast.y + 0.5D, blast.z, 5F, Level.ExplosionInteraction.TNT);
-            test.assertTrue(level.getBlockState(wildernessBlock).isAir(), "Explosion still affects wilderness blocks");
-            test.assertTrue(level.getBlockState(protectedBlock).is(Blocks.DIRT),
-                    "Same explosion cannot damage protected blocks");
-            test.succeed();
-        } finally {
+        var outsider = testPlayer(test);
+        var claim = territories.found(level, owner, name(owner), "Unlocked land", bounds(test), RealmStyle.DEFAULT);
+        test.runBeforeTestEnd(() -> {
             territories.removeRealm(owner);
-            level.removePlayerImmediately(outsider, Entity.RemovalReason.DISCARDED);
-        }
+            level.getServer().getPlayerList().remove(outsider);
+        });
+
+        outsider.snapTo(at(test, 8, 2, 7));
+        test.assertTrue(territories.access(owner, outsider, claim.id()) == AccessStatus.UNAUTHORIZED,
+                "Ordinary interactions work without a badge, rank, or permit");
+        BlockPos barrel = test.absolutePos(new BlockPos(9, 2, 6));
+        level.setBlockAndUpdate(barrel, Blocks.BARREL.defaultBlockState());
+        var supplies = (net.minecraft.world.level.block.entity.BarrelBlockEntity) level.getBlockEntity(barrel);
+        supplies.setItem(0, new ItemStack(Items.APPLE));
+        test.assertTrue(use(outsider, barrel, Direction.WEST, ItemStack.EMPTY) != InteractionResult.FAIL
+                        && outsider.containerMenu != outsider.inventoryMenu
+                        && outsider.containerMenu.getSlot(0).getItem().is(Items.APPLE),
+                "An outsider opens a real vanilla container and sees its contents");
+        outsider.closeContainer();
+        test.assertTrue(outsider.gameMode.destroyBlock(barrel) && level.getBlockState(barrel).isAir(),
+                "An outsider also breaks a claimed container normally");
+
+        BlockPos support = test.absolutePos(new BlockPos(7, 2, 5));
+        BlockPos placement = support.east();
+        level.setBlockAndUpdate(support, Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(placement, Blocks.AIR.defaultBlockState());
+        use(outsider, support, Direction.EAST, new ItemStack(Items.OAK_PLANKS));
+        test.assertTrue(level.getBlockState(placement).is(Blocks.OAK_PLANKS)
+                        && outsider.gameMode.destroyBlock(placement),
+                "A claimed block can be placed from an unclaimed face and broken again");
+
+        BlockPos furniture = test.absolutePos(new BlockPos(8, 2, 8));
+        level.setBlockAndUpdate(furniture.below(), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(furniture, Blocks.AIR.defaultBlockState());
+        use(outsider, furniture.below(), Direction.UP, new ItemStack(Items.LANTERN));
+        test.assertTrue(level.getBlockState(furniture).is(Blocks.LANTERN)
+                        && outsider.gameMode.destroyBlock(furniture),
+                "A vanilla lantern can be placed and removed on claimed land");
+
+        BlockPos bedFoot = test.absolutePos(new BlockPos(7, 2, 8));
+        level.setBlockAndUpdate(bedFoot.below(), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(bedFoot, Blocks.AIR.defaultBlockState());
+        outsider.snapTo(at(test, 6, 2, 8), -90F, 0F);
+        var bed = Blocks.BED.red();
+        use(outsider, bedFoot.below(), Direction.UP, new ItemStack(bed.asItem()));
+        test.assertTrue(level.getBlockState(bedFoot).is(bed)
+                        && level.getBlockState(furniture).is(bed)
+                        && outsider.gameMode.destroyBlock(furniture) && level.getBlockState(bedFoot).isAir(),
+                "Both parts of a bed follow normal placement and removal across a claim line");
+
+        var target = test.spawn(EntityTypes.VILLAGER, new BlockPos(11, 2, 8));
+        target.setNoAi(true);
+        float targetHealth = target.getHealth();
+        var arrow = EntityTypes.ARROW.create(level, EntitySpawnReason.COMMAND);
+        test.assertTrue(arrow != null, "Arrow was created");
+        arrow.snapTo(at(test, 7, 3, 8));
+        arrow.setOwner(outsider);
+        arrow.shoot(1, 0, 0, 2, 0);
+        test.assertTrue(level.addFreshEntity(arrow), "Arrow was launched into the server level");
+        level.tickNonPassenger(arrow);
+        test.assertTrue(!arrow.isRemoved() && arrow.getX() >= barrel.getX() - 1.0,
+                "A live arrow crosses the claim line without vanishing");
+        for (int i = 0; i < 3 && !arrow.isRemoved(); i++) level.tickNonPassenger(arrow);
+        test.assertTrue(target.getHealth() < targetHealth, "A vanilla projectile injures the target inside the claim");
+
+        BlockPos wildernessBlock = test.absolutePos(new BlockPos(7, 2, 9));
+        BlockPos claimedBlock = wildernessBlock.east();
+        level.setBlockAndUpdate(wildernessBlock, Blocks.DIRT.defaultBlockState());
+        level.setBlockAndUpdate(claimedBlock, Blocks.DIRT.defaultBlockState());
+        Vec3 blast = at(test, 7, 2, 9);
+        level.explode(outsider, blast.x, blast.y + 0.5D, blast.z, 5F, Level.ExplosionInteraction.TNT);
+        test.assertTrue(level.getBlockState(wildernessBlock).isAir() && level.getBlockState(claimedBlock).isAir(),
+                "The same explosion affects blocks on either side of the claim line");
+        test.succeed();
     }
 
     @GameTest(structure = "kingdoms_game_test:castle_arena")
-    public void raidingPhysicalFortressNeverRequiresGateDestructionOrWar(GameTestHelper test) {
+    public void combatAndLootAreIndependentOfClaimOrPhysicalGate(GameTestHelper test) {
         var level = test.getLevel();
         var session = KingdomsMod.active(level.getServer());
-        var owner = siegePlayer(test);
-        var enemy = siegePlayer(test);
-        var outsider = siegePlayer(test);
+        var owner = testPlayer(test);
+        var enemy = testPlayer(test);
         UUID defender = owner.getUUID();
         UUID attacker = enemy.getUUID();
         String defendingName = name(defender);
@@ -241,10 +237,10 @@ public final class TerritoryProtectionSmoke {
                 level.setBlockAndUpdate(gateSupport.offset(dx, y, 0), Blocks.AIR.defaultBlockState());
             }
         }
-        var main = session.territories.found(level, defender, defendingName, "Siege Market", TerritoryBounds.between(
+        session.territories.found(level, defender, defendingName, "Siege Market", TerritoryBounds.between(
                 level.dimension().identifier(), test.absolutePos(new BlockPos(4, 0, 4)),
                 test.absolutePos(new BlockPos(11, 6, 10)), false), RealmStyle.DEFAULT);
-        var reserves = session.territories.claim(level, defender, defender, "Ungated Reserve", TerritoryBounds.between(
+        session.territories.claim(level, defender, defender, "Ungated Reserve", TerritoryBounds.between(
                 level.dimension().identifier(), test.absolutePos(new BlockPos(12, 0, 4)),
                 test.absolutePos(new BlockPos(14, 6, 10)), false));
         session.kingdoms.create(attacker, attackingName);
@@ -252,12 +248,11 @@ public final class TerritoryProtectionSmoke {
             session.territories.removeRealm(defender);
             session.kingdoms.disband(defender);
             session.kingdoms.disband(attacker);
-            for (var player : List.of(owner, enemy, outsider)) level.getServer().getPlayerList().remove(player);
+            for (var player : List.of(owner, enemy)) level.getServer().getPlayerList().remove(player);
         });
 
         owner.snapTo(Vec3.atBottomCenterOf(gateCenter.north(2)));
         enemy.snapTo(Vec3.atBottomCenterOf(gateCenter.south(2)));
-        outsider.snapTo(Vec3.atBottomCenterOf(gateCenter.south(2).east()));
         owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(GateKit.ITEM, 2));
         enemy.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.DIAMOND_AXE));
         var gate = session.gates.place(owner, gateSupport, Direction.SOUTH);
@@ -280,44 +275,47 @@ public final class TerritoryProtectionSmoke {
         level.setBlockAndUpdate(barrel, Blocks.BARREL.defaultBlockState());
         level.setBlockAndUpdate(reserveBarrel, Blocks.BARREL.defaultBlockState());
         session.gates.setLockdown(owner, gate.id(), true);
-        test.assertTrue(session.gates.historicallyGated(level, main) && !session.gates.historicallyGated(level, reserves),
-                "Fortress raiding is scoped to the exact gated holding");
         test.assertTrue(!session.kingdoms.atWar(attackingName, defendingName)
-                        && !level.getBlockState(gateCenter).isAir(), "The gate is physically intact and neither side has declared war");
+                        && !level.getBlockState(gateCenter).isAir(),
+                "The gate is physically intact and neither side has declared war");
         float health = civilian.getHealth();
         test.assertTrue(civilian.hurtServer(level, civilian.damageSources().playerAttack(enemy), 4F)
-                        && civilian.getHealth() < health && TerritoryProtection.mayAttackEntity(level, enemy, guard)
-                        && TerritoryProtection.mayAttackEntity(level, enemy, golem),
-                "An intact closed gate does not shield residents, soldiers or Warden Golems from an opposing player");
-        test.assertTrue(!TerritoryProtection.mayAttackEntity(level, enemy, reserveGuard)
-                        && !TerritoryProtection.mayUseBlock(level, enemy, reserveBarrel, false)
-                        && !enemy.gameMode.destroyBlock(reserveBarrel),
-                "The unrelated ordinary claim retains its normal protection");
+                        && civilian.getHealth() < health
+                        && guard.hurtServer(level, guard.damageSources().playerAttack(enemy), 4F)
+                        && golem.hurtServer(level, golem.damageSources().playerAttack(enemy), 4F),
+                "Opponents can damage a civilian, soldier and Warden Golem inside the intact gate");
+        health = civilian.getHealth();
+        test.assertTrue(!civilian.hurtServer(level, civilian.damageSources().playerAttack(enemy), 4F)
+                        && civilian.getHealth() == health,
+                "Native post-hit invulnerability still rejects an immediate identical hit");
+        test.assertTrue(reserveGuard.hurtServer(level, reserveGuard.damageSources().playerAttack(enemy), 4F),
+                "Other claims use the same vanilla damage rules");
 
-        var supplies = (net.minecraft.world.level.block.entity.BarrelBlockEntity) level.getBlockEntity(barrel);
-        supplies.setItem(0, new ItemStack(Items.EMERALD));
-        enemy.snapTo(at(test, 7, 1, 7));
-        var hit = new BlockHitResult(Vec3.atCenterOf(barrel), Direction.SOUTH, barrel, false);
-        enemy.gameMode.useItemOn(enemy, level, ItemStack.EMPTY, InteractionHand.MAIN_HAND, hit);
-        test.assertTrue(enemy.containerMenu != enemy.inventoryMenu && TerritoryProtection.verifyMenu(enemy)
-                        && enemy.containerMenu.getSlot(0).getItem().is(Items.EMERALD),
-                "The normal container menu exposes real resources while the gate is still physically intact");
-        enemy.closeContainer();
-        test.assertTrue(TerritoryProtection.mayUseBlock(level, outsider, barrel, false)
-                        && TerritoryProtection.mayExplodeBlock(level, enemy, barrel)
-                        && !TerritoryProtection.mayAct(level, enemy, barrel, Permission.BUILD),
-                "Fortress raiding bypasses only destructive and resource access restrictions");
+        for (BlockPos storage : List.of(barrel, reserveBarrel)) {
+            var container = (net.minecraft.world.level.block.entity.BarrelBlockEntity) level.getBlockEntity(storage);
+            container.setItem(0, new ItemStack(Items.EMERALD));
+            enemy.snapTo(Vec3.atBottomCenterOf(storage.south(2)));
+            use(enemy, storage, Direction.SOUTH, ItemStack.EMPTY);
+            test.assertTrue(enemy.containerMenu != enemy.inventoryMenu
+                            && enemy.containerMenu.getSlot(0).getItem().is(Items.EMERALD),
+                    "A native menu exposes real resources in either claim while the closed gate is intact");
+            enemy.closeContainer();
+        }
         test.assertTrue(enemy.gameMode.destroyBlock(gateCenter.above(4)), "A gate panel may be mined normally");
         session.gates.remove(owner, gate.id());
-        test.assertTrue(session.gates.historicallyGated(level, main) && TerritoryProtection.mayUseBlock(level, enemy, barrel, false),
-                "Unregistering a physical gate does not restore parcel immunity");
         test.succeed();
     }
 
-    private static ServerPlayer siegePlayer(GameTestHelper test) {
+    private static InteractionResult use(ServerPlayer player, BlockPos pos, Direction side, ItemStack stack) {
+        player.setItemInHand(InteractionHand.MAIN_HAND, stack);
+        var hit = new BlockHitResult(Vec3.atCenterOf(pos), side, pos, false);
+        return player.gameMode.useItemOn(player, player.level(), stack, InteractionHand.MAIN_HAND, hit);
+    }
+
+    private static ServerPlayer testPlayer(GameTestHelper test) {
         var level = test.getLevel();
         UUID id = UUID.randomUUID();
-        var profile = new GameProfile(id, "Ward" + id.toString().substring(0, 8));
+        var profile = new GameProfile(id, "Claim" + id.toString().substring(0, 8));
         var cookie = CommonListenerCookie.createInitial(profile, false);
         var player = new ServerPlayer(level.getServer(), level, profile, cookie.clientInformation());
         var connection = new Connection(PacketFlow.SERVERBOUND);

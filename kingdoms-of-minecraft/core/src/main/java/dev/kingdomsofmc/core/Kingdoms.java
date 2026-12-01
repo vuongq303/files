@@ -383,10 +383,6 @@ public final class Kingdoms {
         return absorb(winner, requireRealm(defeated), acquiredCitizens);
     }
 
-    public void validateMonarchOccupation(UUID conqueror, UUID defeated, Set<UUID> acceptedCitizens) {
-        validatedMonarchSuccessor(conqueror, defeated, acceptedCitizens);
-    }
-
     private RealmState validatedMonarchSuccessor(UUID conqueror, UUID defeated, Set<UUID> acceptedCitizens) {
         Objects.requireNonNull(conqueror, "conqueror");
         if (conqueror.equals(defeated)) throw new Failure(Reason.SAME_REALM);

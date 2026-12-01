@@ -1,5 +1,11 @@
 # Báo cáo hiệu năng
 
+## Fabric 2.17.0 trong hai vương quốc đang giao chiến
+
+Hàng đợi AI giải phóng tham chiếu thực thể khi dỡ chunk. Mục đã hủy không chiếm ngân sách 36 lượt xử lý lính mỗi tick. Lính cập nhật tốc độ khi có thể giữ lại tuyến đường cũ. Bỏ kiểm tra lãnh thổ ở các luồng sát thương và tương tác block thông thường. Âm thanh kim loại dùng ngân sách theo khu vực, thời gian và mỗi lính. Ca 80 lính trúng đòn cùng lúc ghi đúng một gói âm tại vùng thử và vẫn xử lý đủ 80 lượt sát thương. [GameTest](docs/test-reports/2.17.0/packaged-gametest.xml)
+
+Phiên Minecraft Client và Dedicated Server dùng đúng JAR phát hành. Tám pha, mỗi pha 260 tick, ghi MSPT trung bình từ 30,65 đến 56,98 ms, P95 từ 64,72 đến 149,55 ms. Trong 38 lính theo dõi mỗi pha, 22–32 lính đổi vị trí ít nhất hai block. Cả tám pha có giao chiến và chuỗi tải lại chunk. Đây là các số đo quan sát của một phiên diễn ra trên máy thử dùng chung CPU. Trường TPS nội bộ bị loại do lỗi tính toán. Năm pha cuối có thêm ước tính từ đồng hồ ngoài, nằm trong khoảng 19,16–21,16 TPS. Phiên này chưa đo FPS hay so hiệu năng với phiên bản trước. [Nhật ký và bối cảnh phép thử](docs/test-reports/2.17.0/native-combat.md)
+
 ## Fabric 2.15.0 so với 2.14.0
 
 Hai JAR phát hành dùng Minecraft Java 26.3, Temurin 25, Fabric API 0.167.0+26.3 và quota 4 vCPU. Mỗi lượt dùng sân phẳng seed 42 ở nửa đêm, cùng sáu cụm vật cản, vị trí xuất phát và trang bị. Đo 400 tick sau 240 tick làm nóng. Cả 80 bộ binh và 80 zombie đều sống, được mô phỏng và bật AI tại 20 lần lấy mẫu. Hai phe gây sát thương thực tế. Chỉ sân thử đặt lượng máu cao để giữ nguyên tải trong cả cửa sổ đo.

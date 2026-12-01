@@ -2,69 +2,24 @@
   "type": "minecraft:chest",
   "pools": [
     {
-      "rolls": {
-        "type": "minecraft:uniform",
-        "min": 2,
-        "max": 4
-      },
+      "rolls": {"type": "minecraft:uniform", "min": 3, "max": 5},
       "entries": [
-        {
-          "type": "minecraft:item",
-          "name": "minecraft:cooked_beef",
-          "weight": 7,
-          "modifier": {
-            "type": "minecraft:set_count",
-            "count": {
-              "type": "minecraft:uniform",
-              "min": 1,
-              "max": 4
-            }
-          }
-        },
-        {
-          "type": "minecraft:item",
-          "name": "minecraft:cooked_porkchop",
-          "weight": 6,
-          "modifier": {
-            "type": "minecraft:set_count",
-            "count": {
-              "type": "minecraft:uniform",
-              "min": 1,
-              "max": 4
-            }
-          }
-        },
-        {
-          "type": "minecraft:item",
-          "name": "minecraft:rabbit_stew",
-          "weight": 3
-        },
-        {
-          "type": "minecraft:item",
-          "name": "minecraft:coal",
-          "weight": 5,
-          "modifier": {
-            "type": "minecraft:set_count",
-            "count": {
-              "type": "minecraft:uniform",
-              "min": 1,
-              "max": 4
-            }
-          }
-        },
-        {
-          "type": "minecraft:item",
-          "name": "minecraft:wheat",
-          "weight": 4,
-          "modifier": {
-            "type": "minecraft:set_count",
-            "count": {
-              "type": "minecraft:uniform",
-              "min": 1,
-              "max": 4
-            }
-          }
-        }
+        {"type": "minecraft:item", "name": "minecraft:cooked_beef", "weight": 9, "modifier": {"type": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 3, "max": 9}}},
+        {"type": "minecraft:item", "name": "minecraft:cooked_porkchop", "weight": 8, "modifier": {"type": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 3, "max": 9}}},
+        {"type": "minecraft:item", "name": "minecraft:rabbit_stew", "weight": 3},
+        {"type": "minecraft:item", "name": "minecraft:coal", "weight": 5, "modifier": {"type": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 3, "max": 10}}},
+        {"type": "minecraft:item", "name": "minecraft:wheat", "weight": 4, "modifier": {"type": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 3, "max": 8}}},
+        {"type": "minecraft:item", "name": "minecraft:cooked_mutton", "weight": 5, "modifier": {"type": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 2, "max": 7}}}
+      ]
+    },
+    {
+      "rolls": 1,
+      "condition": {"type": "kingdomsofmc:natural_rare_chance", "chance": 0.43},
+      "entries": [
+        {"type": "minecraft:item", "name": "minecraft:diamond_sword", "weight": 3, "modifier": {"type": "kingdomsofmc:enchant_natural_reward"}},
+        {"type": "minecraft:item", "name": "minecraft:golden_apple", "weight": 3, "modifier": {"type": "kingdomsofmc:scale_natural_rare_count"}},
+        {"type": "minecraft:item", "name": "minecraft:golden_carrot", "weight": 5, "modifier": [{"type": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 2, "max": 5}}, {"type": "kingdomsofmc:scale_natural_rare_count"}]},
+        {"type": "minecraft:item", "name": "minecraft:cooked_beef", "weight": 4, "modifier": {"type": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 7, "max": 12}}}
       ]
     }
   ],

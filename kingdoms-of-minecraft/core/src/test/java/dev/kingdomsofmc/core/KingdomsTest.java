@@ -174,7 +174,7 @@ public final class KingdomsTest {
         kingdoms.add(SECOND, Resource.IRON, 29);
         kingdoms.add(FIRST, Resource.IRON, Kingdoms.MAX_RESOURCE);
         var before = kingdoms.snapshot();
-        rejects(Reason.RESOURCE_LIMIT, () -> kingdoms.validateMonarchOccupation(FIRST, SECOND, Set.of(NPC)));
+        rejects(Reason.RESOURCE_LIMIT, () -> kingdoms.occupyAfterMonarchDeath(FIRST, SECOND, Set.of(NPC)));
         require(before.equals(kingdoms.snapshot()), "Preflight leaves all property intact when it cannot be inherited");
         var crown = kingdoms.occupyAfterMonarchDeath(newcomer, SECOND, Set.of(NPC));
         require(crown.id().equals("north") && crown.owner().equals(newcomer), "An unaffiliated killer assumes the original title");

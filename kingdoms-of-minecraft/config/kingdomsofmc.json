@@ -28,6 +28,11 @@
     "disableMendingTrades": true,
     "disableMendingLoot": true
   },
+  "naturalKingdomLoot": {
+    "rareChanceMultiplier": 1.0,
+    "rareQuantityMultiplier": 1.0,
+    "maximumEnchantChance": 0.35
+  },
   "villager": {
     "enableFamily": true,
     "enableRecruitment": true,
@@ -123,8 +128,7 @@
     "closeWhenThreatened": true
   },
   "borderProtection": {
-    "preventNaturalHostileSpawns": true,
-    "protectAssets": true
+    "preventNaturalHostileSpawns": true
   },
   "borderDefense": {
     "detectionRange": 10,

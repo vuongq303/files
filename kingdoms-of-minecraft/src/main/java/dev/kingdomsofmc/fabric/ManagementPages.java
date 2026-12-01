@@ -488,7 +488,7 @@ final class ManagementPages {
             }
             var details = new ArrayList<Component>();
             if (war || crown) commands.add(order("army_order", ArmyOrders.Mode.ATTACK, armyLock(view.selectedSoldier)));
-            if (crown) details.add(text("conquest.royal_guard_objective"));
+            if (crown) details.add(text("conquest.royal_objective"));
             if (war && page == Page.WAR) session.campaigns.seat(rival.owner(), player.level())
                     .ifPresent(at -> details.add(text("conquest.seat_at", at.pos().toShortString())));
             rows.add(new Row(rival.id(), Component.literal(rival.name()), text("conquest.relationship"),

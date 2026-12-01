@@ -4,6 +4,7 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.kingdomsofmc.core.Kingdoms;
 import dev.kingdomsofmc.core.Kingdoms.Realm;
+import dev.kingdomsofmc.fabric.medieval.settlement.SettlementService.MonarchOccupation;
 import dev.kingdomsofmc.fabric.military.VillageDefense;
 import dev.kingdomsofmc.fabric.territory.Permission;
 import dev.kingdomsofmc.fabric.territory.Territory;
@@ -195,7 +196,11 @@ final class Campaigns {
         var attacker = session.actions.requireOwner(player, Permission.COMMAND_ARMY);
         var defender = rival(attacker, rivalName);
         if (session.settlements.hasMonarch(defender.owner())) {
-            player.sendSystemMessage(Component.translatable("kingdomsofmc.conquest.royal_guard_objective"));
+            player.sendSystemMessage(Component.translatable("kingdomsofmc.conquest.royal_objective"));
+            return;
+        }
+        if (session.settlements.occupationPending(defender.owner())) {
+            player.sendSystemMessage(Component.translatable("kingdomsofmc.conquest.royal_transfer_pending"));
             return;
         }
         if (!Settings.current().capture() || !Settings.current().war()) throw new IllegalStateException("Capture is disabled.");
@@ -218,6 +223,16 @@ final class Campaigns {
     }
 
     void tick(long now) {
+        if (now % 200 == 0) {
+            session.settlements.pendingOccupations().forEach((defeated, winner) -> {
+                try {
+                    session.settlements.resolvePendingOccupation(defeated).ifPresent(result ->
+                            finishMonarchOccupation(result, winner, session.server.getPlayerList().getPlayer(winner)));
+                } catch (Kingdoms.Failure failure) {
+                    if (!limitedCapacity(failure)) throw failure;
+                }
+            });
+        }
         if (now % 1200 == 0) {
             boolean obsoleteSeat = data.seats.keySet().removeIf(realm -> !session.kingdoms.hasRealm(realm));
             boolean obsoletePact = data.treaties.keySet().removeIf(pair -> !session.kingdoms.hasRealm(pair.first())
@@ -338,47 +353,43 @@ final class Campaigns {
         return new Claimant(winner, conqueror);
     }
 
-    boolean allowsMonarchDeath(LivingEntity monarch, DamageSource source) {
-        var claimant = claimant(monarch, source);
-        if (claimant == null) return true;
-        try {
-            session.settlements.validateMonarchOccupation(monarch, claimant.owner());
-            return true;
-        } catch (Kingdoms.Failure full) {
-            // The event runs after health reaches zero. Preserve the monarch and property if no valid merge exists.
-            monarch.setHealth(1.0F);
-            if (claimant.notifier() != null) {
-                claimant.notifier().sendSystemMessage(Component.translatable("kingdomsofmc.conquest.royal_capacity"), true);
-            }
-            return false;
-        }
-    }
-
     void onMonarchKilled(LivingEntity monarch, DamageSource source) {
         var claimant = claimant(monarch, source);
         if (claimant == null) return;
         UUID winner = claimant.owner();
         ServerPlayer conqueror = claimant.notifier();
         try {
-            var result = session.settlements.occupyAfterMonarchDeath(monarch, winner).orElse(null);
-            if (result == null) return;
-            Seat formerSeat = data.seats.get(result.defeated());
-            if (formerSeat != null && !data.seats.containsKey(winner)) {
-                data.seats.put(winner, new Seat(winner, formerSeat.point()));
-                data.setDirty();
-            }
-            holds.values().removeIf(hold -> hold.defender().equals(result.defeated()));
-            session.army.remove(result.defeated());
-            session.work.remove(result.defeated());
-            removeRealm(result.defeated());
-            if (conqueror != null) {
-                conqueror.sendSystemMessage(Component.translatable("kingdomsofmc.conquest.complete",
-                        result.realmName(), result.civilians()));
-            }
+            session.settlements.occupyAfterMonarchDeath(monarch, winner)
+                    .ifPresent(result -> finishMonarchOccupation(result, winner, conqueror));
         } catch (IllegalArgumentException | IllegalStateException rejected) {
-            if (conqueror != null) {
+            if (conqueror != null && rejected instanceof Kingdoms.Failure failure && limitedCapacity(failure)) {
+                conqueror.sendSystemMessage(Component.translatable("kingdomsofmc.conquest.royal_transfer_pending"), true);
+            } else if (conqueror != null) {
                 conqueror.sendSystemMessage(Component.translatable("kingdomsofmc.conquest.failed", rejected.getMessage()));
             }
+        }
+    }
+
+    private static boolean limitedCapacity(Kingdoms.Failure failure) {
+        return switch (failure.reason()) {
+            case CLAIM_LIMIT, CITIZEN_LIMIT, RESOURCE_LIMIT -> true;
+            default -> false;
+        };
+    }
+
+    private void finishMonarchOccupation(MonarchOccupation result, UUID winner, ServerPlayer conqueror) {
+        Seat formerSeat = data.seats.get(result.defeated());
+        if (formerSeat != null && !data.seats.containsKey(winner)) {
+            data.seats.put(winner, new Seat(winner, formerSeat.point()));
+            data.setDirty();
+        }
+        holds.values().removeIf(hold -> hold.defender().equals(result.defeated()));
+        session.army.remove(result.defeated());
+        session.work.remove(result.defeated());
+        removeRealm(result.defeated());
+        if (conqueror != null) {
+            conqueror.sendSystemMessage(Component.translatable("kingdomsofmc.conquest.complete",
+                    result.realmName(), result.civilians()));
         }
     }
 

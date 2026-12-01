@@ -13,6 +13,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
@@ -221,6 +222,39 @@ public final class GolemSmoke {
             golem.discard();
             level.getServer().getPlayerList().remove(player);
         }).thenSucceed();
+    }
+
+    @GameTest(structure = "kingdoms_game_test:castle_arena", maxTicks = 110)
+    public void injuredWardenCanBeKilledAfterReload(GameTestHelper test) {
+        arena(test);
+        var level = test.getLevel();
+        var attacker = connectedPlayer(test);
+        attacker.setGameMode(GameType.SURVIVAL);
+        attacker.snapTo(at(test, 9, 9));
+        var golem = spawnGuard(test, 5, 6);
+        golem.setNoAi(true);
+        var strike = level.damageSources().playerAttack(attacker);
+        test.assertTrue(golem.hurtServer(level, strike, 100) && golem.getHealth() < golem.getMaxHealth(),
+                "A neutral player's attack damages a registered Warden");
+        float woundedHealth = golem.getHealth();
+        test.runAfterDelay(22, () -> {
+            test.assertTrue(golem.hurtServer(level, strike, 100) && golem.getHealth() < woundedHealth,
+                    "A later normal hit wounds the Warden again");
+            float savedHealth = golem.getHealth();
+            var output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, level.registryAccess());
+            golem.saveWithoutId(output);
+            golem.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+            var reloaded = EntityTypes.IRON_GOLEM.create(level, EntitySpawnReason.LOAD);
+            reloaded.load(TagValueInput.create(ProblemReporter.DISCARDING, level.registryAccess(), output.buildResult()));
+            test.assertTrue(level.addFreshEntity(reloaded) && WardenGolem.isWarden(reloaded)
+                            && reloaded.getUUID().equals(golem.getUUID()) && reloaded.getHealth() == savedHealth,
+                    "The original registered Warden reloads with its exact wounds");
+            test.runAfterDelay(22, () -> {
+                test.assertTrue(reloaded.hurtServer(level, strike, 1_000) && !reloaded.isAlive(),
+                        "The reloaded Warden dies from lethal hostile damage");
+                test.succeed();
+            });
+        });
     }
 
     @GameTest(structure = "kingdoms_game_test:castle_arena", maxTicks = 110)

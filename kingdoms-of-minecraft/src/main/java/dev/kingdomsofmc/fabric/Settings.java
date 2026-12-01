@@ -4,6 +4,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.kingdomsofmc.fabric.items.ItemRules;
+import dev.kingdomsofmc.fabric.items.NaturalKingdomLoot;
 import dev.kingdomsofmc.fabric.medieval.KingdomOptions;
 import dev.kingdomsofmc.fabric.medieval.golem.GolemOptions;
 import dev.kingdomsofmc.fabric.military.VillageDefense;
@@ -13,7 +14,6 @@ import dev.kingdomsofmc.fabric.territory.TerritoryService;
 import dev.kingdomsofmc.fabric.territory.defense.BorderDefense;
 import dev.kingdomsofmc.fabric.recruitment.RecruitmentService;
 import dev.kingdomsofmc.fabric.territory.gate.GateOptions;
-import dev.kingdomsofmc.fabric.territory.protection.TerritoryProtection;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -26,7 +26,7 @@ import java.util.Locale;
 record Settings(boolean work, boolean families, boolean army, boolean recruitment,
                 boolean castles, boolean capture, boolean diplomacy, boolean war,
                 int trainingTicks, int activeSoldiers, GolemOptions golems,
-                TerritoryService.Limits territoryLimits, GateOptions gates, TerritoryProtection.Options protection,
+                TerritoryService.Limits territoryLimits, GateOptions gates, boolean preventNaturalHostileSpawns,
                 BorderDefense.Options defense, RecruitmentService.Options recruiting, ZombieTactics.Options zombieTactics,
                 JsonObject values) {
     private static Settings current = parse(new JsonObject());
@@ -76,8 +76,7 @@ record Settings(boolean work, boolean families, boolean army, boolean recruitmen
                         integer(area, "maxSideLength", 512, 16, 1024), integer(area, "maxTotalArea", 1_048_576, 256, 4_194_304)),
                 new GateOptions(integer(gates, "guardsPerGate", 2, 2, 8), integer(gates, "threatRadius", 12, 4, 24),
                         bool(gates, "closeWhenThreatened", true)),
-                new TerritoryProtection.Options(bool(protection, "preventNaturalHostileSpawns", true),
-                        bool(protection, "protectAssets", true)),
+                bool(protection, "preventNaturalHostileSpawns", true),
                 new BorderDefense.Options(integer(defense, "detectionRange", 10, 2, 32),
                         integer(defense, "chaseRange", 32, 12, 64)),
                 RecruitmentService.Options.fromJson(group(root, "recruitment"),
@@ -116,6 +115,12 @@ record Settings(boolean work, boolean families, boolean army, boolean recruitmen
                 bool(military, "patrolEnabled", true)));
         JsonObject weapons = group(values, "weapons");
         JsonObject enchantments = group(values, "enchantments");
+        JsonObject loot = group(values, "naturalKingdomLoot");
+        var defaultLoot = NaturalKingdomLoot.Options.defaults();
+        NaturalKingdomLoot.configure(new NaturalKingdomLoot.Options(
+                number(loot, "rareChanceMultiplier", defaultLoot.rareChanceMultiplier(), 0, 4),
+                number(loot, "rareQuantityMultiplier", defaultLoot.rareQuantityMultiplier(), 0, 4),
+                number(loot, "maximumEnchantChance", defaultLoot.maximumEnchantChance(), 0, 1)));
         ItemRules.configure(
                 bool(weapons, "unbreakable", true), bool(weapons, "restoreExistingDurability", true),
                 bool(weapons, "includeModdedWeapons", true), bool(weapons, "unbreakableArmor", false),
@@ -134,6 +139,12 @@ record Settings(boolean work, boolean families, boolean army, boolean recruitmen
                 "unbreakableArmor", false, "unbreakableNonWeaponTools", false));
         root.add("enchantments", flags("disableMending", true, "removeExistingMending", true,
                 "disableMendingTrades", true, "disableMendingLoot", true));
+        var loot = new JsonObject();
+        var lootDefaults = NaturalKingdomLoot.Options.defaults();
+        loot.addProperty("rareChanceMultiplier", lootDefaults.rareChanceMultiplier());
+        loot.addProperty("rareQuantityMultiplier", lootDefaults.rareQuantityMultiplier());
+        loot.addProperty("maximumEnchantChance", lootDefaults.maximumEnchantChance());
+        root.add("naturalKingdomLoot", loot);
         var villagers = flags("enableFamily", true, "enableRecruitment", true, "enableMilitary", true,
                 "showName", false, "generatePersonalName", false);
         villagers.addProperty("trainingTicks", 600);
@@ -179,7 +190,7 @@ record Settings(boolean work, boolean families, boolean army, boolean recruitmen
         gates.addProperty("guardsPerGate", 2);
         gates.addProperty("threatRadius", 12);
         root.add("gates", gates);
-        root.add("borderProtection", flags("preventNaturalHostileSpawns", true, "protectAssets", true));
+        root.add("borderProtection", flags("preventNaturalHostileSpawns", true));
         var defense = new JsonObject();
         defense.addProperty("detectionRange", 10);
         defense.addProperty("chaseRange", 32);

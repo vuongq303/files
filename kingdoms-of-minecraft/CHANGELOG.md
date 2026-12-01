@@ -1,5 +1,13 @@
 # Nhật ký thay đổi
 
+## 2.17.0 cho Fabric 26.3
+
+- Vua nhận sát thương theo quy tắc Minecraft. Cận vệ bảo vệ vua bằng AI chiến đấu. Mũi tên đã rời cung tiếp tục dùng va chạm và sát thương gốc khi người bắn đổi mục tiêu.
+- Đặt, phá và dùng khối trong lãnh thổ theo quy tắc Minecraft. Lãnh thổ tiếp tục quản lý quyền sở hữu, nhiệm vụ của quân và công trình.
+- Đòn trúng lính phát hiệu ứng kim loại. Dân làng dân sự giữ âm thanh hiện tại.
+- Nâng phần thưởng ở rương tự sinh theo từng khu, thêm trang bị phù phép và cho chỉnh tỷ lệ, số lượng đồ quý trong cấu hình máy chủ.
+- Hàng đợi AI giải phóng tham chiếu tới lính khi chunk dỡ. Lính cập nhật tốc độ khi giữ lại tuyến đường đang đi.
+
 ## 2.16.0 cho Fabric 26.3
 
 - Dựng trực tiếp các mặt gốc của mô hình Warden Golem theo tỷ lệ 16 pixel mỗi block, dùng texture và sáu hoạt ảnh từ Blockbench.

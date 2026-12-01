@@ -37,9 +37,7 @@ public final class MaximumEnchantments {
 
     private static ItemEnchantments select(Registry<Enchantment> registry, ItemStack stack) {
         var compatible = registry.listElements()
-                .filter(holder -> !holder.is(Enchantments.MENDING) && !holder.is(Enchantments.BINDING_CURSE)
-                        && !holder.is(Enchantments.VANISHING_CURSE) && !holder.is(EnchantmentTags.CURSE)
-                        && holder.value().isSupportedItem(stack))
+                .filter(holder -> suitable(holder, stack))
                 .sorted(Comparator.comparingInt((Holder.Reference<Enchantment> holder) -> preference(holder))
                         .thenComparing(holder -> holder.key().identifier()))
                 .toList();
@@ -52,6 +50,12 @@ public final class MaximumEnchantments {
             }
         }
         return result.toImmutable();
+    }
+
+    static boolean suitable(Holder<Enchantment> holder, ItemStack stack) {
+        return !holder.is(Enchantments.MENDING) && !holder.is(Enchantments.BINDING_CURSE)
+                && !holder.is(Enchantments.VANISHING_CURSE) && !holder.is(EnchantmentTags.CURSE)
+                && holder.value().isSupportedItem(stack);
     }
 
     private static int preference(Holder<Enchantment> enchantment) {

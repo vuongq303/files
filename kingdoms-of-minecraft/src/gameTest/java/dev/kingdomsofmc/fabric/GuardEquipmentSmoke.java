@@ -144,6 +144,29 @@ public final class GuardEquipmentSmoke {
                         "Actual Netherite and Sharpness damage plus Fire Aspect come from the held sword")).thenSucceed();
     }
 
+    @GameTest(structure = ARENA, maxTicks = 100)
+    public void airborneArrowStillHitsWhenTheSoldierHasNoCurrentOrder(GameTestHelper test) {
+        var fixture = new Fixture(test);
+        var level = test.getLevel();
+        var guard = fixture.soldier(6, 5);
+        var victim = test.spawn(EntityTypes.PIG, new BlockPos(12, 1, 5));
+        victim.setNoAi(true);
+        float health = victim.getHealth();
+        test.startSequence().thenIdle(20).thenExecute(() -> {
+            var arrow = EntityTypes.ARROW.create(level, EntitySpawnReason.COMMAND);
+            if (arrow == null) throw test.assertionException("Could not create the native arrow fixture");
+            arrow.setOwner(guard);
+            var origin = guard.position().add(0, victim.getBbHeight() * 0.5, 0);
+            var aim = victim.getBoundingBox().getCenter().subtract(origin);
+            arrow.snapTo(origin);
+            arrow.shoot(aim.x, aim.y, aim.z, 2, 0);
+            test.assertTrue(level.addFreshEntity(arrow), "The soldier's arrow enters the level");
+            test.runBeforeTestEnd(arrow::discard);
+        }).thenWaitUntil(() -> test.assertTrue(victim.getHealth() < health
+                        && victim.getLastDamageSource() != null && victim.getLastDamageSource().getEntity() == guard,
+                "A real projectile can deal native damage independently of the guard's current target")).thenSucceed();
+    }
+
     private static void enchant(GameTestHelper test, ItemStack stack,
                                 net.minecraft.resources.ResourceKey<net.minecraft.world.item.enchantment.Enchantment> key, int level) {
         stack.enchant(test.getLevel().registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(key), level);

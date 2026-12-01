@@ -2,61 +2,26 @@
   "type": "minecraft:chest",
   "pools": [
     {
-      "rolls": {
-        "type": "minecraft:uniform",
-        "min": 2,
-        "max": 4
-      },
+      "rolls": {"type": "minecraft:uniform", "min": 3, "max": 5},
       "entries": [
-        {
-          "type": "minecraft:item",
-          "name": "minecraft:leather",
-          "weight": 8,
-          "modifier": {
-            "type": "minecraft:set_count",
-            "count": {
-              "type": "minecraft:uniform",
-              "min": 1,
-              "max": 4
-            }
-          }
-        },
-        {
-          "type": "minecraft:item",
-          "name": "minecraft:rabbit_hide",
-          "weight": 7,
-          "modifier": {
-            "type": "minecraft:set_count",
-            "count": {
-              "type": "minecraft:uniform",
-              "min": 1,
-              "max": 4
-            }
-          }
-        },
-        {
-          "type": "minecraft:item",
-          "name": "minecraft:string",
-          "weight": 6,
-          "modifier": {
-            "type": "minecraft:set_count",
-            "count": {
-              "type": "minecraft:uniform",
-              "min": 1,
-              "max": 4
-            }
-          }
-        },
-        {
-          "type": "minecraft:item",
-          "name": "minecraft:cauldron",
-          "weight": 1
-        },
-        {
-          "type": "minecraft:item",
-          "name": "minecraft:leather_helmet",
-          "weight": 1
-        }
+        {"type": "minecraft:item", "name": "minecraft:leather", "weight": 9, "modifier": {"type": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 4, "max": 11}}},
+        {"type": "minecraft:item", "name": "minecraft:rabbit_hide", "weight": 7, "modifier": {"type": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 4, "max": 10}}},
+        {"type": "minecraft:item", "name": "minecraft:string", "weight": 6, "modifier": {"type": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 4, "max": 9}}},
+        {"type": "minecraft:item", "name": "minecraft:cauldron", "weight": 2},
+        {"type": "minecraft:item", "name": "minecraft:brown_dye", "weight": 3, "modifier": {"type": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 2, "max": 5}}},
+        {"type": "minecraft:item", "name": "minecraft:tripwire_hook", "weight": 3, "modifier": {"type": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 2, "max": 4}}}
+      ]
+    },
+    {
+      "rolls": 1,
+      "condition": {"type": "kingdomsofmc:natural_rare_chance", "chance": 0.45},
+      "entries": [
+        {"type": "minecraft:item", "name": "minecraft:leather_chestplate", "weight": 4, "modifier": {"type": "kingdomsofmc:enchant_natural_reward"}},
+        {"type": "minecraft:item", "name": "minecraft:leather_boots", "weight": 3, "modifier": {"type": "kingdomsofmc:enchant_natural_reward"}},
+        {"type": "minecraft:item", "name": "minecraft:saddle", "weight": 3},
+        {"type": "minecraft:item", "name": "minecraft:bundle", "weight": 5},
+        {"type": "minecraft:item", "name": "minecraft:emerald", "weight": 4, "modifier": [{"type": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 1, "max": 4}}, {"type": "kingdomsofmc:scale_natural_rare_count"}]},
+        {"type": "minecraft:item", "name": "minecraft:diamond_horse_armor"}
       ]
     }
   ],

@@ -2,77 +2,25 @@
   "type": "minecraft:chest",
   "pools": [
     {
-      "rolls": {
-        "type": "minecraft:uniform",
-        "min": 2,
-        "max": 4
-      },
+      "rolls": {"type": "minecraft:uniform", "min": 3, "max": 5},
       "entries": [
-        {
-          "type": "minecraft:item",
-          "name": "minecraft:brick",
-          "weight": 8,
-          "modifier": {
-            "type": "minecraft:set_count",
-            "count": {
-              "type": "minecraft:uniform",
-              "min": 1,
-              "max": 7
-            }
-          }
-        },
-        {
-          "type": "minecraft:item",
-          "name": "minecraft:clay_ball",
-          "weight": 7,
-          "modifier": {
-            "type": "minecraft:set_count",
-            "count": {
-              "type": "minecraft:uniform",
-              "min": 1,
-              "max": 6
-            }
-          }
-        },
-        {
-          "type": "minecraft:item",
-          "name": "minecraft:cobblestone",
-          "weight": 6,
-          "modifier": {
-            "type": "minecraft:set_count",
-            "count": {
-              "type": "minecraft:uniform",
-              "min": 1,
-              "max": 7
-            }
-          }
-        },
-        {
-          "type": "minecraft:item",
-          "name": "minecraft:sandstone",
-          "weight": 4,
-          "modifier": {
-            "type": "minecraft:set_count",
-            "count": {
-              "type": "minecraft:uniform",
-              "min": 1,
-              "max": 5
-            }
-          }
-        },
-        {
-          "type": "minecraft:item",
-          "name": "minecraft:stone_bricks",
-          "weight": 3,
-          "modifier": {
-            "type": "minecraft:set_count",
-            "count": {
-              "type": "minecraft:uniform",
-              "min": 1,
-              "max": 5
-            }
-          }
-        }
+        {"type": "minecraft:item", "name": "minecraft:brick", "weight": 9, "modifier": {"type": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 6, "max": 16}}},
+        {"type": "minecraft:item", "name": "minecraft:clay_ball", "weight": 8, "modifier": {"type": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 5, "max": 14}}},
+        {"type": "minecraft:item", "name": "minecraft:cobblestone", "weight": 6, "modifier": {"type": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 6, "max": 20}}},
+        {"type": "minecraft:item", "name": "minecraft:sandstone", "weight": 5, "modifier": {"type": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 6, "max": 16}}},
+        {"type": "minecraft:item", "name": "minecraft:stone_bricks", "weight": 5, "modifier": {"type": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 6, "max": 16}}},
+        {"type": "minecraft:item", "name": "minecraft:polished_deepslate", "weight": 3, "modifier": {"type": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 4, "max": 12}}}
+      ]
+    },
+    {
+      "rolls": 1,
+      "condition": {"type": "kingdomsofmc:natural_rare_chance", "chance": 0.5},
+      "entries": [
+        {"type": "minecraft:item", "name": "minecraft:diamond_pickaxe", "weight": 5, "modifier": {"type": "kingdomsofmc:enchant_natural_reward"}},
+        {"type": "minecraft:item", "name": "minecraft:diamond_shovel", "weight": 3, "modifier": {"type": "kingdomsofmc:enchant_natural_reward"}},
+        {"type": "minecraft:item", "name": "minecraft:quartz_block", "weight": 5, "modifier": {"type": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 4, "max": 12}}},
+        {"type": "minecraft:item", "name": "minecraft:decorated_pot", "weight": 3},
+        {"type": "minecraft:item", "name": "minecraft:emerald", "weight": 4, "modifier": [{"type": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 1, "max": 4}}, {"type": "kingdomsofmc:scale_natural_rare_count"}]}
       ]
     }
   ],

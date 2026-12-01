@@ -577,8 +577,7 @@ final class ArmyOrders extends SavedData {
         for (UUID id : rival.citizens()) {
             if (level.getEntity(id) instanceof Villager foe && foe.isAlive()
                     && (session.roster.find(id).map(ArmyOrders::isSoldier).orElse(false)
-                        || order.mode() == Mode.ATTACK && rival.owner().equals(session.settlements.monarchRealm(foe))
-                        && !session.settlements.royalGuardProtects(foe))
+                        || order.mode() == Mode.ATTACK && rival.owner().equals(session.settlements.monarchRealm(foe)))
                     && (order.mode() != Mode.CAPTURE || Session.land(level, foe.blockPosition()).equals(order.land()))) {
                 targets.add(foe);
             }

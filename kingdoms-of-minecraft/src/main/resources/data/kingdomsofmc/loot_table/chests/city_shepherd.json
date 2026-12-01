@@ -2,69 +2,24 @@
   "type": "minecraft:chest",
   "pools": [
     {
-      "rolls": {
-        "type": "minecraft:uniform",
-        "min": 2,
-        "max": 4
-      },
+      "rolls": {"type": "minecraft:uniform", "min": 3, "max": 5},
       "entries": [
-        {
-          "type": "minecraft:item",
-          "name": "minecraft:white_wool",
-          "weight": 8,
-          "modifier": {
-            "type": "minecraft:set_count",
-            "count": {
-              "type": "minecraft:uniform",
-              "min": 1,
-              "max": 5
-            }
-          }
-        },
-        {
-          "type": "minecraft:item",
-          "name": "minecraft:gray_wool",
-          "weight": 6,
-          "modifier": {
-            "type": "minecraft:set_count",
-            "count": {
-              "type": "minecraft:uniform",
-              "min": 1,
-              "max": 4
-            }
-          }
-        },
-        {
-          "type": "minecraft:item",
-          "name": "minecraft:string",
-          "weight": 7,
-          "modifier": {
-            "type": "minecraft:set_count",
-            "count": {
-              "type": "minecraft:uniform",
-              "min": 1,
-              "max": 4
-            }
-          }
-        },
-        {
-          "type": "minecraft:item",
-          "name": "minecraft:wheat",
-          "weight": 4,
-          "modifier": {
-            "type": "minecraft:set_count",
-            "count": {
-              "type": "minecraft:uniform",
-              "min": 1,
-              "max": 4
-            }
-          }
-        },
-        {
-          "type": "minecraft:item",
-          "name": "minecraft:shears",
-          "weight": 1
-        }
+        {"type": "minecraft:item", "name": "minecraft:white_wool", "weight": 9, "modifier": {"type": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 4, "max": 12}}},
+        {"type": "minecraft:item", "name": "minecraft:gray_wool", "weight": 7, "modifier": {"type": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 4, "max": 10}}},
+        {"type": "minecraft:item", "name": "minecraft:string", "weight": 7, "modifier": {"type": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 4, "max": 10}}},
+        {"type": "minecraft:item", "name": "minecraft:wheat", "weight": 4, "modifier": {"type": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 3, "max": 9}}},
+        {"type": "minecraft:item", "name": "minecraft:brown_wool", "weight": 5, "modifier": {"type": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 4, "max": 9}}},
+        {"type": "minecraft:item", "name": "minecraft:blue_dye", "weight": 3, "modifier": {"type": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 2, "max": 5}}}
+      ]
+    },
+    {
+      "rolls": 1,
+      "condition": {"type": "kingdomsofmc:natural_rare_chance", "chance": 0.48},
+      "entries": [
+        {"type": "minecraft:item", "name": "minecraft:shears", "weight": 10, "modifier": {"type": "kingdomsofmc:enchant_natural_reward"}},
+        {"type": "minecraft:item", "name": "minecraft:blue_wool", "weight": 4, "modifier": {"type": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 5, "max": 12}}},
+        {"type": "minecraft:item", "name": "minecraft:purple_wool", "weight": 4, "modifier": {"type": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 5, "max": 12}}},
+        {"type": "minecraft:item", "name": "minecraft:emerald", "weight": 4, "modifier": [{"type": "minecraft:set_count", "count": {"type": "minecraft:uniform", "min": 2, "max": 4}}, {"type": "kingdomsofmc:scale_natural_rare_count"}]}
       ]
     }
   ],

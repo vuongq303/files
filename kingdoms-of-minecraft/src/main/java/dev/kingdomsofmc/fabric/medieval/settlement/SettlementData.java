@@ -30,21 +30,34 @@ final class SettlementData extends SavedData {
             Link.CODEC.listOf(0, MAX_LINKS).fieldOf("linked_golems")
                     .forGetter(data -> List.copyOf(data.links.values())),
             Home.CODEC.listOf(0, MAX_SETTLEMENTS * MAX_UNITS).optionalFieldOf("civilian_homes", List.of())
-                    .forGetter(data -> List.copyOf(data.homes.values()))
-    ).apply(instance, (version, sites, links, homes) -> new SettlementData(sites, links, homes)));
+                    .forGetter(data -> List.copyOf(data.homes.values())),
+            PendingOccupation.CODEC.listOf(0, MAX_SETTLEMENTS).optionalFieldOf("pending_occupations", List.of())
+                    .forGetter(data -> data.pendingOccupations.entrySet().stream()
+                            .map(entry -> new PendingOccupation(entry.getKey(), entry.getValue())).toList())
+    ).apply(instance, (version, sites, links, homes, occupations) -> new SettlementData(sites, links, homes, occupations)));
 
     static final SavedDataType<SettlementData> TYPE = new SavedDataType<>(
             Identifier.fromNamespaceAndPath("kingdomsofmc", "medieval_settlements"),
-            () -> new SettlementData(List.of(), List.of(), List.of()), CODEC, DataFixTypes.SAVED_DATA_COMMAND_STORAGE);
+            () -> new SettlementData(List.of(), List.of(), List.of(), List.of()), CODEC,
+            DataFixTypes.SAVED_DATA_COMMAND_STORAGE);
 
     final Map<UUID, Site> sites = new LinkedHashMap<>();
     final Map<UUID, Link> links = new LinkedHashMap<>();
     final Map<UUID, Home> homes = new LinkedHashMap<>();
+    final Map<UUID, UUID> pendingOccupations = new LinkedHashMap<>();
 
-    private SettlementData(List<Site> sites, List<Link> links, List<Home> homes) {
+    private SettlementData(List<Site> sites, List<Link> links, List<Home> homes, List<PendingOccupation> occupations) {
         sites.forEach(site -> this.sites.put(site.id, site));
         links.forEach(link -> this.links.put(link.golem(), link));
         homes.forEach(home -> this.homes.put(home.resident(), home));
+        occupations.forEach(occupation -> pendingOccupations.put(occupation.site(), occupation.winner()));
+    }
+
+    private record PendingOccupation(UUID site, UUID winner) {
+        private static final Codec<PendingOccupation> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                UUIDUtil.CODEC.fieldOf("site").forGetter(PendingOccupation::site),
+                UUIDUtil.CODEC.fieldOf("winner").forGetter(PendingOccupation::winner)
+        ).apply(instance, PendingOccupation::new));
     }
 
     static final class Site {

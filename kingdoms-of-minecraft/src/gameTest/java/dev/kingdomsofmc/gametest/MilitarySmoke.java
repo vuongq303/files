@@ -1,5 +1,7 @@
 package dev.kingdomsofmc.gametest;
 
+import com.mojang.authlib.GameProfile;
+import dev.kingdomsofmc.fabric.TestManagement;
 import dev.kingdomsofmc.fabric.military.VillageDefense;
 import dev.kingdomsofmc.fabric.military.VillageDefense.Role;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -7,6 +9,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.tags.EnchantmentTags;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
@@ -42,6 +46,13 @@ public final class MilitarySmoke {
     public void guardArmorAndCivilianSafety(GameTestHelper helper) {
         floor(helper);
         UUID settlement = UUID.randomUUID();
+        var level = helper.getLevel();
+        String name = "Guard" + settlement.toString().substring(0, 8);
+        var profile = new GameProfile(settlement, name);
+        var owner = new ServerPlayer(level.getServer(), level, profile,
+                CommonListenerCookie.createInitial(profile, false).clientInformation());
+        TestManagement.createLegacy(owner, name);
+        helper.runBeforeTestEnd(() -> TestManagement.dissolve(owner));
         var guards = new ArrayList<Villager>();
         for (Role role : Role.values()) {
             if (role.military()) {
@@ -49,15 +60,18 @@ public final class MilitarySmoke {
                 if (role == Role.ARCHER) {
                     guard.setVillagerData(guard.getVillagerData().withType(helper.getLevel().registryAccess(), VillagerType.DESERT));
                 }
+                TestManagement.recruit(owner, guard);
                 VillageDefense.assignGuard(guard, settlement, role, guard.blockPosition(), List.of());
                 guards.add(guard);
             }
         }
         var civilian = villager(helper, 4, 3, false);
+        TestManagement.recruit(owner, civilian);
         VillageDefense.assignCivilian(civilian, settlement, civilian.blockPosition());
         civilian.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_HOE));
         civilian.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.DIAMOND_CHESTPLATE));
         var child = villager(helper, 6, 3, true);
+        TestManagement.recruit(owner, child);
         VillageDefense.assignCivilian(child, settlement, child.blockPosition());
         child.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.NETHERITE_HELMET));
         child.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.DIAMOND_SWORD));

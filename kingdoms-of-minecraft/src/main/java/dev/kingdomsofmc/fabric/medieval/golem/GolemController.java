@@ -6,7 +6,6 @@ import dev.kingdomsofmc.fabric.undead.mixin.MobGoalsAccess;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentTarget;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
-import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -156,18 +155,6 @@ public final class GolemController {
             }
         });
         ServerLifecycleEvents.SERVER_STOPPED.register(RUNNING::remove);
-        ServerLivingEntityEvents.ALLOW_DAMAGE.register((target, damage, amount) ->
-                !(damage.getEntity() instanceof IronGolem golem) || !isProtectedFrom(golem, target));
-    }
-
-    private static boolean isProtectedFrom(IronGolem golem, LivingEntity target) {
-        GolemController controller = controller(golem);
-        if (controller == null || !WardenGolem.isWarden(golem)) {
-            return false;
-        }
-        GolemOptions settings = controller.options.get();
-        return settings.enabled() && !settings.friendlyFire()
-                && protectedEntity(controller.support(), golem, target);
     }
 
     public static boolean blocksVanillaTarget(IronGolem golem, LivingEntity target) {

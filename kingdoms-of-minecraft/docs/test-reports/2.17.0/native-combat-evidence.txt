@@ -1,0 +1,155 @@
+Artifact SHA-256 5d1c23f9545f9594cc6a132abe9f91d9a4d6c14a206ff58782875859dc6c6808
+Server-only observer fixture SHA-256 d42cb54576569c5c6e76f98594b230176d8ce91c3c991c480abb89f13cf44f37
+Exact Minecraft version 26.3 | Client Loader 0.20.0 | Dedicated Loader 0.20.1 | Fabric API 0.167.0+26.3
+The COMBAT_PHASE_END tps=0.000 value is invalid integer division. Use only the external monotonic TPS fields appended below.
+
+mods/kingdoms-release.jar: OK
+mods/kingdoms-release.jar: OK
+release: both real Minecraft processes started.
+release: Dedicated=0, Client=0.
+[11:07:22] [Server thread/INFO]: System chat: KingdomsQA joined the game
+COMBAT_PHASE_BEGIN phase=A_day1 night=false city=A tick=637 x=496 z=-752
+COMBAT_READY phase=A_day1 city=A realm=fa856ab0-b8c9-3d25-9310-ca9c009941e3 focus=4 livingRoyalGuards=12 residentsLoaded=137 observer=e5ca6117-143e-3060-95bc-283a5a0c691f
+COMBAT_ALLY phase=A_day1 victim=85028f3f-4416-315e-9e4e-750de0bc0a01 accepted=false before=20.000 after=20.000
+COMBAT_PROBE phase=A_day1 city=A role=king uuid=85028f3f-4416-315e-9e4e-750de0bc0a01 accepted=true before=20.000 after=16.000 invulnerable=false source=player_attack spectator=true
+COMBAT_PROBE phase=A_day1 city=A role=royal_guard uuid=c10df2e4-a1a4-3c45-8e62-ac86fa7870df accepted=true before=20.000 after=19.666 invulnerable=false source=player_attack spectator=true
+COMBAT_PROBE phase=A_day1 city=A role=civilian uuid=12cfd46e-a297-32f9-ad1e-f571e9903efb accepted=true before=20.000 after=16.000 invulnerable=false source=player_attack spectator=true
+COMBAT_PROBE phase=A_day1 city=A role=golem uuid=4c026c29-37e2-36f8-943f-11ecd2ba00c9 accepted=true before=300.000 after=299.040 invulnerable=false source=player_attack spectator=true
+COMBAT_WAVE phase=A_day1 tick=19865 created=12 kind=skeleton
+COMBAT_WAVE phase=A_day1 tick=19955 created=12 kind=skeleton
+COMBAT_WAVE phase=A_day1 tick=20045 created=12 kind=skeleton
+COMBAT_PHASE_END phase=A_day1 ticks=260 tps=0.000 mspt=43.613 p95=96.885 inbound={gate_guard=8, royal_guard=4, general=1, shield_guard=1} outbound={gate_guard=17, royal_guard=20, shield_guard=3, patrol=2, commander=1, general=1} deaths={hostiles=36} uniqueTouched=37
+COMBAT_MOVEMENT phase=A_day1 tracked=38 movedAtLeast2Blocks=31 maxBlocks=55.695
+COMBAT_PHASE_BEGIN phase=A_night1 night=true city=A tick=998 x=496 z=-752
+COMBAT_READY phase=A_night1 city=A realm=fa856ab0-b8c9-3d25-9310-ca9c009941e3 focus=4 livingRoyalGuards=12 residentsLoaded=137 observer=e5ca6117-143e-3060-95bc-283a5a0c691f
+COMBAT_ALLY phase=A_night1 victim=85028f3f-4416-315e-9e4e-750de0bc0a01 accepted=false before=16.000 after=16.000
+COMBAT_PROBE phase=A_night1 city=A role=king uuid=85028f3f-4416-315e-9e4e-750de0bc0a01 accepted=true before=16.000 after=12.000 invulnerable=false source=player_attack spectator=true
+COMBAT_PROBE phase=A_night1 city=A role=royal_guard uuid=c10df2e4-a1a4-3c45-8e62-ac86fa7870df accepted=true before=19.666 after=19.332 invulnerable=false source=player_attack spectator=true
+COMBAT_PROBE phase=A_night1 city=A role=civilian uuid=12cfd46e-a297-32f9-ad1e-f571e9903efb accepted=true before=16.000 after=12.000 invulnerable=false source=player_attack spectator=true
+COMBAT_PROBE phase=A_night1 city=A role=golem uuid=4c026c29-37e2-36f8-943f-11ecd2ba00c9 accepted=true before=299.040 after=298.080 invulnerable=false source=player_attack spectator=true
+COMBAT_WAVE phase=A_night1 tick=20206 created=12 kind=zombie/skeleton
+COMBAT_WAVE phase=A_night1 tick=20296 created=12 kind=zombie/skeleton
+COMBAT_WAVE phase=A_night1 tick=20386 created=12 kind=zombie/skeleton
+COMBAT_PHASE_END phase=A_night1 ticks=260 tps=0.000 mspt=56.976 p95=133.711 inbound={royal_guard=3, gate_guard=4, shield_guard=1, golem=3, general=1, infantry=1} outbound={royal_guard=21, gate_guard=16, general=2, shield_guard=1, commander=2, patrol=2, infantry=3} deaths={hostiles=35} uniqueTouched=39
+COMBAT_MOVEMENT phase=A_night1 tracked=38 movedAtLeast2Blocks=22 maxBlocks=60.670
+COMBAT_PHASE_BEGIN phase=B_day1 night=false city=B tick=1339 x=1488 z=976
+COMBAT_UNLOAD city=A role=king uuid=85028f3f-4416-315e-9e4e-750de0bc0a01 gameTime=20474 chunk=[31, -49]
+COMBAT_UNLOAD city=A role=civilian uuid=12cfd46e-a297-32f9-ad1e-f571e9903efb gameTime=20474 chunk=[28, -45]
+COMBAT_UNLOAD city=A role=royal_guard uuid=c10df2e4-a1a4-3c45-8e62-ac86fa7870df gameTime=20475 chunk=[30, -49]
+COMBAT_UNLOAD city=A role=golem uuid=4c026c29-37e2-36f8-943f-11ecd2ba00c9 gameTime=20475 chunk=[28, -47]
+COMBAT_READY phase=B_day1 city=B realm=b4cc0b09-d05b-3053-ac2f-350c685392d2 focus=4 livingRoyalGuards=12 residentsLoaded=137 observer=e5ca6117-143e-3060-95bc-283a5a0c691f
+COMBAT_ALLY phase=B_day1 victim=bcb74b39-49bf-395d-b4ec-072a4fb69662 accepted=false before=20.000 after=20.000
+COMBAT_PROBE phase=B_day1 city=B role=king uuid=bcb74b39-49bf-395d-b4ec-072a4fb69662 accepted=true before=20.000 after=16.000 invulnerable=false source=player_attack spectator=true
+COMBAT_PROBE phase=B_day1 city=B role=royal_guard uuid=58f6b852-e5ca-3888-a244-85780965068e accepted=true before=20.000 after=19.666 invulnerable=false source=player_attack spectator=true
+COMBAT_PROBE phase=B_day1 city=B role=civilian uuid=a55b1a9a-5e18-38a2-89ea-2a83af184b89 accepted=true before=20.000 after=16.000 invulnerable=false source=player_attack spectator=true
+COMBAT_PROBE phase=B_day1 city=B role=golem uuid=e1c4ceea-0213-36dc-b9e6-2aecf543b019 accepted=true before=300.000 after=299.040 invulnerable=false source=player_attack spectator=true
+COMBAT_WAVE phase=B_day1 tick=20589 created=12 kind=skeleton
+COMBAT_WAVE phase=B_day1 tick=20679 created=12 kind=skeleton
+COMBAT_WAVE phase=B_day1 tick=20769 created=12 kind=skeleton
+COMBAT_PHASE_END phase=B_day1 ticks=260 tps=0.000 mspt=49.335 p95=149.545 inbound={golem=1, gate_guard=9, royal_guard=3, infantry=1} outbound={golem=1, gate_guard=24, royal_guard=13, commander=1, patrol=2, general=2, infantry=2, shield_guard=2} deaths={hostiles=36} uniqueTouched=39
+COMBAT_MOVEMENT phase=B_day1 tracked=38 movedAtLeast2Blocks=24 maxBlocks=58.364
+COMBAT_PHASE_BEGIN phase=B_night1 night=true city=B tick=1722 x=1488 z=976
+COMBAT_READY phase=B_night1 city=B realm=b4cc0b09-d05b-3053-ac2f-350c685392d2 focus=4 livingRoyalGuards=12 residentsLoaded=137 observer=e5ca6117-143e-3060-95bc-283a5a0c691f
+COMBAT_ALLY phase=B_night1 victim=bcb74b39-49bf-395d-b4ec-072a4fb69662 accepted=false before=16.000 after=16.000
+COMBAT_PROBE phase=B_night1 city=B role=king uuid=bcb74b39-49bf-395d-b4ec-072a4fb69662 accepted=true before=16.000 after=12.000 invulnerable=false source=player_attack spectator=true
+COMBAT_PROBE phase=B_night1 city=B role=royal_guard uuid=58f6b852-e5ca-3888-a244-85780965068e accepted=true before=19.666 after=19.332 invulnerable=false source=player_attack spectator=true
+COMBAT_PROBE phase=B_night1 city=B role=civilian uuid=a55b1a9a-5e18-38a2-89ea-2a83af184b89 accepted=true before=16.000 after=12.000 invulnerable=false source=player_attack spectator=true
+COMBAT_PROBE phase=B_night1 city=B role=golem uuid=e1c4ceea-0213-36dc-b9e6-2aecf543b019 accepted=true before=299.040 after=298.080 invulnerable=false source=player_attack spectator=true
+COMBAT_WAVE phase=B_night1 tick=20930 created=12 kind=zombie/skeleton
+COMBAT_WAVE phase=B_night1 tick=21020 created=12 kind=zombie/skeleton
+COMBAT_WAVE phase=B_night1 tick=21110 created=12 kind=zombie/skeleton
+COMBAT_PHASE_END phase=B_night1 ticks=260 tps=0.000 mspt=31.021 p95=88.006 inbound={golem=4, gate_guard=4, royal_guard=2, general=2, infantry=1} outbound={gate_guard=22, royal_guard=14, golem=3, shield_guard=2, infantry=3, general=4} deaths={hostiles=34} uniqueTouched=40
+COMBAT_MOVEMENT phase=B_night1 tracked=38 movedAtLeast2Blocks=31 maxBlocks=58.135
+COMBAT_PHASE_BEGIN phase=A_dawn2 night=false city=A tick=2063 x=496 z=-752
+COMBAT_UNLOAD city=B role=civilian uuid=a55b1a9a-5e18-38a2-89ea-2a83af184b89 gameTime=21195 chunk=[92, 63]
+COMBAT_UNLOAD city=B role=golem uuid=e1c4ceea-0213-36dc-b9e6-2aecf543b019 gameTime=21195 chunk=[90, 61]
+COMBAT_UNLOAD city=B role=royal_guard uuid=58f6b852-e5ca-3888-a244-85780965068e gameTime=21195 chunk=[93, 59]
+COMBAT_UNLOAD city=B role=king uuid=bcb74b39-49bf-395d-b4ec-072a4fb69662 gameTime=21195 chunk=[93, 59]
+COMBAT_RELOAD city=A role=civilian uuid=12cfd46e-a297-32f9-ad1e-f571e9903efb gameTime=21211 chunk=[28, -45]
+COMBAT_RELOAD city=A role=golem uuid=4c026c29-37e2-36f8-943f-11ecd2ba00c9 gameTime=21212 chunk=[28, -47]
+COMBAT_RELOAD city=A role=royal_guard uuid=c10df2e4-a1a4-3c45-8e62-ac86fa7870df gameTime=21212 chunk=[30, -49]
+COMBAT_RELOAD city=A role=king uuid=85028f3f-4416-315e-9e4e-750de0bc0a01 gameTime=21213 chunk=[31, -49]
+COMBAT_READY phase=A_dawn2 city=A realm=fa856ab0-b8c9-3d25-9310-ca9c009941e3 focus=4 livingRoyalGuards=12 residentsLoaded=137 observer=e5ca6117-143e-3060-95bc-283a5a0c691f
+COMBAT_ALLY phase=A_dawn2 victim=85028f3f-4416-315e-9e4e-750de0bc0a01 accepted=false before=12.000 after=12.000
+COMBAT_PROBE phase=A_dawn2 city=A role=king uuid=85028f3f-4416-315e-9e4e-750de0bc0a01 accepted=true before=12.000 after=8.000 invulnerable=false source=player_attack spectator=true
+COMBAT_PROBE phase=A_dawn2 city=A role=royal_guard uuid=c10df2e4-a1a4-3c45-8e62-ac86fa7870df accepted=true before=19.332 after=18.998 invulnerable=false source=player_attack spectator=true
+COMBAT_PROBE phase=A_dawn2 city=A role=civilian uuid=12cfd46e-a297-32f9-ad1e-f571e9903efb accepted=true before=12.000 after=8.000 invulnerable=false source=player_attack spectator=true
+COMBAT_PROBE phase=A_dawn2 city=A role=golem uuid=4c026c29-37e2-36f8-943f-11ecd2ba00c9 accepted=true before=298.080 after=297.120 invulnerable=false source=player_attack spectator=true
+COMBAT_WAVE phase=A_dawn2 tick=21293 created=12 kind=skeleton
+COMBAT_WAVE phase=A_dawn2 tick=21383 created=12 kind=skeleton
+COMBAT_WAVE phase=A_dawn2 tick=21473 created=12 kind=skeleton
+COMBAT_PHASE_END phase=A_dawn2 ticks=260 tps=0.000 mspt=33.838 p95=65.334 inbound={royal_guard=2, gate_guard=4, general=1, golem=4, patrol=1, infantry=1} outbound={royal_guard=16, shield_guard=4, commander=2, gate_guard=12, patrol=7, general=2, infantry=2} deaths={hostiles=36} uniqueTouched=40
+COMBAT_MOVEMENT phase=A_dawn2 tracked=38 movedAtLeast2Blocks=29 maxBlocks=61.537
+COMBAT_PHASE_BEGIN phase=A_night2 night=true city=A tick=2426 x=496 z=-752
+COMBAT_READY phase=A_night2 city=A realm=fa856ab0-b8c9-3d25-9310-ca9c009941e3 focus=4 livingRoyalGuards=12 residentsLoaded=137 observer=e5ca6117-143e-3060-95bc-283a5a0c691f
+COMBAT_ALLY phase=A_night2 victim=85028f3f-4416-315e-9e4e-750de0bc0a01 accepted=false before=8.000 after=8.000
+COMBAT_PROBE phase=A_night2 city=A role=king uuid=85028f3f-4416-315e-9e4e-750de0bc0a01 accepted=true before=8.000 after=4.000 invulnerable=false source=player_attack spectator=true
+COMBAT_PROBE phase=A_night2 city=A role=royal_guard uuid=c10df2e4-a1a4-3c45-8e62-ac86fa7870df accepted=true before=18.998 after=18.664 invulnerable=false source=player_attack spectator=true
+COMBAT_PROBE phase=A_night2 city=A role=civilian uuid=12cfd46e-a297-32f9-ad1e-f571e9903efb accepted=true before=8.000 after=4.000 invulnerable=false source=player_attack spectator=true
+COMBAT_PROBE phase=A_night2 city=A role=golem uuid=4c026c29-37e2-36f8-943f-11ecd2ba00c9 accepted=true before=297.120 after=296.160 invulnerable=false source=player_attack spectator=true
+COMBAT_WAVE phase=A_night2 tick=21634 created=12 kind=zombie/skeleton
+COMBAT_WAVE phase=A_night2 tick=21724 created=12 kind=zombie/skeleton
+COMBAT_WAVE phase=A_night2 tick=21814 created=12 kind=zombie/skeleton
+COMBAT_PHASE_END phase=A_night2 ticks=260 tps=0.000 mspt=38.932 p95=79.616 inbound={royal_guard=2, golem=1, gate_guard=4, general=1} outbound={royal_guard=17, infantry=3, gate_guard=13, commander=1, golem=3, shield_guard=1} deaths={hostiles=36} uniqueTouched=35
+COMBAT_MOVEMENT phase=A_night2 tracked=38 movedAtLeast2Blocks=23 maxBlocks=58.765
+COMBAT_PHASE_BEGIN phase=B_dawn2 night=false city=B tick=2767 x=1488 z=976
+COMBAT_RELOAD city=B role=royal_guard uuid=58f6b852-e5ca-3888-a244-85780965068e gameTime=21904 chunk=[93, 59]
+COMBAT_RELOAD city=B role=king uuid=bcb74b39-49bf-395d-b4ec-072a4fb69662 gameTime=21904 chunk=[93, 59]
+COMBAT_RELOAD city=B role=civilian uuid=a55b1a9a-5e18-38a2-89ea-2a83af184b89 gameTime=21905 chunk=[92, 63]
+COMBAT_RELOAD city=B role=golem uuid=e1c4ceea-0213-36dc-b9e6-2aecf543b019 gameTime=21909 chunk=[90, 61]
+COMBAT_READY phase=B_dawn2 city=B realm=b4cc0b09-d05b-3053-ac2f-350c685392d2 focus=4 livingRoyalGuards=12 residentsLoaded=137 observer=e5ca6117-143e-3060-95bc-283a5a0c691f
+COMBAT_ALLY phase=B_dawn2 victim=bcb74b39-49bf-395d-b4ec-072a4fb69662 accepted=false before=12.000 after=12.000
+COMBAT_PROBE phase=B_dawn2 city=B role=king uuid=bcb74b39-49bf-395d-b4ec-072a4fb69662 accepted=true before=12.000 after=8.000 invulnerable=false source=player_attack spectator=true
+COMBAT_PROBE phase=B_dawn2 city=B role=royal_guard uuid=58f6b852-e5ca-3888-a244-85780965068e accepted=true before=19.332 after=18.998 invulnerable=false source=player_attack spectator=true
+COMBAT_PROBE phase=B_dawn2 city=B role=civilian uuid=a55b1a9a-5e18-38a2-89ea-2a83af184b89 accepted=true before=12.000 after=8.000 invulnerable=false source=player_attack spectator=true
+COMBAT_PROBE phase=B_dawn2 city=B role=golem uuid=e1c4ceea-0213-36dc-b9e6-2aecf543b019 accepted=true before=296.430 after=295.470 invulnerable=false source=player_attack spectator=true
+COMBAT_WAVE phase=B_dawn2 tick=21989 created=12 kind=skeleton
+COMBAT_WAVE phase=B_dawn2 tick=22079 created=12 kind=skeleton
+COMBAT_WAVE phase=B_dawn2 tick=22169 created=12 kind=skeleton
+COMBAT_PHASE_END phase=B_dawn2 ticks=260 tps=0.000 mspt=30.652 p95=64.718 inbound={royal_guard=7, patrol=2, gate_guard=10, golem=2} outbound={royal_guard=19, infantry=2, gate_guard=24, patrol=3, shield_guard=3, golem=3, captain=2} deaths={hostiles=36} uniqueTouched=45
+COMBAT_MOVEMENT phase=B_dawn2 tracked=38 movedAtLeast2Blocks=32 maxBlocks=54.089
+COMBAT_PHASE_BEGIN phase=B_night2 night=true city=B tick=3122 x=1488 z=976
+COMBAT_READY phase=B_night2 city=B realm=b4cc0b09-d05b-3053-ac2f-350c685392d2 focus=4 livingRoyalGuards=12 residentsLoaded=137 observer=e5ca6117-143e-3060-95bc-283a5a0c691f
+COMBAT_ALLY phase=B_night2 victim=bcb74b39-49bf-395d-b4ec-072a4fb69662 accepted=false before=8.000 after=8.000
+COMBAT_PROBE phase=B_night2 city=B role=king uuid=bcb74b39-49bf-395d-b4ec-072a4fb69662 accepted=true before=8.000 after=4.000 invulnerable=false source=player_attack spectator=true
+COMBAT_PROBE phase=B_night2 city=B role=royal_guard uuid=58f6b852-e5ca-3888-a244-85780965068e accepted=true before=18.998 after=18.664 invulnerable=false source=player_attack spectator=true
+COMBAT_PROBE phase=B_night2 city=B role=civilian uuid=a55b1a9a-5e18-38a2-89ea-2a83af184b89 accepted=true before=8.000 after=4.000 invulnerable=false source=player_attack spectator=true
+COMBAT_PROBE phase=B_night2 city=B role=golem uuid=e1c4ceea-0213-36dc-b9e6-2aecf543b019 accepted=true before=295.470 after=294.510 invulnerable=false source=player_attack spectator=true
+COMBAT_WAVE phase=B_night2 tick=22330 created=12 kind=zombie/skeleton
+COMBAT_WAVE phase=B_night2 tick=22420 created=12 kind=zombie/skeleton
+COMBAT_WAVE phase=B_night2 tick=22510 created=12 kind=zombie/skeleton
+COMBAT_PHASE_END phase=B_night2 ticks=260 tps=0.000 mspt=42.820 p95=114.936 inbound={golem=3, gate_guard=4, patrol=2, shield_guard=2, royal_guard=1} outbound={gate_guard=17, royal_guard=12, infantry=2, patrol=4, shield_guard=8, general=2, commander=1, golem=2} deaths={hostiles=36} uniqueTouched=40
+COMBAT_MOVEMENT phase=B_night2 tracked=38 movedAtLeast2Blocks=27 maxBlocks=60.304
+COMBAT_FIXTURE_DONE baseline=false phases=8 positiveProbeHits=32 vetoedProbeHits=0 focusReloads=8 realCombatAcrossAllPhases=true playerObjectUnchanged=true
+[11:10:04] [Server thread/INFO]: Stopping server
+
+External wall clock samples
+B_night1 ready_observed=38667.370279
+B_night1 ticks=260 external_seconds=13.569 approximate_tps=19.162
+A_dawn2 ready_observed=38685.461993
+A_dawn2 ticks=260 external_seconds=13.082 approximate_tps=19.874
+A_night2 ready_observed=38702.578459
+A_night2 ticks=260 external_seconds=13.001 approximate_tps=19.998
+B_dawn2 ready_observed=38721.010812
+B_dawn2 ticks=260 external_seconds=12.287 approximate_tps=21.160
+B_night2 ready_observed=38738.156639
+B_night2 ticks=260 external_seconds=13.265 approximate_tps=19.600
+
+Exact 2.16.0 Dedicated baseline SHA-256 e7cb71701731cab686849f4a6b31fc36d32261c0d79d803ab3bb1915dab74a77
+Headless control using two copied world regions, each existing king and an unowned Skeleton.
+[11:11:35] [Server thread/INFO]: [Not Secure] [Server] qa-both-legacy-kings-loaded
+[11:11:36] [Server thread/INFO]: [Not Secure] [Server] qa-both-legacy-kings-loaded
+[11:11:36] [Server thread/INFO]: [Not Secure] [Server] qa-city-A-before
+[11:11:36] [Server thread/INFO]: System chat: Villager has the following entity data: 20.0f
+[11:11:36] [Server thread/INFO]: System chat: Villager has the following entity data: 0b
+[11:11:36] [Server thread/INFO]: System chat: Target is invulnerable to the given damage type
+[11:11:36] [Server thread/INFO]: [Not Secure] [Server] qa-city-A-after
+[11:11:36] [Server thread/INFO]: System chat: Villager has the following entity data: 20.0f
+[11:11:36] [Server thread/INFO]: [Not Secure] [Server] qa-city-B-before
+[11:11:36] [Server thread/INFO]: System chat: Villager has the following entity data: 20.0f
+[11:11:36] [Server thread/INFO]: System chat: Villager has the following entity data: 0b
+[11:11:36] [Server thread/INFO]: System chat: Target is invulnerable to the given damage type
+[11:11:36] [Server thread/INFO]: [Not Secure] [Server] qa-city-B-after
+[11:11:36] [Server thread/INFO]: System chat: Villager has the following entity data: 20.0f
+[11:11:36] [Server thread/INFO]: [Not Secure] [Server] qa-baseline-witness-complete
+[11:11:36] [Server thread/INFO]: Stopping server

@@ -278,8 +278,6 @@ public final class LargeGateSmoke {
                 }).thenIdle(55).thenExecute(() -> {
                     test.assertTrue(fixture.level.getBlockState(removed).isAir() && fixture.read().lift() == LIFT,
                             "Night automation neither moves nor recreates an incomplete panel");
-                    test.assertTrue(fixture.service.historicallyGated(fixture.level, fixture.territory),
-                            "Fortress raid rules do not depend on panel integrity");
                 }).thenSucceed();
     }
 

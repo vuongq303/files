@@ -9,11 +9,13 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.tags.EnchantmentTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.RandomizableContainer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.world.level.block.Blocks;
@@ -29,10 +31,14 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public final class CellarLootSmoke {
     private static final String SUPPLIES = "city_cellar_supplies";
     private static final String HEIRLOOM = "city_cellar_heirloom";
+    private static final Set<Item> HOUSEHOLD_PREMIUM = Set.of(Items.GOLD_INGOT, Items.EMERALD, Items.DIAMOND,
+            Items.ENCHANTED_BOOK, Items.DIAMOND_PICKAXE, Items.DIAMOND_SWORD, Items.DIAMOND_HELMET,
+            Items.BOW, Items.SHIELD, Items.GOLDEN_APPLE);
 
     @GameTest(structure = "kingdoms_game_test:castle_arena")
     public void householdCellarsVaryAndNeverRefill(GameTestHelper test) {
@@ -73,11 +79,73 @@ public final class CellarLootSmoke {
         var reprocessed = chest(test, column, heirloomPos, HEIRLOOM);
         test.assertTrue(reprocessed == heirloom && reprocessed.isEmpty() && reprocessed.getLootTable() == null,
                 "Reprocessing the chest column cannot refill the emptied inventory");
+        heirloom.setItem(0, new ItemStack(Items.STICK, 9));
+        test.assertTrue(chest(test, column, heirloomPos, HEIRLOOM).getItem(0).getCount() == 9,
+                "Reprocessing the chest column preserves items later stored by a player");
+        heirloom.clearContent();
         var saved = ((BlockEntity) reprocessed).saveWithFullMetadata(level.registryAccess());
         var loaded = BlockEntity.loadStatic(heirloomPos, level.getBlockState(heirloomPos), saved, level.registryAccess());
         test.assertTrue(loaded instanceof RandomizableContainer stored && stored.isEmpty() && stored.getLootTable() == null,
                 "An emptied chest remains empty when its saved block entity is loaded");
         test.succeed();
+    }
+
+    @GameTest(structure = "kingdoms_game_test:castle_arena")
+    public void naturalChestsHaveDistinctRewardTiers(GameTestHelper test) {
+        var level = test.getLevel();
+        var parameters = new LootParams.Builder(level)
+                .withParameter(LootContextParams.ORIGIN, Vec3.atCenterOf(test.absolutePos(new BlockPos(3, 2, 3))))
+                .create(LootContextParamSets.CHEST);
+        var home = sample(test, parameters, "city_home");
+        test.assertTrue(home.containsAll(Set.of(Items.BREAD, Items.COAL, Items.GOLD_INGOT, Items.EMERALD, Items.DIAMOND))
+                && !home.contains(Items.NETHERITE_INGOT), "Residential chests contain supplies and occasional small valuables");
+
+        var forge = sample(test, parameters, "city_forge");
+        var farm = sample(test, parameters, "city_farmer");
+        var library = sample(test, parameters, "city_librarian");
+        test.assertTrue(forge.containsAll(Set.of(Items.IRON_INGOT, Items.COAL, Items.DIAMOND_PICKAXE))
+                        && farm.containsAll(Set.of(Items.WHEAT_SEEDS, Items.CARROT, Items.DIAMOND_HOE))
+                        && library.containsAll(Set.of(Items.PAPER, Items.BOOK, Items.ENCHANTED_BOOK)),
+                "Workplaces offer distinct resources and equipment for their occupation");
+
+        var militaryGear = Set.of(Items.DIAMOND_SWORD, Items.DIAMOND_SPEAR, Items.DIAMOND_HELMET,
+                Items.DIAMOND_CHESTPLATE, Items.DIAMOND_LEGGINGS, Items.DIAMOND_BOOTS, Items.SHIELD, Items.BOW, Items.CROSSBOW);
+        for (String table : List.of("city_barracks", "gatehouse", "watchtower")) {
+            test.assertTrue(sample(test, parameters, table).containsAll(militaryGear),
+                    "Each defense chest tier can roll armor, shields, and melee and ranged weapons");
+        }
+
+        var vault = sample(test, parameters, "royal_treasure_heirloom");
+        test.assertTrue(vault.containsAll(Set.of(Items.DIAMOND_BLOCK, Items.EMERALD_BLOCK, Items.GOLD_BLOCK,
+                        Items.NETHERITE_SCRAP, Items.NETHERITE_INGOT, Items.NETHERITE_SWORD, Items.ENCHANTED_GOLDEN_APPLE,
+                        Items.TOTEM_OF_UNDYING, Items.NETHERITE_UPGRADE_SMITHING_TEMPLATE, Items.ENCHANTED_BOOK)),
+                "Royal heirlooms include the exclusive relics and highest gear tier");
+        test.succeed();
+    }
+
+    private static Set<Item> sample(GameTestHelper test, LootParams parameters, String tableName) {
+        var table = test.getLevel().getServer().reloadableRegistries().getLootTable(key(tableName));
+        var random = RandomSource.create(263_017L);
+        Set<Item> seen = new HashSet<>();
+        for (int index = 0; index < 384; index++) {
+            var stacks = table.getRandomItems(parameters, random.nextLong());
+            test.assertTrue(!stacks.isEmpty(), "Natural chests contain at least their base supplies");
+            for (var stack : stacks) {
+                seen.add(stack.getItem());
+                boolean book = stack.is(Items.ENCHANTED_BOOK);
+                var components = book ? DataComponents.STORED_ENCHANTMENTS : DataComponents.ENCHANTMENTS;
+                var enchantments = stack.getOrDefault(components, ItemEnchantments.EMPTY);
+                for (var holder : enchantments.keySet()) {
+                    test.assertTrue(!holder.is(Enchantments.MENDING) && !holder.is(EnchantmentTags.CURSE)
+                                    && (book || holder.value().isSupportedItem(stack))
+                                    && enchantments.getLevel(holder) <= holder.value().getMaxLevel()
+                                    && enchantments.keySet().stream().allMatch(other ->
+                                    holder.equals(other) || Enchantment.areCompatible(holder, other)),
+                            "Natural loot enchantments are legal, compatible and free from Mending and curses");
+                }
+            }
+        }
+        return seen;
     }
 
     private static void assertVarietyAndBudget(GameTestHelper test, LootParams parameters, LootTable supplies, LootTable heirlooms) {
@@ -93,8 +161,7 @@ public final class CellarLootSmoke {
             heirloomSelections.add(counts(heirloomItems));
             int valuables = 0;
             for (ItemStack stack : heirloomItems) {
-                if (stack.is(Items.GOLD_INGOT) || stack.is(Items.EMERALD)
-                        || stack.is(Items.DIAMOND) || stack.is(Items.ENCHANTED_BOOK)) {
+                if (HOUSEHOLD_PREMIUM.contains(stack.getItem())) {
                     valuables++;
                     test.assertTrue(stack.getCount() <= 2, "A cellar keeps household-sized stacks of valuables");
                 }

@@ -496,7 +496,10 @@ final class GuardCombat {
         var navigation = navigation(guard);
         BlockPos previous = navigation.getTargetPos();
         if (navigation.isInProgress() && !navigation.isStuck() && previous != null
-                && previous.distSqr(BlockPos.containing(destination)) < REPLAN_DISTANCE_SQUARED) return;
+                && previous.distSqr(BlockPos.containing(destination)) < REPLAN_DISTANCE_SQUARED) {
+            navigation.setSpeedModifier(speed);
+            return;
+        }
         guard.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
         navigation.moveTo(destination.x, destination.y, destination.z, speed);
     }

@@ -1,9 +1,9 @@
 # Kingdoms of Minecraft
 
-Kingdoms of Minecraft 2.16.0 là mod quản lý vương quốc cho Minecraft Java Edition 26.3 chạy Fabric. Cầm **Que Chỉ Huy** để quản lý lãnh thổ, dân cư, quân đội và kho trong game. Máy chủ kiểm tra quyền và lưu dữ liệu. JAR chứa cả giao diện, model dân làng và huy hiệu.
+Kingdoms of Minecraft 2.17.0 là mod quản lý vương quốc cho Minecraft Java Edition 26.3 chạy Fabric. Cầm **Que Chỉ Huy** để quản lý lãnh thổ, dân cư, quân đội và kho trong game. Máy chủ kiểm tra quyền quản lý và lưu dữ liệu. JAR chứa cả giao diện, model dân làng và huy hiệu.
 
 - Minecraft Java 26.3 · Java 25 · Fabric Loader từ 0.20.0, khuyến nghị 0.20.1 · Fabric API 0.167.0+26.3
-- Cài cùng bản trên client và Dedicated Server. [JAR 2.16.0](releases/kingdoms-of-minecraft-fabric-26.3-2.16.0.jar) · [Cài đặt, build và quản trị](INSTALL.md)
+- Cài cùng bản trên client và Dedicated Server. [JAR 2.17.0](releases/kingdoms-of-minecraft-fabric-26.3-2.17.0.jar) · [Cài đặt, build và quản trị](INSTALL.md)
 - [Nhật ký thay đổi](CHANGELOG.md) · [Báo cáo build](BUILD_REPORT.md) · [Báo cáo kiểm thử](TEST_REPORT.md) · [Hiệu năng](PERFORMANCE_REPORT.md) · [Báo cáo chuyển đổi dữ liệu](MIGRATION_REPORT.md)
 - [JAR 2.4.0 cho thế giới chưa nâng cấp](releases/kingdoms-of-minecraft-fabric-26.3-2.4.0.jar)
 
@@ -26,9 +26,9 @@ Bảng điều khiển chia thành chín nhóm vương quốc, lãnh thổ, dân
 
 1. Mở Que Chỉ Huy và bấm **Chọn hai góc**. Nhấp trái vào block có cao độ nền mong muốn. Nhấp phải góc đối diện trong cùng dimension để gửi vùng khảo sát.
 2. Ngay sau góc thứ hai, máy chủ kiểm tra vùng và bắt đầu san địa hình hợp lệ. Mặt nền mới dùng tọa độ Y của block ở góc đầu. Công việc được chia qua nhiều tick. Giữ nhân vật trong cùng dimension và các chunk đã chọn tiếp tục tải.
-3. Sau khi san xong, đọc hai tọa độ, kích thước và diện tích. Bấm **Xác nhận thành lập vương quốc** để chuyển thẳng sang quản lý vương quốc. Vùng đầu tiên mặc định bảo vệ toàn bộ chiều cao. Dùng **Lãnh thổ** để thêm căn cứ, mở rộng, thu hẹp, chọn thủ đô, chuyển nhượng hoặc bỏ vùng. **Bản đồ** thể hiện các vùng và cổng đã biết.
+3. Sau khi san xong, đọc hai tọa độ, kích thước và diện tích. Bấm **Xác nhận thành lập vương quốc** để chuyển thẳng sang quản lý vương quốc. Quyền sở hữu vùng đầu tiên áp dụng trên toàn bộ chiều cao. Dùng **Lãnh thổ** để thêm căn cứ, mở rộng, thu hẹp, chọn thủ đô, chuyển nhượng hoặc bỏ vùng. **Bản đồ** thể hiện các vùng và cổng đã biết.
 
-Đường ranh trên bản đồ chỉ thể hiện quyền sở hữu. Qua ranh giới, bay, đào trong nền đá hoặc đất sâu và dịch chuyển dùng địa hình thực và quy tắc Minecraft. Tường và cổng đóng có va chạm vật lý. Máy chủ vẫn kiểm tra quyền khi tác động tài sản, kho và cư dân.
+Đường ranh trên bản đồ thể hiện quyền sở hữu. Người chơi đi qua ranh giới, đặt và phá block, mở rương và sử dụng nội thất theo quy tắc Minecraft. Tường và cổng đóng có va chạm vật lý. Các lệnh quản lý qua Que Chỉ Huy vẫn kiểm tra quyền.
 
 ## Làng Vanilla và vương quốc tự sinh
 
@@ -43,7 +43,7 @@ Chunk đã lưu tiếp tục dùng công trình và dữ liệu hiện có. Wand
 - Chế tạo **Cánh Cổng Lớn** trong bàn 3 × 3. Hàng trên đặt song sắt giữa hai thỏi sắt. Hàng giữa đặt vật phẩm Cổng Thành giữa hai song sắt. Hàng dưới đặt ba ván gỗ. Khi lắp thủ công, nhấp mặt trên của khối nền giữa khung cổng, quay mặt vuông góc lối đi. Cánh cổng rộng 11 block, thân cánh cao 6 block và cần rãnh nâng trống đến hàng thứ 13. Thành tự sinh mới có sẵn khung này giữa hai tháp canh.
 - Trang **Cổng** cho người có quyền mở, đóng hoặc khóa lối đi. Cổng chính, cổng phụ của thành tự sinh và Cánh Cổng Lớn ở chế độ tự động mở ban ngày khi an toàn và đóng ban đêm hoặc khi có báo động. Cánh Cổng Lớn nâng hạ từng hàng. Chọn **Bật điều khiển tự động** để trở lại lịch.
 - Có thể chế tạo **Cổng Thành** 7 × 5 block bằng bốn thỏi sắt, ba song sắt và hai ván gỗ, hoặc đăng ký một hàng 3–11 cổng hàng rào bằng cách chọn hai đầu hàng.
-- Cổng đóng chắn lối đi bằng va chạm vật lý. Trong thành đã đăng ký hoặc khu đất có lịch sử đăng ký cổng, đối thủ đi vào được có thể giao chiến, mở kho và phá block ngay cả khi chưa tuyên chiến.
+- Cổng đóng chắn lối đi bằng va chạm vật lý. Trong mọi lãnh thổ, đối thủ đi vào được có thể giao chiến, mở kho và phá block ngay cả khi chưa tuyên chiến.
 - Trong **Quyền ra vào**, chọn người chơi, NPC hoặc quân đoàn đủ điều kiện rồi chọn phạm vi và thời hạn. Cấp Vàng đề xuất, Lục bảo được ủy quyền có thể cấp theo thời hạn, Kim cương được ủy quyền và Ruby có thể cấp lâu dài. Thu hồi tại cùng trang. Lính canh dùng quyền để nhận diện khách và vẫn phản ứng nếu khách tấn công cư dân.
 - **Cấp bậc và huy hiệu** quản lý cấp bậc, bổ nhiệm và quyền được giao. Sáu cấp Copper, Silver, Gold, Emerald, Diamond và Ruby vẫn hiện trước ngực người và NPC trên mô hình hỗ trợ.
 
@@ -79,13 +79,14 @@ Trong Sinh tồn, mỗi lần nối dùng một dây. Giữ Shift và nhấp ph�
 
 - Vào **Ngoại giao** để đề nghị liên minh, chấp nhận từ phía còn lại, tuyên chiến hoặc thương lượng hòa bình.
 - Máy chủ xác định đồng minh theo vương quốc và quan hệ ngoại giao hiện tại. Đòn đánh có nguồn từ đồng minh bị chặn. Cung thủ sẽ tìm góc bắn khác nếu đồng minh chắn đường.
-- Để chiếm thành NPC, hạ toàn bộ lính hộ vệ hoàng gia được giao cho thành rồi hạ vua. Lính hộ vệ ở chunk chưa tải vẫn được tính. Đòn kết liễu hợp lệ chuyển quyền ngay cho người chơi trực tiếp hạ vua hoặc chủ vương quốc của người lính kết liễu. Người chơi chưa sở hữu vương quốc sẽ kế nhiệm và rời vị trí thành viên cũ nếu có. Nếu người thắng đã sở hữu vương quốc, vùng đất và kho được sáp nhập.
+- Để chiếm thành NPC, hạ vua. Cận vệ phản ứng bằng AI chiến đấu. Đòn kết liễu hợp lệ chuyển quyền cho người chơi trực tiếp hạ vua hoặc chủ vương quốc của người lính kết liễu. Người chơi chưa sở hữu vương quốc sẽ kế nhiệm và rời vị trí thành viên cũ nếu có. Nếu người thắng đã sở hữu vương quốc, vùng đất và kho được sáp nhập. Trường hợp vượt giới hạn lưu trữ, quyền tiếp quản được giữ cho người thắng và máy chủ tự thử chuyển giao lại.
 - Để đánh chiếm vương quốc người chơi, dùng chiến dịch trong **Chiến tranh**. Giữ điểm chỉ huy thực ở thủ đô cùng ít nhất một lính đã huấn luyện. Điểm chỉ huy có thể gắn vào chuông, bục đọc sách hoặc lodestone. Tùy chọn chiến dịch xác định việc nhận cư dân đủ điều kiện hoặc giữ vùng làm căn cứ.
 - **Iron Golem** có liên kết lò rèn, yêu cầu sửa chữa và đăng ký cho lãnh thổ. Gia đình và việc sinh dân vẫn dùng giường, thức ăn và điều kiện an toàn. [Điều kiện và phần chưa hỗ trợ](TEST_REPORT.md)
 
 ## Kho, công trình và quái vật
 
 - **Resources** cho nộp vật phẩm vào kho vương quốc. Lúa mì, thân gỗ sồi, đá cuội, thỏi sắt, thỏi vàng và ngọc lục bảo lần lượt bổ sung lương thực, gỗ, đá, sắt, vàng và ngân khố.
+- Rương tự sinh có bảng vật phẩm theo khu. Nhà dân và nhà nghề nghiệp dùng các bảng riêng. Tầng hầm và doanh trại có thêm trang bị phù phép, còn kho hoàng gia có phần thưởng quý nhất. Máy chủ điều chỉnh tỷ lệ, số lượng đồ quý và tỷ lệ phù phép tối đa trong `naturalKingdomLoot`. [Cấu hình máy chủ](INSTALL.md#cấu-hình)
 - **Xây dựng** mở thẳng thư viện 42 mẫu gốc với ảnh xem trước, kích thước và nguyên liệu. Chọn một mẫu rồi dùng Que Chỉ Huy nhấp block dưới lối vào. Bảng xác nhận mở lại để xoay 90° hoặc bắt đầu xây. Mô hình xanh cho phép xác nhận. Mô hình đỏ hiển thị lý do. Có thể đổi bảng vật liệu theo vùng ngay trong thư viện.
 - Nộp vật phẩm từ túi vào kho riêng của công trình. Thợ xây đủ điều kiện đến công trường và dùng dần vật liệu đã nộp. Quản lý tiến độ, số thợ, ưu tiên, tạm dừng, hủy và sửa chữa trong cùng mục. Sau khi hủy, dùng **Nhận nguyên liệu chưa dùng** để lấy phần chưa sử dụng. Rương đặt từ bản thiết kế được để rỗng. Mẫu khung cổng dùng bộ cổng hiện có để lắp phần cơ khí.
 - **Buildings** có nhà nhỏ và tháp canh. Chọn nền phẳng 5 × 5 trong lãnh thổ và đứng ở góc tây bắc, ở cao độ block xây đầu tiên. Nhà cần 56 gỗ và 15 đá, tháp cần 39 gỗ và 16 đá. Thợ xây cần nền hợp lệ, không gian trống và chunk đang tải. Công việc thu hoạch có thể dùng **Mark farm here** cho ruộng lúa mì đã trồng.
@@ -97,4 +98,4 @@ Trong Sinh tồn, mỗi lần nối dùng một dây. Giữ Shift và nhấp ph�
 
 ## English overview
 
-Kingdoms of Minecraft 2.16.0 runs on Fabric for Minecraft Java 26.3. The first corner selected with the Command Stick sets the founding area’s ground level. NPC kingdoms change hands when an eligible attacker defeats the monarch after all assigned royal guards have fallen. Install the same mod JAR and Fabric API on both client and server. [Installation and administration](INSTALL.md) · [Test coverage](TEST_REPORT.md)
+Kingdoms of Minecraft 2.17.0 runs on Fabric for Minecraft Java 26.3. Ordinary block and container interactions follow Minecraft rules in kingdom territory. Royal guards defend their king in combat, and a credited defeat of the monarch transfers the kingdom. Install the same mod JAR and Fabric API on both client and server. [Installation and administration](INSTALL.md) · [Test coverage](TEST_REPORT.md)

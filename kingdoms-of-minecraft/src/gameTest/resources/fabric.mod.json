@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "kingdoms_game_test",
-  "version": "2.16.0",
+  "version": "2.17.0",
   "name": "Kingdoms of Minecraft GameTests",
   "environment": "*",
   "entrypoints": {
@@ -11,6 +11,7 @@
       "dev.kingdomsofmc.fabric.ZombieTacticsSmoke",
       "dev.kingdomsofmc.gametest.MilitarySmoke",
       "dev.kingdomsofmc.fabric.GuardEquipmentSmoke",
+      "dev.kingdomsofmc.fabric.MilitaryImpactSmoke",
       "dev.kingdomsofmc.fabric.GeneratedPatrolSmoke",
       "dev.kingdomsofmc.fabric.medieval.settlement.CivilianScheduleSmoke",
       "dev.kingdomsofmc.fabric.CompactUpdateSmoke",
@@ -31,6 +32,7 @@
       "dev.kingdomsofmc.fabric.LargeGateSmoke",
       "dev.kingdomsofmc.fabric.ManagementSmoke",
       "dev.kingdomsofmc.fabric.FoundingTerrainSmoke",
+      "dev.kingdomsofmc.fabric.NaturalKingdomLootSmoke",
       "dev.kingdomsofmc.fabric.CommandStickSmoke",
       "dev.kingdomsofmc.fabric.CampaignSmoke",
       "dev.kingdomsofmc.fabric.AccessManagementSmoke",

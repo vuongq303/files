@@ -25,13 +25,13 @@ public final class FriendlyFire {
         return blocks(TerritoryProtection.service(level), attacker, victim);
     }
 
-    static boolean blocks(TerritoryService territories, DamageSource damage, Entity victim) {
+    public static boolean blocks(ServerLevel level, DamageSource damage, Entity victim) {
         Entity attacker = damage.getEntity();
         if (attacker == null) attacker = damage.getDirectEntity();
         if (attacker == null && damage.is(DamageTypes.BAD_RESPAWN_POINT) && RESPAWN_BLAST_OWNER.isBound()) {
             attacker = RESPAWN_BLAST_OWNER.get();
         }
-        return blocks(territories, attacker, victim);
+        return blocks(level, attacker, victim);
     }
 
     public static <T> T withRespawnBlastOwner(ServerPlayer player, Supplier<T> action) {

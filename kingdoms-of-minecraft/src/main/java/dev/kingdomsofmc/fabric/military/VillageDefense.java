@@ -11,7 +11,6 @@ import dev.kingdomsofmc.fabric.territory.protection.FriendlyFire;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentTarget;
-import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -230,14 +229,6 @@ public final class VillageDefense {
                     duty.reviewEquipment = 0;
                 }
             }
-        });
-        ServerLivingEntityEvents.ALLOW_DAMAGE.register((victim, source, amount) -> {
-            if (source.getEntity() instanceof Villager attacker && attacker.level() instanceof ServerLevel level) {
-                Defense defense = SERVERS.get(level.getServer());
-                Duty duty = defense == null ? null : defense.loaded.get(attacker);
-                return duty == null || duty.role == null || defense.canHit(level, attacker, duty, victim);
-            }
-            return true;
         });
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             Defense defense = SERVERS.get(server);
@@ -463,14 +454,21 @@ public final class VillageDefense {
     private record Alarm(ServerLevel level, UUID threat, long expires, long lastNotice) {}
 
     private static final class Update {
-        final Villager actor;
-        final Duty duty;
+        final int entityId;
+        Villager actor;
+        Duty duty;
         long due;
 
         Update(Villager actor, Duty duty, long due) {
+            entityId = actor.getId();
             this.actor = actor;
             this.duty = duty;
             this.due = due;
+        }
+
+        void cancel() {
+            actor = null;
+            duty = null;
         }
     }
 
@@ -485,6 +483,7 @@ public final class VillageDefense {
 
     private static final class Duty {
         private final GuardCombat combat = new GuardCombat();
+        private Update update;
         private Role role;
         private UUID commandTarget;
         private UUID escortCommander;
@@ -515,7 +514,7 @@ public final class VillageDefense {
     private static final class Defense {
         private final Map<Villager, Duty> loaded = new IdentityHashMap<>();
         private final PriorityQueue<Update> pending = new PriorityQueue<>(Comparator.comparingLong((Update update) -> update.due)
-                .thenComparingInt(update -> update.actor.getId()));
+                .thenComparingInt(update -> update.entityId));
         private final Map<UUID, Alarm> alarms = new HashMap<>();
         private final GuardEquipment equipment = new GuardEquipment();
         private long clock;
@@ -524,14 +523,18 @@ public final class VillageDefense {
             return loaded.computeIfAbsent(villager, actor -> {
                 var duty = new Duty();
                 int phase = Math.floorMod(actor.getUUID().hashCode(), UPDATE_INTERVAL);
-                pending.add(new Update(actor, duty, clock + 1 + phase));
+                duty.update = new Update(actor, duty, clock + 1 + phase);
+                pending.add(duty.update);
                 return duty;
             });
         }
 
         void untrack(ServerLevel level, Villager villager) {
             Duty duty = loaded.remove(villager);
-            if (duty != null) releaseTarget(level, villager, duty);
+            if (duty != null) {
+                duty.update.cancel();
+                releaseTarget(level, villager, duty);
+            }
         }
 
         void tick(Function<Villager, Role> trainedRole) {
@@ -539,14 +542,15 @@ public final class VillageDefense {
             if (clock % ALARM_DURATION == 0) {
                 alarms.values().removeIf(alarm -> alarm.expires() <= clock);
             }
-            for (int work = 0; work < MAX_UPDATES_PER_TICK; work++) {
+            for (int examined = 0, work = 0; examined < 2 * MAX_UPDATES_PER_TICK && work < MAX_UPDATES_PER_TICK; examined++) {
                 var first = pending.peek();
                 if (first == null || first.due > clock) {
                     return;
                 }
                 pending.remove();
                 Villager villager = first.actor;
-                if (loaded.get(villager) != first.duty) continue;
+                if (villager == null) continue;
+                work++;
                 if (villager.isAlive() && villager.level() instanceof ServerLevel level) {
                     var duty = first.duty;
                     update(level, villager, duty, trainedRole);
@@ -561,7 +565,7 @@ public final class VillageDefense {
                         if (!duty.nearPlayers) interval = 35 + phase;
                     }
                     first.due = clock + interval;
-                    pending.add(first);
+                    if (first.actor != null) pending.add(first);
                 } else {
                     if (villager.level() instanceof ServerLevel level) untrack(level, villager);
                     else loaded.remove(villager);
@@ -787,18 +791,6 @@ public final class VillageDefense {
             if (route != null) duty.generated = new GeneratedPatrolMovement(route, villager);
         }
 
-        private boolean canHit(ServerLevel level, Villager guard, Duty duty, LivingEntity target) {
-            if (!duty.combat.targets(target) || !validOpponent(level, guard, target)) return false;
-            if (duty.escortCommander != null) {
-                var commander = escortCommander(level, duty);
-                return commander != null && target.getUUID().equals(duty.commandTarget) && escortThreat(level, guard, commander, target);
-            }
-            if (duty.commandUntil >= clock && target.getUUID().equals(duty.commandTarget)) return true;
-            var border = BorderDefense.active(level);
-            return border == null || !border.handles(guard)
-                    || border.shouldEngage(level, guard, assignment(guard), target);
-        }
-
         private void flee(ServerLevel level, Villager villager, Duty duty, Assignment assignment) {
             LivingEntity attacker = recentAttacker(villager);
             if (attacker != null) {
@@ -836,12 +828,13 @@ public final class VillageDefense {
             if (!inRange(level, villager, role, target, anchor, alternativePosts) || !duty.combat.canPursue(target, clock)) {
                 target = null;
                 double nearest = Double.POSITIVE_INFINITY;
+                boolean ranged = GuardEquipment.ranged(villager.getMainHandItem());
                 for (Mob threat : level.getEntitiesOfClass(Mob.class,
                         villager.getBoundingBox().inflate(Math.min(role.pursuit, 24)), VillageDefense::spontaneousThreat)) {
                     double squared = villager.distanceToSqr(threat);
                     if (squared >= nearest || !inRange(level, villager, role, threat, anchor, alternativePosts)
                             || !duty.combat.canPursue(threat, clock)
-                            || GuardEquipment.ranged(villager.getMainHandItem()) && !villager.getSensing().hasLineOfSight(threat)) continue;
+                            || ranged && !villager.getSensing().hasLineOfSight(threat)) continue;
                     target = threat;
                     nearest = squared;
                 }

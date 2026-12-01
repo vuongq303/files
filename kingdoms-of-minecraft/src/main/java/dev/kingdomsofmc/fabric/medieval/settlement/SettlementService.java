@@ -256,11 +256,6 @@ public final class SettlementService implements GolemSupport {
         data.setDirty();
     }
 
-    public boolean isRoyalCombatant(Entity entity) {
-        return entity instanceof Villager villager && villager.isAlive()
-                && (monarchSite(villager) != null || isAssignedRoyalGuard(villager));
-    }
-
     private boolean isAssignedRoyalGuard(Villager villager) {
         Site site = members.get(villager.getUUID());
         Unit unit = site == null ? null : site.units.get(villager.getUUID());
@@ -285,36 +280,39 @@ public final class SettlementService implements GolemSupport {
         return site != null && !site.occupied && site.ruler != null;
     }
 
-    public boolean royalGuardProtects(LivingEntity entity) {
-        Site site = monarchSite(entity);
-        return site != null && hasLivingRoyalGuard(site);
+    public Map<UUID, UUID> pendingOccupations() {
+        return Map.copyOf(data.pendingOccupations);
     }
 
-    public void validateMonarchOccupation(LivingEntity monarch, UUID winner) {
-        Site site = monarchSite(monarch);
-        if (site == null || controller(site).filter(site.id::equals).isEmpty()) return;
-        kingdoms.realm(site.id).ifPresent(former ->
-                kingdoms.validateMonarchOccupation(winner, site.id, civilianSuccessors(site, former)));
+    public boolean occupationPending(UUID settlement) {
+        return data.pendingOccupations.containsKey(settlement);
     }
 
-    private boolean hasLivingRoyalGuard(Site site) {
-        var dimension = level(site.dimension);
-        for (Unit guard : site.units.values()) {
-            if (guard.dead() || guard.duty() != Duty.ROYAL_GUARD
-                    || kingdoms.citizenOwner(guard.id()).filter(site.id::equals).isEmpty()) continue;
-            var loadedGuard = dimension == null ? null : dimension.getEntity(guard.id());
-            if (loadedGuard == null || loadedGuard.isAlive()) return true;
-        }
-        return false;
-    }
-
-    /** Finalize the physical monarch's defeat before the normal death handler clears the site ruler. */
+    /** Reserve the victor's claim before the normal death handler clears the ruler. */
     public Optional<MonarchOccupation> occupyAfterMonarchDeath(LivingEntity monarch, UUID winner) {
         Site site = monarchSite(monarch);
-        if (site == null || monarch.isAlive() || winner.equals(site.id) || hasLivingRoyalGuard(site)
-                || !(monarch.level() instanceof ServerLevel level) || controller(site).filter(site.id::equals).isEmpty()) {
+        if (site == null || monarch.isAlive() || winner.equals(site.id)
+                || !(monarch.level() instanceof ServerLevel level)
+                || controller(site).filter(site.id::equals).isEmpty()
+                || data.pendingOccupations.putIfAbsent(site.id, winner) != null) {
             return Optional.empty();
         }
+        data.setDirty();
+        sieges.values().removeIf(siege -> siege.settlement().equals(site.id));
+        besiegedCities.remove(site.id);
+        return occupy(site, level, winner);
+    }
+
+    public Optional<MonarchOccupation> resolvePendingOccupation(UUID settlement) {
+        UUID winner = data.pendingOccupations.get(settlement);
+        Site site = data.sites.get(settlement);
+        if (winner == null || site == null || site.ruler != null || site.occupied
+                || controller(site).filter(site.id::equals).isEmpty()) return Optional.empty();
+        ServerLevel level = level(site.dimension);
+        return level == null ? Optional.empty() : occupy(site, level, winner);
+    }
+
+    private Optional<MonarchOccupation> occupy(Site site, ServerLevel level, UUID winner) {
         Realm former = kingdoms.realm(site.id).orElse(null);
         if (former == null) return Optional.empty();
         Set<UUID> accepted = civilianSuccessors(site, former);
@@ -326,8 +324,8 @@ public final class SettlementService implements GolemSupport {
         }
         site.ruler = null;
         completeOccupation(site, level, accepted, server.overworld().getGameTime());
-        sieges.values().removeIf(siege -> siege.settlement().equals(site.id));
-        besiegedCities.remove(site.id);
+        data.pendingOccupations.remove(site.id);
+        data.setDirty();
         cityPopulation.remove(site.id);
         return Optional.of(new MonarchOccupation(site.id, former.name(), accepted.size()));
     }
@@ -384,10 +382,10 @@ public final class SettlementService implements GolemSupport {
             if (level == null || !active(level, site)) continue;
             var owner = controller(site);
             if (owner.isEmpty()) continue;
-            if (site.city != null && !site.occupied && !site.populated && owner.orElseThrow().equals(site.id)) {
-                seedCity(level, site, now);
+            if (owner.orElseThrow().equals(site.id) && !occupationPending(site.id)) {
+                if (site.city != null && !site.occupied && !site.populated) seedCity(level, site, now);
+                considerSuccession(level, site, now);
             }
-            if (owner.orElseThrow().equals(site.id)) considerSuccession(level, site, now);
             replaceGolem(level, site, owner.orElseThrow(), now);
         }
         cursor = (cursor + count) % sites.size();
@@ -556,13 +554,6 @@ public final class SettlementService implements GolemSupport {
 
     public boolean isSovereignLand(Land land) {
         return kingdoms.territory(land).map(realm -> data.sites.containsKey(realm.owner())).orElse(false);
-    }
-
-    /** Former sovereign settlements remain fortress holdings after occupation. */
-    public boolean isFortressLand(ServerLevel level, BlockPos position, UUID realm) {
-        if (isSettlementLand(realm, level, position)) return true;
-        return data.sites.values().stream().anyMatch(site -> site.occupied
-                && isSettlementLand(site.id, level, position) && controller(site).filter(realm::equals).isPresent());
     }
 
     /** Answer a ruler-to-ruler ceasefire offer through the same core diplomacy transaction. */
@@ -1634,6 +1625,7 @@ public final class SettlementService implements GolemSupport {
     }
 
     private String conquestBlocker(ServerPlayer player, Site site) {
+        if (occupationPending(site.id)) return "This settlement already has a claimant.";
         BlockPos point = throne(site);
         if (!player.isAlive() || player.isCreative() || player.isSpectator()
                 || !site.dimension.equals(player.level().dimension().identifier()) || !close(player, point, 4)) {

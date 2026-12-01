@@ -1,5 +1,15 @@
 # Báo cáo kiểm thử
 
+## Fabric 2.17.0 cho Minecraft Java 26.3
+
+**133/133 GameTest đạt** trên Dedicated Server Fabric độc lập dùng đúng JAR phát hành. Vua nhận sát thương khi cận vệ còn sống và thời gian miễn sát thương mặc định vẫn hoạt động. Ca khác xác nhận Warden giữ mức máu khi tải lại, rồi có thể bị hạ. Mũi tên đã rời cung vẫn gây sát thương khi lính không còn lệnh hiện tại. Ca liên minh xác nhận đòn đánh đồng minh vẫn bị chặn. [Kết quả GameTest](docs/test-reports/2.17.0/packaged-gametest.xml)
+
+Người ngoài đã mở rương và đặt, phá khối, đèn, nội thất và giường hai phần trong lãnh thổ. Cổng còn nguyên vẫn chắn lối đi bằng va chạm. Ca máy chủ xác nhận công dân, lính và Warden nhận sát thương của đối phương. Thử nghiệm qua kết nối Fabric xác nhận một tiếng dân làng cho dân thường, một gói âm kim loại cho mỗi ca lính hoàng gia và lính đã huấn luyện, cùng một gói âm khi 80 lính trong cùng khu vực nhận đủ 80 lượt sát thương ở một tick.
+
+Một phiên Minecraft Client kết nối Dedicated Server đã đi qua tám pha giao chiến ngày và đêm tại hai vương quốc NPC. Cả hai phe ghi nhận sát thương thực qua AI. Vua, cận vệ, dân làng và Warden đều mất máu ở các đòn thử, kể cả sau khi các thực thể dỡ rồi tải lại với cùng UUID. Kết nối người chơi được giữ xuyên suốt. [Nhật ký giao chiến](docs/test-reports/2.17.0/native-combat.md)
+
+So sánh 46 rương tự sinh ở hai bản sao của cùng thế giới seed 42 dùng đúng vị trí, mã bảng và seed loot. Tất cả 46 rương của 2.17.0 cho nội dung khác nhau. Mẫu tăng từ 5 lên 71 kim cương quy đổi, từ 7 lên 59 ngọc lục bảo quy đổi, và từ 0 lên 31 chồng trang bị hoặc sách phù phép. GameTest bổ sung ca thiết lập tỷ lệ, số lượng, tổ hợp enchant hợp lệ, bảo toàn rương đã mở và rương của công trình người chơi. [Đối chiếu nội dung đã lưu](docs/test-reports/2.17.0/natural-loot-comparison.txt)
+
 ## Fabric 2.16.0 cho Minecraft Java 26.3
 
 **125/125 GameTest đạt** trên Dedicated Server Fabric độc lập dùng đúng JAR phát hành. Đã kiểm tra san nền sau điểm thứ hai, cắt và lấp tại Y của điểm đầu, giới hạn chồng lấn, lưu tiến độ, quyền xây dựng và bảo toàn công trình. Phiên Minecraft Client xác nhận vùng 120 block được chuẩn bị trước khi người chơi bấm xác nhận. Menu mở lại giữ hai tọa độ và chỉ hiện nút xác nhận cho vùng hợp lệ. [GameTest độc lập](docs/test-reports/2.16.0/packaged-gametest.xml) · [Phiên thử Que Chỉ Huy](docs/test-reports/2.16.0/native-founding.md)

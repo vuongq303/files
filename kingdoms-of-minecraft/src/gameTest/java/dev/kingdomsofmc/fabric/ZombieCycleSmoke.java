@@ -4,7 +4,6 @@ import dev.kingdomsofmc.fabric.castle.Castles;
 import dev.kingdomsofmc.fabric.territory.RealmStyle;
 import dev.kingdomsofmc.fabric.territory.TerritoryBounds;
 import dev.kingdomsofmc.fabric.territory.gate.GateService;
-import dev.kingdomsofmc.fabric.territory.protection.TerritoryProtection;
 import dev.kingdomsofmc.fabric.undead.ZombieCycle;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
@@ -89,14 +88,13 @@ public final class ZombieCycleSmoke {
 
         test.startSequence().thenIdle(2).thenExecute(() -> {
             try {
-                test.assertTrue(session.gates.historicallyGated(level, territory), "The physical gate belongs to the test fortress");
+                test.assertTrue(session.gates.inspect(owner, gate.id()).isPresent(), "The physical gate belongs to the test fortress");
                 var exposed = test.absolutePos(new BlockPos(4, 1, 4));
                 for (var type : ZOMBIES) {
                     var mob = spawnLoaded(test, type, exposed);
                     test.assertTrue(mob.hasEffect(MobEffects.FIRE_RESISTANCE), "Zombie has the Fire Resistance effect before its tick");
-                    test.assertTrue(TerritoryProtection.mayAttackEntity(level, outsider, mob), "A physical gate does not block combat inside");
-                    test.assertTrue(TerritoryProtection.mayDamage(level, mob, level.damageSources().genericKill()),
-                            "Environmental death still applies inside the fortress");
+                    test.assertTrue(mob.hurtServer(level, level.damageSources().playerAttack(outsider), 1F),
+                            "A physical gate does not block native combat inside");
                     level.tickNonPassenger(mob);
                     test.assertFalse(mob.isAlive(), type + " died on its first direct-sunlight server tick");
                     mob.discard();
