@@ -1,0 +1,14 @@
+{
+  "variants": {
+    "mineral=0": { "model": "minecraft:block/stone" },
+    "mineral=1": { "model": "minecraft:block/coal_ore" },
+    "mineral=2": { "model": "minecraft:block/copper_ore" },
+    "mineral=3": { "model": "minecraft:block/iron_ore" },
+    "mineral=4": { "model": "minecraft:block/gold_ore" },
+    "mineral=5": { "model": "minecraft:block/redstone_ore" },
+    "mineral=6": { "model": "minecraft:block/lapis_ore" },
+    "mineral=7": { "model": "minecraft:block/emerald_ore" },
+    "mineral=8": { "model": "minecraft:block/diamond_ore" },
+    "mineral=9": { "model": "minecraft:block/ancient_debris" }
+  }
+}

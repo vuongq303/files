@@ -78,7 +78,7 @@ final class BlueprintMenu {
             var projects = owner == null ? List.<BlueprintConstruction.View>of() : session.blueprints.projects(owner);
             var project = projects.stream().filter(p -> p.id().equals(selection.project)).findFirst().orElse(null);
             if (project != null) {
-                projectRows(rows, actions, selection, project, lock);
+                projectRows(session, owner, rows, actions, selection, project, lock);
             } else {
                 actions.add(action("blueprint_back", "library", "minecraft:bookshelf", EMPTY, EMPTY));
                 actions.addAll(legacyActions);
@@ -136,8 +136,8 @@ final class BlueprintMenu {
         page(materials, rows, actions, selection.page);
     }
 
-    private static void projectRows(List<Row> rows, List<Action> actions, Selection selection,
-                                    BlueprintConstruction.View project, Component lock) {
+    private static void projectRows(Session session, UUID owner, List<Row> rows, List<Action> actions,
+                                    Selection selection, BlueprintConstruction.View project, Component lock) {
         var state = project.status();
         var details = new ArrayList<Component>();
         details.add(progress(project));
@@ -151,12 +151,11 @@ final class BlueprintMenu {
         boolean cancelled = status.equals("CANCELLED");
         boolean complete = status.equals("COMPLETE") || status.equals("COMPLETED");
         if (!cancelled && !complete) {
-            actions.add(action("blueprint_deposit", "deposit", "minecraft:barrel", lock, EMPTY));
             boolean pause = !status.equals("PAUSED") && !status.equals("BLOCKED");
             actions.add(action(pause ? "blueprint_pause" : "blueprint_resume",
                     pause ? "pause" : "resume", "minecraft:clock", lock, EMPTY));
-            actions.add(action("blueprint_add_builder", "add_builder", "minecraft:iron_shovel", lock, EMPTY));
-            actions.add(action("blueprint_remove_builder", "remove_builder", "minecraft:wooden_shovel", lock, EMPTY));
+            if (project.builderLimit() < 2) actions.add(action("blueprint_add_builder", "add_builder", "minecraft:iron_shovel", lock, EMPTY));
+            if (project.builderLimit() > 1) actions.add(action("blueprint_remove_builder", "remove_builder", "minecraft:wooden_shovel", lock, EMPTY));
             actions.add(action("blueprint_raise", "raise", "minecraft:arrow", lock, EMPTY));
             actions.add(action("blueprint_lower", "lower", "minecraft:arrow", lock, EMPTY));
             actions.add(action("blueprint_cancel", "cancel", "minecraft:barrier", lock, CONFIRM));
@@ -166,8 +165,11 @@ final class BlueprintMenu {
         var items = new LinkedHashMap<Item, Integer>(project.missing());
         for (var item : project.stock().keySet()) items.putIfAbsent(item, 0);
         var materials = new ArrayList<Row>();
-        items.forEach((item, missing) -> materials.add(material(item,
-                text("blueprint.project_material", project.stock().getOrDefault(item, 0), missing))));
+        items.forEach((item, missing) -> {
+            int commonStock = session.warehouse.count(owner, item);
+            materials.add(material(item, text("blueprint.project_material",
+                    project.stock().getOrDefault(item, 0) + commonStock, Math.max(0, missing - commonStock))));
+        });
         page(materials, rows, actions, selection.page);
     }
 

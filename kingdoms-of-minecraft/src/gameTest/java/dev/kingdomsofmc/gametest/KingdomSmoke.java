@@ -68,9 +68,13 @@ public final class KingdomSmoke {
         var dispatcher = server.getCommands().getDispatcher();
         var root = dispatcher.getRoot().getChild("kingdom");
         helper.assertTrue(root != null && root.getChild("debug") != null, "Administrative diagnostics are registered");
-        for (String name : List.of("info", "create", "claim", "recruit", "disband", "medieval")) {
+        for (String name : List.of("info", "create", "claim", "recruit", "disband", "medieval", "build", "farm",
+                "profession", "hire", "equip", "order", "diplomacy", "war", "peace", "alliance")) {
             helper.assertTrue(root.getChild(name) == null, "Gameplay action must not expose a command: " + name);
         }
+        var admin = root.getChild("admin");
+        helper.assertTrue(admin != null && admin.getChild("spawn_guard") == null,
+                "The administration tree also cannot bypass physical military recruitment");
         helper.succeed();
     }
 

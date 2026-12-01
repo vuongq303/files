@@ -14,7 +14,7 @@ import net.minecraft.world.entity.TraceableEntity;
 import java.util.UUID;
 import java.util.function.Supplier;
 
-/** Resolves a combat origin against the server's current diplomacy. */
+/** Compares the defender's and attacker's current realm membership. */
 public final class FriendlyFire {
     private static final int MAX_OWNER_DEPTH = 8;
     private static final ScopedValue<ServerPlayer> RESPAWN_BLAST_OWNER = ScopedValue.newInstance();
@@ -54,13 +54,13 @@ public final class FriendlyFire {
                     if (reference == null) return false;
                     UUID ownerId = reference.getUUID();
                     return !victimId.equals(ownerId)
-                            && territories.shareCombatAlliance(defender, territories.combatRealm(ownerId));
+                            && territories.sameCombatRealm(defender, territories.combatRealm(ownerId));
                 }
                 origin = owner;
             } else if (origin instanceof LightningBolt bolt && bolt.getCause() != null) {
                 origin = bolt.getCause();
             } else {
-                return territories.shareCombatAlliance(defender, territories.combatRealm(origin));
+                return territories.sameCombatRealm(defender, territories.combatRealm(origin));
             }
         }
         return false;

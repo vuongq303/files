@@ -23,6 +23,8 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.StringRepresentable;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -262,8 +264,16 @@ public final class VillageDefense {
     }
 
     public static void registerUnissuedService(Villager villager) {
+        if (villager.isSleeping()) villager.stopSleeping();
+        if (villager.removeTag("kingdomsofmc.work_tool")) {
+            villager.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+        }
         villager.setAttached(SELF_EQUIPPED, true);
         villager.setCanPickUpLoot(false);
+    }
+
+    public static InteractionResult interactEquipment(ServerPlayer actor, Villager guard, InteractionHand hand) {
+        return GuardEquipment.interact(actor, guard, hand);
     }
 
     public static Role militaryRole(Villager villager) {
@@ -325,7 +335,7 @@ public final class VillageDefense {
         }
     }
 
-    /** Order validation belongs to the caller's diplomacy/capture checks. */
+    /** Immediate combat handoff for a defense caller that already validated the target. */
     public static void attackOrdered(Villager soldier, LivingEntity target, Runnable onHit) {
         if (soldier.isBaby() || IronChains.isLinked(soldier)
                 || !(soldier.level() instanceof ServerLevel level) || target.level() != level) {
@@ -340,19 +350,6 @@ public final class VillageDefense {
         duty.onOrderedHit = onHit;
     }
 
-    /** March and combat share the same navigation owner as generated and ordinary patrols. */
-    public static void moveOrdered(Villager soldier, Vec3 destination) {
-        if (soldier.isBaby() || IronChains.isLinked(soldier) || !(soldier.level() instanceof ServerLevel level)) return;
-        Defense defense = state(level);
-        Duty duty = defense.track(soldier);
-        if (duty.commandDestination == null || duty.commandUntil < defense.clock) duty.nextMovement = 0;
-        duty.commandDestination = destination;
-        duty.commandTarget = null;
-        duty.escortCommander = null;
-        duty.commandUntil = defense.clock + COMMAND_INTERVAL;
-        duty.onOrderedHit = null;
-    }
-
     /** Keeps a moving formation destination even while this soldier engages a local threat. */
     public static void escortOrdered(Villager soldier, ServerPlayer commander, boolean company, Vec3 formation,
                                      LivingEntity threat, Runnable onHit) {
@@ -363,10 +360,36 @@ public final class VillageDefense {
         if (duty.escortCommander == null || duty.commandUntil < defense.clock) duty.nextMovement = 0;
         duty.escortCommander = commander.getUUID();
         duty.companyEscort = company;
+        duty.commandPost = null;
+        duty.commandPatrol = null;
         duty.commandDestination = formation;
         duty.commandTarget = threat instanceof Enemy && validOpponent(level, soldier, threat) ? threat.getUUID() : null;
         duty.commandUntil = defense.clock + COMMAND_INTERVAL;
         duty.onOrderedHit = duty.commandTarget == null ? null : onHit;
+    }
+
+    /** Temporarily override the active duty without altering a soldier's permanent garrison or gear. */
+    public static void postOrdered(Villager soldier, UUID realm, BlockPos station, PostKind kind, GeneratedPatrol route) {
+        if (soldier.isBaby() || IronChains.isLinked(soldier) || !(soldier.level() instanceof ServerLevel level)) return;
+        Role role = militaryRole(soldier);
+        if (role == null) return;
+        Defense defense = state(level);
+        Duty duty = defense.track(soldier);
+        var prior = duty.commandPost;
+        if (prior == null || !prior.settlement().equals(realm) || !prior.station().equals(station)
+                || prior.kind() != kind || prior.role() != role || duty.commandPatrol != route) {
+            duty.commandPost = new Assignment(realm, role, station, List.of(), kind);
+            duty.commandPatrol = route;
+            duty.nextMovement = 0;
+            duty.waitAtPost = 0;
+            defense.releaseTarget(level, soldier, duty);
+            duty.combat.disengage(soldier);
+        }
+        duty.escortCommander = null;
+        duty.commandDestination = null;
+        duty.commandTarget = null;
+        duty.onOrderedHit = null;
+        duty.commandUntil = defense.clock + COMMAND_INTERVAL;
     }
 
     public static void clearEscort(Villager soldier, UUID commander, boolean company) {
@@ -489,11 +512,12 @@ public final class VillageDefense {
         private UUID escortCommander;
         private boolean companyEscort;
         private Vec3 commandDestination;
+        private Assignment commandPost;
+        private GeneratedPatrol commandPatrol;
         private UUID defenseTarget;
         private Runnable onOrderedHit;
         private long commandUntil;
         private long reviewEquipment;
-        private long nextSupply;
         private long nextSearch;
         private long renewFocusAt;
         private long nextMovement;
@@ -605,15 +629,14 @@ public final class VillageDefense {
                 duty.linked = false;
                 duty.nextMovement = 0;
             }
-            var assignment = assignment(villager);
-            Role role = assignment == null ? trainedRole.apply(villager) : assignment.role();
+            var permanent = assignment(villager);
+            Role role = permanent == null ? trainedRole.apply(villager) : permanent.role();
             if (villager.isBaby() || role == Role.CIVILIAN) {
                 role = null;
             }
             if (role == Role.ROYAL_GUARD && !options.royalGuardEnabled()) {
                 role = Role.GATE_GUARD;
             }
-            boolean marching = duty.commandUntil >= clock && duty.commandDestination != null;
             boolean controlled = role != null;
             if (duty.controlsNavigation && !controlled) GuardCombat.stopMovement(villager);
             duty.controlsNavigation = controlled;
@@ -624,23 +647,24 @@ public final class VillageDefense {
                     equipment.disarmCivilian(level, villager, options.civilianArmor());
                     releaseTarget(level, villager, duty);
                     duty.combat.disengage(villager);
-                } else if (assignment != null && !selfEquipped(villager)) {
+                } else if (permanent != null && !selfEquipped(villager)) {
                     equipment.equip(level, villager, role, options);
                 } else if (!selfEquipped(villager)) {
                     registerUnissuedService(villager);
                 }
                 duty.reviewEquipment = clock + EQUIPMENT_INTERVAL;
             }
+            if (duty.commandUntil < clock) {
+                duty.commandPost = null;
+                duty.commandPatrol = null;
+            }
+            Assignment assignment = duty.commandPost == null ? permanent : duty.commandPost;
             refreshPatrol(villager, duty, role == null ? null : assignment);
             if (role == null) {
                 if (assignment != null) {
                     flee(level, villager, duty, assignment);
                 }
                 return;
-            }
-            if (duty.nearPlayers && clock >= duty.nextSupply) {
-                duty.nextSupply = clock + 16 + Math.floorMod(villager.getUUID().hashCode(), 8);
-                equipment.acceptSupply(level, villager);
             }
             if (role == Role.CAVALRY && !selfEquipped(villager) && clock >= duty.nextMount) {
                 duty.nextMount = clock + 60;
@@ -655,12 +679,6 @@ public final class VillageDefense {
                     return;
                 }
                 clearEscort(villager, duty.escortCommander, duty.companyEscort);
-                marching = false;
-            }
-            if (!marching && duty.commandDestination != null) {
-                duty.commandDestination = null;
-                duty.nextMovement = 0;
-                if (!duty.combat.engaged()) GuardCombat.stopMovement(villager);
             }
             BlockPos anchor = assignment == null ? villager.blockPosition() : assignment.station();
             if (movement != null) {
@@ -668,12 +686,7 @@ public final class VillageDefense {
                 if (!movement.mayFightFrom(villager.blockPosition())) {
                     releaseTarget(level, villager, duty);
                     duty.combat.disengage(villager);
-                    if (marching) {
-                        movement.pause();
-                        march(level, villager, duty);
-                    } else {
-                        movement.tick(level, villager, clock, 0.75F);
-                    }
+                    movement.tick(level, villager, clock, 0.75F);
                     return;
                 }
             }
@@ -687,8 +700,7 @@ public final class VillageDefense {
             duty.onOrderedHit = null;
             if (assignment == null) {
                 duty.combat.disengage(villager);
-                if (marching) march(level, villager, duty);
-                else holdStandby(level, villager, duty);
+                holdStandby(level, villager, duty);
                 return;
             }
             var border = BorderDefense.active(level);
@@ -706,10 +718,7 @@ public final class VillageDefense {
                 duty.nextSearch = clock + 5;
             }
             duty.combat.disengage(villager);
-            if (marching) {
-                if (movement != null) movement.pause();
-                march(level, villager, duty);
-            } else if (movement != null) {
+            if (movement != null) {
                 movement.tick(level, villager, clock, role == Role.CAVALRY ? 1.15F : 0.75F);
             } else {
                 patrol(level, villager, duty, assignment, role, managed ? border : null);
@@ -778,16 +787,18 @@ public final class VillageDefense {
         }
 
         private void refreshPatrol(Villager villager, Duty duty, Assignment assignment) {
-            if (!options.patrolEnabled() || duty.patrolAssignment != assignment) {
+            var commanded = duty.commandPatrol;
+            boolean enabled = commanded != null || options.patrolEnabled();
+            if (!enabled || duty.patrolAssignment != assignment) {
                 if (duty.generated != null) GuardCombat.stopMovement(villager);
                 duty.patrolAssignment = assignment;
                 duty.generated = null;
                 duty.nextPatrolLookup = 0;
             }
-            if (!options.patrolEnabled() || assignment == null || duty.generated != null
+            if (!enabled || assignment == null || duty.generated != null
                     || clock < duty.nextPatrolLookup) return;
             duty.nextPatrolLookup = clock + 200;
-            GeneratedPatrol route = configuredPatrol.apply(villager, assignment);
+            GeneratedPatrol route = commanded != null ? commanded : configuredPatrol.apply(villager, assignment);
             if (route != null) duty.generated = new GeneratedPatrolMovement(route, villager);
         }
 

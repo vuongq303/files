@@ -1,5 +1,11 @@
 # Báo cáo build và khởi động
 
+## Fabric 2.19.0 cho Minecraft Java 26.3
+
+`./gradlew --offline clean build --stacktrace` hoàn tất 18 tác vụ trong 46 giây. Môi trường dùng Temurin 25.0.5.1+2, Gradle Wrapper 9.8.2 và Fabric Loom 1.19.6. `verifyReleaseJar` xác nhận lớp cấp vương quốc, kho chung, mẫu quặng, phụ kiện nghề cùng metadata và bản dịch Fabric. Gradle ghi cảnh báo về API đã cũ và khả năng tương thích Gradle 10.
+
+JAR nặng 2.200.164 byte, SHA-256 `d44982e6b0bbd017f0d5781a0d02c8376914f5fb9f0f27c27892bbd35b15312e`. ZIP có 13 tệp dịch cùng 830 khóa. Đối chiếu 146 mục structure, world generation, loot và hình ảnh Warden với 2.18.0 cho kết quả trùng từng byte. [JAR 2.19.0](releases/kingdoms-of-minecraft-fabric-26.3-2.19.0.jar) · [Báo cáo kiểm thử](TEST_REPORT.md)
+
 ## Fabric 2.18.0 cho Minecraft Java 26.3
 
 `./gradlew --offline clean build --stacktrace` hoàn tất 18 tác vụ trong 34 giây với Temurin 25.0.5.1+2, Gradle Wrapper 9.8.2 và Fabric Loom 1.19.6. `verifyReleaseJar` kiểm tra lớp san nền, Mixin xử lý dòng chảy và khóa dịch phần trăm, cùng metadata và tài nguyên của mod. Gradle ghi cảnh báo về API cũ và khả năng tương thích Gradle 10.

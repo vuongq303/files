@@ -22,7 +22,7 @@ public final class CivilianScheduleSmoke {
     public void civilianFollowsDayWorkAndNightBedInsteadOfRandomRoutes(GameTestHelper test) {
         var level = test.getLevel();
         var data = SettlementData.TYPE.constructor().get();
-        var schedule = new CivilianSchedule(data);
+        var schedule = new CivilianSchedule(data, (realm, lostPosition) -> false);
         var group = UUID.randomUUID();
         var worker = villager(test, new BlockPos(6, 12, 10));
         worker.setNoAi(true);
@@ -90,7 +90,7 @@ public final class CivilianScheduleSmoke {
     @GameTest(structure = "kingdoms_game_test:castle_arena", maxTicks = 120)
     public void residentCanSleepFromTheAccessibleFootOfItsAssignedBed(GameTestHelper test) {
         var level = test.getLevel();
-        var schedule = new CivilianSchedule(SettlementData.TYPE.constructor().get());
+        var schedule = new CivilianSchedule(SettlementData.TYPE.constructor().get(), (realm, lostPosition) -> false);
         var group = UUID.randomUUID();
         var bed = bedAndRoof(test, new BlockPos(8, 12, 10));
         var resident = villager(test, new BlockPos(8, 12, 12));
@@ -118,7 +118,7 @@ public final class CivilianScheduleSmoke {
     public void bedsAreExclusivePersistentAndDriveNativeSleep(GameTestHelper test) {
         var level = test.getLevel();
         var data = SettlementData.TYPE.constructor().get();
-        var schedule = new CivilianSchedule(data);
+        var schedule = new CivilianSchedule(data, (realm, lostPosition) -> false);
         var group = UUID.randomUUID();
         var first = villager(test, new BlockPos(7, 12, 10));
         var second = villager(test, new BlockPos(10, 12, 10));
@@ -143,7 +143,7 @@ public final class CivilianScheduleSmoke {
                 schedule.update(third, group, null, bed, pos -> pos.equals(bed), now, false);
                 test.assertTrue(schedule.lackingHome(third), "A third resident cannot reserve another civilian's bed");
 
-                var reloaded = new CivilianSchedule(data);
+                var reloaded = new CivilianSchedule(data, (realm, lostPosition) -> false);
                 first.snapTo(Vec3.atBottomCenterOf(bed.south(4)));
                 test.setTime(18_000);
                 reloaded.update(first, group, null, bed, pos -> pos.equals(bed), now + 1, false);
@@ -173,7 +173,7 @@ public final class CivilianScheduleSmoke {
     public void shortagesSeekShelterAndAlertsInterruptSleep(GameTestHelper test) {
         var level = test.getLevel();
         var data = SettlementData.TYPE.constructor().get();
-        var schedule = new CivilianSchedule(data);
+        var schedule = new CivilianSchedule(data, (realm, lostPosition) -> false);
         var group = UUID.randomUUID();
         var resident = villager(test, new BlockPos(8, 12, 10));
         var sleeper = villager(test, new BlockPos(18, 12, 10));
@@ -214,7 +214,7 @@ public final class CivilianScheduleSmoke {
     public void designatedBedsUseEitherHalfAndKeepTheOldHomeIfOccupied(GameTestHelper test) {
         var level = test.getLevel();
         var data = SettlementData.TYPE.constructor().get();
-        var schedule = new CivilianSchedule(data);
+        var schedule = new CivilianSchedule(data, (realm, lostPosition) -> false);
         var group = UUID.randomUUID();
         var first = villager(test, new BlockPos(7, 12, 10));
         var second = villager(test, new BlockPos(11, 12, 10));
@@ -238,11 +238,56 @@ public final class CivilianScheduleSmoke {
             test.assertTrue(data.homes.get(first.getUUID()).bed().equals(firstBed)
                             && first.getBrain().getMemory(MemoryModuleType.HOME).orElseThrow().pos().equals(firstBed),
                     "Failed reassignment preserves the previous home and native ticket");
-            var reloaded = new CivilianSchedule(data);
+            var reloaded = new CivilianSchedule(data, (realm, lostPosition) -> false);
             reloaded.update(first, group, null, secondBed, pos -> true, level.getGameTime(), false);
             test.assertTrue(data.homes.get(first.getUUID()).bed().equals(firstBed), "The assigned bed survives schedule rebuild");
             test.succeed();
         }, firstBed.above(), secondBed.above());
+    }
+
+    @GameTest(structure = "kingdoms_game_test:castle_arena", maxTicks = 120)
+    public void aBrokenAssignedBedRequiresManagerReplacementInsteadOfClaimingAnother(GameTestHelper test) {
+        var level = test.getLevel();
+        var data = SettlementData.TYPE.constructor().get();
+        var group = UUID.randomUUID();
+        var resident = villager(test, new BlockPos(8, 12, 12));
+        resident.setNoAi(true);
+        var firstBed = bedAndRoof(test, new BlockPos(8, 12, 10));
+        var spareBed = bedAndRoof(test, new BlockPos(12, 12, 10));
+        test.setBlock(new BlockPos(12, 11, 12), Blocks.STONE);
+        var notices = new java.util.ArrayList<BlockPos>();
+        var schedule = new CivilianSchedule(data, (realm, bed) -> {
+            test.assertValueEqual(realm, group, "The notice goes to the bed's resident kingdom");
+            notices.add(bed);
+            return true;
+        });
+        whenCovered(test, () -> {
+            long previousTime = level.getDefaultClockTime();
+            long now = level.getGameTime();
+            try {
+                schedule.designateHome(level, resident, group, null, firstBed, pos -> true);
+                test.setTime(18_000);
+                schedule.update(resident, group, null, firstBed, pos -> true, now, false);
+                test.assertTrue(resident.getSleepingPos().filter(firstBed::equals).isPresent(),
+                        "The assigned villager is lying down in their own bed");
+                level.removeBlock(firstBed, false);
+                schedule.update(resident, group, null, spareBed, pos -> true, now + 1, false);
+                schedule.update(resident, group, null, spareBed, pos -> true, now + 2, false);
+                test.assertTrue(schedule.lackingHome(resident) && !resident.isSleeping()
+                                && resident.getBrain().getMemory(MemoryModuleType.HOME).isEmpty()
+                                && data.homes.get(resident.getUUID()).bed().equals(firstBed),
+                        "The resident wakes and waits, even with a complete free bed nearby");
+                test.assertValueEqual(notices, java.util.List.of(firstBed), "The destroyed assignment sends one reminder");
+                schedule.designateHome(level, resident, group, null, spareBed.south(), pos -> true);
+                resident.snapTo(Vec3.atBottomCenterOf(spareBed.south()));
+                schedule.update(resident, group, null, spareBed, pos -> true, now + 3, false);
+                test.assertTrue(!schedule.lackingHome(resident) && resident.getSleepingPos().filter(spareBed::equals).isPresent(),
+                        "The manager can reassign the resident to either half of the new bed");
+            } finally {
+                test.setTime(previousTime);
+            }
+            test.succeed();
+        }, firstBed.above(), spareBed.above());
     }
 
     private static void whenCovered(GameTestHelper test, Runnable checks, BlockPos... positions) {

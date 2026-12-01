@@ -2,6 +2,7 @@ package dev.kingdomsofmc.fabric.wanderer;
 
 import dev.kingdomsofmc.core.Kingdoms;
 import dev.kingdomsofmc.core.Kingdoms.Resource;
+import dev.kingdomsofmc.fabric.RealmWarehouse;
 import dev.kingdomsofmc.fabric.SettlementBlockEvents;
 import dev.kingdomsofmc.fabric.villager.ProfessionActions;
 import dev.kingdomsofmc.fabric.villager.ProfessionActions.Action;
@@ -11,6 +12,7 @@ import net.fabricmc.fabric.api.attachment.v1.AttachmentTarget;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.UUIDUtil;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
@@ -59,6 +61,8 @@ final class WandererWork {
     private static final int AIM_TICKS = 20;
     private static final AttachmentType<Hunt> HUNT = AttachmentRegistry.create(
             Identifier.fromNamespaceAndPath("kingdomsofmc", "hunting_target"));
+    private static final AttachmentType<UUID> PAID_HUNT = AttachmentRegistry.createPersistent(
+            Identifier.fromNamespaceAndPath("kingdomsofmc", "paid_hunt_prey"), UUIDUtil.CODEC);
     private static final Map<Block, Block> SAPLINGS = Map.of(
             Blocks.OAK_LOG, Blocks.OAK_SAPLING, Blocks.SPRUCE_LOG, Blocks.SPRUCE_SAPLING,
             Blocks.BIRCH_LOG, Blocks.BIRCH_SAPLING, Blocks.JUNGLE_LOG, Blocks.JUNGLE_SAPLING,
@@ -69,6 +73,10 @@ final class WandererWork {
     private record Hunt(UUID target, long fireAt) {}
 
     private WandererWork() {}
+
+    static void register() {
+        // Initialize the paid projectile's persistent attachment before worlds and entities are decoded.
+    }
 
     static boolean suitable(ServerLevel level, WorkAssignment assignment) {
         BlockPos station = assignment.station().pos();
@@ -296,6 +304,16 @@ final class WandererWork {
     }
 
     private static boolean hunt(ServerLevel level, BlockPos pos, Villager hunter, Predicate<BlockPos> inRealm) {
+        return hunt(level, pos, hunter, inRealm, null, null);
+    }
+
+    static boolean huntFromStock(ServerLevel level, BlockPos pos, Villager hunter, Predicate<BlockPos> inRealm,
+                                 UUID owner, RealmWarehouse stock) {
+        return hunt(level, pos, hunter, inRealm, owner, stock);
+    }
+
+    private static boolean hunt(ServerLevel level, BlockPos pos, Villager hunter, Predicate<BlockPos> inRealm,
+                                UUID owner, RealmWarehouse stock) {
         var attachments = (AttachmentTarget) hunter;
         var pending = attachments.getAttached(HUNT);
         long now = level.getGameTime();
@@ -307,8 +325,11 @@ final class WandererWork {
                 ProfessionActions.stop(hunter);
                 return false;
             }
-            return shoot(level, hunter, rabbit);
+            if (stock == null) return shoot(level, hunter, rabbit, false);
+            return stock.work(owner, Map.of(Items.ARROW, 1), 0, stack -> stack.is(Items.BOW),
+                    1, hunter.getRandom(), List.of(), () -> shoot(level, hunter, rabbit, true));
         }
+        if (stock != null && (stock.count(owner, Items.ARROW) < 1 || stock.count(owner, Items.BOW) < 1)) return false;
         var rabbits = level.getEntitiesOfClass(Rabbit.class, new AABB(pos).inflate(4), rabbit -> huntable(rabbit, inRealm));
         if (rabbits.size() < 3) return false;
         var target = rabbits.stream().filter(rabbit -> safeShot(level, hunter, rabbit))
@@ -342,8 +363,13 @@ final class WandererWork {
                         && entity.getBoundingBox().inflate(0.1).clip(eye, aim).isPresent()).isEmpty();
     }
 
-    private static boolean shoot(ServerLevel level, Villager hunter, Rabbit rabbit) {
+    static boolean paidShotFor(Arrow arrow, UUID victim) {
+        return victim.equals(((AttachmentTarget) arrow).getAttached(PAID_HUNT));
+    }
+
+    private static boolean shoot(ServerLevel level, Villager hunter, Rabbit rabbit, boolean paid) {
         var arrow = new Arrow(level, hunter, new ItemStack(Items.ARROW), new ItemStack(Items.BOW));
+        if (paid) ((AttachmentTarget) arrow).setAttached(PAID_HUNT, rabbit.getUUID());
         var aim = rabbit.position().add(0, rabbit.getBbHeight() * 0.6, 0).subtract(arrow.position());
         double distance = aim.horizontalDistance();
         arrow.pickup = AbstractArrow.Pickup.DISALLOWED;

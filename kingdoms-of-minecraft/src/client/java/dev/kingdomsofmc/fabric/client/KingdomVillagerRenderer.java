@@ -25,6 +25,7 @@ import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.CrossbowItem;
@@ -50,6 +51,7 @@ final class KingdomVillagerRenderer
         var adultArmor = ArmorModelSet.bake(ModelLayers.PLAYER_ARMOR, context.getModelSet(), KingdomVillagerModel::new);
         var childArmor = ArmorModelSet.bake(ModelLayers.ZOMBIE_BABY_ARMOR, context.getModelSet(), KingdomVillagerModel::new);
         addLayer(new ProfessionLayer(this));
+        addLayer(new ProfessionHeadwearLayer(this));
         addLayer(new RoyalRegaliaLayer(this));
         addLayer(new HumanoidArmorLayer<>(this, adultArmor, childArmor, context.getEquipmentRenderer()));
     }
@@ -90,6 +92,8 @@ final class KingdomVillagerRenderer
         }
         state.outfit = state.isBaby ? null : VillagerAppearance.outfit(villager, data, biome, options, outfit, job);
         state.workJob = job;
+        state.headwear = job != null && options.enableProfessionVariants() && !military && !state.royal
+                && villager.getItemBySlot(EquipmentSlot.HEAD).isEmpty() ? job : null;
         VillagerMotion motion = motionByVillager.computeIfAbsent(villager, ignored -> new VillagerMotion());
         state.poseMemory = motion.pose;
         state.poseGeneration = ++motion.pose.generation;
@@ -172,6 +176,7 @@ final class KingdomVillagerRenderer
         float standingHeight;
         Action workAction;
         ProfessionLook workJob;
+        ProfessionLook headwear;
         float workElapsed;
         float workDuration;
         KingdomVillagerModel.PoseMemory poseMemory;
@@ -197,6 +202,51 @@ final class KingdomVillagerRenderer
             if (state.outfit != null) {
                 coloredCutoutModelCopyLayerRender(getParentModel(), state.outfit, poses, output, light, state, -1, 1);
             }
+        }
+    }
+
+    private static final class ProfessionHeadwearLayer extends RenderLayer<State, KingdomVillagerModel> {
+        private static final Identifier TEXTURE = Identifier.fromNamespaceAndPath("kingdomsofmc",
+                "textures/entity/villager/profession/headwear.png");
+        private final ModelPart strawHat;
+        private final ModelPart headband;
+        private final ModelPart librarianCap;
+
+        ProfessionHeadwearLayer(KingdomVillagerRenderer renderer) {
+            super(renderer);
+            var mesh = new MeshDefinition();
+            mesh.getRoot().addOrReplaceChild("farmer", CubeListBuilder.create()
+                    .texOffs(0, 0).addBox(-6F, -7.4F, -6F, 12, 1, 12)
+                    .texOffs(0, 14).addBox(-4F, -10F, -4F, 8, 3, 8)
+                    .texOffs(32, 14).addBox(-4.1F, -8F, -4.1F, 8, 1, 8), PartPose.ZERO);
+            mesh.getRoot().addOrReplaceChild("butcher", CubeListBuilder.create()
+                    .texOffs(0, 28).addBox(-4.2F, -6.5F, -4.2F, 8.4F, 1.3F, 8.4F)
+                    .texOffs(36, 28).addBox(1.5F, -6.5F, 4F, 2, 3, 1), PartPose.ZERO);
+            mesh.getRoot().addOrReplaceChild("librarian", CubeListBuilder.create()
+                    .texOffs(0, 41).addBox(-4.5F, -9F, -4.5F, 9, 2.7F, 9)
+                    .texOffs(40, 43).addBox(-3F, -4.5F, -4.4F, 2, 1, 0.5F)
+                    .texOffs(40, 43).addBox(1F, -4.5F, -4.4F, 2, 1, 0.5F)
+                    .texOffs(49, 43).addBox(-1F, -4.1F, -4.5F, 2, 0.3F, 0.5F), PartPose.ZERO);
+            var root = LayerDefinition.create(mesh, 64, 64).bakeRoot();
+            strawHat = root.getChild("farmer");
+            headband = root.getChild("butcher");
+            librarianCap = root.getChild("librarian");
+        }
+
+        @Override
+        public void submit(PoseStack poses, SubmitNodeCollector output, int light, State state, float yaw, float pitch) {
+            if (state.headwear == null || state.isInvisible) return;
+            ModelPart part = switch (state.headwear) {
+                case FARMER -> strawHat;
+                case BUTCHER -> headband;
+                case LIBRARIAN -> librarianCap;
+                default -> null;
+            };
+            if (part == null) return;
+            poses.pushPose();
+            getParentModel().getHead().translateAndRotate(poses);
+            output.submitModelPart(part, poses, RenderTypes.entityCutout(TEXTURE), light, getOverlayCoords(state, 0), null);
+            poses.popPose();
         }
     }
 

@@ -1,6 +1,7 @@
 package dev.kingdomsofmc.fabric;
 
 import com.mojang.serialization.Codec;
+import dev.kingdomsofmc.fabric.military.VillageDefense;
 import java.util.ArrayList;
 import java.util.List;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
@@ -23,6 +24,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.ItemStackWithSlot;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractCraftingMenu;
 import net.minecraft.world.item.Item;
@@ -83,7 +85,13 @@ public final class CommandStick extends Item {
             return InteractionResult.SUCCESS;
         });
         UseEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
-            if (!player.getItemInHand(hand).is(ITEM) || player.isSpectator()) return InteractionResult.PASS;
+            if (player.isSpectator()) return InteractionResult.PASS;
+            if (!player.getItemInHand(hand).is(ITEM)) {
+                if (player instanceof ServerPlayer supplier && entity instanceof Villager guard) {
+                    return VillageDefense.interactEquipment(supplier, guard, hand);
+                }
+                return InteractionResult.PASS;
+            }
             if (player instanceof ServerPlayer serverPlayer) {
                 var session = KingdomsMod.active(serverPlayer.level().getServer());
                 if (session != null) session.management.interact(serverPlayer, entity, player.isShiftKeyDown());

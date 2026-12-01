@@ -140,7 +140,7 @@ public final class VillagerPresentation {
     public static void setProfessionLook(Villager villager, ProfessionLook look) {
         AttachmentTarget attachments = (AttachmentTarget) villager;
         ProfessionLook previous = attachments.getAttached(PROFESSION_LOOK);
-        if (look == null || look == ProfessionLook.CIVILIAN) {
+        if (look == null) {
             if (previous != null) {
                 ProfessionActions.stop(villager);
                 attachments.removeAttached(PROFESSION_LOOK);

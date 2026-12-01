@@ -31,6 +31,7 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.UUID;
 import java.util.List;
+import java.util.Map;
 
 public final class CampaignSmoke {
     @GameTest(structure = "kingdoms_game_test:royal_castle_arena", maxTicks = 100)
@@ -124,22 +125,27 @@ public final class CampaignSmoke {
         var king = courtResident(test, local);
         var fortress = session.settlements.adopt(level, center, "plains", List.of(king));
         var defeated = session.kingdoms.realm(fortress.id()).orElseThrow();
+        var treasuryTool = new ItemStack(Items.DIAMOND_PICKAXE);
+        treasuryTool.setDamageValue(23);
+        test.assertTrue(session.warehouse.deposit(fortress.id(), treasuryTool), "The palace owns the damaged mining tool");
         var soldier = courtResident(test, local.east(2));
         session.kingdoms.recruit(winner, soldier.getUUID());
         session.roster.register(soldier.getUUID(), null, true);
         session.roster.commission(soldier.getUUID(), Role.INFANTRY);
-        session.army.issue(session, player, winner, ArmyOrders.Mode.ATTACK, defeated.id(), center, soldier.getUUID(), null);
         test.runBeforeTestEnd(() -> {
+            session.warehouse.consume(winner, Map.of(Items.DIAMOND_PICKAXE, 1));
+            session.warehouse.consume(fortress.id(), Map.of(Items.DIAMOND_PICKAXE, 1));
             if (session.kingdoms.hasRealm(winner)) session.actions.disband(player);
             level.getServer().getPlayerList().remove(player);
         });
-        VillageDefense.attackOrdered(soldier, king, () -> { });
         var strike = level.damageSources().mobAttack(soldier);
         test.assertTrue(king.hurtServer(level, strike, 1_000) && !king.isAlive(),
                 "The army's actual attributed killing blow can defeat a king in peacetime");
         test.assertTrue(session.kingdoms.realm(fortress.id()).orElseThrow().resources().equals(defeated.resources())
                 && !session.settlements.hasMonarch(fortress.id())
-                && session.kingdoms.realm(winner).orElseThrow().balance(Resource.IRON) == Kingdoms.MAX_RESOURCE,
+                && session.kingdoms.realm(winner).orElseThrow().balance(Resource.IRON) == Kingdoms.MAX_RESOURCE
+                && session.warehouse.count(fortress.id(), Items.DIAMOND_PICKAXE) == 1
+                && session.warehouse.count(winner, Items.DIAMOND_PICKAXE) == 0,
                 "A full treasury cannot save the monarch or destroy either holding's stock");
         test.assertValueEqual(RoyalGuardFixture.savedConqueror(level, fortress.id()), winner,
                 "The saved settlement codec retains the original managing player's claim");
@@ -154,6 +160,11 @@ public final class CampaignSmoke {
                     "The managing player's kingdom receives the same holding and complete stock without war");
             test.assertTrue(session.settlements.resolvePendingOccupation(fortress.id()).isEmpty(),
                     "No pending transfer survives a successful conquest");
+            test.assertTrue(session.warehouse.isEmpty(fortress.id())
+                            && session.warehouse.count(winner, Items.DIAMOND_PICKAXE) == 1
+                            && ItemStack.isSameItemSameComponents(treasuryTool,
+                            session.warehouse.peekTool(winner, stack -> stack.is(Items.DIAMOND_PICKAXE))),
+                    "The physical treasury moves exactly once with its tool data intact");
         }).thenSucceed();
     }
 
@@ -192,14 +203,8 @@ public final class CampaignSmoke {
         String friendly = session.kingdoms.realm(victor).orElseThrow().id();
         level.setBlockAndUpdate(seat, Blocks.LODESTONE.defaultBlockState());
         session.campaigns.registerSeat(defender, seat);
-        test.assertTrue(!session.campaigns.offerAlliance(attacker, rival), "A one-sided offer cannot confer an alliance");
-        test.assertTrue(session.campaigns.offerAlliance(defender, friendly) && session.campaigns.allied(victor, loser),
-                "The other kingdom must accept to create the alliance");
         cannotStart(test, session, attacker, rival);
-
-        session.actions.war(attacker, rival);
-        test.assertTrue(!session.campaigns.allied(victor, loser), "War clears allied recognition");
-        cannotStart(test, session, attacker, rival);
+        test.assertFalse(session.kingdoms.atWar(friendly, rival), "A rejected physical siege does not start hostilities");
 
         var guard = test.spawn(EntityTypes.VILLAGER, new BlockPos(9, 1, 9));
         guard.setNoAi(true);
@@ -214,6 +219,7 @@ public final class CampaignSmoke {
         session.kingdoms.add(loser, Resource.IRON, 13);
 
         session.campaigns.start(attacker, rival, Campaigns.Disposition.ANNEX);
+        test.assertTrue(session.kingdoms.atWar(friendly, rival), "The accepted siege itself begins hostilities");
         test.assertTrue(session.kingdoms.hasRealm(loser), "Clicking the control point cannot transfer the kingdom");
         test.startSequence().thenIdle((int) Kingdoms.CAPTURE_TICKS - 40).thenExecute(() ->
                 test.assertTrue(session.kingdoms.hasRealm(loser), "Taking the capital requires the full hold"))

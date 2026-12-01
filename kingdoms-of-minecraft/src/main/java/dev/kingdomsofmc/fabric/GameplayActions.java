@@ -9,25 +9,17 @@ import dev.kingdomsofmc.fabric.territory.Permission;
 import dev.kingdomsofmc.fabric.territory.Rank;
 import dev.kingdomsofmc.fabric.wanderer.Wanderers;
 import dev.kingdomsofmc.fabric.wanderer.Wanderers.Career;
-import dev.kingdomsofmc.simulation.NpcRoster.Role;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
 /** Shared, server-authoritative gameplay operations. It has no command or packet parsing. */
 final class GameplayActions {
-    private static final List<EquipmentSlot> MILITARY_KIT = List.of(EquipmentSlot.HEAD, EquipmentSlot.CHEST,
-            EquipmentSlot.LEGS, EquipmentSlot.FEET, EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND);
     private final Session session;
 
     GameplayActions(Session session) {
@@ -62,31 +54,8 @@ final class GameplayActions {
         session.wanderers.onRelease(npc);
     }
 
-    void profession(ServerPlayer player, Villager npc, Role role) {
-        Realm realm = require(player, Permission.RECRUIT);
-        if (!Settings.current().work()) throw new IllegalStateException("World jobs are disabled.");
-        requireCitizen(realm, npc);
-        requireCivilianWork(npc);
-        session.wanderers.assignWork(player, npc, role);
-    }
-
     Career career(Villager npc) {
-        Career selected = Wanderers.selectedCareer(npc);
-        var profile = session.roster.find(npc.getUUID()).orElse(null);
-        if (profile != null && profile.role().military()) return Career.valueOf(profile.role().name());
-        if (selected != null) return selected;
-        if (Wanderers.careerPending(npc)) return null;
-        var assignment = Wanderers.profession(npc);
-        if (assignment != null) return Career.valueOf(assignment.job().name());
-        var intended = Wanderers.intendedProfession(npc);
-        if (intended != null) return Career.valueOf(intended.name());
-        if (profile != null && profile.role() != Role.CIVILIAN) return Career.valueOf(profile.role().name());
-        return Career.fromVanilla(npc);
-    }
-
-    boolean needsArmory(Villager npc) {
-        return military(npc) && (!VillageDefense.selfEquipped(npc) || session.gates.isPosted(npc.getUUID())
-                || MILITARY_KIT.stream().anyMatch(slot -> !npc.getItemBySlot(slot).isEmpty()));
+        return session.wanderers.currentCareer(npc);
     }
 
     boolean military(Villager npc) {
@@ -103,13 +72,14 @@ final class GameplayActions {
         if (session.territories.badge(npc).filter(badge -> badge.active() && badge.realmId().equals(owner)).isEmpty()) {
             return "profession.need_badge";
         }
+        if (career(npc) != null) return "profession.fixed";
+        if (!session.settlements.hasAssignedHome(npc)) return "profession.need_bed";
         if (requested != null) {
-            boolean serving = military(npc);
-            if ((requested.role().military() || serving)
+            if (requested.role().military()
                     && !session.territories.mayRealm(player.getUUID(), owner, Permission.TRAIN)) return "panel.need_permission";
             if (requested.role().military() && !Settings.current().army()) return "recruitment.military_disabled";
-            if (!requested.role().military() && serving && needsArmory(npc)) return "profession.need_armory";
-            if (!requested.role().military() && requested != Career.CIVILIAN && !Settings.current().work()) return "recruitment.work_disabled";
+            if (!requested.role().military() && !Settings.current().work()) return "recruitment.work_disabled";
+            return session.wanderers.selectionLock(owner, npc, requested);
         }
         return "";
     }
@@ -120,57 +90,15 @@ final class GameplayActions {
         requireNearby(player, npc);
         String error = careerLock(player, realm.owner(), npc, career);
         if (!error.isEmpty()) throw new IllegalStateException("kingdomsofmc." + error);
-        if (career == career(npc) && Wanderers.selectedCareer(npc) != null) return;
-        boolean serving = military(npc);
         session.wanderers.chooseCareer(player, npc, career);
         if (career.role().military()) {
-            VillageDefense.chooseService(npc, RecruitmentService.combatRole(career.role()), serving);
-        } else if (serving) {
-            VillageDefense.clearOrderedAttack(npc);
-            VillageDefense.clearAssignment(npc);
-            VillageDefense.clearSelfEquipped(npc);
+            VillageDefense.chooseService(npc, RecruitmentService.combatRole(career.role()), false);
         }
         BadgePresentation.refresh(npc, session.territories);
     }
 
-    void requireCivilianWork(Villager npc) {
-        if (session.roster.find(npc.getUUID()).map(ArmyOrders::isSoldier).orElse(false)) {
-            throw new IllegalStateException("Return the military equipment to an armory before assigning a civilian job.");
-        }
-    }
-
     void demobilize(ServerPlayer player, Villager soldier, BlockPos armory) {
-        Realm realm = require(player, Permission.TRAIN);
-        requireCitizen(realm, soldier);
-        if (!session.roster.find(soldier.getUUID()).map(ArmyOrders::isSoldier).orElse(false)) {
-            throw new IllegalStateException("This citizen is not serving in the army.");
-        }
-        if (!session.territories.owns(player.level(), armory, realm.owner())
-                || !(player.level().getBlockEntity(armory) instanceof BarrelBlockEntity barrel)) {
-            throw new IllegalStateException("Choose an armory barrel inside your own territory.");
-        }
-        if (session.gates.isPosted(soldier.getUUID())) {
-            throw new IllegalStateException("Reassign this soldier from the gate before discharging them.");
-        }
-        var equipment = MILITARY_KIT.stream()
-                .filter(slot -> !soldier.getItemBySlot(slot).isEmpty()).toList();
-        var emptySlots = new ArrayList<Integer>(equipment.size());
-        for (int slot = 0; slot < barrel.getContainerSize() && emptySlots.size() < equipment.size(); slot++) {
-            if (barrel.getItem(slot).isEmpty()) emptySlots.add(slot);
-        }
-        if (emptySlots.size() != equipment.size()) throw new IllegalStateException("Make room in the armory barrel first.");
-
-        session.roster.assign(soldier.getUUID(), Role.CIVILIAN);
-        session.wanderers.onRelease(soldier);
-        VillageDefense.clearOrderedAttack(soldier);
-        VillageDefense.clearAssignment(soldier);
-        VillageDefense.clearSelfEquipped(soldier);
-        for (int index = 0; index < equipment.size(); index++) {
-            var source = equipment.get(index);
-            barrel.setItem(emptySlots.get(index), soldier.getItemBySlot(source));
-            soldier.setItemSlot(source, ItemStack.EMPTY);
-        }
-        barrel.setChanged();
+        throw new IllegalStateException("kingdomsofmc.profession.fixed");
     }
 
     void deposit(ServerPlayer player, Resource resource, int amount) {
@@ -182,24 +110,15 @@ final class GameplayActions {
         take(player, item, amount);
     }
 
-    void war(ServerPlayer player, String rival) {
-        Realm realm = require(player, Permission.MANAGE_DIPLOMACY);
-        if (!Settings.current().war()) throw new IllegalStateException("War declarations are disabled.");
-        session.kingdoms.war(realm.owner(), rival);
-        session.campaigns.afterWarDeclared(realm.owner(), rival);
-    }
-
-    boolean peace(ServerPlayer player, String rival) {
-        Realm realm = require(player, Permission.MANAGE_DIPLOMACY);
-        if (!Settings.current().diplomacy()) throw new IllegalStateException("Diplomacy is disabled.");
-        return session.kingdoms.offerPeace(realm.owner(), rival)
-                || session.settlements.respondToPeaceOffer(realm.owner(), rival);
-    }
-
     void disband(ServerPlayer player) {
         Realm realm = requireOwner(player, Permission.MANAGE_TERRITORY);
+        if (!session.warehouse.isEmpty(realm.owner())) {
+            throw new IllegalStateException("kingdomsofmc.warehouse.empty_before_disband");
+        }
         session.territories.removeRealm(realm.owner());
         session.kingdoms.disband(realm.owner());
+        session.warehouse.discardEmpty(realm.owner());
+        session.progression.remove(realm.owner());
         session.campaigns.removeRealm(realm.owner());
         session.army.remove(realm.owner());
         session.work.remove(realm.owner());

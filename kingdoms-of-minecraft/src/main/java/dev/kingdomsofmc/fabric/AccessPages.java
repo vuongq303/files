@@ -96,7 +96,9 @@ final class AccessPages {
                 UUID scope = REALM_SCOPE.equals(selected) ? null : UUID.fromString(selected);
                 List<UUID> targets;
                 if (action.startsWith("access_army_")) {
-                    if (subject.equals(realm) || access.atWar(realm, subject)) throw new IllegalStateException("Choose a neutral or allied army.");
+                    if (subject.equals(realm) || access.atWar(realm, subject)) {
+                        throw new IllegalStateException("kingdomsofmc.access.forbidden");
+                    }
                     targets = access.militaryAccessTargets(subject);
                 } else {
                     Entity target = session.server.getPlayerList().getPlayer(subject);

@@ -5,6 +5,8 @@ import dev.kingdomsofmc.core.Kingdoms.Land;
 import dev.kingdomsofmc.core.Kingdoms.Reason;
 import dev.kingdomsofmc.core.Kingdoms.Resource;
 
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -12,6 +14,7 @@ import java.util.Comparator;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.zip.CRC32;
 
 public final class KingdomsTest {
     private static final UUID FIRST = new UUID(0, 1);
@@ -83,13 +86,6 @@ public final class KingdomsTest {
         require(!kingdoms.capture(FIRST, FIELD, 20, true), "Capture begins");
         require(!kingdoms.capture(FIRST, FIELD, 620, true), "Gapped capture restarts");
         require(!kingdoms.capture(FIRST, FIELD, 640, false), "Defenders interrupt capture");
-        require(!kingdoms.offerPeace(FIRST, "north"), "First ceasefire offer");
-        require(!kingdoms.offerPeace(FIRST, "north"), "Repeat offer cannot end war");
-        require(kingdoms.atWar("South", "North"), "Peace requires consent");
-        require(kingdoms.offerPeace(SECOND, "south"), "Rival accepts ceasefire");
-        require(!kingdoms.atWar("north", "south"), "Peace ends war");
-
-        kingdoms.war(FIRST, "north");
         for (long tick = 700; tick < 1_300; tick += 20) {
             require(!kingdoms.capture(FIRST, FIELD, tick, true), "Hold time not reached at tick " + tick);
             require(kingdoms.territory(FIELD).orElseThrow().owner().equals(SECOND), "Defender retains land during capture");
@@ -109,10 +105,12 @@ public final class KingdomsTest {
             kingdoms.claim(SECOND, FIELD);
             kingdoms.add(FIRST, Resource.FOOD, 15);
             kingdoms.war(FIRST, "north");
-            kingdoms.offerPeace(SECOND, "south");
             kingdoms.capture(FIRST, FIELD, 100, true);
             Kingdoms.Snapshot snapshot = kingdoms.snapshot();
             snapshot.save(file);
+            Files.write(file, legacyCeasefire(Files.readAllBytes(file)));
+            require(Kingdoms.load(file).snapshot().equals(snapshot),
+                    "Reading a retired ceasefire offer preserves the active conflict and all realm data");
             kingdoms.spend(FIRST, Resource.FOOD, 5);
             kingdoms.save(file);
             require(Kingdoms.load(file).snapshot().equals(kingdoms.snapshot()), "Primary snapshot round trips");
@@ -128,7 +126,7 @@ public final class KingdomsTest {
             Kingdoms recovered = Kingdoms.loadBackup(file);
             require(recovered.snapshot().equals(snapshot), "Backup recovers all durable state");
             require(!recovered.capture(FIRST, FIELD, 700, true), "Capture requires fresh presence after restart");
-            require(recovered.offerPeace(FIRST, "north"), "Pending ceasefire survives restart");
+            require(recovered.atWar("south", "north"), "Active hostilities survive restart");
             recovered.save(file);
             require(Kingdoms.load(file).snapshot().equals(recovered.snapshot()), "Recovery restores primary");
             require(Kingdoms.loadBackup(file).snapshot().equals(snapshot), "Recovery preserves valid backup");
@@ -137,6 +135,20 @@ public final class KingdomsTest {
                 for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.delete(path);
             }
         }
+    }
+
+    private static byte[] legacyCeasefire(byte[] singleConflictSave) throws IOException {
+        var result = new ByteArrayOutputStream();
+        int previousFlag = singleConflictSave.length - Long.BYTES - 1;
+        try (var output = new DataOutputStream(result)) {
+            output.write(singleConflictSave, 0, previousFlag);
+            output.writeBoolean(true);
+            output.writeUTF("north");
+            var checksum = new CRC32();
+            checksum.update(result.toByteArray());
+            output.writeLong(checksum.getValue());
+        }
+        return result.toByteArray();
     }
 
     private static void settlementAnnexation() {

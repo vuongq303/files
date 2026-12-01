@@ -1,12 +1,15 @@
 package dev.kingdomsofmc.fabric;
 
 import dev.kingdomsofmc.fabric.medieval.world.Blueprint;
+import dev.kingdomsofmc.fabric.medieval.world.KingdomMine;
 import dev.kingdomsofmc.fabric.territory.Permission;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
@@ -42,8 +45,10 @@ final class BlueprintSite {
                 origin.getZ() + bounds.maxZ());
     }
 
-    static Survey inspect(Session session, ServerPlayer player, UUID realm, Blueprint model, BlockPos origin, boolean grade) {
+    static Survey inspect(Session session, ServerPlayer player, UUID realm, Blueprint model, BlockPos origin,
+                          Rotation rotation, boolean grade) {
         ServerLevel level = player.level();
+        boolean mine = model.id().getPath().equals(KingdomMine.ID);
         if (!player.isAlive() || player.isSpectator()
                 || origin.distToCenterSqr(player.position()) > 96D * 96D) return issue("out_of_reach");
         BoundingBox bounds = envelope(model, origin);
@@ -92,16 +97,18 @@ final class BlueprintSite {
             }
             BlockState state = level.getBlockState(pos);
             if (state.isAir()) continue;
-            if (!terrain(state) || pos.getY() >= origin.getY() && !SURFACE_GRADING.contains(state.getBlock())
+            if (!terrain(state, mine) || !mine && pos.getY() >= origin.getY() && !SURFACE_GRADING.contains(state.getBlock())
                     || state.hasBlockEntity() || !state.getFluidState().isEmpty()) return issue("occupied");
             if (!grade) return issue("needs_grading");
             cuts.add(new Cut(pos, state));
         }
-        for (BlockPos floor : low.values()) {
-            BlockPos below = origin.offset(floor).below();
-            if (changed.contains(floor.below())
-                    || !level.getBlockState(below).isFaceSturdy(level, below, net.minecraft.core.Direction.UP)) {
-                return issue("foundation");
+        if (!mine) {
+            for (BlockPos floor : low.values()) {
+                BlockPos below = origin.offset(floor).below();
+                if (changed.contains(floor.below())
+                        || !level.getBlockState(below).isFaceSturdy(level, below, net.minecraft.core.Direction.UP)) {
+                    return issue("foundation");
+                }
             }
         }
         // An existing building within the above-ground envelope must not be boxed into the new structure.
@@ -115,8 +122,10 @@ final class BlueprintSite {
                 }
             }
         }
-        cuts.sort(Comparator.comparingInt((Cut cut) -> cut.position().getY()).reversed()
-                .thenComparingInt(cut -> cut.position().getX()).thenComparingInt(cut -> cut.position().getZ()));
+        var topFirst = Comparator.comparingInt((Cut cut) -> cut.position().getY()).reversed()
+                .thenComparingInt(cut -> cut.position().getX()).thenComparingInt(cut -> cut.position().getZ());
+        cuts.sort(mine ? Comparator.comparingInt((Cut cut) ->
+                KingdomMine.depthAlong(cut.position().subtract(origin), rotation)).thenComparing(topFirst) : topFirst);
         return new Survey(null, List.copyOf(cuts));
     }
 
@@ -130,8 +139,10 @@ final class BlueprintSite {
         return online == null || online.mayInteract(level, pos);
     }
 
-    static boolean terrain(BlockState state) {
-        return TERRAIN.contains(state.getBlock());
+    static boolean terrain(BlockState state, boolean mine) {
+        return TERRAIN.contains(state.getBlock()) || mine && (state.is(BlockTags.BASE_STONE_OVERWORLD)
+                || state.is(BlockTags.ORES)
+                || state.is(Blocks.CALCITE) || state.is(Blocks.DRIPSTONE_BLOCK) || state.is(Blocks.ANCIENT_DEBRIS));
     }
 
     private static Survey issue(String reason) {

@@ -85,7 +85,7 @@ final class GuardCombat {
         return now >= unreachableUntil || !victim.getUUID().equals(unreachableTarget);
     }
 
-    // VillageDefense validates the target's life, world and current diplomacy before each attack update.
+    // VillageDefense checks the target's life, dimension and kingdom before each attack update.
     boolean attack(ServerLevel level, Villager guard, LivingEntity target, boolean holdRangedPost,
                    long now, Runnable onHit, Predicate<BlockPos> chaseArea) {
         if (!targets(target)) {

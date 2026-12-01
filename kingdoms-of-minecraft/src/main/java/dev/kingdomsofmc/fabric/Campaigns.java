@@ -39,7 +39,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-/** Physical capture objectives and mutual diplomatic agreements. Only the server thread mutates them. */
+/** Physical capture objectives. Only the server thread mutates them. */
 final class Campaigns {
     enum Disposition { ANNEX, BASE }
 
@@ -49,22 +49,6 @@ final class Campaigns {
                 GlobalPos.CODEC.fieldOf("point").forGetter(Seat::point)).apply(instance, Seat::new));
     }
 
-    private record Pair(UUID first, UUID second) {
-        private static Pair between(UUID first, UUID second) {
-            return first.compareTo(second) < 0 ? new Pair(first, second) : new Pair(second, first);
-        }
-    }
-
-    private record Treaty(UUID first, UUID second, UUID proposedBy, boolean active) {
-        private static final Codec<Treaty> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-                UUIDUtil.CODEC.fieldOf("first").forGetter(Treaty::first),
-                UUIDUtil.CODEC.fieldOf("second").forGetter(Treaty::second),
-                UUIDUtil.CODEC.fieldOf("issuer").forGetter(Treaty::proposedBy),
-                Codec.BOOL.fieldOf("active").forGetter(Treaty::active)).apply(instance, Treaty::new));
-
-        private Pair pair() { return Pair.between(first, second); }
-    }
-
     private record Hold(UUID defender, UUID capital, GlobalPos point, Disposition disposition, long started, long sampled) { }
     private record Claimant(UUID owner, ServerPlayer notifier) { }
 
@@ -72,28 +56,19 @@ final class Campaigns {
         private static final Codec<Store> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 Seat.CODEC.listOf(0, Kingdoms.MAX_REALMS).fieldOf("seats")
                         .forGetter(data -> List.copyOf(data.seats.values())),
-                Treaty.CODEC.listOf(0, 2016).fieldOf("treaties")
-                        .forGetter(data -> List.copyOf(data.treaties.values())),
                 UUIDUtil.CODEC.listOf(0, Kingdoms.MAX_REALMS * Kingdoms.MAX_CITIZENS)
                         .optionalFieldOf("discarded_duties", List.of()).forGetter(data -> List.copyOf(data.discharged)))
                 .apply(instance, Store::new));
         private static final SavedDataType<Store> TYPE = new SavedDataType<>(
                 Identifier.fromNamespaceAndPath("kingdomsofmc", "campaigns"),
-                () -> new Store(List.of(), List.of(), List.of()), CODEC, DataFixTypes.SAVED_DATA_COMMAND_STORAGE);
+                () -> new Store(List.of(), List.of()), CODEC, DataFixTypes.SAVED_DATA_COMMAND_STORAGE);
 
         final Map<UUID, Seat> seats = new HashMap<>();
-        final Map<Pair, Treaty> treaties = new HashMap<>();
         final Set<UUID> discharged = new HashSet<>();
 
-        Store(List<Seat> seats, List<Treaty> treaties, List<UUID> discharged) {
+        Store(List<Seat> seats, List<UUID> discharged) {
             this.discharged.addAll(discharged);
             for (Seat seat : seats) this.seats.put(seat.realm(), seat);
-            for (Treaty treaty : treaties) {
-                if (!treaty.first().equals(treaty.second())
-                        && (treaty.proposedBy().equals(treaty.first()) || treaty.proposedBy().equals(treaty.second()))) {
-                    this.treaties.put(treaty.pair(), treaty);
-                }
-            }
         }
     }
 
@@ -106,48 +81,8 @@ final class Campaigns {
         data = session.server.overworld().getDataStorage().computeIfAbsent(Store.TYPE);
     }
 
-    boolean allied(UUID first, UUID second) {
-        var pact = data.treaties.get(Pair.between(first, second));
-        return pact != null && pact.active() && session.kingdoms.hasRealm(first) && session.kingdoms.hasRealm(second)
-                && !atWar(first, second);
-    }
-
-    boolean alliancePending(UUID first, UUID second) {
-        var pact = data.treaties.get(Pair.between(first, second));
-        return pact != null && !pact.active();
-    }
-
-    boolean offerAlliance(ServerPlayer actor, String rival) {
-        var realm = session.actions.require(actor, Permission.MANAGE_DIPLOMACY);
-        var partner = rival(realm, rival);
-        if (atWar(realm.owner(), partner.owner())) throw new IllegalStateException("End the war before offering an alliance.");
-        var pair = Pair.between(realm.owner(), partner.owner());
-        var existing = data.treaties.get(pair);
-        boolean active = existing != null && (existing.active() || !existing.proposedBy().equals(realm.owner()));
-        UUID issuer = existing == null ? realm.owner() : existing.proposedBy();
-        data.treaties.put(pair, new Treaty(pair.first(), pair.second(), issuer, active));
-        data.setDirty();
-        return active;
-    }
-
-    void endAlliance(ServerPlayer actor, String rival) {
-        var realm = session.actions.require(actor, Permission.MANAGE_DIPLOMACY);
-        sever(realm.owner(), rival(realm, rival).owner());
-    }
-
-    void afterWarDeclared(UUID realm, String rival) {
-        session.kingdoms.find(rival).ifPresent(target -> sever(realm, target.owner()));
-    }
-
-    private void sever(UUID realm, UUID rival) {
-        if (data.treaties.remove(Pair.between(realm, rival)) != null) data.setDirty();
-    }
-
     void removeRealm(UUID realm) {
-        boolean removed = data.seats.remove(realm) != null;
-        if (data.treaties.keySet().removeIf(pair -> pair.first().equals(realm) || pair.second().equals(realm)) || removed) {
-            data.setDirty();
-        }
+        if (data.seats.remove(realm) != null) data.setDirty();
     }
 
     void registerSeat(ServerPlayer player, BlockPos point) {
@@ -213,11 +148,12 @@ final class Campaigns {
         var capital = capital(defender.owner(), player.level()).orElseThrow(() -> new IllegalStateException("The rival has no capital in this dimension."));
         long now = session.time();
         var hold = new Hold(defender.owner(), capital.id(), focus, disposition, now, now);
-        String reason = check(player, hold);
+        String reason = check(player, hold, false);
         if (reason != null) throw new IllegalStateException(reason);
         if (holds.values().stream().anyMatch(other -> other.defender().equals(hold.defender()))) {
             throw new IllegalStateException("A force is already contesting this capital.");
         }
+        session.kingdoms.war(attacker.owner(), defender.id());
         holds.put(player.getUUID(), hold);
         player.sendSystemMessage(Component.translatable("kingdomsofmc.conquest.hold_capital", Kingdoms.CAPTURE_TICKS / 20));
     }
@@ -233,18 +169,13 @@ final class Campaigns {
                 }
             });
         }
-        if (now % 1200 == 0) {
-            boolean obsoleteSeat = data.seats.keySet().removeIf(realm -> !session.kingdoms.hasRealm(realm));
-            boolean obsoletePact = data.treaties.keySet().removeIf(pair -> !session.kingdoms.hasRealm(pair.first())
-                    || !session.kingdoms.hasRealm(pair.second()));
-            if (obsoleteSeat || obsoletePact) data.setDirty();
-        }
+        if (now % 1200 == 0 && data.seats.keySet().removeIf(realm -> !session.kingdoms.hasRealm(realm))) data.setDirty();
         var it = holds.entrySet().iterator();
         while (it.hasNext()) {
             var entry = it.next();
             var hold = entry.getValue();
             var actor = session.server.getPlayerList().getPlayer(entry.getKey());
-            String issue = actor == null ? "The commander left the siege." : check(actor, hold);
+            String issue = actor == null ? "The commander left the siege." : check(actor, hold, true);
             if (issue != null || now - hold.sampled() > 40 || now < hold.sampled()) {
                 it.remove();
                 if (actor != null) actor.sendSystemMessage(Component.translatable("kingdomsofmc.conquest.interrupted"));
@@ -261,12 +192,12 @@ final class Campaigns {
         }
     }
 
-    private String check(ServerPlayer actor, Hold hold) {
+    private String check(ServerPlayer actor, Hold hold, boolean ongoing) {
         ServerLevel level = actor.level();
         if (!Settings.current().capture() || !actor.isAlive() || actor.isCreative() || actor.isSpectator()
-                || !hold.point().dimension().equals(level.dimension()) || !atWar(actor.getUUID(), hold.defender())
+                || !hold.point().dimension().equals(level.dimension()) || ongoing && !atWar(actor.getUUID(), hold.defender())
                 || actor.distanceToSqr(Vec3.atCenterOf(hold.point().pos())) > 25) {
-            return "Hold the enemy capital in Survival or Adventure during an active war.";
+            return "kingdomsofmc.conquest.war_hint";
         }
         var current = capital(hold.defender(), level);
         if (current.filter(area -> area.id().equals(hold.capital())).isEmpty()
@@ -300,8 +231,11 @@ final class Campaigns {
                                 && (profile.stage() == NpcRoster.Stage.ADULT || profile.stage() == NpcRoster.Stage.ELDER))
                         .orElse(false)).collect(Collectors.toUnmodifiableSet());
         UUID winner = actor.getUUID();
+        if (!session.warehouse.canAbsorb(winner, defender.owner())) throw new Kingdoms.Failure(Kingdoms.Reason.RESOURCE_LIMIT);
         session.territories.annexRealmVerified(winner, defender.owner(),
                 () -> session.kingdoms.annex(winner, defender.owner(), residents));
+        session.warehouse.absorb(winner, defender.owner());
+        session.blueprints.transferCompleted(session, defender.owner(), winner);
         for (UUID id : defender.citizens()) {
             if (residents.contains(id)) continue;
             if (session.roster.find(id).isEmpty()) continue;
@@ -316,6 +250,7 @@ final class Campaigns {
         }
         session.army.remove(defender.owner());
         session.work.remove(defender.owner());
+        session.progression.remove(defender.owner());
         removeRealm(defender.owner());
         actor.sendSystemMessage(Component.translatable("kingdomsofmc.conquest.complete", defender.name(), residents.size()));
     }
@@ -337,7 +272,7 @@ final class Campaigns {
         if (defender == null) return null;
         var credited = source.getEntity();
         if (credited == null && source.getDirectEntity() instanceof TraceableEntity projectile) credited = projectile.getOwner();
-        if (credited == null || session.territories.shareCombatAlliance(defender, session.territories.combatRealm(credited))) return null;
+        if (credited == null || session.territories.sameCombatRealm(defender, session.territories.combatRealm(credited))) return null;
         UUID winner;
         if (credited instanceof ServerPlayer player) {
             winner = player.getUUID();
@@ -386,6 +321,7 @@ final class Campaigns {
         holds.values().removeIf(hold -> hold.defender().equals(result.defeated()));
         session.army.remove(result.defeated());
         session.work.remove(result.defeated());
+        session.progression.remove(result.defeated());
         removeRealm(result.defeated());
         if (conqueror != null) {
             conqueror.sendSystemMessage(Component.translatable("kingdomsofmc.conquest.complete",

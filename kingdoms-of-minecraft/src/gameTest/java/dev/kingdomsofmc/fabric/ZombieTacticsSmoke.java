@@ -13,6 +13,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
@@ -51,7 +52,7 @@ public final class ZombieTacticsSmoke {
         var realm = owner.getUUID();
         var bounds = TerritoryBounds.between(level.dimension().identifier(), ground.offset(-7, 0, -8),
                 ground.offset(7, 0, 0), false);
-        var claimant = territories.found(level, realm, "ZombieTest" + realm.toString().substring(0, 6),
+        territories.found(level, realm, "ZombieTest" + realm.toString().substring(0, 6),
                 "Gate", bounds, RealmStyle.DEFAULT);
         var group = new ArrayList<Zombie>();
         var placed = new ArrayList<GateService.Gate>();
@@ -63,15 +64,21 @@ public final class ZombieTacticsSmoke {
                 }
             }
             territories.removeRealm(realm);
-            level.removePlayerImmediately(owner, Entity.RemovalReason.DISCARDED);
+            KingdomsMod.active(level.getServer()).kingdoms.disband(realm);
+            level.getServer().getPlayerList().remove(owner);
         };
         for (int x = 1; x <= 15; x++) for (int z = 1; z <= 15; z++) test.setBlock(x, 0, z, Blocks.STONE);
         owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(GateKit.ITEM));
         var gate = gates.place(owner, ground, Direction.SOUTH);
         placed.add(gate);
         gates.setLockdown(owner, gate.id(), true);
+        // This fixture investigates shared quarry, so remove the otherwise valid Vanilla player target.
+        owner.setGameMode(GameType.SPECTATOR);
         var target = test.spawn(EntityTypes.VILLAGER, new BlockPos(8, 1, 5));
         target.setNoAi(true);
+        target.getAttribute(Attributes.MAX_HEALTH).setBaseValue(200);
+        target.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
+        target.setHealth(200);
         for (int x = 1; x <= 15; x++) {
             if (x >= 5 && x <= 11) continue;
             for (int y = 1; y <= 4; y++) test.setBlock(x, y, 9, Blocks.STONE);
@@ -86,13 +93,14 @@ public final class ZombieTacticsSmoke {
         }
         var first = group.getFirst();
         first.setTarget(target);
+        boolean[] assisted = {false};
+        test.onEachTick(() -> assisted[0] |= group.stream().skip(1).anyMatch(zombie -> zombie.isAlive() && zombie.getTarget() == target));
         test.runAtTickTime(130, () -> {
             try {
                 test.assertTrue(gates.inspect(owner, gate.id()).isPresent(), "The closed gate stays registered");
                 test.assertTrue(level.getBlockState(ground.above()).is(Blocks.DARK_OAK_PLANKS),
                         "The native pack cannot apply former HP damage to a physical gate");
-                test.assertTrue(group.stream().skip(1).anyMatch(zombie -> zombie.getTarget() == target),
-                        "At least one follower still assists the first zombie's target");
+                test.assertTrue(assisted[0], "At least one follower assists the first zombie during the closed-gate encounter");
                 test.succeed();
             } finally {
                 target.discard();

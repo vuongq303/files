@@ -5,6 +5,7 @@ import dev.kingdomsofmc.fabric.medieval.world.CityLayout;
 import dev.kingdomsofmc.fabric.military.VillageDefense;
 import dev.kingdomsofmc.fabric.military.VillageDefense.Assignment;
 import dev.kingdomsofmc.fabric.military.VillageDefense.GeneratedPatrol;
+import dev.kingdomsofmc.fabric.territory.TerritoryBounds;
 import dev.kingdomsofmc.fabric.territory.protection.FriendlyFire;
 import dev.kingdomsofmc.simulation.NpcRoster;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -31,6 +32,56 @@ import java.util.UUID;
 import java.util.function.BiFunction;
 
 public final class GeneratedPatrolSmoke {
+    @GameTest(structure = "kingdoms_game_test:castle_arena", maxTicks = 450)
+    public void orderedWallGuardClimbsAndWalksAnOwnedDeck(GameTestHelper test) {
+        var level = test.getLevel();
+        var session = KingdomsMod.active(level.getServer());
+        for (int x = 1; x <= 15; x++) for (int z = 5; z <= 12; z++) {
+            test.setBlock(x, 0, z, Blocks.STONE);
+            for (int y = 1; y <= 8; y++) test.setBlock(x, y, z, Blocks.AIR);
+        }
+        for (int x = 7; x <= 14; x++) for (int z = 8; z <= 10; z++) {
+            for (int y = 1; y <= 5; y++) test.setBlock(x, y, z, Blocks.STONE_BRICKS);
+        }
+        var stairs = Blocks.STONE_BRICK_STAIRS.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.StairBlock.FACING, Direction.EAST);
+        for (int step = 1; step <= 5; step++) {
+            for (int z = 8; z <= 10; z++) {
+                for (int y = 1; y < step; y++) test.setBlock(step + 1, y, z, Blocks.STONE_BRICKS);
+                level.setBlockAndUpdate(test.absolutePos(new BlockPos(step + 1, step, z)), stairs);
+            }
+        }
+        var owner = test.makeMockServerPlayerInLevel();
+        UUID realm = owner.getUUID();
+        var bottom = test.absolutePos(new BlockPos(1, 1, 9));
+        var first = test.absolutePos(new BlockPos(7, 1, 9));
+        var last = test.absolutePos(new BlockPos(14, 1, 9));
+        owner.snapTo(Vec3.atBottomCenterOf(first.north(3)));
+        session.kingdoms.create(realm, "Deck" + realm.toString().substring(0, 7));
+        session.territories.claim(level, realm, realm, "Wall territory", TerritoryBounds.between(
+                level.dimension().identifier(), test.absolutePos(new BlockPos(1, 1, 3)),
+                test.absolutePos(new BlockPos(15, 1, 13)), false));
+        var wall = session.defense.register(owner, "East deck", first, last);
+        var guard = spawnAt(test, bottom);
+        train(session, realm, guard);
+        VillageDefense.registerUnissuedService(guard);
+        test.runBeforeTestEnd(() -> {
+            session.defense.remove(owner, wall.id());
+            session.army.remove(realm);
+            session.territories.removeRealm(realm);
+            session.kingdoms.disband(realm);
+            session.roster.remove(guard.getUUID());
+            guard.discard();
+            level.getServer().getPlayerList().remove(owner);
+        });
+        session.army.issue(session, owner, realm, ArmyOrders.Mode.GUARD_WALL, first, guard.getUUID());
+        test.startSequence().thenWaitUntil(() -> test.assertTrue(near(guard, first.above(5)),
+                "The guard reaches one end of the deck via the physical stairs"))
+                .thenWaitUntil(() -> test.assertTrue(near(guard, last.above(5)),
+                        "The guard patrols the far end on top of the wall"))
+                .thenSucceed();
+    }
+
     @GameTest(structure = "kingdoms_game_test:castle_arena", maxTicks = 190)
     public void guardKeepsItsAssignedWalkWhenCommanderTurns(GameTestHelper test) {
         var level = test.getLevel();
@@ -55,22 +106,34 @@ public final class GeneratedPatrolSmoke {
         var guard = spawnAt(test, station);
         test.runBeforeTestEnd(() -> {
             session.army.remove(realm);
+            session.territories.removeRealm(realm);
             session.roster.remove(guard.getUUID());
             guard.discard();
             if (session.kingdoms.hasRealm(realm)) session.kingdoms.disband(realm);
             level.getServer().getPlayerList().remove(owner);
         });
         session.kingdoms.create(realm, "March" + realm.toString().substring(0, 8));
+        var bounds = TerritoryBounds.between(level.dimension().identifier(), test.absolutePos(new BlockPos(1, 1, 1)),
+                test.absolutePos(new BlockPos(15, 1, 15)), false);
+        session.territories.claim(level, realm, realm, "Gate territory", bounds);
+        var ordered = test.absolutePos(new BlockPos(13, 1, 9));
+        var first = ordered.north();
+        var lastGate = ordered.south();
+        var gate = Blocks.OAK_FENCE_GATE.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.FenceGateBlock.FACING, Direction.EAST);
+        for (BlockPos fence : BlockPos.betweenClosed(first, lastGate)) level.setBlockAndUpdate(fence, gate);
+        owner.snapTo(Vec3.atBottomCenterOf(ordered.west(2)));
+        session.gates.register(owner, "Test gate", first, lastGate);
+        owner.snapTo(Vec3.atBottomCenterOf(test.absolutePos(new BlockPos(2, 1, 2))));
         train(session, realm, guard);
         // A large realm has citizens outside the loaded area. Its nearby soldier receives the group order.
         for (int index = 0; index < 128; index++) {
             session.kingdoms.recruit(realm, new UUID(realm.getMostSignificantBits(), index));
         }
         VillageDefense.assignGuard(guard, realm, VillageDefense.Role.INFANTRY, station, List.of());
-        var ordered = test.absolutePos(new BlockPos(13, 1, 9));
-        var expected = BlockPos.containing(Vec3.atBottomCenterOf(ordered).add(-2.25, 0, -2));
-        session.army.issue(session, owner, realm, ArmyOrders.Mode.HOLD, null, ordered, null, null);
-        session.army.tick(session, level.getGameTime());
+        BlockPos expected = session.gates.orderedGuardPost(level, realm, ordered, realm.hashCode())
+                .orElseThrow(() -> test.assertionException("A walkable guard slot is present behind the physical gate"));
+        session.army.issue(session, owner, realm, ArmyOrders.Mode.GUARD_GATE, ordered, null);
 
         boolean[] opened = {false};
         int[] activeSamples = {0};
@@ -86,9 +149,9 @@ public final class GeneratedPatrolSmoke {
             last[0] = guard.position();
         });
         test.startSequence().thenWaitUntil(() -> test.assertTrue(guard.distanceToSqr(Vec3.atBottomCenterOf(station)) > 1D,
-                "The soldier leaves its assigned post under the real Hold command. Position " + guard.position()))
+                "The soldier leaves its assigned post under the real gate guard order. Position " + guard.position()))
                 .thenExecute(() -> owner.setYRot(180))
-                .thenWaitUntil(() -> test.assertTrue(near(guard, expected), "The guard reaches its fixed formation slot past the door at "
+                .thenWaitUntil(() -> test.assertTrue(near(guard, expected), "The guard reaches its fixed gate post past the door at "
                         + expected + ". Position " + guard.position() + ", door opened " + opened[0]))
                 .thenIdle(30).thenExecute(() -> {
                     test.assertTrue(opened[0], "The guard opened an ordinary wooden door along its military route");
@@ -106,14 +169,10 @@ public final class GeneratedPatrolSmoke {
             for (int z = 1; z <= 15; z++) test.setBlock(x, 0, z, Blocks.STONE);
         }
         var owner = test.makeMockServerPlayerInLevel();
-        var ally = test.makeMockServerPlayerInLevel();
         owner.snapTo(Vec3.atBottomCenterOf(test.absolutePos(new BlockPos(1, 1, 8))));
-        ally.snapTo(Vec3.atBottomCenterOf(test.absolutePos(new BlockPos(13, 1, 13))));
         UUID realm = owner.getUUID();
-        UUID friendly = ally.getUUID();
         UUID enemy = UUID.randomUUID();
         String realmName = "Laned" + realm.toString().substring(0, 8);
-        String friendlyName = "LaneA" + friendly.toString().substring(0, 8);
         String enemyName = "LaneE" + enemy.toString().substring(0, 8);
         var guard = spawnAt(test, test.absolutePos(new BlockPos(3, 1, 8)));
         var blocker = spawnAt(test, test.absolutePos(new BlockPos(5, 1, 8)));
@@ -128,26 +187,21 @@ public final class GeneratedPatrolSmoke {
                 session.roster.remove(soldier.getUUID());
                 soldier.discard();
             }
-            for (UUID member : List.of(realm, friendly, enemy)) {
+            for (UUID member : List.of(realm, enemy)) {
                 if (session.kingdoms.hasRealm(member)) session.kingdoms.disband(member);
             }
             level.getServer().getPlayerList().remove(owner);
-            level.getServer().getPlayerList().remove(ally);
         });
         session.kingdoms.create(realm, realmName);
-        session.kingdoms.create(friendly, friendlyName);
         session.kingdoms.create(enemy, enemyName);
-        session.campaigns.offerAlliance(owner, friendlyName);
-        test.assertTrue(session.campaigns.offerAlliance(ally, realmName), "The opposing rulers agree a live alliance for the blocker");
         train(session, realm, guard);
         train(session, enemy, target);
-        session.kingdoms.recruit(friendly, blocker.getUUID());
+        session.kingdoms.recruit(realm, blocker.getUUID());
         VillageDefense.assignGuard(guard, realm, VillageDefense.Role.ARCHER, guard.blockPosition(), List.of());
         // Vanilla trade display normally clears the actor's main hand when a nearby player presents no held item.
         guard.getBrain().setMemory(MemoryModuleType.INTERACTION_TARGET, owner);
-        test.assertTrue(FriendlyFire.blocks(level, guard, blocker), "The blocker is resolved as an ally by server diplomacy");
-        session.kingdoms.war(realm, enemyName);
-        session.army.issue(session, owner, realm, ArmyOrders.Mode.ATTACK, enemyName, target.blockPosition(), guard.getUUID(), null);
+        test.assertTrue(FriendlyFire.blocks(level, guard, blocker), "The blocker belongs to the archer’s own kingdom");
+        test.onEachTick(() -> VillageDefense.attackOrdered(guard, target, null));
 
         var startingLine = guard.position();
         var axis = target.position().subtract(startingLine).normalize();
@@ -209,10 +263,9 @@ public final class GeneratedPatrolSmoke {
         train(session, kingdom, guard);
         train(session, rival, target);
         VillageDefense.assignGuard(guard, kingdom, VillageDefense.Role.ARCHER, guard.blockPosition(), List.of());
-        session.kingdoms.war(kingdom, rivalName);
-        session.army.issue(session, owner, kingdom, ArmyOrders.Mode.ATTACK, rivalName, target.blockPosition(), guard.getUUID(), null);
+        test.onEachTick(() -> VillageDefense.attackOrdered(guard, target, null));
         test.startSequence().thenWaitUntil(() -> test.assertTrue(guard.isUsingItem() && guard.getMainHandItem().is(Items.BOW),
-                        "The archer starts drawing at a visible wartime target"))
+                        "The archer starts drawing at a visible defense opponent"))
                 .thenExecute(() -> {
                     test.setBlock(7, 1, 8, Blocks.STONE);
                     test.setBlock(7, 2, 8, Blocks.STONE);
@@ -238,40 +291,32 @@ public final class GeneratedPatrolSmoke {
         var owner = test.makeMockServerPlayerInLevel();
         owner.snapTo(Vec3.atBottomCenterOf(test.absolutePos(new BlockPos(9, 1, 9))));
         UUID friendly = owner.getUUID();
-        UUID rival = UUID.randomUUID();
-        String rivalName = "Foe" + rival.toString().substring(0, 8);
         var guard = spawnAt(test, test.absolutePos(new BlockPos(3, 1, 8)));
-        var first = spawnAt(test, test.absolutePos(new BlockPos(5, 1, 8)));
-        var second = spawnAt(test, test.absolutePos(new BlockPos(6, 1, 8)));
+        var first = test.spawn(EntityTypes.CREEPER, new BlockPos(5, 1, 8));
+        var second = test.spawn(EntityTypes.CREEPER, new BlockPos(6, 1, 8));
         guard.setNoAi(true);
-        List<Villager> fighters = List.of(guard, first, second);
         test.runBeforeTestEnd(() -> {
             session.army.remove(friendly);
-            for (Villager soldier : fighters) {
-                session.roster.remove(soldier.getUUID());
-                soldier.discard();
-            }
+            session.roster.remove(guard.getUUID());
+            guard.discard();
+            first.discard();
+            second.discard();
             if (session.kingdoms.hasRealm(friendly)) session.kingdoms.disband(friendly);
-            if (session.kingdoms.hasRealm(rival)) session.kingdoms.disband(rival);
             level.getServer().getPlayerList().remove(owner);
         });
         session.kingdoms.create(friendly, "Order" + friendly.toString().substring(0, 8));
-        session.kingdoms.create(rival, rivalName);
         train(session, friendly, guard);
-        for (Villager enemy : List.of(first, second)) {
+        for (var enemy : List.of(first, second)) {
             enemy.setNoAi(true);
             enemy.getAttribute(Attributes.MAX_HEALTH).setBaseValue(200);
             enemy.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
             enemy.setHealth(enemy.getMaxHealth());
-            train(session, rival, enemy);
         }
-        session.kingdoms.war(friendly, rivalName);
-        session.army.issue(session, owner, friendly, ArmyOrders.Mode.ATTACK, rivalName, first.blockPosition(),
-                guard.getUUID(), null);
+        session.army.issue(session, owner, friendly, ArmyOrders.Mode.ESCORT, owner.blockPosition(), guard.getUUID());
 
         float[] initialHit = new float[1];
         test.startSequence().thenWaitUntil(() -> test.assertTrue(first.getHealth() < first.getMaxHealth(),
-                        "The attack order initially strikes the nearer enemy"))
+                        "The protective order initially strikes the nearer enemy"))
                 .thenExecute(() -> {
                     initialHit[0] = first.getHealth();
                     second.snapTo(Vec3.atBottomCenterOf(test.absolutePos(new BlockPos(3, 1, 7))));
@@ -280,12 +325,12 @@ public final class GeneratedPatrolSmoke {
                     test.assertTrue(second.getHealth() == second.getMaxHealth(), "A nearer enemy does not interrupt the attack");
                     first.discard();
                 }).thenWaitUntil(() -> test.assertTrue(second.getHealth() < second.getMaxHealth(),
-                        "The attack order switches when the current enemy leaves"))
+                        "The protective order switches when the current enemy leaves"))
                 .thenSucceed();
     }
 
     @GameTest(structure = "kingdoms_game_test:castle_arena", maxTicks = 1_600)
-    public void districtPatrolDetoursAndResumesAfterPeace(GameTestHelper test) {
+    public void districtPatrolDetoursAndResumesAfterThreatEnds(GameTestHelper test) {
         var level = test.getLevel();
         var session = KingdomsMod.active(level.getServer());
         if (session == null) throw test.assertionException("Kingdoms session is inactive");
@@ -351,16 +396,13 @@ public final class GeneratedPatrolSmoke {
                     enemy[0].getAttribute(Attributes.MAX_HEALTH).setBaseValue(100.0);
                     enemy[0].setHealth(enemy[0].getMaxHealth());
                     train(session, rival, enemy[0]);
-                    session.kingdoms.war(friendly, rivalName);
-                    session.army.issue(session, owner, friendly, ArmyOrders.Mode.ATTACK, rivalName, checkpoint,
-                            guard.getUUID(), null);
+                    session.defense.onAttack(guard, enemy[0]);
                 }).thenWaitUntil(() -> test.assertTrue(guard.isAggressive() && guard.distanceToSqr(enemy[0]) < 25,
-                        "The actual wartime order draws the patrol guard to the opponent"))
+                        "An attack draws the patrol guard to the opponent"))
                 .thenExecute(() -> {
-                    test.assertFalse(session.kingdoms.offerPeace(friendly, rivalName), "The first peace offer awaits acceptance");
-                    test.assertTrue(session.kingdoms.offerPeace(rival, friendlyName), "The rival accepts peace");
+                    enemy[0].discard();
                 }).thenWaitUntil(() -> test.assertTrue(!guard.isAggressive() && (near(guard, alternate) || near(guard, station)),
-                        "The guard leaves combat and physically rejoins its district patrol after peace"))
+                        "The guard leaves combat and physically rejoins its district patrol after the threat ends"))
                 .thenSucceed();
     }
 

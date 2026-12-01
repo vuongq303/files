@@ -95,6 +95,7 @@ public final class BlueprintCatalog {
         add(entries, "undead_castle", "castles", (columns, material) -> undeadCastle(columns));
         add(entries, "warehouse", "warehouses", (columns, material) -> lot(columns, material, District.WAREHOUSE, Job.NONE, false));
         add(entries, "farm", "farms", (columns, material) -> lot(columns, material, District.FARM, Job.NONE, false));
+        add(entries, KingdomMine.ID, "jobs", KingdomMine::generate);
         add(entries, "market", "jobs", (columns, material) -> lot(columns, material, District.MARKET, Job.NONE, false));
         fortification(entries, "wall", "walls", BlueprintPart.WALL);
         fortification(entries, "wall_stairs", "walls", BlueprintPart.STAIR_WALL);

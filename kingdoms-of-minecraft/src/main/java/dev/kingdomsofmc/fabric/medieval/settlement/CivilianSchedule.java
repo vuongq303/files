@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 
 /** Persistent living quarters and the loaded civilian's route to them. */
@@ -44,12 +45,12 @@ public final class CivilianSchedule {
     private static final int SHELTER_SAMPLE = 24;
     private static final int MAX_CACHED_CHUNKS = 256;
     private static final int PLAYER_HOME_RADIUS = 2;
-    private static final int DESIGNATION_RANGE = 96;
     private static final AttachmentType<Boolean> ALLOW_SLEEP = AttachmentRegistry.create(
             Identifier.fromNamespaceAndPath("kingdomsofmc", "civilian_sleep_allowed"));
     private static final AttachmentType<Boolean> AT_WORK = AttachmentRegistry.create(
             Identifier.fromNamespaceAndPath("kingdomsofmc", "civilian_at_work"));
     private final SettlementData data;
+    private final BiPredicate<UUID, BlockPos> notifyBedLoss;
     private final Map<BedKey, UUID> claims = new HashMap<>();
     private final Map<UUID, Resident> loaded = new HashMap<>();
     private final Map<UUID, Integer> shortages = new HashMap<>();
@@ -69,6 +70,7 @@ public final class CivilianSchedule {
         long routeStarted;
         long reconsiderShelter;
         long retryBedroom;
+        long retryBedNotice;
         int shelterCursor;
         int approach;
         boolean reachedForecourt;
@@ -76,12 +78,14 @@ public final class CivilianSchedule {
         BlockPos destination;
         BlockPos shelter;
         BlockPos lastBed;
+        BlockPos reportedBedLoss;
         GlobalPos independentAnchor;
         WalkTarget route;
     }
 
-    CivilianSchedule(SettlementData data) {
+    CivilianSchedule(SettlementData data, BiPredicate<UUID, BlockPos> notifyBedLoss) {
         this.data = data;
+        this.notifyBedLoss = notifyBedLoss;
         for (var home : data.homes.values()) claims.putIfAbsent(new BedKey(home.dimension(), home.bed()), home.resident());
     }
 
@@ -140,19 +144,32 @@ public final class CivilianSchedule {
         return loaded.containsKey(id) || data.homes.containsKey(id);
     }
 
+    boolean hasAssignedHome(Villager villager) {
+        var home = data.homes.get(villager.getUUID());
+        if (home == null || !(villager.level() instanceof ServerLevel level)) return false;
+        return home.dimension().equals(level.dimension().identifier())
+                && villager.getUUID().equals(claims.get(new BedKey(home.dimension(), home.bed())))
+                && validBed(level, home.bed());
+    }
+
+    static BlockPos completeBedHead(ServerLevel level, BlockPos clicked) {
+        if (!SettlementService.loaded(level, clicked)) return null;
+        var selected = level.getBlockState(clicked);
+        if (!(selected.getBlock() instanceof BedBlock)) return null;
+        var head = selected.getValue(BedBlock.PART) == BedPart.HEAD ? clicked : clicked.relative(selected.getValue(BedBlock.FACING));
+        return validBed(level, head) ? head.immutable() : null;
+    }
+
     void designateHome(ServerLevel level, Villager villager, UUID group, CityLayout city,
                        BlockPos clickedBed, Predicate<BlockPos> owns) {
-        if (!SettlementService.loaded(level, clickedBed)) throw homeError("invalid_home");
-        var selected = level.getBlockState(clickedBed);
-        if (!(selected.getBlock() instanceof BedBlock)) throw homeError("invalid_home");
-        var direction = selected.getValue(BedBlock.FACING);
-        BlockPos bed = selected.getValue(BedBlock.PART) == BedPart.HEAD ? clickedBed : clickedBed.relative(direction);
+        BlockPos bed = completeBedHead(level, clickedBed);
+        if (bed == null) throw homeError("invalid_home");
+        var direction = level.getBlockState(bed).getValue(BedBlock.FACING);
         BlockPos foot = bed.relative(direction.getOpposite());
-        if (!validBed(level, bed) || !owns.test(bed) || !owns.test(foot) || level.canSeeSky(bed.above())) {
+        if (!owns.test(bed) || !owns.test(foot)) {
             throw homeError("invalid_home");
         }
-        if (!bed.closerToCenterThan(villager.position(), DESIGNATION_RANGE)
-                || !walkable(level, bedroomApproach(level, bed, 0))) {
+        if (!walkable(level, bedroomApproach(level, bed, 0))) {
             throw homeError("home_unreachable");
         }
         UUID id = villager.getUUID();
@@ -172,7 +189,12 @@ public final class CivilianSchedule {
         BlockPos entry = entrance(city, bed);
         remember(id, group, dimension, entry == null ? bed : entry, bed, true);
         var state = loaded.get(id);
-        if (state != null) setShortage(state, false);
+        if (state != null) {
+            state.reportedBedLoss = null;
+            state.retryBedNotice = 0;
+            state.retryBedroom = 0;
+            setShortage(state, false);
+        }
     }
 
     void update(Villager villager, UUID group, CityLayout city, BlockPos anchor,
@@ -207,6 +229,8 @@ public final class CivilianSchedule {
             state.nextAssignment = 0;
             state.reconsiderShelter = 0;
             state.shelter = null;
+            state.reportedBedLoss = null;
+            state.retryBedNotice = 0;
         }
         var home = home(level, villager, state, city, anchor, owns, now);
         if (home != null && !home.bed().equals(state.lastBed)) {
@@ -318,13 +342,19 @@ public final class CivilianSchedule {
     /** Only release stale vanilla reservations inside generated private housing. */
     void releaseMilitaryHome(Villager villager, CityLayout city) {
         if (villager.isSleeping()) villager.stopSleeping();
-        if (city == null || !(villager.level() instanceof ServerLevel level)) return;
+        if (data.homes.containsKey(villager.getUUID()) || city == null || !(villager.level() instanceof ServerLevel level)) return;
         var brain = villager.getBrain();
         var home = brain.getMemory(MemoryModuleType.HOME).orElse(null);
         if (home == null || !home.dimension().equals(level.dimension()) || city.residentialEntrance(home.pos()) == null) return;
         UUID claimant = claims.get(new BedKey(level.dimension().identifier(), home.pos()));
         if (claimant == null || claimant.equals(villager.getUUID())) villager.releasePoi(MemoryModuleType.HOME);
         brain.eraseMemory(MemoryModuleType.HOME);
+    }
+
+    void suspendHome(Villager villager) {
+        if (loaded.containsKey(villager.getUUID())) unload(villager);
+        if (!Boolean.FALSE.equals(villager.getAttached(ALLOW_SLEEP))) villager.setAttached(ALLOW_SLEEP, false);
+        if (villager.isSleeping()) villager.stopSleeping();
     }
 
     void unload(Villager villager) {
@@ -344,13 +374,29 @@ public final class CivilianSchedule {
         var previous = data.homes.get(id);
         if (previous != null) {
             var position = previous.bed();
+            if (state.group.equals(previous.group()) && !state.group.equals(id) && !dimension.equals(previous.dimension())) {
+                return null;
+            }
             UUID claimant = claims.get(new BedKey(previous.dimension(), position));
             if (state.group.equals(previous.group()) && dimension.equals(previous.dimension()) && id.equals(claimant)
                     && owns.test(position) && (previous.designated() || entrance(city, position) != null)) {
                 if (bedChunksUnavailable(level, position)) return previous;
                 if (validBed(level, position) && (!previous.designated() || owns.test(position.relative(
                         level.getBlockState(position).getValue(BedBlock.FACING).getOpposite())))
-                        && bindPoi(level, villager, position)) return previous;
+                        && bindPoi(level, villager, position)) {
+                    state.reportedBedLoss = null;
+                    state.retryBedNotice = 0;
+                    return previous;
+                }
+                // A realm resident waits for a new assignment instead of claiming a different bed.
+                if (!state.group.equals(id)) {
+                    clearHomeMemory(villager, previous);
+                    if (!position.equals(state.reportedBedLoss) && now >= state.retryBedNotice) {
+                        state.retryBedNotice = now + 200;
+                        if (notifyBedLoss.test(state.group, position)) state.reportedBedLoss = position;
+                    }
+                    return null;
+                }
             }
             releaseHome(villager, previous);
             state.nextAssignment = now;
@@ -445,6 +491,10 @@ public final class CivilianSchedule {
         claims.remove(new BedKey(home.dimension(), home.bed()), villager.getUUID());
         data.homes.remove(villager.getUUID());
         data.setDirty();
+        clearHomeMemory(villager, home);
+    }
+
+    private static void clearHomeMemory(Villager villager, SettlementData.Home home) {
         if (villager.getBrain().getMemory(MemoryModuleType.HOME).filter(pos -> pos.pos().equals(home.bed())
                 && pos.dimension().identifier().equals(home.dimension())).isEmpty()) return;
         villager.releasePoi(MemoryModuleType.HOME);

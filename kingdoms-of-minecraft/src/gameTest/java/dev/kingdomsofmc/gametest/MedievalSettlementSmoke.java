@@ -70,11 +70,9 @@ public final class MedievalSettlementSmoke {
                         strike(helper, settlement, player, heir);
                         helper.assertTrue(kingdoms.atWar("Conqueror", adopted.realmName()),
                                 "The third separate landed hit provokes a sovereign war");
-                        helper.assertFalse(kingdoms.offerPeace(player.getUUID(), adopted.realmName()),
-                                "The attacking realm requests peace");
-                        helper.assertTrue(kingdoms.offerPeace(adopted.id(), "Conqueror"),
-                                "Ceasefire clears the earlier provocation war before the siege");
                         player.snapTo(Vec3.atBottomCenterOf(center));
+                        rejects(helper, "still has a king", () -> settlement.startConquest(player,
+                                server.overworld().getGameTime()));
                         successionAndAnnexation(helper, settlement, kingdoms, player, king, heir, child, center, adopted);
                     } finally {
                         villagers.forEach(Villager::discard);
@@ -113,8 +111,6 @@ public final class MedievalSettlementSmoke {
 
         settlement.onDeath(heir);
         heir.discard();
-        rejects(helper, "Declare war", () -> settlement.startConquest(player, now + 7_220));
-        kingdoms.war(player.getUUID(), adopted.realmName());
         var siege = settlement.startConquest(player, now + 7_220);
         helper.assertValueEqual(siege, center, "Legacy keep throne is the point of control");
         for (long tick = 7_240; tick < 7_820; tick += 20) settlement.tick(now + tick);

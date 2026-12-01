@@ -49,6 +49,8 @@ final class Session {
     final BorderDefense defense;
     final Wanderers wanderers;
     final RecruitmentService recruitment;
+    final RealmProgression progression;
+    final RealmWarehouse warehouse;
     final Campaigns campaigns;
     final GameplayActions actions;
     final ManagementService management;
@@ -66,6 +68,8 @@ final class Session {
     Session(MinecraftServer server) throws IOException {
         this.server = server;
         army = server.overworld().getDataStorage().computeIfAbsent(ArmyOrders.TYPE);
+        progression = server.overworld().getDataStorage().computeIfAbsent(RealmProgression.TYPE);
+        warehouse = server.overworld().getDataStorage().computeIfAbsent(RealmWarehouse.TYPE);
         foundingTerrain = server.overworld().getDataStorage().computeIfAbsent(FoundingTerrain.TYPE);
         storage = server.getWorldPath(LevelResource.ROOT).resolve("kingdomsofmc");
         kingdoms = Kingdoms.load(storage.resolve("realms.dat"));
@@ -76,20 +80,25 @@ final class Session {
         territories = TerritoryService.load(storage.resolve("territory.dat"), kingdoms, roster);
         territories.configure(Settings.current().territoryLimits());
         settlements.territories(territories);
-        settlements.assignedProject(villager -> blueprints.hasAssignment(villager, this)
-                || work.hasAssignment(villager, kingdoms, roster));
+        settlements.setOccupationStock(warehouse::canAbsorb, (winner, loser) -> {
+            warehouse.absorb(winner, loser);
+            blueprints.transferCompleted(this, loser, winner);
+            if (!kingdoms.hasRealm(loser)) progression.remove(loser);
+        });
+        settlements.assignedProject(villager -> blueprints.hasAssignment(villager, this));
         territories.setNpcIdentity(settlements::npcIdentity);
         territories.setCombatNpcIdentity(settlements::npcIdentity);
         territories.setNativeArmy(settlements::militaryIds);
         campaigns = new Campaigns(this);
-        territories.setAllies(campaigns::allied);
         defense = new BorderDefense(server, territories, () -> Settings.current().defense());
         gates = new GateService(server, kingdoms, roster, territories, settlements, () -> Settings.current().gates());
         wanderers = new Wanderers(server, kingdoms, roster);
         settlements.manualFollow(wanderers::hasActiveFollow);
         actions = new GameplayActions(this);
-        recruitment = new RecruitmentService(server, kingdoms, roster, wanderers, territories,
-                () -> Settings.current().recruiting());
+        recruitment = new RecruitmentService(server, kingdoms, roster, wanderers, territories, settlements,
+                () -> Settings.current().recruiting(), (player, villager, realm) ->
+                blueprints.isRecruitBarracks(player.level(), villager.blockPosition(), realm)
+                        || settlements.isRecruitBarracks(player.level(), villager.blockPosition(), realm));
         management = new ManagementService(this);
         wanderers.access(new Wanderers.Access() {
             @Override public UUID employer(ServerPlayer player) {
@@ -163,15 +172,8 @@ final class Session {
         wanderers.tick(now);
         int phase = Math.floorMod(now, 20);
         refreshBadges(phase);
-        if (phase == 7 && Settings.current().work()) {
-            work.tick(server, kingdoms, roster, actor -> settlements.permitsCivilianWork(actor)
-                    && !blueprints.hasAssignment(actor, this), now);
-        }
         if (Settings.current().work()) blueprints.tick(this, now);
-        if (phase == 12 && Settings.current().army()) {
-            army.tick(this, now);
-        }
-        if (Settings.current().army()) army.tickEscorts(this, now);
+        if (Settings.current().army()) army.tick(this, now);
         if (phase != 0) {
             return;
         }

@@ -47,7 +47,6 @@
     "enableCastles": true,
     "enableTerritoryCapture": true,
     "enableAutomaticConstruction": true,
-    "enableDiplomacy": true,
     "enableWar": true,
     "generateKingdoms": true,
     "generateCastles": true,
@@ -135,31 +134,63 @@
     "chaseRange": 32
   },
   "recruitment": {
-    "populationCap": 512,
-    "batchLimit": 5,
-    "prices": {
-      "civilian": 5,
-      "wanderer": 5,
-      "farmer": 8,
-      "smith": 16,
-      "miner": 12,
-      "builder": 12,
-      "lumberjack": 10,
-      "carpenter": 12,
-      "hunter": 12,
-      "rancher": 12,
-      "trader": 16,
-      "cook": 12,
-      "porter": 10,
-      "storekeeper": 12,
-      "healer": 16,
-      "infantry": 24,
-      "guard": 24,
-      "archer": 28,
-      "crossbowman": 32,
-      "shield_guard": 32,
-      "cavalry": 48,
-      "elite": 64
+    "populationCap": 512
+  },
+  "realmProgression": {
+    "baseExperience": 45,
+    "experienceStep": 30,
+    "level30YieldMultiplier": 1.5,
+    "resources": {
+      "stone": {
+        "unlockLevel": 1,
+        "amount": 5,
+        "chance": 1
+      },
+      "coal": {
+        "unlockLevel": 1,
+        "amount": 3,
+        "chance": 1
+      },
+      "copper": {
+        "unlockLevel": 1,
+        "amount": 3,
+        "chance": 1
+      },
+      "iron": {
+        "unlockLevel": 6,
+        "amount": 3,
+        "chance": 1
+      },
+      "gold": {
+        "unlockLevel": 11,
+        "amount": 2,
+        "chance": 1
+      },
+      "redstone": {
+        "unlockLevel": 11,
+        "amount": 4,
+        "chance": 1
+      },
+      "lapis": {
+        "unlockLevel": 11,
+        "amount": 3,
+        "chance": 1
+      },
+      "emerald": {
+        "unlockLevel": 16,
+        "amount": 2,
+        "chance": 1
+      },
+      "diamond": {
+        "unlockLevel": 21,
+        "amount": 1,
+        "chance": 1
+      },
+      "ancient_debris": {
+        "unlockLevel": 26,
+        "amount": 1,
+        "chance": 0.08
+      }
     }
   }
 }

@@ -2,17 +2,17 @@ package dev.kingdomsofmc.fabric;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import dev.kingdomsofmc.core.Kingdoms.Land;
 import dev.kingdomsofmc.core.Kingdoms.Realm;
 import dev.kingdomsofmc.fabric.military.VillageDefense;
+import dev.kingdomsofmc.fabric.military.VillageDefense.GeneratedPatrol;
 import dev.kingdomsofmc.fabric.territory.Permission;
 import dev.kingdomsofmc.fabric.territory.Rank;
+import dev.kingdomsofmc.fabric.territory.defense.BorderDefense.PostKind;
 import dev.kingdomsofmc.fabric.territory.protection.FriendlyFire;
 import dev.kingdomsofmc.simulation.NpcRoster.Profile;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
@@ -42,36 +42,43 @@ import java.util.function.Predicate;
 
 final class ArmyOrders extends SavedData {
     private static final int LARGE_ROSTER = 128;
-    private static final int ESCORT_INTERVAL = 20;
+    private static final int UPDATE_INTERVAL = 20;
     private static final int ESCORT_THREAT_RANGE = 14;
     private static final int ESCORT_MAX_CHASERS = 4;
-    enum Mode { FOLLOW, HOLD, DEFEND, ATTACK, RETREAT, CAPTURE, PATROL, GUARD_GATE, GUARD_KING, GUARD_GOLEM, BARRACKS, ESCORT }
-    private record Order(Mode mode, Land land, BlockPos point, String rival, UUID commander, UUID soldier, UUID tracked,
-                         Formation formation) { }
+
+    enum Mode { ESCORT, GUARD_GATE, PATROL, GUARD_WALL }
 
     private record Unit(UUID realm, UUID soldier) { }
 
-    private record SavedOrder(UUID realm, String mode, Identifier dimension, BlockPos point, Optional<String> rival,
-                              UUID commander, Optional<UUID> soldier, Optional<UUID> tracked, float heading, int waypoint,
-                              List<UUID> excluded) {
+    private record Order(Mode mode, Identifier dimension, BlockPos point, UUID commander, UUID soldier,
+                         Formation formation, GeneratedPatrol route, boolean validated) { }
+
+    private static final Codec<GeneratedPatrol> ROUTE_CODEC = RecordCodecBuilder.create(instance -> instance.group(
+            BlockPos.CODEC.listOf(2, 600).fieldOf("points").forGetter(GeneratedPatrol::points),
+            Codec.BOOL.fieldOf("wall").forGetter(GeneratedPatrol::wall),
+            BlockPos.CODEC.listOf(0, 384).optionalFieldOf("stairs", List.of()).forGetter(GeneratedPatrol::stairs)
+    ).apply(instance, GeneratedPatrol::new));
+
+    private record SavedOrder(UUID realm, String mode, Identifier dimension, BlockPos point, UUID commander,
+                              Optional<UUID> soldier, float heading, List<UUID> excluded,
+                              Optional<GeneratedPatrol> route, boolean validated) {
         static final Codec<SavedOrder> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 UUIDUtil.CODEC.fieldOf("realm").forGetter(SavedOrder::realm),
                 Codec.STRING.fieldOf("mode").forGetter(SavedOrder::mode),
                 Identifier.CODEC.fieldOf("dimension").forGetter(SavedOrder::dimension),
                 BlockPos.CODEC.fieldOf("point").forGetter(SavedOrder::point),
-                Codec.STRING.optionalFieldOf("rival").forGetter(SavedOrder::rival),
                 UUIDUtil.CODEC.fieldOf("commander").forGetter(SavedOrder::commander),
                 UUIDUtil.CODEC.optionalFieldOf("soldier").forGetter(SavedOrder::soldier),
-                UUIDUtil.CODEC.optionalFieldOf("tracked").forGetter(SavedOrder::tracked),
                 Codec.FLOAT.fieldOf("heading").forGetter(SavedOrder::heading),
-                Codec.intRange(0, 3).optionalFieldOf("waypoint", 0).forGetter(SavedOrder::waypoint),
-                UUIDUtil.CODEC.listOf(0, 16384).optionalFieldOf("escort_excluded", List.of()).forGetter(SavedOrder::excluded)
+                UUIDUtil.CODEC.listOf(0, 16384).optionalFieldOf("escort_excluded", List.of()).forGetter(SavedOrder::excluded),
+                ROUTE_CODEC.optionalFieldOf("route").forGetter(SavedOrder::route),
+                Codec.BOOL.optionalFieldOf("validated_post", false).forGetter(SavedOrder::validated)
         ).apply(instance, SavedOrder::new));
     }
 
     static final SavedDataType<ArmyOrders> TYPE = new SavedDataType<>(
-            Identifier.fromNamespaceAndPath("kingdomsofmc", "army_orders"),
-            ArmyOrders::new, SavedOrder.CODEC.listOf().fieldOf("orders").xmap(ArmyOrders::new, ArmyOrders::serialize).codec(),
+            Identifier.fromNamespaceAndPath("kingdomsofmc", "army_orders"), ArmyOrders::new,
+            SavedOrder.CODEC.listOf().fieldOf("orders").xmap(ArmyOrders::new, ArmyOrders::serialize).codec(),
             DataFixTypes.SAVED_DATA_COMMAND_STORAGE);
 
     private static final class Formation {
@@ -79,8 +86,6 @@ final class ArmyOrders extends SavedData {
         private final Set<UUID> excluded = new HashSet<>();
         private double yaw;
         private Vec3 facingOrigin;
-        private int waypoint;
-        private long patrolSince = Long.MIN_VALUE;
 
         Formation(float heading, Vec3 origin) {
             yaw = Math.toRadians(heading);
@@ -97,7 +102,7 @@ final class ArmyOrders extends SavedData {
         }
 
         void update(List<Villager> soldiers) {
-            if (unchanged(soldiers)) return;
+            if (slots.size() == soldiers.size() && soldiers.stream().allMatch(actor -> slots.containsKey(actor.getUUID()))) return;
             var active = new HashSet<UUID>();
             for (Villager soldier : soldiers) active.add(soldier.getUUID());
             slots.keySet().retainAll(active);
@@ -111,42 +116,42 @@ final class ArmyOrders extends SavedData {
                 slots.put(id, slot);
             }
         }
-
-        private boolean unchanged(List<Villager> soldiers) {
-            if (slots.size() != soldiers.size()) return false;
-            for (Villager soldier : soldiers) {
-                if (!slots.containsKey(soldier.getUUID())) return false;
-            }
-            return true;
-        }
     }
 
     private final Map<Unit, Order> orders = new HashMap<>();
-    private final Map<Integer, Set<Unit>> scheduledEscorts = new HashMap<>();
+    private final Map<Integer, Set<Unit>> scheduled = new HashMap<>();
+    private boolean migrated;
 
-    private ArmyOrders() {}
+    private ArmyOrders() { }
 
-    private ArmyOrders(List<SavedOrder> records) {
-        for (SavedOrder saved : records) {
-            Mode mode = Mode.valueOf(saved.mode());
-            BlockPos point = saved.point();
-            Land land = new Land(saved.dimension().toString(), point.getX() >> 4, point.getZ() >> 4);
-            var formation = new Formation(saved.heading(), Vec3.atBottomCenterOf(point));
-            formation.waypoint = saved.waypoint();
+    private ArmyOrders(List<SavedOrder> savedOrders) {
+        for (SavedOrder saved : savedOrders) {
+            Mode mode = switch (saved.mode()) {
+                case "FOLLOW", "ESCORT" -> Mode.ESCORT;
+                case "PATROL" -> Mode.PATROL;
+                case "GUARD_GATE" -> Mode.GUARD_GATE;
+                case "GUARD_WALL" -> Mode.GUARD_WALL;
+                default -> null;
+            };
+            if (mode == null) {
+                migrated = true;
+                continue;
+            }
+            var formation = new Formation(saved.heading(), Vec3.atBottomCenterOf(saved.point()));
             formation.excluded.addAll(saved.excluded());
-            var soldier = saved.soldier().orElse(null);
-            store(new Unit(saved.realm(), soldier), new Order(mode, land, point, saved.rival().orElse(null),
-                    saved.commander(), soldier, saved.tracked().orElse(null), formation));
+            UUID soldier = saved.soldier().orElse(null);
+            store(new Unit(saved.realm(), soldier), new Order(mode, saved.dimension(), saved.point(),
+                    saved.commander(), soldier, formation, saved.route().orElse(null), saved.validated()));
+            if (!saved.mode().equals(mode.name())) migrated = true;
         }
     }
 
     private List<SavedOrder> serialize() {
         return orders.entrySet().stream().map(entry -> {
             Order order = entry.getValue();
-            return new SavedOrder(entry.getKey().realm(), order.mode().name(), Identifier.parse(order.land().dimension()),
-                    order.point(), Optional.ofNullable(order.rival()), order.commander(), Optional.ofNullable(order.soldier()),
-                    Optional.ofNullable(order.tracked()), (float) Math.toDegrees(order.formation().yaw), order.formation().waypoint,
-                    order.formation().excluded.stream().sorted().toList());
+            return new SavedOrder(entry.getKey().realm(), order.mode().name(), order.dimension(), order.point(),
+                    order.commander(), Optional.ofNullable(order.soldier()), (float) Math.toDegrees(order.formation().yaw),
+                    order.formation().excluded.stream().sorted().toList(), Optional.ofNullable(order.route()), order.validated());
         }).toList();
     }
 
@@ -163,51 +168,47 @@ final class ArmyOrders extends SavedData {
                 && session.territories.badge(commander).map(badge -> badge.rank().isAtLeast(Rank.DIAMOND)).orElse(false);
     }
 
-    static boolean isMonarchTarget(Session session, UUID owner, String rival) {
-        return rival != null && session.kingdoms.find(rival).filter(realm -> !realm.owner().equals(owner)
-                && session.settlements.hasMonarch(realm.owner())
-                && !session.campaigns.allied(owner, realm.owner())).isPresent();
-    }
-
-    private static boolean mayTargetRival(Session session, Realm attacker, String rival) {
-        return rival != null && (session.kingdoms.atWar(attacker.id(), rival)
-                || isMonarchTarget(session, attacker.owner(), rival));
-    }
-
-    void issue(Session session, ServerPlayer player, UUID owner, Mode mode, String rival, BlockPos point,
-               UUID soldier, UUID tracked) {
+    void issue(Session session, ServerPlayer player, UUID owner, Mode mode, BlockPos point, UUID soldier) {
         Realm realm = session.kingdoms.realm(owner).orElseThrow(() -> new IllegalStateException("Create a kingdom first."));
         if (!canCommand(session, player.getUUID(), owner, soldier)) {
             throw new IllegalStateException("Your duties do not allow army orders.");
         }
-        Land land = Session.land(player.level(), point);
-        if (mode == Mode.ATTACK && !mayTargetRival(session, realm, rival)) {
-            throw new IllegalArgumentException("Declare war on that kingdom first.");
-        }
-        if (mode == Mode.DEFEND || mode == Mode.RETREAT || mode == Mode.GUARD_GATE || mode == Mode.BARRACKS) {
-            if (session.territories.at(player.level(), point).filter(site -> site.realmId().equals(owner)).isEmpty()) {
-                throw new IllegalArgumentException("Select a position inside your own territory.");
-            }
-        }
-        if (mode == Mode.CAPTURE) {
-            if (soldier != null) throw new IllegalStateException("Select the entire company to occupy a legacy claim.");
-            if (session.settlements.isSovereignLand(player.level(), point)) {
-                throw new IllegalArgumentException("Defeat the royal guards and monarch to occupy this settlement.");
-            }
-            var defender = session.kingdoms.territory(land)
-                    .orElseThrow(() -> new IllegalArgumentException("Stand inside a legacy rival claim, or besiege an exact territory at its gate."));
-            if (!session.kingdoms.atWar(realm.id(), defender.id())) {
-                throw new IllegalArgumentException("Declare war on this claim's owner first.");
-            }
-            rival = defender.id();
-        }
-        if (soldier == null) session.kingdoms.cancelCapture(owner);
-        var order = new Order(mode, land, point.immutable(), rival, player.getUUID(), soldier,
-                tracked, new Formation(player.getYRot(), player.position()));
-        Order replaced = store(new Unit(owner, soldier), order);
+        var unit = new Unit(owner, soldier);
+        var order = new Order(mode, player.level().dimension().identifier(), point.immutable(), player.getUUID(), soldier,
+                new Formation(player.getYRot(), player.position()), null, false);
+        order = resolve(session, player.level(), unit, order);
+        Order replaced = store(unit, order);
         if (replaced != null && replaced.mode() == Mode.ESCORT) clearEscort(session, replaced);
         if (mode == Mode.ESCORT) escort(session, realm, order, player, new HashMap<>());
+        else post(session, player.level(), realm, order);
         setDirty();
+    }
+
+    private static Order resolve(Session session, ServerLevel level, Unit unit, Order order) {
+        BlockPos point = order.point();
+        GeneratedPatrol route = null;
+        UUID seed = unit.soldier() == null ? unit.realm() : unit.soldier();
+        switch (order.mode()) {
+            case ESCORT -> { }
+            case GUARD_GATE -> point = session.gates.orderedGuardPost(level, unit.realm(), point, seed.hashCode())
+                    .orElseThrow(() -> rejected("gate_required"));
+            case PATROL -> {
+                route = ArmyPatrolRoutes.streets(session, level, unit.realm(), order.soldier(), point)
+                        .orElseThrow(() -> rejected("patrol_required"));
+                point = route.points().getFirst();
+            }
+            case GUARD_WALL -> {
+                route = ArmyPatrolRoutes.wall(session, level, unit.realm(), seed, point)
+                        .orElseThrow(() -> rejected("wall_required"));
+                point = route.points().getFirst();
+            }
+        }
+        return new Order(order.mode(), order.dimension(), point, order.commander(), order.soldier(),
+                order.formation(), route, true);
+    }
+
+    private static IllegalStateException rejected(String key) {
+        return new IllegalStateException("kingdomsofmc.army." + key);
     }
 
     boolean escorting(UUID owner, UUID soldier) {
@@ -246,19 +247,21 @@ final class ArmyOrders extends SavedData {
     private Order store(Unit unit, Order order) {
         Order previous = orders.put(unit, order);
         unschedule(unit, previous);
-        if (order.mode() == Mode.ESCORT) scheduledEscorts.computeIfAbsent(escortPhase(order), ignored -> new HashSet<>()).add(unit);
+        scheduled.computeIfAbsent(phase(unit, order), ignored -> new HashSet<>()).add(unit);
         return previous;
     }
 
     private void unschedule(Unit unit, Order order) {
-        if (order == null || order.mode() != Mode.ESCORT) return;
-        int phase = escortPhase(order);
-        Set<Unit> batch = scheduledEscorts.get(phase);
-        if (batch != null && batch.remove(unit) && batch.isEmpty()) scheduledEscorts.remove(phase);
+        if (order == null) return;
+        int phase = phase(unit, order);
+        Set<Unit> batch = scheduled.get(phase);
+        if (batch != null && batch.remove(unit) && batch.isEmpty()) scheduled.remove(phase);
     }
 
-    private static int escortPhase(Order order) {
-        return Math.floorMod(order.commander().hashCode(), ESCORT_INTERVAL);
+    private static int phase(Unit unit, Order order) {
+        UUID timing = order.mode() == Mode.ESCORT ? order.commander()
+                : unit.soldier() == null ? unit.realm() : unit.soldier();
+        return Math.floorMod(timing.hashCode(), UPDATE_INTERVAL);
     }
 
     static boolean isSoldier(Profile profile) {
@@ -266,121 +269,77 @@ final class ArmyOrders extends SavedData {
     }
 
     void tick(Session session, long now) {
-        if (orders.isEmpty()) return;
-        Map<UUID, Realm> realms = new HashMap<>();
-        Map<String, Realm> rivals = new HashMap<>();
-        boolean removed = orders.entrySet().removeIf(entry -> {
-            UUID owner = entry.getKey().realm();
-            Order order = entry.getValue();
-            if (order.mode() == Mode.ESCORT) return false;
-            ServerPlayer player = session.server.getPlayerList().getPlayer(order.commander());
-            Realm realm = realms.computeIfAbsent(owner, id -> session.kingdoms.realm(id).orElse(null));
-            if (realm == null || !canCommand(session, order.commander(), owner, order.soldier())) {
-                if (realm != null && order.mode() == Mode.CAPTURE) session.kingdoms.cancelCapture(owner);
-                return true;
-            }
-
-            boolean mobile = order.mode() == Mode.FOLLOW || order.mode() == Mode.ATTACK || order.mode() == Mode.CAPTURE;
-            if (mobile && (player == null || !player.isAlive() || player.isSpectator())) {
-                if (order.mode() == Mode.CAPTURE) session.kingdoms.cancelCapture(owner);
-                return false;
-            }
-            ServerLevel level = mobile ? player.level() : session.server.getLevel(ResourceKey.create(Registries.DIMENSION,
-                    Identifier.parse(order.land().dimension())));
-            if (level == null) return false;
-            Land current = mobile ? Session.land(level, player.blockPosition()) : order.land();
-            if (order.mode() != Mode.FOLLOW && !order.land().dimension().equals(current.dimension())) {
-                if (order.mode() == Mode.CAPTURE) session.kingdoms.cancelCapture(owner);
-                return false;
-            }
-
-            BlockPos destination = order.point();
-            if (order.tracked() != null) {
-                var defended = level.getEntity(order.tracked());
-                if (defended == null) return false; // A tracked ruler can be in an unloaded chunk.
-                if (!defended.isAlive() || session.territories.realmOf(defended).filter(owner::equals).isEmpty()) {
-                    return true;
-                }
-                destination = defended.blockPosition();
-            }
-            Vec3 search = mobile ? player.position() : Vec3.atBottomCenterOf(destination);
-            List<Villager> soldiers = nearbySoldiers(session, level, search, realm, order.soldier()).stream()
-                    .filter(npc -> order.soldier() != null || !orders.containsKey(new Unit(owner, npc.getUUID())))
-                    .toList();
-            order.formation().update(soldiers);
-            if (order.mode() == Mode.PATROL) destination = patrolPoint(order, soldiers, now);
-            if (order.mode() == Mode.CAPTURE) {
-                if (session.settlements.isSovereignLand(level, player.blockPosition())
-                        || !current.equals(order.land()) || !session.kingdoms.territory(current)
-                        .map(defender -> defender.id().equals(order.rival())).orElse(false)
-                        || !session.kingdoms.atWar(realm.id(), order.rival())) {
-                    session.kingdoms.cancelCapture(owner);
-                    return true;
-                }
-                boolean present = soldiers.stream().anyMatch(npc -> Session.land(level, npc.blockPosition()).equals(current));
-                boolean defended = hasDefender(session, level, current,
-                        rivals.computeIfAbsent(order.rival(), id -> session.kingdoms.find(id).orElseThrow()));
-                try {
-                    if (session.kingdoms.capture(owner, current, now, present && !defended)) {
-                        player.sendSystemMessage(Component.translatable("kingdomsofmc.conquest.chunk_taken"));
-                        return true;
-                    }
-                } catch (dev.kingdomsofmc.core.Kingdoms.Failure ex) {
-                    player.sendSystemMessage(Component.translatable("kingdomsofmc.conquest.failed", ex.getMessage()));
-                    return true;
-                }
-            }
-
-            if (order.mode() == Mode.ATTACK && !mayTargetRival(session, realm, order.rival())) {
-                return true;
-            }
-
-            boolean defending = defendsPosition(order.mode());
-            boolean facingRival = order.mode() == Mode.ATTACK || order.mode() == Mode.CAPTURE;
-            Realm rival = facingRival && !soldiers.isEmpty()
-                    ? rivals.computeIfAbsent(order.rival(), id -> session.kingdoms.find(id).orElse(null)) : null;
-            List<LivingEntity> candidates = soldiers.isEmpty() ? List.of() : candidates(session, level, order, destination, defending, rival);
-            if (order.mode() == Mode.FOLLOW || order.mode() == Mode.ATTACK) order.formation().faceTravel(player.position());
-            double facingX = Math.cos(order.formation().yaw);
-            double facingZ = Math.sin(order.formation().yaw);
-            Vec3 center = order.mode() == Mode.FOLLOW || order.mode() == Mode.ATTACK
-                    ? player.position() : Vec3.atBottomCenterOf(destination);
-            for (Villager npc : soldiers) {
-                LivingEntity target = selectTarget(npc, destination, defending, candidates);
-                if (target == null) {
-                    rally(npc, order, center, facingX, facingZ);
-                } else {
-                    VillageDefense.attackOrdered(npc, target, () -> session.roster.addExperience(npc.getUUID(), 1));
-                }
-            }
-            return false;
-        });
-        if (removed) setDirty();
-    }
-
-    void tickEscorts(Session session, long now) {
-        int phase = Math.floorMod(now, ESCORT_INTERVAL);
-        Set<Unit> batch = scheduledEscorts.get(phase);
+        if (migrated) {
+            setDirty();
+            migrated = false;
+        }
+        int phase = Math.floorMod(now, UPDATE_INTERVAL);
+        Set<Unit> batch = scheduled.get(phase);
         if (batch == null) return;
         var waves = new HashMap<UUID, EscortWave>();
+        var realms = new HashMap<UUID, Realm>();
         var iterator = batch.iterator();
         while (iterator.hasNext()) {
             Unit unit = iterator.next();
             Order order = orders.get(unit);
             UUID owner = unit.realm();
-            Realm realm = session.kingdoms.realm(owner).orElse(null);
+            Realm realm = realms.computeIfAbsent(owner, id -> session.kingdoms.realm(id).orElse(null));
             if (realm == null || !canCommand(session, order.commander(), owner, order.soldier())) {
-                clearEscort(session, order);
+                if (order.mode() == Mode.ESCORT) clearEscort(session, order);
                 iterator.remove();
                 orders.remove(unit);
                 setDirty();
                 continue;
             }
-            ServerPlayer commander = session.server.getPlayerList().getPlayer(order.commander());
-            if (commander == null || !commander.isAlive() || commander.isSpectator()) clearEscort(session, order);
-            else escort(session, realm, order, commander, waves);
+            if (order.mode() == Mode.ESCORT) {
+                ServerPlayer commander = session.server.getPlayerList().getPlayer(order.commander());
+                if (commander == null || !commander.isAlive() || commander.isSpectator()) clearEscort(session, order);
+                else escort(session, realm, order, commander, waves);
+                continue;
+            }
+            ServerLevel level = session.server.getLevel(ResourceKey.create(Registries.DIMENSION, order.dimension()));
+            if (level == null) continue;
+            if (!order.validated()) {
+                if (level.getChunkSource().getChunkNow(order.point().getX() >> 4, order.point().getZ() >> 4) == null) continue;
+                try {
+                    order = resolve(session, level, unit, order);
+                    orders.put(unit, order);
+                } catch (IllegalStateException unavailable) {
+                    orders.remove(unit);
+                    iterator.remove();
+                    setDirty();
+                    continue;
+                }
+                setDirty();
+            }
+            if (!session.territories.owns(level, order.point(), owner)) {
+                orders.remove(unit);
+                iterator.remove();
+                setDirty();
+                continue;
+            }
+            post(session, level, realm, order);
         }
-        if (batch.isEmpty()) scheduledEscorts.remove(phase);
+        if (batch.isEmpty()) scheduled.remove(phase);
+    }
+
+    private void post(Session session, ServerLevel level, Realm realm, Order order) {
+        PostKind kind = switch (order.mode()) {
+            case GUARD_GATE -> PostKind.MAIN_GATE;
+            case GUARD_WALL -> PostKind.WALL;
+            case PATROL -> PostKind.SQUARE;
+            case ESCORT -> throw new IllegalArgumentException("Escort is a mobile duty");
+        };
+        if (order.soldier() != null) {
+            if (level.getEntity(order.soldier()) instanceof Villager guard && available(session, guard)) {
+                VillageDefense.postOrdered(guard, realm.owner(), order.point(), kind, order.route());
+            }
+            return;
+        }
+        for (Villager guard : nearbySoldiers(session, level, Vec3.atBottomCenterOf(order.point()), realm, null,
+                actor -> !orders.containsKey(new Unit(realm.owner(), actor.getUUID())))) {
+            VillageDefense.postOrdered(guard, realm.owner(), order.point(), kind, order.route());
+        }
     }
 
     private record EscortWave(List<LivingEntity> threats, LivingEntity attacker, Map<UUID, Integer> chasers, BitSet occupied, double yaw) {
@@ -475,42 +434,6 @@ final class ArmyOrders extends SavedData {
         }
     }
 
-    private BlockPos patrolPoint(Order order, List<Villager> soldiers, long now) {
-        var formation = order.formation();
-        BlockPos destination = patrolCorner(order.point(), formation.waypoint);
-        if (soldiers.isEmpty()) {
-            formation.patrolSince = Long.MIN_VALUE;
-            return destination;
-        }
-        if (formation.patrolSince == Long.MIN_VALUE) formation.patrolSince = now;
-        long elapsed = now - formation.patrolSince;
-        Vec3 center = Vec3.atBottomCenterOf(destination);
-        double facingX = Math.cos(formation.yaw);
-        double facingZ = Math.sin(formation.yaw);
-        long arrived = soldiers.stream().filter(actor -> actor.distanceToSqr(
-                rallyPoint(actor, order, center, facingX, facingZ)) <= 4 * 4).count();
-        if (elapsed >= 60 && (arrived * 2 >= soldiers.size() || elapsed >= 280)) {
-            formation.waypoint = (formation.waypoint + 1) % 4;
-            formation.patrolSince = now;
-            setDirty();
-            return patrolCorner(order.point(), formation.waypoint);
-        }
-        return destination;
-    }
-
-    private static BlockPos patrolCorner(BlockPos center, int waypoint) {
-        return switch (waypoint) {
-            case 0 -> center.offset(6, 0, 0);
-            case 1 -> center.offset(0, 0, 6);
-            case 2 -> center.offset(-6, 0, 0);
-            default -> center.offset(0, 0, -6);
-        };
-    }
-
-    private static List<Villager> nearbySoldiers(Session session, ServerLevel level, Vec3 center, Realm realm, UUID selected) {
-        return nearbySoldiers(session, level, center, realm, selected, npc -> true);
-    }
-
     private static List<Villager> nearbySoldiers(Session session, ServerLevel level, Vec3 center, Realm realm, UUID selected,
                                                  Predicate<Villager> eligible) {
         int limit = Settings.current().activeSoldiers();
@@ -543,81 +466,11 @@ final class ArmyOrders extends SavedData {
     }
 
     private static boolean nearbySoldier(Session session, Vec3 center, Villager npc) {
-        return npc.isAlive() && !npc.isBaby() && !npc.isSleeping() && !IronChains.isLinked(npc) && npc.distanceToSqr(center) <= 48 * 48
+        return npc.distanceToSqr(center) <= 48 * 48 && available(session, npc);
+    }
+
+    private static boolean available(Session session, Villager npc) {
+        return npc.isAlive() && !npc.isBaby() && !npc.isSleeping() && !IronChains.isLinked(npc)
                 && session.roster.find(npc.getUUID()).map(ArmyOrders::isSoldier).orElse(false);
-    }
-
-    private static boolean hasDefender(Session session, ServerLevel level, Land land, Realm realm) {
-        ServerPlayer lord = session.server.getPlayerList().getPlayer(realm.owner());
-        if (lord != null && lord.level() == level && lord.isAlive() && !lord.isSpectator()
-                && Session.land(level, lord.blockPosition()).equals(land)) {
-            return true;
-        }
-        return realm.citizens().stream().anyMatch(id -> level.getEntity(id) instanceof Villager npc
-                && npc.isAlive() && Session.land(level, npc.blockPosition()).equals(land)
-                && session.roster.find(id).map(ArmyOrders::isSoldier).orElse(false));
-    }
-
-    private static boolean defendsPosition(Mode mode) {
-        return mode == Mode.DEFEND || mode == Mode.GUARD_GATE || mode == Mode.GUARD_KING
-                || mode == Mode.GUARD_GOLEM || mode == Mode.PATROL;
-    }
-
-    private static List<LivingEntity> candidates(Session session, ServerLevel level, Order order, BlockPos destination,
-                                                 boolean defending, Realm rival) {
-        if (defending) {
-            return level.getEntitiesOfClass(LivingEntity.class, new AABB(destination).inflate(14), hostile ->
-                    hostile instanceof Enemy && hostile.isAlive() && destination.distSqr(hostile.blockPosition()) <= 14 * 14);
-        }
-        if (order.mode() != Mode.ATTACK && order.mode() != Mode.CAPTURE) {
-            return List.of();
-        }
-        if (rival == null) return List.of();
-        var targets = new ArrayList<LivingEntity>();
-        for (UUID id : rival.citizens()) {
-            if (level.getEntity(id) instanceof Villager foe && foe.isAlive()
-                    && (session.roster.find(id).map(ArmyOrders::isSoldier).orElse(false)
-                        || order.mode() == Mode.ATTACK && rival.owner().equals(session.settlements.monarchRealm(foe)))
-                    && (order.mode() != Mode.CAPTURE || Session.land(level, foe.blockPosition()).equals(order.land()))) {
-                targets.add(foe);
-            }
-        }
-        return targets;
-    }
-
-    private static LivingEntity selectTarget(Villager npc, BlockPos destination, boolean defending, List<LivingEntity> candidates) {
-        if (candidates.isEmpty() || defending && destination.distSqr(npc.blockPosition()) > 14 * 14) return null;
-        AABB nearby = defending ? npc.getBoundingBox().inflate(10) : null;
-        LivingEntity previous = VillageDefense.orderedTarget(npc);
-        if (previous != null && candidates.contains(previous) && inOrderRange(npc.distanceToSqr(previous), previous, nearby)
-                && VillageDefense.canPursue(npc, previous)) return previous;
-
-        LivingEntity closest = null;
-        double distance = Double.POSITIVE_INFINITY;
-        for (LivingEntity target : candidates) {
-            double squared = npc.distanceToSqr(target);
-            if (squared >= distance || !inOrderRange(squared, target, nearby)
-                    || !VillageDefense.canPursue(npc, target)) continue;
-            closest = target;
-            distance = squared;
-        }
-        return closest;
-    }
-
-    private static boolean inOrderRange(double squared, LivingEntity target, AABB nearby) {
-        return nearby == null ? squared < 12 * 12 : nearby.intersects(target.getBoundingBox());
-    }
-
-    private static void rally(Villager npc, Order order, Vec3 center, double facingX, double facingZ) {
-        VillageDefense.moveOrdered(npc, rallyPoint(npc, order, center, facingX, facingZ));
-    }
-
-    private static Vec3 rallyPoint(Villager npc, Order order, Vec3 center, double facingX, double facingZ) {
-        int index = order.formation().slots.get(npc.getUUID());
-        double sideways = (index % 4 - 1.5) * 1.5;
-        double back = 2 + (index / 4) * 1.5;
-        double x = center.x + facingX * sideways + facingZ * back;
-        double z = center.z + facingZ * sideways - facingX * back;
-        return new Vec3(x, center.y, z);
     }
 }

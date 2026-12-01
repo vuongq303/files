@@ -198,7 +198,7 @@ public final class ManagementSmoke {
         test.succeed();
     }
     @GameTest(structure = "kingdoms_game_test:castle_arena")
-    public void delegatedSoldierAndArmory(GameTestHelper test) {
+    public void delegatedSoldierKeepsPermanentService(GameTestHelper test) {
         var level = test.getLevel();
         var session = KingdomsMod.active(level.getServer());
         var ruler = test.makeMockServerPlayerInLevel();
@@ -228,11 +228,17 @@ public final class ManagementSmoke {
         test.assertTrue(ArmyOrders.canCommand(session, officer, owner, soldier.getUUID()), "The assigned Gold officer may order this soldier");
         test.assertTrue(!ArmyOrders.canCommand(session, officer, owner, null)
                 && !ArmyOrders.canCommand(session, civilian, owner, soldier.getUUID()), "Rank alone cannot command the company or soldiers");
-        session.actions.demobilize(ruler, soldier, armory);
+        try {
+            session.actions.demobilize(ruler, soldier, armory);
+            throw test.assertionException("A permanent military occupation cannot be discharged");
+        } catch (IllegalStateException expected) {
+            test.assertValueEqual(expected.getMessage(), "kingdomsofmc.profession.fixed", "The retired action cannot change the role");
+        }
         var barrel = (BarrelBlockEntity) level.getBlockEntity(armory);
-        test.assertTrue(soldier.getMainHandItem().isEmpty() && barrel.getItem(0).is(Items.DIAMOND_SWORD),
-                "Discharge transfers the real sword to an owned barrel");
-        test.assertTrue(!ArmyOrders.canCommand(session, officer, owner, soldier.getUUID()), "The civilian cannot remain in the unit");
+        test.assertTrue(soldier.getMainHandItem().is(Items.DIAMOND_SWORD) && barrel.getItem(0).isEmpty(),
+                "Declining discharge keeps equipment and the NPC's UUID untouched");
+        test.assertTrue(ArmyOrders.canCommand(session, officer, owner, soldier.getUUID()),
+                "The existing delegation continues to apply to the soldier");
         test.succeed();
     }
 

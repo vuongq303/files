@@ -1,7 +1,6 @@
 package dev.kingdomsofmc.fabric;
 
 import dev.kingdomsofmc.core.Kingdoms.Realm;
-import dev.kingdomsofmc.core.Kingdoms.Resource;
 import dev.kingdomsofmc.fabric.ManagementService.Mode;
 import dev.kingdomsofmc.fabric.ManagementService.View;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Action;
@@ -15,8 +14,6 @@ import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Snapshot;
 import dev.kingdomsofmc.fabric.medieval.golem.GolemController;
 import dev.kingdomsofmc.fabric.medieval.golem.WardenGolem;
 import dev.kingdomsofmc.fabric.recruitment.RecruitmentService;
-import dev.kingdomsofmc.fabric.recruitment.RecruitmentService.Kind;
-import dev.kingdomsofmc.fabric.territory.defense.BorderDefense.PostKind;
 import dev.kingdomsofmc.fabric.territory.Permission;
 import dev.kingdomsofmc.fabric.territory.Rank;
 import dev.kingdomsofmc.fabric.territory.Territory;
@@ -28,11 +25,9 @@ import dev.kingdomsofmc.simulation.NpcRoster.Role;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.animal.golem.IronGolem;
-import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.npc.villager.Villager;
 
@@ -53,7 +48,8 @@ final class ManagementPages {
     private static final Field HEIGHT = options("field.vertical_protection", "full", List.of(
             localizedChoice("full", text("choice.full_height")), localizedChoice("limited", text("choice.corner_heights"))));
     private static final Field RANK = enums("field.badge_rank", Rank.COPPER, Rank.COPPER, Rank.SILVER, Rank.GOLD, Rank.EMERALD, Rank.DIAMOND);
-    private static final Field AUTHORITY = enums("field.permission", Permission.ENTER, Permission.values());
+    private static final Field AUTHORITY = enums("field.permission", Permission.ENTER,
+            Arrays.stream(Permission.values()).filter(value -> value != Permission.MANAGE_DIPLOMACY).toArray(Permission[]::new));
     private static final Field BOOLEAN = options("field.enabled", "true", List.of(
             localizedChoice("true", text("choice.enable")), localizedChoice("false", text("choice.disable"))));
     private static final Component RISK = text("panel.confirm");
@@ -100,7 +96,7 @@ final class ManagementPages {
                 .stream().sorted(Comparator.comparingDouble(player::distanceToSqr)).limit(48).toList();
         var sections = new ArrayList<>(List.of(overview(), territory(), map(), population(Page.POPULATION),
                 population(Page.WANDERERS), population(Page.PROFESSIONS), military(), ranks(), gates(), buildings(),
-                resources(), golems(), diplomacy(Page.DIPLOMACY), diplomacy(Page.WAR), journal(), settings(), context(),
+                resources(), golems(), journal(), settings(), context(),
                 quick(), defense(), AccessPages.section(session, player, view.accessPage), recruitment()));
         if (realm == null) sections.add(1, founding());
         var points = new ArrayList<MapPoint>();
@@ -129,8 +125,30 @@ final class ManagementPages {
     }
 
     private Section overview() {
-        List<Row> rows = realm == null ? List.of(translatedRow("realm", text("panel.independent"), text("hint.first_realm")))
-                : List.of(translatedRow("realm", Component.literal(realm.name()), text("panel.realm_summary", realm.citizens().size(), territories.size())));
+        if (realm == null) return translatedSection(Page.OVERVIEW, text("hint.overview"),
+                List.of(translatedRow("realm", text("panel.independent"), text("hint.first_realm"))));
+        int level = session.progression.level(owner);
+        int cost = RealmProgression.upgradeCost(level);
+        var rows = new ArrayList<Row>();
+        rows.add(translatedRow("realm", Component.literal(realm.name()), text("panel.realm_summary", realm.citizens().size(), territories.size())));
+        var details = new ArrayList<Component>();
+        var actions = new ArrayList<Action>();
+        if (level < RealmProgression.MAX_LEVEL) {
+            var names = RealmProgression.unlocked(level + 1).stream()
+                    .filter(resource -> RealmProgression.minimumLevel(resource) == level + 1)
+                    .map(resource -> new ItemStack(resource.output()).getHoverName()).toList();
+            details.add(text("progression.cost", cost, RealmProgression.experiencePoints(player)));
+            details.add(text("progression.next_resources", names.isEmpty() ? text("progression.no_new_resources")
+                    : net.minecraft.network.chat.ComponentUtils.formatList(names, Component.literal(", "), name -> name)));
+            if (level + 1 == RealmProgression.MAX_LEVEL) details.add(text("progression.level30_yield"));
+            Component reason = lockText(Permission.MANAGE_ECONOMY);
+            if (reason.getString().isEmpty() && RealmProgression.experiencePoints(player) < cost) reason = text("progression.insufficient");
+            actions.add(localizedAction("upgrade_realm", "progression.upgrade", "experience_bottle", reason, Component.empty()));
+        } else {
+            details.add(text("progression.max"));
+        }
+        rows.add(new Row(Integer.toString(level), text("progression.level", level, RealmProgression.MAX_LEVEL),
+                Component.empty(), Component.empty(), details, actions));
         return translatedSection(Page.OVERVIEW, text("hint.overview"), rows,
                 localizedAction("disband", "action.dissolve_kingdom", "barrier", ownerLockText(Permission.MANAGE_TERRITORY),
                         text("panel.dissolve_confirmation")));
@@ -248,37 +266,24 @@ final class ManagementPages {
             details.add(text("panel.skills", wanderer.workSkill(), wanderer.combatSkill()));
         }
         var buttons = new ArrayList<Action>();
-        boolean serving = profile != null && ArmyOrders.isSoldier(profile);
-        if (own) {
-            Component civilianWork = serving ? text("panel.need_armory") : lockText(Permission.RECRUIT);
-            buttons.add(localizedAction("profession", "action.assign_civilian_job", "iron_hoe", civilianWork, Component.empty(),
-                    enums("field.job", Role.CIVILIAN, Role.CIVILIAN, Role.FARMER, Role.BUILDER)));
-            buttons.add(localizedAction("begin_workplace", "action.designate_workplace", "smithing_table", civilianWork, Component.empty(),
-                    enums("field.job", plannedWork == null ? Wanderers.PastJob.SMITH : plannedWork, Wanderers.PastJob.values())));
-            if (!serving) {
+        boolean serving = session.actions.military(villager);
+        if (own && !serving) {
+            if (session.settlements.lackingHome(villager)) {
                 buttons.add(localizedAction("begin_home", "action.assign_home", "red_bed", lockText(Permission.RECRUIT), Component.empty()));
             }
-            buttons.add(labelAction("train_target", "recruitment.train_existing", "minecraft:iron_sword",
-                    villager.isBaby() || serving || profile != null && profile.training() != null
-                            ? text("recruitment.eligible_civilian") : lockText(Permission.TRAIN),
-                    Component.empty(), kinds(Arrays.stream(Kind.values()).filter(Kind::military).toList())));
             buttons.add(localizedAction("release", "action.release_citizen", "barrier", lockText(Permission.MANAGE_MEMBERS), RISK));
             if (wanderer != null) {
                 buttons.add(localizedAction("wanderer_follow", "action.follow_or_stop", "lead", lockText(Permission.RECRUIT), Component.empty(), BOOLEAN));
                 Field bases = bases();
                 if (bases != null) buttons.add(localizedAction("wanderer_base", "action.travel_to_a_base", "map", lockText(Permission.RECRUIT), Component.empty(), bases));
             }
-        } else if (free && wanderer != null && !villager.isBaby()) {
-            buttons.add(labelAction("recruit_target", "recruitment.select_resident", "minecraft:emerald",
-                    lockText(Permission.RECRUIT), Component.empty(), kinds(List.of(Kind.WANDERER))));
         }
         if (personalBadge.map(badge -> badge.rank() == Rank.RUBY).orElse(false)) {
             session.territories.realmOf(villager).flatMap(session.kingdoms::realm).filter(rival -> !rival.owner().equals(owner))
                     .ifPresent(rival -> details.add(text("panel.ruler_of", Component.literal(rival.name()))));
         }
-        if (own && profile != null && ArmyOrders.isSoldier(profile)) {
+        if (own && serving) {
             buttons.add(localizedAction("select_soldier", "action.select_this_soldier", "shield", armyLockText(villager.getUUID()), Component.empty()));
-            buttons.add(localizedAction("begin_armory", "action.discharge_at_an_armory_barrel", "barrel", lockText(Permission.TRAIN), RISK));
         }
         return new Row(id, text(wanderer != null && free ? "panel.wanderer" : "panel.resident", shortId(villager.getUUID())),
                 profile == null ? villager.getType().getDescription() : enumText(profile.role()),
@@ -302,34 +307,20 @@ final class ManagementPages {
     }
 
     private List<Action> unitOrders(UUID soldier) {
-        var list = new ArrayList<Action>();
-        Component reason = armyLockText(soldier);
-        list.add(order("army_order", ArmyOrders.Mode.FOLLOW, reason));
-        list.add(localizedAction("escort_start", "order.escort", "shield", reason, Component.empty()));
-        if (owner != null && session.army.escorting(owner, soldier)) {
-            list.add(localizedAction("escort_stop", "order.cancel_escort", "barrier", reason, Component.empty()));
-        }
-        for (var order : List.of(ArmyOrders.Mode.HOLD, ArmyOrders.Mode.DEFEND, ArmyOrders.Mode.RETREAT, ArmyOrders.Mode.BARRACKS)) {
-            list.add(order("army_order", order, reason));
-        }
-        for (var order : List.of(ArmyOrders.Mode.PATROL, ArmyOrders.Mode.GUARD_GATE, ArmyOrders.Mode.GUARD_KING, ArmyOrders.Mode.GUARD_GOLEM)) {
-            list.add(order("begin_order", order, reason));
-        }
-        return list;
+        Component reason = Settings.current().army() ? armyLockText(soldier) : text("army.disabled");
+        return List.of(order("army_order", ArmyOrders.Mode.ESCORT, "lead", reason),
+                order("begin_order", ArmyOrders.Mode.GUARD_GATE, "oak_fence_gate", reason),
+                order("army_order", ArmyOrders.Mode.PATROL, "compass", reason),
+                order("begin_order", ArmyOrders.Mode.GUARD_WALL, "stone_bricks", reason));
     }
 
     private Section quick() {
         return new Section(Page.QUICK, text("hint.quick"), List.of(), unitOrders());
     }
 
-    private Action order(String id, ArmyOrders.Mode mode, Component reason) {
-        return localizedAction(id + ":" + mode.name(), "order." + key(mode), mode == ArmyOrders.Mode.FOLLOW ? "lead" : "shield",
-                reason, Component.empty(), enums("field.order", mode, mode));
-    }
-
-    private Action order(String id, ArmyOrders.Mode mode, String reason) {
-        return order(id, mode, mode == ArmyOrders.Mode.CAPTURE && view.selectedSoldier != null
-                ? text("panel.need_company") : message(reason));
+    private Action order(String id, ArmyOrders.Mode mode, String icon, Component reason) {
+        return localizedAction(id + ":" + mode.name(), "order." + key(mode), icon, reason, Component.empty(),
+                enums("field.order", mode, mode));
     }
 
     private Section ranks() {
@@ -408,14 +399,9 @@ final class ManagementPages {
                     }
                 }
                 buttons.add(localizedAction("gate_lock", "action.blockade", "iron_door", controls, RISK, BOOLEAN));
-                buttons.add(localizedAction("gate_guard", "action.assign_selected_soldier", "shield", view.selectedSoldier == null
-                        ? text("panel.choose_soldier") : controls, Component.empty()));
                 if (!gate.natural()) {
                     buttons.add(localizedAction("gate_remove", "action.unregister_gate", "barrier", reason, RISK));
                 }
-                if (!gate.guards().isEmpty()) buttons.add(localizedAction("gate_unassign", "action.remove_guard", "shears", reason, RISK,
-                        options("field.assigned_guard", gate.guards().getFirst().toString(), gate.guards().stream().limit(16)
-                                .map(guard -> localizedChoice(guard.toString(), text("panel.guard", shortId(guard)))).toList())));
             }
             rows.add(new Row(gate.id().toString(), GateService.title(gate), Component.literal(gate.shape().center().toShortString()),
                     enumText(gate.state()), details, buttons));
@@ -432,22 +418,12 @@ final class ManagementPages {
         String active = session.work.buildStatus(player);
         return BlueprintMenu.section(session, player, view, owner,
                 active.isEmpty() ? null : translatedRow("building", text("menu.construction"), Component.literal(active)), List.of(
-                localizedAction("build", "action.start_a_building", "bricks", reason, RISK, options("field.blueprint", "hut", List.of(localizedChoice("hut", text("choice.hut")), localizedChoice("watchtower", text("choice.watchtower"))))),
-                localizedAction("build_cancel", "action.cancel_project", "barrier", active.isEmpty() ? text("panel.no_active_project") : reason, RISK),
-                localizedAction("field_mark", "action.mark_farm_here", "wheat", reason, Component.empty()), localizedAction("field_clear", "action.clear_farm", "shears", reason, RISK)));
+                localizedAction("build_cancel", "action.cancel_project", "barrier", active.isEmpty() ? text("panel.no_active_project") : reason, RISK)));
     }
 
     private Section resources() {
-        var rows = new ArrayList<Row>();
-        if (realm != null) for (Resource resource : Resource.values()) {
-            String item = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(GameplayActions.resourceItem(resource)).getPath();
-            int count = GameplayActions.count(player, GameplayActions.resourceItem(resource));
-            rows.add(translatedRow(resource.name(), text("resource." + key(resource)), text("panel.inventory_balance", realm.balance(resource), count),
-                    new Action("deposit", text("panel.deposit_item", new ItemStack(GameplayActions.resourceItem(resource)).getHoverName()), "minecraft:" + item,
-                            count == 0 ? text("panel.missing_items") : lockText(Permission.MANAGE_ECONOMY),
-                            Component.empty(), List.of(new Field(text("field.quantity"), Component.literal("1–64"), "1", 2)))));
-        }
-        return translatedSection(Page.RESOURCES, text("hint.resources"), rows);
+        return translatedSection(Page.RESOURCES, text("warehouse.hint"), List.of(),
+                localizedAction("open_warehouse", "warehouse.open", "chest", lockText(Permission.MANAGE_ECONOMY), Component.empty()));
     }
 
     private Section golems() {
@@ -462,69 +438,36 @@ final class ManagementPages {
                 localizedAction("begin_link_forge", "action.select_forge_block", "smithing_table", ownerLockText(Permission.MANAGE_ANIMALS), Component.empty()));
     }
 
-    private Section diplomacy(Page page) {
-        var rows = new ArrayList<Row>();
-        if (realm != null) for (var rival : session.kingdoms.all()) {
-            if (realm.id().equals(rival.id())) continue;
-            boolean war = session.kingdoms.atWar(realm.id(), rival.id());
-            boolean ally = session.campaigns.allied(owner, rival.owner());
-            boolean crown = ArmyOrders.isMonarchTarget(session, owner, rival.id());
-            boolean pending = session.campaigns.alliancePending(owner, rival.owner());
-            var commands = new ArrayList<Action>();
-            if (war) {
-                commands.add(labelAction("peace", "conquest.offer_peace", "minecraft:paper", lockText(Permission.MANAGE_DIPLOMACY), text("panel.confirm")));
-                if (page == Page.WAR && !crown) {
-                    commands.add(labelAction("siege_capital", "conquest.begin", "minecraft:golden_helmet",
-                            ownerLockText(Permission.COMMAND_ARMY), text("conquest.confirm"),
-                            localizedChoices("conquest.after_victory", Campaigns.Disposition.ANNEX.name(), List.of(
-                                    new Choice(Campaigns.Disposition.ANNEX.name(), text("conquest.annex"), "", 0),
-                                    new Choice(Campaigns.Disposition.BASE.name(), text("conquest.base"), "", 0)))));
-                }
-            } else {
-                commands.add(labelAction("war", "conquest.declare_war", "minecraft:iron_sword",
-                        lockText(Permission.MANAGE_DIPLOMACY), text("panel.confirm")));
-                if (!ally) commands.add(labelAction("alliance_offer", "conquest.offer_alliance", "minecraft:paper",
-                        lockText(Permission.MANAGE_DIPLOMACY), text("panel.confirm")));
-                if (ally || pending) commands.add(labelAction("alliance_end", "conquest.end_alliance", "minecraft:shears",
-                        lockText(Permission.MANAGE_DIPLOMACY), text("panel.confirm")));
-            }
-            var details = new ArrayList<Component>();
-            if (war || crown) commands.add(order("army_order", ArmyOrders.Mode.ATTACK, armyLock(view.selectedSoldier)));
-            if (crown) details.add(text("conquest.royal_objective"));
-            if (war && page == Page.WAR) session.campaigns.seat(rival.owner(), player.level())
-                    .ifPresent(at -> details.add(text("conquest.seat_at", at.pos().toShortString())));
-            rows.add(new Row(rival.id(), Component.literal(rival.name()), text("conquest.relationship"),
-                    text(war ? "conquest.war" : ally ? "conquest.allied" : pending ? "conquest.pending" : "conquest.peace"),
-                    details, commands));
-        }
-        if (page == Page.DIPLOMACY) return new Section(page, text("conquest.relationship_hint"), rows, List.of());
-        return new Section(page, text("conquest.war_hint"), rows, List.of(
-                labelAction("capital_seat", "conquest.set_seat", "minecraft:bell", ownerLockText(Permission.MANAGE_TERRITORY), Component.empty()),
-                labelAction("siege_undead", "conquest.undead", "minecraft:skeleton_skull", ownerLockText(Permission.COMMAND_ARMY), text("panel.confirm")),
-                order("army_order", ArmyOrders.Mode.CAPTURE, view.selectedSoldier == null
-                        ? armyLock(null) : "Select the whole company to occupy a legacy claim.")));
-    }
-
     private Section defense() {
         var actions = new ArrayList<Action>();
         var rows = new ArrayList<Row>();
         var permission = lockText(Permission.MANAGE_GATES);
-        var soldierLock = view.selectedSoldier == null ? text("defense.select_soldier") : permission;
         actions.add(labelAction("defense_new", "defense.add_wall", "minecraft:stone_bricks", permission, Component.empty()));
         actions.add(labelAction("defense_range", "defense.change_range", "minecraft:spyglass", permission, text("panel.confirm"),
                 new Field(text("defense.range"), Component.literal("2–32"),
                         Integer.toString(session.defense.detectionRange(player)), 2)));
-        actions.add(labelAction("defense_post", "defense.assign_post", "minecraft:shield", soldierLock, Component.empty(),
-                localizedChoices("defense.post", PostKind.WALL.name(), Arrays.stream(PostKind.values()).filter(kind -> kind != PostKind.OUTER_PATROL)
-                        .map(kind -> new Choice(kind.name(), text("defense.post." + key(kind)), "", 0)).toList())));
-        actions.add(labelAction("defense_patrol", "defense.set_patrol", "minecraft:compass", soldierLock, Component.empty()));
-        actions.add(labelAction("defense_clear_post", "defense.clear_post", "minecraft:shears", soldierLock, text("panel.confirm")));
+        actions.add(labelAction("capital_seat", "conquest.set_seat", "minecraft:bell",
+                ownerLockText(Permission.MANAGE_TERRITORY), Component.empty()));
+        if (Settings.current().castles() && Settings.current().capture()) {
+            actions.add(labelAction("siege_undead", "conquest.undead", "minecraft:skeleton_skull",
+                    ownerLockText(Permission.COMMAND_ARMY), RISK));
+        }
         if (view.second != null && view.mode == Mode.DEFENSE_WALL) {
             actions.add(labelAction("defense_save", "defense.save_wall", "minecraft:stone_bricks", permission, text("panel.confirm"),
                     new Field(text("defense.wall_name"), Component.empty(), "", 48)));
         }
-        if (view.second != null && view.mode == Mode.DEFENSE_PATROL) {
-            actions.add(labelAction("defense_save_patrol", "defense.save_patrol", "minecraft:map", soldierLock, text("panel.confirm")));
+        if (realm != null && Settings.current().capture() && Settings.current().war()) {
+            for (var rival : session.kingdoms.all()) {
+                if (rival.owner().equals(owner)) continue;
+                session.campaigns.seat(rival.owner(), player.level()).filter(seat -> seat.pos().closerThan(player.blockPosition(), 72))
+                        .ifPresent(seat -> rows.add(translatedRow(rival.id(), Component.literal(rival.name()),
+                                text("conquest.seat_at", seat.pos().toShortString()),
+                                labelAction("siege_capital", "conquest.begin", "minecraft:golden_helmet",
+                                        ownerLockText(Permission.COMMAND_ARMY), text("conquest.confirm"),
+                                        localizedChoices("conquest.after_victory", Campaigns.Disposition.ANNEX.name(), List.of(
+                                                new Choice(Campaigns.Disposition.ANNEX.name(), text("conquest.annex"), "", 0),
+                                                new Choice(Campaigns.Disposition.BASE.name(), text("conquest.base"), "", 0)))))));
+            }
         }
         for (var wall : session.defense.walls(player).stream().limit(120).toList()) {
             var lock = permission;
@@ -538,46 +481,8 @@ final class ManagementPages {
     }
 
     private Section recruitment() {
-        var entries = new ArrayList<Row>();
-        int emeralds = GameplayActions.count(player, Items.EMERALD);
-        for (Kind kind : Kind.values()) {
-            var reason = !Settings.current().recruitment() ? text("recruitment.disabled")
-                    : kind.military() && !Settings.current().army() ? text("recruitment.military_disabled")
-                    : lockText(Permission.RECRUIT);
-            int price = session.recruitment.price(kind);
-            entries.add(new Row(kind.name(), kindName(kind), text("recruitment.price", price),
-                    text(kind.military() ? "recruitment.military" : "recruitment.civilian"),
-                    List.of(text("recruitment.arrival"), text("recruitment.equipment." + kind.key()),
-                            text("recruitment.hired_health", kind.hp())),
-                    List.of(labelAction("recruit_select", "recruitment.select_site", kind.icon(), reason, Component.empty()))));
-        }
-        if (view.recruitKind == null) {
-            return new Section(Page.RECRUITMENT, text("recruitment.hint", emeralds), entries, List.of());
-        }
-        var kind = view.recruitKind;
-        var actions = new ArrayList<Action>();
-        var quote = view.trainCitizen
-                ? session.recruitment.quoteExistingTraining(player,
-                        player.level().getEntity(view.recruitCandidate) instanceof Villager citizen ? citizen : null,
-                        kind)
-                : session.recruitment.quote(player, kind, view.recruitQuantity, view.recruitCandidate);
-        Component blocked = quote.ready() ? Component.empty() : message(quote.issue());
-        Component summary = view.trainCitizen ? text("recruitment.price", quote.totalPrice())
-                : text("recruitment.summary", quote.quantity(), quote.totalPrice(), quote.emeralds(), quote.available(), quote.room());
-        List<Component> details = List.of(summary, text("recruitment.hired_health", kind.hp()),
-                view.trainCitizen ? text("recruitment.training_time", quote.trainingTicks() / 20) : text("recruitment.arrival"));
-        if (!view.trainCitizen) {
-            if (view.recruitCandidate == null) actions.add(labelAction("recruit_quantity", "recruitment.set_quantity",
-                    "minecraft:paper", Component.empty(), Component.empty(), new Field(text("recruitment.quantity"),
-                            Component.literal("1–" + Settings.current().recruiting().batchLimit()),
-                            Integer.toString(view.recruitQuantity), 1)));
-            actions.add(labelAction("recruit_escrow", "recruitment.payment_slots", "minecraft:emerald", blocked, Component.empty()));
-        }
-        if (quote.ready() && !quote.affordable()) blocked = text("recruitment.insufficient_emerald");
-        actions.add(labelAction("recruit_inventory", "recruitment.pay_inventory", "minecraft:emerald", blocked,
-                text("recruitment.confirm_inventory", quote.totalPrice())));
-        entries.addFirst(new Row("selected_recruitment", kindName(kind), text("recruitment.offer"), Component.empty(), details, List.of()));
-        return new Section(Page.RECRUITMENT, text("recruitment.hint", emeralds), entries, actions);
+        return translatedSection(Page.RECRUITMENT, text("recruitment.chain_guide", RecruitmentService.DIRECT_VILLAGER_PRICE), List.of(),
+                localizedAction("register_barracks", "recruitment.register_barracks", "bell", lockText(Permission.RECRUIT), Component.empty()));
     }
 
     private Section journal() {
@@ -623,34 +528,38 @@ final class ManagementPages {
     }
 
     private Section residentContext(Villager villager) {
+        var id = villager.getUUID();
+        if (session.actions.military(villager)) {
+            var row = new Row(id.toString(), careerName(Career.INFANTRY), Component.empty(), Component.empty(),
+                    List.of(), unitOrders(id));
+            return translatedSection(Page.CONTEXT, Component.empty(), List.of(row));
+        }
         Career career = session.actions.career(villager);
-        if (view.choosingCareer) {
-            var choices = Arrays.stream(Career.values()).map(choice -> translatedRow(choice.name(), careerName(choice),
-                    Component.empty(), localizedAction("resident_profession", "profession.assign", "iron_hoe",
-                            careerLock(villager, choice), Component.empty()))).toList();
+        if (view.choosingCareer && career == null) {
+            var choices = Arrays.stream(Career.values()).filter(choice -> choice != Career.CIVILIAN)
+                    .filter(choice -> !choice.role().military() || choice == Career.INFANTRY)
+                    .map(choice -> translatedRow(choice.name(), careerName(choice), Component.empty(),
+                            localizedAction("resident_profession", "profession.assign", "iron_hoe",
+                                    careerLock(villager, choice), text("profession.confirm_permanent")))).toList();
             return translatedSection(Page.CONTEXT, text("profession.list"), choices,
                     localizedAction("cancel_resident_profession", "ui.back", "arrow", Component.empty(), Component.empty()));
         }
 
         var actions = new ArrayList<Action>();
-        actions.add(localizedAction("choose_resident_profession", career == null ? "profession.choose" : "profession.change",
-                "iron_hoe", careerLock(villager, null), Component.empty()));
         var details = new ArrayList<Component>();
-        if (career != null && session.actions.military(villager)) {
-            actions.addAll(unitOrders(villager.getUUID()));
-            if (session.actions.needsArmory(villager)) actions.add(localizedAction("begin_armory",
-                    "action.discharge_at_an_armory_barrel", "barrel", lockText(Permission.TRAIN), RISK));
-        } else if (career != null && (career.work() != null || career.vanilla() != null)) {
-            actions.add(localizedAction("begin_resident_workplace", "profession.assign_workplace", "smithing_table",
-                    careerLock(villager, career), Component.empty()));
-            if (Wanderers.profession(villager) == null
-                    && !villager.getBrain().hasMemoryValue(MemoryModuleType.JOB_SITE)) details.add(text("profession.no_workplace"));
+        if (career == null) {
+            actions.add(localizedAction("choose_resident_profession", "profession.choose", "iron_hoe",
+                    careerLock(villager, null), Component.empty()));
         } else if (career == Career.BUILDER) {
             actions.add(localizedAction("resident_construction", "page.buildings", "bricks",
-                    careerLock(villager, career), Component.empty()));
+                    lockText(Permission.BUILD), Component.empty()));
         }
-        var row = new Row(villager.getUUID().toString(), career == null ? Component.empty()
-                : text("profession.current", careerName(career)), Component.empty(), Component.empty(), details, actions);
+        if (session.settlements.lackingHome(villager)) {
+            details.add(text("panel.home_missing"));
+            actions.add(localizedAction("begin_home", "action.assign_home", "red_bed", lockText(Permission.RECRUIT), Component.empty()));
+        }
+        var row = new Row(id.toString(), career == null ? Component.empty() : text("profession.current", careerName(career)),
+                Component.empty(), Component.empty(), details, actions);
         return translatedSection(Page.CONTEXT, Component.empty(), List.of(row));
     }
 
@@ -660,6 +569,7 @@ final class ManagementPages {
     }
 
     private static Component careerName(Career career) {
+        if (career == Career.INFANTRY) return text("profession.warrior");
         if (career.vanilla() != null) {
             return Component.translatable("entity.minecraft.villager." + career.vanilla().identifier().getPath());
         }
@@ -677,12 +587,6 @@ final class ManagementPages {
         return lock.getString().isEmpty() && !player.getUUID().equals(owner) ? text("panel.need_ruler") : lock;
     }
 
-    private static Field kinds(List<Kind> kinds) {
-        return localizedChoices("recruitment.unit", kinds.getFirst().name(), kinds.stream()
-                .map(kind -> new Choice(kind.name(), kindName(kind), kind.icon(), 0)).toList());
-    }
-
-    private static Component kindName(Kind kind) { return text("recruitment.kind." + kind.key()); }
     private static String key(Enum<?> value) { return value.name().toLowerCase(Locale.ROOT); }
 
     private static Field localizedChoices(String key, String initial, List<Choice> choices) {

@@ -1,5 +1,13 @@
 # Báo cáo nâng cấp dữ liệu
 
+## Lên 2.19.0
+
+Vương quốc chưa có dữ liệu cấp bắt đầu ở cấp 1. Cấp và vật phẩm kho chung lưu theo UUID vương quốc bằng SavedData trong Overworld. Số dư tài nguyên dạng đếm cũ vẫn phục vụ các hệ thống lịch sử như gia đình và sửa Golem. Kho chung lưu đồ Minecraft thật và được nạp qua giao diện.
+
+Nghề đã chọn, trang bị và hồ sơ NPC hiện có được đọc lại. Lệnh quân đội cũ được đọc theo định dạng đã lưu và chuyển về các nhiệm vụ tương thích. Hiệp ước và đề nghị ngoại giao cũ không còn tác dụng. Công trình cũ và số vật liệu dành riêng cho bản thiết kế đang thi công vẫn đọc được. Dự án nhà nhỏ hoặc tháp canh theo lệnh thời kỳ trước còn mục hủy trong **Xây dựng**.
+
+Dây Xích đang dùng giữ liên kết. Hồ sơ dây đặt trước bản này thiếu dấu xác nhận đưa dân làng từ Village. Để dùng họ cho lượt chiêu mộ mới, nối Dây Xích tại Village rồi đưa họ đến doanh trại. [Hướng dẫn người chơi](README.md#dân-cư-nghề-và-quân-đội)
+
 ## Lên 2.18.0
 
 Tệp `kingdomsofmc/founding_terrain.dat` ghi phiên bản của lượt san nền mới, cột đã hoàn thành và độ cao đang xử lý. Hai góc đã chọn tiếp tục lưu cùng người chơi. Khi người chọn quay lại cùng chiều không gian và chunk cần thiết được tải, máy chủ tiếp tục từ vị trí đã lưu.

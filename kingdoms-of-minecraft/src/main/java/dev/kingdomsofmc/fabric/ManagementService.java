@@ -2,12 +2,10 @@ package dev.kingdomsofmc.fabric;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import dev.kingdomsofmc.core.Kingdoms.Resource;
 import dev.kingdomsofmc.fabric.castle.Castles;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Action;
-import dev.kingdomsofmc.fabric.recruitment.RecruitmentService.Kind;
-import dev.kingdomsofmc.fabric.territory.defense.BorderDefense.PostKind;
+import dev.kingdomsofmc.fabric.recruitment.RecruitmentService;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Feedback;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Page;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Request;
@@ -20,7 +18,6 @@ import dev.kingdomsofmc.fabric.territory.RealmStyle;
 import dev.kingdomsofmc.fabric.territory.TerritoryBounds;
 import dev.kingdomsofmc.fabric.territory.TerritoryStatus;
 import dev.kingdomsofmc.fabric.wanderer.Wanderers;
-import dev.kingdomsofmc.simulation.NpcRoster.Role;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.BlockPos;
@@ -55,8 +52,8 @@ final class ManagementService {
     static final int RED = 0xf15656;
     static final int BLUE = 0x51a3f1;
 
-    enum Mode { NONE, FOUND, CLAIM, RESIZE, GATE, ORDER, LINK_FORGE, WORKPLACE, HOME, ARMORY,
-        DEFENSE_WALL, DEFENSE_POST, DEFENSE_PATROL, CAPITAL_SEAT, BLUEPRINT_SITE }
+    enum Mode { NONE, FOUND, CLAIM, RESIZE, GATE, ORDER, LINK_FORGE, HOME, RECRUIT_BED, BARRACKS,
+        DEFENSE_WALL, CAPITAL_SEAT, BLUEPRINT_SITE }
 
     record ActionKey(String action, String subject) { }
 
@@ -80,15 +77,9 @@ final class ManagementService {
         UUID selectedTerritory;
         Mode mode = Mode.NONE;
         ArmyOrders.Mode order;
-        Wanderers.PastJob job;
-        Wanderers.Career careerWorkplace;
         boolean choosingCareer;
         UUID worker;
-        Kind recruitKind;
-        UUID recruitCandidate;
-        int recruitQuantity = 1;
-        boolean trainCitizen;
-        PostKind post;
+        RecruitmentService.Arrival recruitment;
         int accessPage;
         final BlueprintMenu.Selection building = new BlueprintMenu.Selection();
         BlockPos first;
@@ -180,20 +171,7 @@ final class ManagementService {
     }
 
     void interact(ServerPlayer player, Entity target, boolean quick) {
-        var view = current(player);
-        if (view != null && view.mode == Mode.ORDER && view.closedForWorld && !quick) {
-            if (!target.isAlive() || player.distanceToSqr(target) > 64 || !player.hasLineOfSight(target)) return;
-            try {
-                issue(player, view, view.order, target.blockPosition(), target, null);
-                note(player, "kingdomsofmc.panel.order_issued");
-                reset(view);
-                update(player, view, Page.MILITARY);
-            } catch (IllegalArgumentException | IllegalStateException failure) {
-                player.sendSystemMessage(displayMessage(safe(failure.getMessage())), true);
-            }
-            return;
-        }
-        open(player, target, quick);
+        open(player, target, quick && !(target instanceof Villager));
     }
 
     boolean block(ServerPlayer player, BlockPos pos, boolean first) {
@@ -208,7 +186,8 @@ final class ManagementService {
             }
             return true;
         }
-        if (view.mode == Mode.HOME || view.mode == Mode.DEFENSE_POST || view.mode == Mode.CAPITAL_SEAT) {
+        if (view.mode == Mode.HOME || view.mode == Mode.RECRUIT_BED || view.mode == Mode.BARRACKS
+                || view.mode == Mode.CAPITAL_SEAT) {
             if (!first) {
                 try {
                     var page = finishPointSelection(player, view, pos);
@@ -219,48 +198,20 @@ final class ManagementService {
             }
             return true;
         }
-        if (view.mode == Mode.ORDER || view.mode == Mode.LINK_FORGE || view.mode == Mode.WORKPLACE || view.mode == Mode.ARMORY) {
+        if (view.mode == Mode.ORDER || view.mode == Mode.LINK_FORGE) {
             if (first) return true;
             try {
-                if (view.mode == Mode.ARMORY) {
-                    session.actions.demobilize(player, villager(player, view.worker.toString(), false), pos);
-                    note(player, "kingdomsofmc.panel.returned_kit");
-                    reset(view);
-                    update(player, view, Page.MILITARY);
-                    return true;
-                }
-                if (view.mode == Mode.WORKPLACE) {
-                    if ((view.job == Wanderers.PastJob.PORTER || view.careerWorkplace == Wanderers.Career.PORTER) && view.first == null) {
-                        view.first = pos.immutable();
-                        player.sendSystemMessage(ManagementPayloads.text("panel.select_receiving_barrel"), true);
-                        return true;
-                    }
-                    session.actions.require(player, Permission.RECRUIT);
-                    var worker = villager(player, view.worker.toString(), false);
-                    session.actions.requireCivilianWork(worker);
-                    var station = GlobalPos.of(player.level().dimension(), view.first == null ? pos : view.first);
-                    var destination = view.first == null ? null : GlobalPos.of(player.level().dimension(), pos);
-                    boolean residentContext = view.careerWorkplace != null;
-                    if (residentContext) {
-                        session.wanderers.chooseCareerSite(player, worker, view.careerWorkplace, station, destination);
-                        note(player, ManagementPayloads.text("profession.assign_workplace"));
-                    } else {
-                        session.wanderers.assignProfession(player, worker, view.job, station, destination);
-                        note(player, ManagementPayloads.text("panel.assigned_work",
-                                ManagementPayloads.text("recruitment.kind." + view.job.getSerializedName()), station.pos().toShortString()));
-                    }
-                    reset(view);
-                    update(player, view, residentContext ? Page.CONTEXT : Page.PROFESSIONS);
-                    return true;
-                } else if (view.mode == Mode.LINK_FORGE) {
+                Page page;
+                if (view.mode == Mode.LINK_FORGE) {
                     session.actions.requireOwner(player, Permission.MANAGE_ANIMALS);
                     MedievalCommands.link(session, player.createCommandSourceStack().withSuppressedOutput(), pos);
                     note(player, "kingdomsofmc.panel.linked_forge");
+                    page = Page.GOLEMS;
                 } else {
-                    issue(player, view, view.order, pos, null, null);
+                    issue(player, view.selectedSoldier, view.order, pos);
                     note(player, "kingdomsofmc.panel.order_issued");
+                    page = view.target != null ? Page.CONTEXT : Page.MILITARY;
                 }
-                Page page = view.mode == Mode.LINK_FORGE ? Page.GOLEMS : Page.MILITARY;
                 reset(view);
                 update(player, view, page);
             } catch (IllegalArgumentException | IllegalStateException failure) {
@@ -297,7 +248,7 @@ final class ManagementService {
             update(player, view, switch (view.mode) {
                 case FOUND -> Page.FOUNDING;
                 case GATE -> Page.GATES;
-                case DEFENSE_WALL, DEFENSE_PATROL -> Page.DEFENSE;
+                case DEFENSE_WALL -> Page.DEFENSE;
                 default -> Page.TERRITORY;
             });
         } else {
@@ -307,36 +258,35 @@ final class ManagementService {
     }
 
     private Page finishPointSelection(ServerPlayer player, View view, BlockPos point) {
-        if (view.mode == Mode.HOME) {
-            var resident = villager(player, view.worker.toString(), false);
-            session.settlements.designateHome(player, resident, point);
-            note(player, ManagementPayloads.text("panel.assigned_home", point.toShortString()));
-            var page = resident.getUUID().equals(view.target) ? Page.CONTEXT : Page.POPULATION;
-            reset(view);
-            return page;
-        }
-        if (view.mode == Mode.CAPITAL_SEAT) {
-            session.campaigns.registerSeat(player, point);
-            reset(view);
-            return Page.WAR;
-        }
-        session.defense.assignPost(player, selectedGuard(player, view), view.post, standPoint(player, point), List.of());
+        Page page = switch (view.mode) {
+            case HOME -> {
+                var resident = villager(player, view.worker.toString(), false);
+                session.settlements.designateHome(player, resident, point);
+                note(player, ManagementPayloads.text("panel.assigned_home", point.toShortString()));
+                yield resident.getUUID().equals(view.target) ? Page.CONTEXT : Page.POPULATION;
+            }
+            case RECRUIT_BED -> {
+                session.recruitment.recruitExistingCivilian(player, view.recruitment, point);
+                note(player, "kingdomsofmc.recruitment.success_civilian");
+                yield Page.CONTEXT;
+            }
+            case BARRACKS -> {
+                session.recruitment.designateBarracks(player, point);
+                note(player, "kingdomsofmc.recruitment.barracks_saved");
+                yield Page.RECRUITMENT;
+            }
+            case CAPITAL_SEAT -> {
+                session.campaigns.registerSeat(player, point);
+                yield Page.DEFENSE;
+            }
+            default -> throw new IllegalStateException("kingdomsofmc.panel.invalid_action");
+        };
         reset(view);
-        return Page.DEFENSE;
-    }
-
-    private static BlockPos standPoint(ServerPlayer player, BlockPos clicked) {
-        var level = player.level();
-        return level.getBlockState(clicked).getCollisionShape(level, clicked).isEmpty() ? clicked : clicked.above();
-    }
-
-    private Villager selectedGuard(ServerPlayer player, View view) {
-        if (view.selectedSoldier == null) throw new IllegalStateException("Select an assigned soldier in the Army panel.");
-        return villager(player, view.selectedSoldier.toString(), false);
+        return page;
     }
 
     private String validate(ServerPlayer player, View view) {
-        if (view.mode == Mode.GATE || view.mode == Mode.DEFENSE_WALL || view.mode == Mode.DEFENSE_PATROL) return "";
+        if (view.mode == Mode.GATE || view.mode == Mode.DEFENSE_WALL) return "";
         UUID realm = session.territories.realmOf(player.getUUID()).orElse(null);
         try {
             if (view.mode == Mode.RESIZE) {
@@ -403,13 +353,15 @@ final class ManagementService {
             Page next = apply(player, view, request);
             if (view.closedForWorld) {
                 var prompt = switch (view.mode) {
-                    case DEFENSE_WALL, DEFENSE_PATROL -> ManagementPayloads.text("defense.select_ends");
-                    case DEFENSE_POST -> ManagementPayloads.text("defense.select_post");
+                    case DEFENSE_WALL -> ManagementPayloads.text("defense.select_ends");
                     case CAPITAL_SEAT -> ManagementPayloads.text("conquest.select_seat");
                     case BLUEPRINT_SITE -> ManagementPayloads.text(view.building.origin == null
                             ? "blueprint.site_prompt" : "blueprint.site_review");
-                    case HOME -> ManagementPayloads.text("panel.select_home_bed");
-                    case NONE -> ManagementPayloads.text("recruitment.payment_open");
+                    case HOME, RECRUIT_BED -> ManagementPayloads.text("panel.select_home_bed");
+                    case BARRACKS -> ManagementPayloads.text("recruitment.select_barracks_bell");
+                    case ORDER -> ManagementPayloads.text(view.order == ArmyOrders.Mode.GUARD_GATE
+                            ? "army.gate_required" : "army.wall_required");
+                    case NONE -> Component.empty();
                     default -> ManagementPayloads.text("panel.select_target");
                 };
                 send(player, new Feedback(view.token, request.sequence(), true, prompt, true, view.mode != Mode.NONE));
@@ -488,26 +440,15 @@ final class ManagementService {
             }
             case "transfer" -> transfer(player, request);
             case "accept_transfer" -> acceptTransfer(player, request);
-            case "recruit_select" -> selectRecruitment(player, view, Kind.valueOf(request.subject()), null, false);
             case "recruit_existing" -> {
-                UUID resident = uuid(request.subject());
-                Entity target = resident.equals(view.target) ? player.level().getEntity(resident) : null;
-                session.recruitment.recruitExistingCivilian(player, target instanceof Villager villager ? villager : null);
+                var candidate = villager(player, request.subject(), true);
+                if (!candidate.getUUID().equals(view.target)) throw new IllegalStateException("kingdomsofmc.panel.invalid_action");
+                var arrival = session.recruitment.beginRecruitment(player, candidate);
+                beginSelection(view, Mode.RECRUIT_BED, null);
+                view.recruitment = arrival;
                 yield Page.CONTEXT;
             }
-            case "recruit_target", "train_target" -> selectRecruitment(player, view, Kind.valueOf(args.getFirst()),
-                    uuid(request.subject()), key.equals("train_target"));
-            case "recruit_quantity" -> {
-                requireRecruitmentQuote(view);
-                int quantity = Integer.parseInt(args.getFirst());
-                if (view.trainCitizen || quantity < 1 || quantity > Settings.current().recruiting().batchLimit()
-                        || view.recruitCandidate != null && quantity != 1) {
-                    throw new IllegalArgumentException("Select a valid recruitment quantity.");
-                }
-                view.recruitQuantity = quantity;
-                yield Page.RECRUITMENT;
-            }
-            case "recruit_escrow", "recruit_inventory" -> finishRecruitment(player, view, key.equals("recruit_escrow"));
+            case "register_barracks" -> begin(player, view, Mode.BARRACKS, Permission.RECRUIT, null);
             case "wanderer_follow" -> {
                 session.wanderers.setFollowing(player, villager(player, request.subject(), true), Boolean.parseBoolean(args.getFirst()));
                 yield Page.WANDERERS;
@@ -521,25 +462,12 @@ final class ManagementService {
                 view.worker = resident.getUUID();
                 yield page;
             }
-            case "begin_workplace" -> {
-                var realm = session.actions.require(player, Permission.RECRUIT);
-                var worker = villager(player, request.subject(), false);
-                session.actions.requireCitizen(realm, worker);
-                session.actions.requireCivilianWork(worker);
-                var page = begin(player, view, Mode.WORKPLACE, Permission.RECRUIT, null);
-                view.worker = worker.getUUID();
-                view.job = Wanderers.PastJob.valueOf(args.getFirst());
-                yield page;
-            }
-            case "profession" -> {
-                session.actions.profession(player, villager(player, request.subject(), false), Role.valueOf(args.getFirst()));
-                yield Page.PROFESSIONS;
-            }
             case "choose_resident_profession" -> {
                 var realm = session.actions.require(player, Permission.RECRUIT);
                 var resident = villager(player, request.subject(), true);
                 session.actions.requireCitizen(realm, resident);
                 if (!resident.getUUID().equals(view.target)) throw new IllegalStateException("kingdomsofmc.panel.invalid_action");
+                if (session.actions.career(resident) != null) throw new IllegalStateException("kingdomsofmc.profession.fixed");
                 view.choosingCareer = true;
                 yield Page.CONTEXT;
             }
@@ -553,29 +481,7 @@ final class ManagementService {
                 view.choosingCareer = false;
                 yield Page.CONTEXT;
             }
-            case "begin_resident_workplace" -> {
-                var realm = session.actions.require(player, Permission.RECRUIT);
-                var resident = villager(player, request.subject(), true);
-                session.actions.requireCitizen(realm, resident);
-                session.actions.requireCivilianWork(resident);
-                var career = session.actions.career(resident);
-                if (career == null || career.vanilla() == null && career.work() == null || !Settings.current().work()) {
-                    throw new IllegalStateException("kingdomsofmc.panel.invalid_action");
-                }
-                begin(player, view, Mode.WORKPLACE, Permission.RECRUIT, null);
-                view.worker = resident.getUUID();
-                view.careerWorkplace = career;
-                yield Page.CONTEXT;
-            }
             case "resident_construction" -> Page.BUILDINGS;
-            case "begin_armory" -> {
-                var realm = session.actions.require(player, Permission.TRAIN);
-                var soldier = villager(player, request.subject(), false);
-                session.actions.requireCitizen(realm, soldier);
-                var page = begin(player, view, Mode.ARMORY, Permission.TRAIN, null);
-                view.worker = soldier.getUUID();
-                yield page;
-            }
             case "release" -> {
                 session.actions.release(player, villager(player, request.subject(), false));
                 yield Page.POPULATION;
@@ -588,30 +494,28 @@ final class ManagementService {
             case "access_grant", "access_propose", "access_army_grant", "access_army_propose",
                     "access_approve", "access_reject", "access_revoke", "access_revoke_legacy" ->
                     AccessPages.apply(session, player, request);
-            case "deposit" -> {
-                session.actions.deposit(player, Resource.valueOf(request.subject()), Integer.parseInt(args.getFirst()));
+            case "open_warehouse" -> {
+                var realm = session.actions.require(player, Permission.MANAGE_ECONOMY);
+                BlueprintMenu.clear(player, view);
+                reset(view);
+                session.warehouse.open(player, realm.owner(), guest ->
+                        session.territories.mayRealm(guest.getUUID(), realm.owner(), Permission.MANAGE_ECONOMY));
+                view.closedForWorld = true;
                 yield Page.RESOURCES;
             }
-            case "war" -> {
-                session.actions.war(player, request.subject());
-                yield Page.WAR;
-            }
-            case "peace" -> {
-                session.actions.peace(player, request.subject());
-                yield Page.DIPLOMACY;
-            }
-            case "alliance_offer" -> {
-                session.campaigns.offerAlliance(player, request.subject());
-                yield Page.DIPLOMACY;
-            }
-            case "alliance_end" -> {
-                session.campaigns.endAlliance(player, request.subject());
-                yield Page.DIPLOMACY;
+            case "upgrade_realm" -> {
+                var realm = session.actions.require(player, Permission.MANAGE_ECONOMY);
+                int displayedLevel = Integer.parseInt(request.subject());
+                if (session.progression.level(realm.owner()) != displayedLevel) {
+                    throw new IllegalStateException("kingdomsofmc.panel.stale_page");
+                }
+                session.progression.upgrade(player, realm.owner());
+                yield Page.OVERVIEW;
             }
             case "capital_seat" -> begin(player, view, Mode.CAPITAL_SEAT, Permission.MANAGE_TERRITORY, null);
             case "siege_capital" -> {
                 session.campaigns.start(player, request.subject(), Campaigns.Disposition.valueOf(args.getFirst()));
-                yield Page.WAR;
+                yield Page.DEFENSE;
             }
             case "defense_new" -> begin(player, view, Mode.DEFENSE_WALL, Permission.MANAGE_GATES, null);
             case "defense_edit" -> begin(player, view, Mode.DEFENSE_WALL, Permission.MANAGE_GATES, uuid(request.subject()));
@@ -631,56 +535,26 @@ final class ManagementService {
                 session.defense.setDetectionRange(player, Integer.parseInt(args.getFirst()));
                 yield Page.DEFENSE;
             }
-            case "defense_post" -> {
-                selectedGuard(player, view);
-                begin(player, view, Mode.DEFENSE_POST, Permission.MANAGE_GATES, null);
-                view.post = PostKind.valueOf(args.getFirst());
-                yield Page.DEFENSE;
-            }
-            case "defense_patrol" -> {
-                selectedGuard(player, view);
-                yield begin(player, view, Mode.DEFENSE_PATROL, Permission.MANAGE_GATES, null);
-            }
-            case "defense_save_patrol" -> {
-                requireMode(view, Mode.DEFENSE_PATROL);
-                checkedBounds(player, view, "limited");
-                BlockPos start = standPoint(player, view.first);
-                BlockPos end = standPoint(player, view.second);
-                session.defense.assignPost(player, selectedGuard(player, view), PostKind.OUTER_PATROL, start, List.of(start, end));
-                reset(view);
-                yield Page.DEFENSE;
-            }
-            case "defense_clear_post" -> {
-                session.defense.clearPost(player, selectedGuard(player, view));
-                yield Page.DEFENSE;
-            }
             case "army_order" -> {
-                ArmyOrders.Mode mode = ArmyOrders.Mode.valueOf(args.getFirst());
-                issue(player, view, mode, player.blockPosition(), null, request.subject().isEmpty() ? null : request.subject());
-                yield view.target != null && request.subject().equals(view.target.toString()) ? Page.CONTEXT : Page.MILITARY;
-            }
-            case "escort_start", "escort_stop" -> {
                 UUID soldier = request.subject().isEmpty() ? view.selectedSoldier : uuid(request.subject());
-                var realm = requireArmy(player, soldier);
-                if (key.equals("escort_stop")) {
-                    session.army.cancelEscort(session, player, realm.owner(), soldier);
-                } else {
-                    if (!Settings.current().army()) throw new IllegalStateException("This military order is disabled on this server.");
-                    session.army.issue(session, player, realm.owner(), ArmyOrders.Mode.ESCORT, null, player.blockPosition(), soldier, null);
+                var mode = ArmyOrders.Mode.valueOf(args.getFirst());
+                if (mode != ArmyOrders.Mode.ESCORT && mode != ArmyOrders.Mode.PATROL) {
+                    throw new IllegalStateException("kingdomsofmc.panel.invalid_action");
                 }
-                if (view.quick) yield Page.QUICK;
-                yield view.target != null && request.subject().equals(view.target.toString()) ? Page.CONTEXT : Page.MILITARY;
+                issue(player, soldier, mode, player.blockPosition());
+                yield view.target != null ? Page.CONTEXT : view.quick ? Page.QUICK : Page.MILITARY;
             }
             case "begin_order" -> {
                 UUID soldier = request.subject().isEmpty() ? view.selectedSoldier : uuid(request.subject());
                 requireArmy(player, soldier);
-                reset(view);
+                var mode = ArmyOrders.Mode.valueOf(args.getFirst());
+                if (mode != ArmyOrders.Mode.GUARD_GATE && mode != ArmyOrders.Mode.GUARD_WALL) {
+                    throw new IllegalStateException("kingdomsofmc.panel.invalid_action");
+                }
+                beginSelection(view, Mode.ORDER, null);
                 view.selectedSoldier = soldier;
-                view.mode = Mode.ORDER;
-                view.closedForWorld = true;
-                view.quick = false;
-                view.order = ArmyOrders.Mode.valueOf(args.getFirst());
-                yield Page.MILITARY;
+                view.order = mode;
+                yield view.target != null ? Page.CONTEXT : Page.MILITARY;
             }
             case "select_soldier" -> {
                 UUID selected = request.subject().isEmpty() ? null : uuid(request.subject());
@@ -692,10 +566,14 @@ final class ManagementService {
                 session.actions.requireOwner(player, Permission.COMMAND_ARMY);
                 if (!Settings.current().castles() || !Settings.current().capture()) throw new IllegalStateException("Castle capture is disabled.");
                 session.castles.startCapture(player, session.kingdoms, session.time());
-                yield Page.WAR;
+                yield Page.DEFENSE;
             }
-            case "build", "build_cancel", "field_mark", "field_clear" -> build(player, request);
-            case "gate_register", "gate_open", "gate_close", "gate_auto", "gate_lock", "gate_guard", "gate_unassign",
+            case "build_cancel" -> {
+                session.actions.requireOwner(player, Permission.BUILD);
+                session.work.cancelBuild(player);
+                yield Page.BUILDINGS;
+            }
+            case "gate_register", "gate_open", "gate_close", "gate_auto", "gate_lock",
                  "gate_remove" -> gate(player, view, request);
             case "golem_repair", "register_animal" -> entityAction(player, request);
             case "view_border" -> {
@@ -709,43 +587,6 @@ final class ManagementService {
             }
             default -> throw new IllegalStateException("Unsupported management action.");
         };
-    }
-
-    private Page selectRecruitment(ServerPlayer player, View view, Kind kind, UUID candidate, boolean training) {
-        var required = training ? Permission.TRAIN : Permission.RECRUIT;
-        if (candidate != null) villager(player, candidate.toString(), false);
-        if (training && (candidate == null || !kind.military())) {
-            throw new IllegalArgumentException("kingdomsofmc.panel.invalid_action");
-        }
-        session.actions.require(player, required);
-        reset(view);
-        view.quick = false;
-        view.recruitKind = kind;
-        view.recruitCandidate = candidate;
-        view.trainCitizen = training;
-        return Page.RECRUITMENT;
-    }
-
-    private static void requireRecruitmentQuote(View view) {
-        if (view.recruitKind == null) {
-            throw new IllegalStateException("kingdomsofmc.panel.invalid_action");
-        }
-    }
-
-    private Page finishRecruitment(ServerPlayer player, View view, boolean escrow) {
-        requireRecruitmentQuote(view);
-        if (view.trainCitizen) {
-            if (escrow) throw new IllegalArgumentException("Use the explicit inventory payment for a current citizen.");
-            session.recruitment.trainExisting(player, villager(player, view.recruitCandidate.toString(), false),
-                    view.recruitKind);
-        } else if (escrow) {
-            session.recruitment.openPayment(player, view.recruitKind, view.recruitQuantity, view.recruitCandidate);
-        } else {
-            session.recruitment.recruitFromInventory(player, view.recruitKind, view.recruitQuantity, view.recruitCandidate);
-        }
-        reset(view);
-        if (escrow) view.closedForWorld = true;
-        return Page.RECRUITMENT;
     }
 
     private Page beginFounding(ServerPlayer player, View view) {
@@ -773,6 +614,7 @@ final class ManagementService {
         if (!terrain.isEmpty()) throw new IllegalStateException(terrain);
         String name = foundingName(player);
         session.territories.found(player.level(), player.getUUID(), name, name, bounds, new RealmStyle(BLUE, "shield"));
+        session.progression.remove(player.getUUID());
         player.removeAttached(FOUNDING_SURVEY);
         session.foundingTerrain.remove(player.getUUID());
         reset(view);
@@ -842,39 +684,10 @@ final class ManagementService {
         return realm;
     }
 
-    private void issue(ServerPlayer player, View view, ArmyOrders.Mode mode, BlockPos point, Entity target, String rival) {
-        var realm = requireArmy(player, view.selectedSoldier);
-        boolean monarchAttack = mode == ArmyOrders.Mode.ATTACK && ArmyOrders.isMonarchTarget(session, realm.owner(), rival);
-        if (!Settings.current().army()
-                || (mode == ArmyOrders.Mode.ATTACK || mode == ArmyOrders.Mode.CAPTURE) && !Settings.current().war() && !monarchAttack
-                || mode == ArmyOrders.Mode.CAPTURE && !Settings.current().capture()) {
-            throw new IllegalStateException("This military order is disabled on this server.");
-        }
-        UUID tracked = null;
-        if (mode == ArmyOrders.Mode.GUARD_GOLEM || mode == ArmyOrders.Mode.GUARD_KING) {
-            if (!(target instanceof IronGolem && mode == ArmyOrders.Mode.GUARD_GOLEM
-                    || target instanceof Villager && mode == ArmyOrders.Mode.GUARD_KING
-                    && session.territories.badge(target).map(badge -> badge.rank() == Rank.RUBY).orElse(false))
-                    || !session.territories.realmOf(target).filter(realm.owner()::equals).isPresent()) {
-                throw new IllegalStateException("Select the king or an Iron Golem belonging to your kingdom.");
-            }
-            tracked = target.getUUID();
-        }
-        if (mode == ArmyOrders.Mode.BARRACKS) {
-            point = session.blueprints.rallyBarracks(session, player, realm.owner());
-            if (point == null) {
-                var base = session.territories.list(realm.owner()).stream().filter(t -> t.capital()
-                        && t.bounds().dimension().equals(player.level().dimension().identifier())).findFirst().orElseThrow(
-                                () -> new IllegalStateException("Designate a capital in this dimension first."));
-                int x = (base.bounds().minX() + base.bounds().maxX()) / 2;
-                int z = (base.bounds().minZ() + base.bounds().maxZ()) / 2;
-                if (player.level().getChunkSource().getChunkNow(x >> 4, z >> 4) == null) {
-                    throw new IllegalStateException("The capital must be loaded to rally there.");
-                }
-                point = new BlockPos(x, player.level().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z), z);
-            }
-        }
-        session.army.issue(session, player, realm.owner(), mode, rival, point, view.selectedSoldier, tracked);
+    private void issue(ServerPlayer player, UUID soldier, ArmyOrders.Mode mode, BlockPos point) {
+        var realm = requireArmy(player, soldier);
+        if (!Settings.current().army()) throw new IllegalStateException("kingdomsofmc.army.disabled");
+        session.army.issue(session, player, realm.owner(), mode, point, soldier);
     }
 
     private Page transfer(ServerPlayer player, Request request) {
@@ -956,11 +769,6 @@ final class ManagementService {
             case "gate_auto" -> session.gates.automatic(player, id);
             case "gate_lock" -> session.gates.setLockdown(player, id, Boolean.parseBoolean(request.arguments().getFirst()));
             case "gate_remove" -> session.gates.remove(player, id);
-            case "gate_guard" -> {
-                if (view.selectedSoldier == null) throw new IllegalStateException("Select a soldier in the army panel first.");
-                session.gates.assignGuard(player, id, villager(player, view.selectedSoldier.toString(), false));
-            }
-            case "gate_unassign" -> session.gates.removeGuard(player, id, uuid(request.arguments().getFirst()));
             default -> throw new IllegalArgumentException("Unknown gate action.");
         }
         return Page.GATES;
@@ -980,19 +788,6 @@ final class ManagementService {
             throw new IllegalStateException("Select a damaged Iron Golem registered to your kingdom with a repair station.");
         }
         return Page.GOLEMS;
-    }
-
-    private Page build(ServerPlayer player, Request request) {
-        session.actions.requireOwner(player, Permission.BUILD);
-        if (!Settings.current().work()) throw new IllegalStateException("Building and farm work are disabled.");
-        switch (request.action()) {
-            case "build" -> session.work.startBuild(player, session.kingdoms, request.arguments().getFirst());
-            case "build_cancel" -> session.work.cancelBuild(player);
-            case "field_mark" -> session.work.markField(player, session.kingdoms);
-            case "field_clear" -> session.work.clearField(player);
-            default -> throw new IllegalArgumentException("Unknown work action.");
-        }
-        return Page.BUILDINGS;
     }
 
     private Villager villager(ServerPlayer player, String subject, boolean nearby) {
@@ -1030,13 +825,7 @@ final class ManagementService {
     }
 
     private Page contextual(ServerPlayer player, Entity actor) {
-        if (actor instanceof IronGolem) return Page.GOLEMS;
-        var badge = session.territories.badge(actor);
-        if (badge.filter(value -> value.rank() == Rank.RUBY && value.active()).isPresent()
-                && !session.territories.realmOf(actor).equals(session.territories.realmOf(player))) {
-            return Page.DIPLOMACY;
-        }
-        return Page.CONTEXT;
+        return actor instanceof IronGolem ? Page.GOLEMS : Page.CONTEXT;
     }
 
     private static void reset(View view) {
@@ -1051,15 +840,9 @@ final class ManagementService {
         view.closedForWorld = false;
         view.selectedTerritory = null;
         view.order = null;
-        view.job = null;
-        view.careerWorkplace = null;
         view.choosingCareer = false;
         view.worker = null;
-        view.recruitKind = null;
-        view.recruitCandidate = null;
-        view.recruitQuantity = 1;
-        view.trainCitizen = false;
-        view.post = null;
+        view.recruitment = null;
     }
 
     void tick(long time) {

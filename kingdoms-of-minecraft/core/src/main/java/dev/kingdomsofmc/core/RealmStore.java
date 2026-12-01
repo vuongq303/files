@@ -110,8 +110,8 @@ final class RealmStore {
             for (int index = 0; index < warCount; index++) {
                 String first = input.readUTF();
                 String second = input.readUTF();
-                String offer = input.readBoolean() ? input.readUTF() : null;
-                wars.add(new War(first, second, offer));
+                if (input.readBoolean()) input.readUTF(); // Retired ceasefire offer in version 1 saves.
+                wars.add(new War(first, second));
             }
             if (input.read() != -1) throw new IOException("Unexpected trailing data");
             return new Snapshot(realms, wars);
@@ -166,8 +166,7 @@ final class RealmStore {
             for (War war : snapshot.wars()) {
                 output.writeUTF(war.first());
                 output.writeUTF(war.second());
-                output.writeBoolean(war.peaceOfferedBy() != null);
-                if (war.peaceOfferedBy() != null) output.writeUTF(war.peaceOfferedBy());
+                output.writeBoolean(false); // Preserve the existing realm file format.
             }
             byte[] payload = buffer.toByteArray();
             output.writeLong(checksum(payload, payload.length));

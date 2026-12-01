@@ -136,9 +136,12 @@ public final class BorderDefense {
     }
 
     public List<Wall> walls(ServerPlayer actor) {
-        ServerLevel level = actor.level();
         UUID realm = territories.realmOf(actor).orElse(null);
         if (realm == null) return List.of();
+        return walls(actor.level(), realm);
+    }
+
+    public List<Wall> walls(ServerLevel level, UUID realm) {
         return data.walls.values().stream().filter(wall -> wall.dimension().equals(level.dimension().identifier()))
                 .filter(wall -> owner(level, wall).filter(territory -> territory.realmId().equals(realm)).isPresent())
                 .map(wall -> view(wall, realm)).toList();

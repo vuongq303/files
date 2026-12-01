@@ -24,7 +24,7 @@ import java.util.EnumMap;
 import java.util.Locale;
 
 record Settings(boolean work, boolean families, boolean army, boolean recruitment,
-                boolean castles, boolean capture, boolean diplomacy, boolean war,
+                boolean castles, boolean capture, boolean war,
                 int trainingTicks, int activeSoldiers, GolemOptions golems,
                 TerritoryService.Limits territoryLimits, GateOptions gates, boolean preventNaturalHostileSpawns,
                 BorderDefense.Options defense, RecruitmentService.Options recruiting, ZombieTactics.Options zombieTactics,
@@ -68,7 +68,7 @@ record Settings(boolean work, boolean families, boolean army, boolean recruitmen
                 bool(kingdom, "enableAutomaticConstruction", true), bool(villagers, "enableFamily", true),
                 bool(villagers, "enableMilitary", true), bool(villagers, "enableRecruitment", true),
                 bool(kingdom, "enableCastles", true), bool(kingdom, "enableTerritoryCapture", true),
-                bool(kingdom, "enableDiplomacy", true), bool(kingdom, "enableWar", true),
+                bool(kingdom, "enableWar", true),
                 training,
                 integer(villagers, "activeSoldiersPerRealm", 16, 1, 64),
                 GolemOptions.fromJson(group(root, "ironGolem")),
@@ -80,14 +80,14 @@ record Settings(boolean work, boolean families, boolean army, boolean recruitmen
                 new BorderDefense.Options(integer(defense, "detectionRange", 10, 2, 32),
                         integer(defense, "chaseRange", 32, 12, 64)),
                 RecruitmentService.Options.fromJson(group(root, "recruitment"),
-                        bool(villagers, "enableRecruitment", true), bool(villagers, "enableMilitary", true),
-                        bool(kingdom, "enableAutomaticConstruction", true), training),
+                        bool(villagers, "enableRecruitment", true)),
                 new ZombieTactics.Options(bool(zombies, "tacticsEnabled", zombieDefaults.enabled()),
                         number(zombies, "nightSpawnMultiplier", zombieDefaults.nightSpawnMultiplier(), 0, 4)), root);
     }
 
     void configureGameplay() {
         var villagers = group(values, "villager");
+        RealmProgression.configure(group(values, "realmProgression"));
         VillagerPresentation.configure(number(villagers, "adultHeight", 1.85, 1.80, 1.90),
                 bool(villagers, "showName", false), bool(villagers, "generatePersonalName", false));
         var world = group(values, "kingdom");
@@ -152,7 +152,7 @@ record Settings(boolean work, boolean families, boolean army, boolean recruitmen
         villagers.addProperty("adultHeight", 1.85);
         root.add("villager", villagers);
         var world = flags("enableCastles", true, "enableTerritoryCapture", true, "enableAutomaticConstruction", true,
-                "enableDiplomacy", true, "enableWar", true, "generateKingdoms", true, "generateCastles", true,
+                "enableWar", true, "generateKingdoms", true, "generateCastles", true,
                 "generateKing", true, "generateCityWalls", true, "generateResidentialArea", true,
                 "generateProfessionBuildings", true, "generateBlacksmith", true, "generateMilitaryDistrict", true,
                 "biomeSpecificArchitecture", true);
@@ -196,6 +196,7 @@ record Settings(boolean work, boolean families, boolean army, boolean recruitmen
         defense.addProperty("chaseRange", 32);
         root.add("borderDefense", defense);
         root.add("recruitment", RecruitmentService.Options.defaultsJson());
+        root.add("realmProgression", RealmProgression.defaultsJson());
         return root;
     }
 
@@ -240,7 +241,7 @@ record Settings(boolean work, boolean families, boolean army, boolean recruitmen
         return group;
     }
 
-    private static JsonObject group(JsonObject root, String key) {
+    static JsonObject group(JsonObject root, String key) {
         return root.has(key) ? root.getAsJsonObject(key) : new JsonObject();
     }
 
@@ -255,7 +256,7 @@ record Settings(boolean work, boolean families, boolean army, boolean recruitmen
         return value.getAsBoolean();
     }
 
-    private static int integer(JsonObject group, String key, int fallback, int min, int max) {
+    static int integer(JsonObject group, String key, int fallback, int min, int max) {
         double value = number(group, key, fallback, min, max);
         if (value != Math.rint(value)) {
             throw new IllegalArgumentException(key + " must be a whole number");
@@ -263,7 +264,7 @@ record Settings(boolean work, boolean families, boolean army, boolean recruitmen
         return (int) value;
     }
 
-    private static double number(JsonObject group, String key, double fallback, double min, double max) {
+    static double number(JsonObject group, String key, double fallback, double min, double max) {
         if (!group.has(key)) {
             return fallback;
         }

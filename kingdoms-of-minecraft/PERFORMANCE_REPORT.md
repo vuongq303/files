@@ -1,5 +1,29 @@
 # Báo cáo hiệu năng
 
+## Fabric 2.19.0 so với 2.18.0
+
+Hai bản JAR chạy trên Minecraft Java 26.3, Temurin 25 và Fabric API 0.167.0+26.3. Trong từng phép so, sân Flat seed 42 dùng cùng tọa độ, sáu vật cản, 80 lính và 80 Zombie. Cả hai phe gây sát thương. Mỗi lượt đo 400 tick sau 240 tick làm nóng. Máy thử Linux có quota 4 vCPU và dùng Mesa llvmpipe 1.024 × 768 để đo FPS.
+
+### Minecraft Client kết nối Dedicated Server
+
+| JAR | TPS | MSPT trung bình | P50 (ms) | P95 (ms) | P99 (ms) | FPS trung vị | Kỳ bị giới hạn CPU |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `2.18.0` `df974903` | 20,002 | 11,150 | 9,199 | 24,150 | 48,846 | 10,0 (7–11, 19 mẫu) | 2/201 |
+| `2.19.0` `d44982e6` | 20,000 | 16,403 | 11,630 | 38,709 | 134,485 | 9,0 (5–11, 19 mẫu) | 2/201 |
+
+Giữa hai lượt, MSPT trung bình tăng 47,1% và P95 tăng 60,3%. Máy chủ ghi 1.254,6 MiB RSS trung vị, 40,8% CPU ở 2.18.0 và 1.232,9 MiB RSS trung vị, 59,6% CPU ở 2.19.0. Các số đo FPS phản ánh bộ dựng hình phần mềm trong một lượt đối chiếu.
+
+### Dedicated Server có người quan sát nhúng
+
+| JAR | TPS | MSPT trung bình | P50 (ms) | P95 (ms) | P99 (ms) | FPS trung vị | Kỳ bị giới hạn CPU |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `2.18.0` `df974903` | 19,998 | 13,836 | 11,069 | 29,009 | 68,113 | — | 25/197 |
+| `2.19.0` `6d63ca03` | 20,002 | 9,068 | 7,859 | 12,903 | 39,048 | — | 0/196 |
+
+Lượt máy chủ có người quan sát nhúng dùng bản dựng trước phát hành `6d63ca03`. Tải nền khác nhau giữa hai lượt. Kỳ bị giới hạn CPU là số kỳ mà cgroup ghi nhận bị bóp CPU trong cửa sổ lấy mẫu.
+
+Rà soát bộ nhớ ghi nhận kho trống được giải phóng khi giải thể hoặc tiếp quản và dữ liệu theo dõi NPC được dỡ khi thực thể rời thế giới. Bộ đệm chuyển động phía Client dùng tham chiếu yếu. Các cửa sổ ngắn đo RSS và heap sau GC. Kết luận về rò rỉ bộ nhớ cần đo qua nhiều giờ và nhiều chu kỳ tải, dỡ khu định cư. [Log, mẫu FPS và dữ liệu GC](docs/test-reports/2.19.0/native-combat.md)
+
 ## Fabric 2.17.0 trong hai vương quốc đang giao chiến
 
 Hàng đợi AI giải phóng tham chiếu thực thể khi dỡ chunk. Mục đã hủy không chiếm ngân sách 36 lượt xử lý lính mỗi tick. Lính cập nhật tốc độ khi có thể giữ lại tuyến đường cũ. Bỏ kiểm tra lãnh thổ ở các luồng sát thương và tương tác block thông thường. Âm thanh kim loại dùng ngân sách theo khu vực, thời gian và mỗi lính. Ca 80 lính trúng đòn cùng lúc ghi đúng một gói âm tại vùng thử và vẫn xử lý đủ 80 lượt sát thương. [GameTest](docs/test-reports/2.17.0/packaged-gametest.xml)

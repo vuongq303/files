@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "kingdoms_game_test",
-  "version": "2.18.0",
+  "version": "2.19.0",
   "name": "Kingdoms of Minecraft GameTests",
   "environment": "*",
   "entrypoints": {
@@ -32,6 +32,8 @@
       "dev.kingdomsofmc.fabric.LargeGateSmoke",
       "dev.kingdomsofmc.fabric.ManagementSmoke",
       "dev.kingdomsofmc.fabric.FoundingTerrainSmoke",
+      "dev.kingdomsofmc.fabric.WarehouseSmoke",
+      "dev.kingdomsofmc.fabric.RealmProgressionSmoke",
       "dev.kingdomsofmc.fabric.NaturalKingdomLootSmoke",
       "dev.kingdomsofmc.fabric.CommandStickSmoke",
       "dev.kingdomsofmc.fabric.CampaignSmoke",

@@ -34,7 +34,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.LongSupplier;
 
@@ -124,7 +123,6 @@ public final class TerritoryService {
     private Function<Entity, Optional<NpcIdentity>> npcIdentity = entity -> Optional.empty();
     private Function<UUID, Optional<NpcIdentity>> combatNpcIdentity = id -> Optional.empty();
     private Function<UUID, List<UUID>> nativeArmy = realm -> List.of();
-    private BiPredicate<UUID, UUID> allies = (one, two) -> false;
     private final Map<UUID, Territory> records = new LinkedHashMap<>();
     private final Map<Identifier, Map<Long, ArrayList<Territory>>> exactIndex = new HashMap<>();
     private final Map<Identifier, Map<Long, Territory>> legacyIndex = new HashMap<>();
@@ -206,10 +204,6 @@ public final class TerritoryService {
 
     public void setCombatNpcIdentity(Function<UUID, Optional<NpcIdentity>> provider) {
         combatNpcIdentity = Objects.requireNonNull(provider);
-    }
-
-    public void setAllies(BiPredicate<UUID, UUID> alliedRealms) {
-        allies = Objects.requireNonNull(alliedRealms);
     }
 
     public void setNativeArmy(Function<UUID, List<UUID>> militaryRoster) {
@@ -323,8 +317,8 @@ public final class TerritoryService {
                 });
     }
 
-    public boolean shareCombatAlliance(UUID first, UUID second) {
-        return first != null && second != null && (first.equals(second) || allies.test(first, second));
+    public boolean sameCombatRealm(UUID first, UUID second) {
+        return first != null && first.equals(second);
     }
 
     public boolean belongsTo(Entity actor, Territory territory) {
@@ -412,8 +406,6 @@ public final class TerritoryService {
         if (subject instanceof Enemy || atWar(realmId, affiliation(subject))) return AccessStatus.ENEMY;
         if (!eligibleVisitor(holder) || !(subject instanceof ServerPlayer || subject instanceof Villager
                 || subject instanceof Animal || subject instanceof IronGolem)) return AccessStatus.UNAUTHORIZED;
-        UUID otherRealm = realmOf(subject).orElse(null);
-        if (otherRealm != null && allies.test(realmId, otherRealm)) return AccessStatus.APPROVED;
         if (territoryId != null && territory(territoryId).filter(site -> site.realmId().equals(realmId)).isEmpty()) {
             territoryId = null;
         }
@@ -737,7 +729,7 @@ public final class TerritoryService {
         requireAuthority(actor, target.realmId(), Permission.MANAGE_BADGES, null);
         requireRankControl(actor, target.realmId(), holder, target.rank());
         requireAuthority(actor, target.realmId(), permission, scope);
-        if (permission.ordinary() || !target.rank().isAtLeast(permission.minimumRank())
+        if (permission == Permission.MANAGE_DIPLOMACY || permission.ordinary() || !target.rank().isAtLeast(permission.minimumRank())
                 || permission.requiresMilitary() && !target.military()) {
             throw new IllegalStateException("The member cannot receive this delegation at their rank or duty.");
         }

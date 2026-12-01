@@ -178,7 +178,12 @@ final class GeneratedPatrolMovement {
 
     private void climb(ServerLevel level, Villager guard, long now, float speed) {
         var stairs = route.stairs();
-        if (stairs.isEmpty()) return;
+        if (stairs.isEmpty()) {
+            // Hand-built wall routes use the actual stair geometry instead of authored stair landings.
+            BlockPos deck = route.points().get(nearest(guard.blockPosition()));
+            if (standable(level, deck)) beginPath(level, guard, deck, -1, now, speed, false, true);
+            return;
+        }
         int closest = -1;
         int alternate = -1;
         double best = Double.MAX_VALUE;

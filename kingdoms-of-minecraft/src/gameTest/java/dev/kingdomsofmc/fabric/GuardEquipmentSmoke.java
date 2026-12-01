@@ -4,6 +4,7 @@ import com.mojang.authlib.GameProfile;
 import dev.kingdomsofmc.fabric.military.VillageDefense;
 import dev.kingdomsofmc.simulation.NpcRoster.Role;
 import io.netty.channel.embedded.EmbeddedChannel;
+import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
@@ -12,10 +13,14 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.network.protocol.game.ServerboundInteractPacket;
+import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.util.Prediction;
 import net.minecraft.util.ProblemReporter;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -38,61 +43,46 @@ import java.util.UUID;
 public final class GuardEquipmentSmoke {
     private static final String ARENA = "kingdoms_game_test:castle_arena";
 
-    @GameTest(structure = ARENA, maxTicks = 260)
-    public void authorizedNativeDropsEquipOnceAndSaveWithOriginalComponents(GameTestHelper test) {
+    @GameTest(structure = ARENA, maxTicks = 170)
+    public void directEquipmentSwapsOneAndSavesOriginalComponents(GameTestHelper test) {
         var fixture = new Fixture(test);
-        var first = fixture.soldier(7, 5);
+        var guard = fixture.soldier(7, 5);
         var second = fixture.soldier(7, 6);
-        var foreign = fixture.drop(fixture.visitor, new ItemStack(Items.NETHERITE_SWORD), first.position());
-        var anonymous = new ItemEntity(test.getLevel(), first.getX(), first.getY() + .2, first.getZ(),
-                new ItemStack(Items.DIAMOND_SWORD), 0, 0, 0);
-        test.assertTrue(test.getLevel().addFreshEntity(anonymous), "The unowned drop is present");
-        test.runBeforeTestEnd(anonymous::discard);
+        var thrown = fixture.drop(fixture.owner, new ItemStack(Items.NETHERITE_SWORD), guard.position());
         var old = new ItemStack(Items.WOODEN_SWORD);
         old.set(DataComponents.CUSTOM_NAME, Component.literal("One paid wooden sword"));
         var chestplate = new ItemStack(Items.IRON_CHESTPLATE);
         chestplate.set(DataComponents.CUSTOM_NAME, Component.literal("Paid iron chestplate"));
         enchant(test, chestplate, Enchantments.PROTECTION, 3);
-        var shield = new ItemStack(Items.SHIELD);
-        Villager[] chosen = {null};
+
         test.startSequence().thenIdle(35).thenExecute(() -> {
-            test.assertTrue(first.getMainHandItem().isEmpty() && second.getMainHandItem().isEmpty()
-                    && foreign.isAlive() && anonymous.isAlive(), "Neither anonymous loot nor an outsider's offering supplies a soldier");
-            fixture.drop(fixture.owner, old.copy(), first.position());
-        }).thenWaitUntil(() -> {
-            int armed = (first.getMainHandItem().is(Items.WOODEN_SWORD) ? 1 : 0)
-                    + (second.getMainHandItem().is(Items.WOODEN_SWORD) ? 1 : 0);
-            test.assertValueEqual(armed, 1, "Two nearby soldiers consume the one authorized source exactly once");
-            chosen[0] = first.getMainHandItem().is(Items.WOODEN_SWORD) ? first : second;
-        }).thenExecute(() -> {
-            var guard = chosen[0];
-            Villager other = guard == first ? second : first;
-            other.snapTo(at(test, 12, 7));
-            other.setNoAi(true);
-            fixture.drop(fixture.owner, chestplate.copy(), guard.position());
-            fixture.drop(fixture.owner, shield.copy(), guard.position());
-            fixture.drop(fixture.owner, new ItemStack(Items.DIAMOND_HELMET), guard.position());
-            fixture.drop(fixture.owner, new ItemStack(Items.DIAMOND_LEGGINGS), guard.position());
-            fixture.drop(fixture.owner, new ItemStack(Items.DIAMOND_BOOTS), guard.position());
-            fixture.drop(fixture.owner, new ItemStack(Items.DIAMOND_AXE), guard.position());
-        }).thenWaitUntil(() -> {
-            var guard = chosen[0];
+            test.assertTrue(guard.getMainHandItem().isEmpty() && second.getMainHandItem().isEmpty()
+                    && thrown.isAlive(), "The owner's dropped sword does not arm either soldier");
+            test.assertTrue(fixture.offer(fixture.visitor, guard, old.copy()) == InteractionResult.FAIL
+                    && ItemStack.matches(fixture.visitor.getMainHandItem(), old) && guard.getMainHandItem().isEmpty(),
+                    "An outsider cannot transfer equipment or lose the held sword");
+            fixture.supply(guard, old.copy());
+            test.assertTrue(ItemStack.matches(guard.getMainHandItem(), old) && second.getMainHandItem().isEmpty()
+                    && fixture.owner.getMainHandItem().isEmpty(), "Only the clicked soldier takes the one offered sword");
+            fixture.supply(guard, chestplate.copy());
+            fixture.supply(guard, new ItemStack(Items.SHIELD));
+            fixture.supply(guard, new ItemStack(Items.DIAMOND_HELMET));
+            fixture.supply(guard, new ItemStack(Items.DIAMOND_LEGGINGS));
+            fixture.supply(guard, new ItemStack(Items.DIAMOND_BOOTS));
+            fixture.supply(guard, new ItemStack(Items.DIAMOND_AXE));
+            test.assertTrue(ItemStack.matches(fixture.owner.getMainHandItem(), old),
+                    "The old named sword returns exactly once into the supplying hand");
+        }).thenIdle(20).thenExecute(() -> {
             test.assertTrue(guard.getMainHandItem().is(Items.DIAMOND_AXE) && guard.getOffhandItem().is(Items.SHIELD)
                             && guard.getItemBySlot(EquipmentSlot.HEAD).is(Items.DIAMOND_HELMET)
                             && guard.getItemBySlot(EquipmentSlot.LEGS).is(Items.DIAMOND_LEGGINGS)
                             && guard.getItemBySlot(EquipmentSlot.FEET).is(Items.DIAMOND_BOOTS)
                             && ItemStack.matches(guard.getItemBySlot(EquipmentSlot.CHEST), chestplate),
                     "Every supplied item reaches its native slot with its original name and enchantment");
-            test.assertTrue(guard.getArmorValue() > 0, "Real armor equipment grants armor points");
+            test.assertTrue(guard.getArmorValue() > 0, "Real equipment grants armor points");
             var source = test.getLevel().damageSources().mobAttack(fixture.visitor);
             test.assertTrue(EnchantmentHelper.getDamageProtection(test.getLevel(), guard, source) > 0,
-                    "The equipped chestplate's Protection contributes to native mitigation");
-        }).thenIdle(35).thenExecute(() -> {
-            var guard = chosen[0];
-            int returned = test.getLevel().getEntitiesOfClass(ItemEntity.class, guard.getBoundingBox().inflate(3),
-                    item -> ItemStack.matches(item.getItem(), old)).size();
-            test.assertValueEqual(returned, 1, "The replaced sword returns as exactly one unoffered item");
-            test.assertTrue(guard.getMainHandItem().is(Items.DIAMOND_AXE), "An old or lower-value drop never causes a swap loop");
+                    "The chestplate's Protection contributes to native mitigation");
             var output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, test.getLevel().registryAccess());
             guard.saveWithoutId(output);
             var restored = EntityTypes.VILLAGER.create(test.getLevel(), EntitySpawnReason.COMMAND);
@@ -120,7 +110,7 @@ public final class GuardEquipmentSmoke {
         var sword = new ItemStack(Items.NETHERITE_SWORD);
         enchant(test, sword, Enchantments.SHARPNESS, 5);
         enchant(test, sword, Enchantments.FIRE_ASPECT, 2);
-        fixture.drop(fixture.owner, new ItemStack(Items.BOW), guard.position());
+        fixture.supply(guard, new ItemStack(Items.BOW));
         boolean[] attacking = {false};
         boolean[] charging = {false};
         test.onEachTick(() -> {
@@ -133,7 +123,7 @@ public final class GuardEquipmentSmoke {
                                 && victim.getLastDamageSource().getDirectEntity() instanceof AbstractArrow
                                 && guard.distanceToSqr(victim) > 16,
                         "The issued sword-role soldier attacks at range with its actual bow")).thenExecute(() -> {
-            fixture.drop(fixture.owner, sword.copy(), guard.position());
+            fixture.supply(guard, sword.copy());
         }).thenWaitUntil(() ->
                 test.assertTrue(ItemStack.matches(guard.getMainHandItem(), sword), "A better weapon replaces the bow intact")).thenExecute(() -> {
             meleeVictim.snapTo(guard.position().add(1.3, 0, 0));
@@ -210,6 +200,21 @@ public final class GuardEquipmentSmoke {
             return guard;
         }
 
+        InteractionResult offer(ServerPlayer actor, Villager guard, ItemStack stack) {
+            actor.snapTo(guard.position().add(1.2, 0, 0));
+            actor.setItemInHand(InteractionHand.MAIN_HAND, stack);
+            return UseEntityCallback.EVENT.invoker().interact(actor, test.getLevel(), InteractionHand.MAIN_HAND, guard, null);
+        }
+
+        void supply(Villager guard, ItemStack stack) {
+            owner.snapTo(guard.position().add(1.2, 0, 0));
+            owner.setItemInHand(InteractionHand.MAIN_HAND, stack);
+            owner.connection.handleInteract(new ServerboundInteractPacket(guard.getId(), InteractionHand.MAIN_HAND,
+                    new Vec3(0, guard.getEyeHeight() / 2, 0), false));
+            test.assertFalse(ItemStack.matches(owner.getMainHandItem(), stack), "The native right-click packet transfers the held item");
+            owner.snapTo(at(test, 3, 4));
+        }
+
         ItemEntity drop(ServerPlayer actor, ItemStack stack, Vec3 destination) {
             var item = actor.drop(stack, true, Prediction.SERVER_ONLY);
             if (item == null) throw test.assertionException("The standard player drop did not spawn");
@@ -230,6 +235,7 @@ public final class GuardEquipmentSmoke {
             var connection = new Connection(PacketFlow.SERVERBOUND);
             var channel = new EmbeddedChannel(connection);
             session.server.getPlayerList().placeNewPlayer(connection, actor, cookie);
+            actor.connection.handleAcceptPlayerLoad(new ServerboundPlayerLoadedPacket());
             actor.setGameMode(GameType.SURVIVAL);
             actor.snapTo(at(test, x, z));
             test.runBeforeTestEnd(() -> {

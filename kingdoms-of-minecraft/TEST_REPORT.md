@@ -1,5 +1,17 @@
 # Báo cáo kiểm thử
 
+## Fabric 2.19.0 cho Minecraft Java 26.3
+
+**143/143 GameTest đạt** trên Fabric Dedicated Server độc lập, dùng đúng JAR phát hành. [Kết quả GameTest](docs/test-reports/2.19.0/packaged-gametest.xml)
+
+- Dân làng theo Dây Xích từ Village thử nghiệm tới doanh trại. Que Chỉ Huy gán đúng giường riêng, thu 10 Emerald từ nhiều ô túi đồ và trả dây một lần. Máy chủ từ chối giường cụt, giường đã có chủ và yêu cầu gửi lại. Dân làng giữ UUID, nhận huy hiệu Đồng, ngủ đúng giường và ngừng dùng giường đã phá.
+- Nâng vương quốc bằng điểm EXP, gồm khoản trừ đi qua mốc cấp người chơi, từ chối chi thiếu, giới hạn cấp 30 và đọc lại cấp vương quốc đã lưu. Kho chung thử gửi, rút, chuyển qua trang, quyền quản lý, đồ có dữ liệu riêng, giới hạn sức chứa và giao nguyên liệu nguyên tử cho NPC.
+- Lượt mỏ dùng hai thợ xây, 541 lượt đào và 290 nhóm đặt block. Khi thiếu thức ăn, công trình chờ tiếp tế. Cầu thang sâu 20 block đi được cả hai chiều. Thợ mỏ dùng cúp và thức ăn, chuyển sản phẩm về kho rồi trở lại đúng giường vào đêm. Mẫu sắt xuất hiện ở cấp 6. Mẫu chịu thử bằng Creative, piston và TNT, còn quặng Vanilla tuân theo quy tắc Minecraft.
+- Các ca nghề kiểm tra chỉ nhận nghề một lần, giới hạn hai thợ xây, yêu cầu công trình, nghề cũ, hoạt ảnh và công cụ hiển thị. Ca sản xuất dùng cây giống, nông sản, nhiên liệu, đồ ăn và công cụ có thật. Ca thợ săn dùng mũi tên kho và chuyển loot của đúng con mồi về kho một lần.
+- Lính nhận và trả trang bị qua gói tương tác Minecraft. Bốn nhiệm vụ kiểm tra vị trí chốt, lối đi trên tường, tuần tra và trở lại bảo vệ sau giao chiến. Đòn đánh cùng vương quốc bị chặn. Các ca chiếm đóng tiếp tục kiểm tra chuyển quyền và kho cùng việc loại bỏ thao tác ngoại giao.
+
+Phiên Client và Dedicated Server độc lập kiểm tra bảng cấp, mở kho qua Que Chỉ Huy và chuyển đúng vật phẩm có tên, Efficiency IV và độ mòn sang kho rồi trở lại túi. [Phiên đồ họa và ảnh](docs/test-reports/2.19.0/native-economy.md) · [Báo cáo hiệu năng](PERFORMANCE_REPORT.md)
+
 ## Fabric 2.18.0 cho Minecraft Java 26.3
 
 **135/135 GameTest đạt** trên Fabric Dedicated Server độc lập với Loader 0.20.0 và đúng JAR phát hành. Các ca san nền kiểm tra hai thứ tự cao độ, xóa cây, vách đá, công trình mới đặt, rương có đồ, nước và dung nham. Ca hang kiểm tra Grass Block tại Y đã lấy, bốn lớp Dirt khi cần, không đổi lớp sâu hơn và giữ khối cạnh ranh giới. Menu hiển thị tiến độ khi đang san rồi mở khóa đúng thao tác xác nhận. [Kết quả GameTest](docs/test-reports/2.18.0/packaged-gametest.xml)
@@ -391,7 +403,7 @@ Các kết quả dưới đây được ghi khi bàn giao 2.0.0. Đợt kiểm t
 
 SHA-256 của `kingdoms-of-minecraft-fabric-26.3-2.0.0.jar` là `bbdc7c82858083d78ec76719856e5dbee82bb6527b4f4693ee2a2691b35f4e89`.
 
-## Trạng thái tính năng
+## Trạng thái tính năng ở đợt chuyển sang Fabric 2.0.0
 
 | Tính năng | Tình trạng xác nhận cho Fabric |
 |---|---|

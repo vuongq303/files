@@ -41,8 +41,8 @@ final class ManagementTheme {
             case POPULATION, CONTEXT -> "minecraft:name_tag";
             case WANDERERS, RECRUITMENT -> "minecraft:leather_boots";
             case PROFESSIONS -> "minecraft:smithing_table";
-            case MILITARY, WAR -> "minecraft:iron_sword";
-            case GUARDS, DIPLOMACY, DEFENSE -> "minecraft:shield";
+            case MILITARY -> "minecraft:iron_sword";
+            case GUARDS, DEFENSE -> "minecraft:shield";
             case RANKS -> "minecraft:diamond";
             case GATES, ACCESS -> "minecraft:iron_door";
             case BUILDINGS -> "minecraft:stone_bricks";

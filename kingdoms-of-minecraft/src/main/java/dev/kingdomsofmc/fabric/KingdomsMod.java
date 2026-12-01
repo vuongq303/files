@@ -8,6 +8,7 @@ import dev.kingdomsofmc.fabric.territory.TerritoryService;
 import dev.kingdomsofmc.fabric.territory.gate.GateService;
 import dev.kingdomsofmc.fabric.territory.gate.GateKit;
 import dev.kingdomsofmc.fabric.territory.defense.BorderDefense;
+import dev.kingdomsofmc.fabric.medieval.world.KingdomMine;
 import dev.kingdomsofmc.fabric.recruitment.RecruitmentService;
 import dev.kingdomsofmc.fabric.territory.protection.TerritoryProtection;
 import dev.kingdomsofmc.fabric.wanderer.Wanderers;
@@ -50,6 +51,26 @@ public final class KingdomsMod implements ModInitializer {
         return running == null ? null : running.territories;
     }
 
+    public static BlueprintConstruction blueprints(MinecraftServer server) {
+        var running = active(server);
+        return running == null ? null : running.blueprints;
+    }
+
+    public static RealmWarehouse warehouse(MinecraftServer server) {
+        var running = active(server);
+        return running == null ? null : running.warehouse;
+    }
+
+    public static RealmProgression progression(MinecraftServer server) {
+        var running = active(server);
+        return running == null ? null : running.progression;
+    }
+
+    public static Wanderers wanderers(MinecraftServer server) {
+        var running = active(server);
+        return running == null ? null : running.wanderers;
+    }
+
     public static boolean managesCivilianShelter(Villager villager) {
         if (!(villager.level() instanceof ServerLevel level)) return false;
         var running = active(level.getServer());
@@ -65,6 +86,7 @@ public final class KingdomsMod implements ModInitializer {
     public void onInitialize() {
         Settings.load(FabricLoader.getInstance().getConfigDir().resolve("kingdomsofmc.json"));
         NaturalKingdomLoot.register();
+        KingdomMine.register();
         ManagementPayloads.registerTypes();
         ManagementService.initialize();
         FoundingTerrain.initialize();

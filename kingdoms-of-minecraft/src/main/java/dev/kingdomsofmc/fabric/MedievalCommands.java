@@ -65,10 +65,6 @@ final class MedievalCommands {
                                         .then(argument("province", StringArgumentType.word())
                                                 .executes(ctx -> command.preview(ctx, true)))))
                         .then(literal("confirm").executes(ctx -> command.run(ctx, command::confirm)))
-                        .then(literal("spawn_guard").executes(ctx -> command.run(ctx, (session, source) -> {
-                            session.settlements.spawnGuard(source.getLevel(), BlockPos.containing(source.getPosition()));
-                            say(source, "Assigned a settlement guard.");
-                        })))
                         .then(literal("spawn_king").executes(ctx -> command.run(ctx, (session, source) -> {
                             session.settlements.spawnKing(source.getLevel(), BlockPos.containing(source.getPosition()));
                             say(source, "Appointed the settlement's first ruler.");

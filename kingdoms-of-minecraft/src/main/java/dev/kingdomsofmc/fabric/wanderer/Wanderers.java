@@ -4,7 +4,9 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.kingdomsofmc.core.Kingdoms;
 import dev.kingdomsofmc.core.Kingdoms.Land;
+import dev.kingdomsofmc.fabric.BlueprintConstruction.Worksite;
 import dev.kingdomsofmc.fabric.IronChains;
+import dev.kingdomsofmc.fabric.KingdomsMod;
 import dev.kingdomsofmc.fabric.villager.ProfessionActions;
 import dev.kingdomsofmc.fabric.villager.VillagerPresentation;
 import dev.kingdomsofmc.simulation.NpcRoster;
@@ -17,27 +19,27 @@ import net.minecraft.core.GlobalPos;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.StringRepresentable;
-import net.minecraft.world.InteractionHand;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.animal.rabbit.Rabbit;
+import net.minecraft.world.entity.projectile.arrow.Arrow;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.memory.WalkTarget;
-import net.minecraft.world.entity.ai.village.poi.PoiManager;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.npc.villager.VillagerProfession;
 import net.minecraft.world.entity.schedule.Activity;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.component.SwingAnimation;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayDeque;
-import java.util.Comparator;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -65,18 +67,35 @@ public final class Wanderers {
             id("resident_career_pending"), Codec.BOOL);
     private static final AttachmentType<ItemStack> CARGO = AttachmentRegistry.createPersistent(
             id("wanderer_cargo"), ItemStack.CODEC);
+    private static final AttachmentType<List<ItemStack>> WORK_CARGO = AttachmentRegistry.createPersistent(
+            id("resident_work_cargo"), ItemStack.CODEC.listOf(0, 32));
+    private static final AttachmentType<Boolean> CAREER_AT_SITE = AttachmentRegistry.create(id("resident_active_worksite"));
+    private static final AttachmentType<Boolean> EXITING_MINE = AttachmentRegistry.create(id("resident_leaving_mine"));
 
     private final MinecraftServer server;
     private final Kingdoms kingdoms;
     private final NpcRoster roster;
     private final Map<UUID, Villager> loaded = new LinkedHashMap<>();
     private final Map<UUID, WalkTarget> walking = new LinkedHashMap<>();
-    private final Map<UUID, Long> nextWork = new LinkedHashMap<>();
+    private final Map<UUID, CareerCycle> careers = new LinkedHashMap<>();
     private final ArrayDeque<UUID> orders = new ArrayDeque<>();
     private Access access = Access.LEGACY;
 
+    private static final class CareerCycle {
+        Worksite site;
+        long nextSearch;
+        long nextPath;
+        long nextProduction;
+        long holdUntil;
+        boolean entered;
+        List<BlockPos> mineRoute = List.of();
+        int mineStep = -1;
+        boolean returning;
+        GlobalPos stock;
+    }
+
     public static void register() {
-        // Initialize persistent attachment types before Minecraft starts decoding entities.
+        WandererWork.register();
     }
 
     public Wanderers(MinecraftServer server, Kingdoms kingdoms, NpcRoster roster) {
@@ -241,6 +260,20 @@ public final class Wanderers {
         return attachments(villager).getAttachedOrElse(CAREER_PENDING, false);
     }
 
+    public Career currentCareer(Villager villager) {
+        Career selected = selectedCareer(villager);
+        if (selected != null && selected != Career.CIVILIAN) return selected;
+        var profile = roster.find(villager.getUUID()).orElse(null);
+        if (profile != null && profile.role().military()) return Career.valueOf(profile.role().name());
+        if (careerPending(villager) || selected == Career.CIVILIAN) return null;
+        var assignment = profession(villager);
+        if (assignment != null) return Career.valueOf(assignment.job().name());
+        var intended = intendedProfession(villager);
+        if (intended != null) return Career.valueOf(intended.name());
+        if (profile != null && profile.role() != Role.CIVILIAN) return Career.valueOf(profile.role().name());
+        return Career.fromVanilla(villager);
+    }
+
     public static boolean isWanderer(Villager villager) {
         return profile(villager) != null || villager.entityTags().contains(WANDERER_TAG);
     }
@@ -288,18 +321,22 @@ public final class Wanderers {
         } else if (VillagerPresentation.outfit(villager) == VillagerPresentation.Outfit.WANDERER) {
             VillagerPresentation.setOutfit(villager, VillagerPresentation.Outfit.CIVILIAN);
         }
+        if (kingdoms.citizenOwner(villager.getUUID()).isPresent() && !careerPending(villager)) {
+            Career career = currentCareer(villager);
+            if (career != null) saveCareer(villager, career);
+        }
     }
 
     private static boolean managed(Villager villager) {
         return isWanderer(villager) || profession(villager) != null || orders(villager) != null
                 || intendedProfession(villager) != null || selectedCareer(villager) != null || careerPending(villager)
-                || attachments(villager).getAttached(CARGO) != null;
+                || attachments(villager).getAttached(CARGO) != null || attachments(villager).getAttached(WORK_CARGO) != null;
     }
 
     public void onUnload(Villager villager) {
         if (!loaded.remove(villager.getUUID(), villager)) return;
         walking.remove(villager.getUUID());
-        nextWork.remove(villager.getUUID());
+        careers.remove(villager.getUUID());
         orders.remove(villager.getUUID());
     }
 
@@ -332,6 +369,52 @@ public final class Wanderers {
 
     public static boolean isHunting(Villager worker) {
         return WandererWork.isHunting(worker);
+    }
+
+    public void registerExistingMiner(Villager worker) {
+        if (selectedCareer(worker) == null) saveCareer(worker, Career.MINER);
+    }
+
+    public static boolean hasWorkCargo(Villager worker) {
+        return attachments(worker).hasAttached(WORK_CARGO);
+    }
+
+    /** Only loot produced by a paid shot at this exact tracked quarry goes into a hunter's custody. */
+    public static Villager huntingBeneficiary(LivingEntity quarry, DamageSource source) {
+        if (!(quarry instanceof Rabbit) || !(source.getDirectEntity() instanceof Arrow arrow)
+                || !(source.getEntity() instanceof Villager hunter) || !hunter.isAlive() || hunter.level() != quarry.level()
+                || !WandererWork.paidShotFor(arrow, quarry.getUUID())) return null;
+        return hunter;
+    }
+
+    public static boolean acceptHuntLoot(Villager hunter, ItemStack stack) {
+        if (stack.isEmpty()) return true;
+        var previous = attachments(hunter).getAttached(WORK_CARGO);
+        if (previous != null && previous.size() >= 32) return false;
+        var cargo = previous == null ? new ArrayList<ItemStack>() : new ArrayList<>(previous);
+        cargo.add(stack.copy());
+        attachments(hunter).setAttached(WORK_CARGO, List.copyOf(cargo));
+        return true;
+    }
+
+    public static boolean deliverWorkCargo(ServerLevel level, Villager worker, UUID owner) {
+        List<ItemStack> cargo = attachments(worker).getAttached(WORK_CARGO);
+        if (cargo == null) return false;
+        var warehouse = KingdomsMod.warehouse(level.getServer());
+        if (warehouse == null || !warehouse.deposit(owner, cargo)) return false;
+        attachments(worker).removeAttached(WORK_CARGO);
+        return true;
+    }
+
+    public static boolean performRegisteredWork(ServerLevel level, Villager worker, UUID owner, Career career,
+                                                BlockPos station, Worksite mine, java.util.function.Predicate<BlockPos> inRealm) {
+        var warehouse = KingdomsMod.warehouse(level.getServer());
+        if (warehouse == null || hasWorkCargo(worker) || !loaded(level, station) || !inRealm.test(station)) return false;
+        var output = mine == null ? CareerProduction.workAt(level, worker, owner, career, station, inRealm, warehouse)
+                : CareerProduction.work(level, worker, owner, career, mine, inRealm);
+        if (output == null) return false;
+        if (!output.isEmpty()) attachments(worker).setAttached(WORK_CARGO, output);
+        return true;
     }
 
     public static boolean isWorkplace(ServerLevel level, PastJob job, GlobalPos station) {
@@ -396,46 +479,57 @@ public final class Wanderers {
 
     public void receiveDirectCivilian(Villager villager) {
         receiveHire(villager, null, false);
+        VillagerPresentation.setProfessionLook(villager, VillagerPresentation.ProfessionLook.CIVILIAN);
+    }
+
+    public static boolean schedulesCareer(Villager villager) {
+        Career career = selectedCareer(villager);
+        return career != null && career != Career.CIVILIAN && career != Career.BUILDER && !career.role().military();
+    }
+
+    public static boolean atActiveCareerSite(Villager villager) {
+        return Boolean.TRUE.equals(attachments(villager).getAttached(CAREER_AT_SITE));
+    }
+
+    public static boolean exitingMine(Villager villager) {
+        return Boolean.TRUE.equals(attachments(villager).getAttached(EXITING_MINE));
+    }
+
+    public String selectionLock(UUID owner, Villager villager, Career career) {
+        if (currentCareer(villager) != null || career == Career.CIVILIAN) return "profession.fixed";
+        if (career.role().military() && career != Career.INFANTRY) return "profession.fixed";
+        if (career == Career.BUILDER) {
+            var realm = kingdoms.realm(owner).orElse(null);
+            if (realm == null || realm.citizens().stream().filter(id ->
+                    roster.find(id).map(profile -> profile.role() == Role.BUILDER).orElse(false)).limit(2).count() >= 2) {
+                return "profession.builder_cap";
+            }
+        } else if (!(villager.level() instanceof ServerLevel level) || CareerWorkplaces.find(level, owner, villager, career) == null) {
+            return "profession.need_structure";
+        }
+        return "";
     }
 
     public void chooseCareer(ServerPlayer player, Villager villager, Career career) {
         UUID owner = requireControl(player, villager);
         if (!access.workerEligible(owner, villager)) throw new IllegalStateException("kingdomsofmc.profession.need_badge");
+        String reason = selectionLock(owner, villager, career);
+        if (!reason.isEmpty()) throw new IllegalStateException("kingdomsofmc." + reason);
 
         if (career.role().military()) roster.commission(villager.getUUID(), career.role());
         else roster.assign(villager.getUUID(), career.role());
         clearOrder(villager);
         clearProfession(villager);
-        clearCareer(villager);
         if (villager.level() instanceof ServerLevel level) {
             releaseWorkPoi(villager, MemoryModuleType.JOB_SITE);
             releaseWorkPoi(villager, MemoryModuleType.POTENTIAL_JOB_SITE);
-            setVanillaProfession(villager, level, VillagerProfession.NITWIT);
+            setVanillaProfession(villager, level, nativeProfession(career));
         }
         saveCareer(villager, career);
-        if (villager.level() instanceof ServerLevel level && career.vanilla() != null) {
-            findCareerSite(villager, level, owner, career, level.getGameTime());
-        }
     }
 
     public void chooseCareerSite(ServerPlayer player, Villager villager, Career career, GlobalPos station, GlobalPos destination) {
-        UUID owner = requireControl(player, villager);
-        var existingJob = profession(villager);
-        boolean managedWork = career.work() != null && (intendedProfession(villager) == career.work()
-                || existingJob != null && existingJob.job() == career.work());
-        if (selectedCareer(villager) != career && !managedWork && Career.fromVanilla(villager) != career) {
-            throw new IllegalStateException("kingdomsofmc.panel.invalid_action");
-        }
-        if (career.work() != null) {
-            assignProfession(player, villager, career.work(), station, destination);
-        } else {
-            var level = (ServerLevel) villager.level();
-            if (career.vanilla() == null || destination != null || !access.workerEligible(owner, villager)
-                    || !validWorksite(owner, level, station, villager) || !bindVanillaWorksite(villager, level, career, station.pos())) {
-                throw new IllegalStateException("kingdomsofmc.profession.no_worksite");
-            }
-            saveCareer(villager, career);
-        }
+        throw new IllegalStateException("kingdomsofmc.profession.fixed");
     }
 
     private void saveCareer(Villager villager, Career career) {
@@ -461,6 +555,11 @@ public final class Wanderers {
         if (villager.getVillagerData().profession().is(profession)) return;
         villager.setVillagerData(villager.getVillagerData().withProfession(level.registryAccess(), profession));
         villager.refreshBrain(level);
+    }
+
+    private static ResourceKey<VillagerProfession> nativeProfession(Career career) {
+        if (career == Career.SMITH) return VillagerProfession.TOOLSMITH;
+        return career.vanilla() == null ? VillagerProfession.NITWIT : career.vanilla();
     }
 
     private void clearForeignPoi(ServerLevel level, Villager villager, UUID owner, MemoryModuleType<GlobalPos> memory) {
@@ -493,67 +592,32 @@ public final class Wanderers {
     }
 
     public void assignWork(ServerPlayer player, Villager villager, NpcRoster.Role role) {
-        UUID owner = requireControl(player, villager);
-        if (role != NpcRoster.Role.CIVILIAN && !access.workerEligible(owner, villager)) {
-            throw new IllegalStateException("Promote the worker to Silver before assigning a profession.");
-        }
-        if (role != NpcRoster.Role.CIVILIAN && role != NpcRoster.Role.FARMER && role != NpcRoster.Role.BUILDER) {
-            throw new IllegalArgumentException("This work assignment needs an implemented work site.");
-        }
-        roster.assign(villager.getUUID(), role);
-        clearProfession(villager);
-        clearOrder(villager);
-        saveCareer(villager, Career.valueOf(role.name()));
+        chooseCareer(player, villager, Career.valueOf(role.name()));
     }
 
     public void assignProfession(ServerPlayer player, Villager villager, PastJob job, GlobalPos station, GlobalPos destination) {
-        UUID owner = requireControl(player, villager);
-        if (job == PastJob.BUILDER) {
-            assignWork(player, villager, NpcRoster.Role.BUILDER);
-            return;
-        }
-        if (!access.workerEligible(owner, villager)) throw new IllegalStateException("Promote the worker to Silver first.");
-        var level = (ServerLevel) villager.level();
-        if (!validWorksite(owner, level, station, villager)) {
-            throw new IllegalStateException("Select a loaded worksite inside your kingdom, within 96 blocks of the worker.");
-        }
-        if (job == PastJob.PORTER) {
-            if (!validWorksite(owner, level, destination, villager) || station.equals(destination)
-                    || station.pos().distSqr(destination.pos()) > 48 * 48
-                    || !level.getBlockState(destination.pos()).is(Blocks.BARREL)) {
-                throw new IllegalStateException("Select a separate, owned destination barrel within 48 blocks of the source.");
-            }
-        } else if (destination != null) {
-            throw new IllegalArgumentException("Only a porter has a delivery destination.");
-        }
-        var assignment = new WorkAssignment(job, station, Optional.ofNullable(destination));
-        if (!WandererWork.suitable(level, assignment)) throw new IllegalStateException(job.stationRequirement());
-        NpcRoster.Role role = switch (job) {
-            case LUMBERJACK -> NpcRoster.Role.LUMBERJACK;
-            case MINER -> NpcRoster.Role.MINER;
-            default -> NpcRoster.Role.CIVILIAN;
-        };
-        roster.assign(villager.getUUID(), role);
-        clearProfession(villager);
-        clearOrder(villager);
-        attachments(villager).setAttached(JOB, assignment);
-        saveCareer(villager, Career.valueOf(job.name()));
+        throw new IllegalStateException("kingdomsofmc.profession.need_structure");
     }
 
     public void onDeath(Villager villager) {
         if (managed(villager)) clearProfession(villager);
+        dropWorkCargo(villager);
     }
 
     public void onRelease(Villager villager) {
         if (!managed(villager)) return;
+        Career previous = currentCareer(villager);
+        if (previous != null && previous != selectedCareer(villager)) attachments(villager).setAttached(CAREER, previous);
         clearOrder(villager);
         clearProfession(villager);
+        dropWorkCargo(villager);
         if ((selectedCareer(villager) != null || careerPending(villager)) && villager.level() instanceof ServerLevel level) {
             releaseWorkPoi(villager, MemoryModuleType.JOB_SITE);
             releaseWorkPoi(villager, MemoryModuleType.POTENTIAL_JOB_SITE);
             setVanillaProfession(villager, level, VillagerProfession.NONE);
         }
-        clearCareer(villager);
+        attachments(villager).removeAttached(CAREER_PENDING);
+        VillagerPresentation.setProfessionLook(villager, null);
         if (isWanderer(villager)) VillagerPresentation.setOutfit(villager, VillagerPresentation.Outfit.WANDERER);
         else untrackIdle(villager);
     }
@@ -567,37 +631,44 @@ public final class Wanderers {
         var job = profession(villager);
         UUID owner = kingdoms.citizenOwner(villager.getUUID()).orElse(null);
         if (owner == null) {
-            if (order != null || job != null || intendedProfession(villager) != null || selectedCareer(villager) != null
-                    || careerPending(villager) || !isWanderer(villager)
+            if (order != null || job != null || intendedProfession(villager) != null
+                    || careerPending(villager) || attachments(villager).hasAttached(WORK_CARGO)
                     || VillagerPresentation.outfit(villager) != VillagerPresentation.Outfit.WANDERER) onRelease(villager);
+            onUnload(villager);
             return;
         }
         Career career = selectedCareer(villager);
-        if (order == null && job == null && (career == null || career.vanilla() == null)) {
-            if (attachments(villager).getAttached(CARGO) != null) clearProfession(villager);
-            untrackIdle(villager);
-            return;
-        }
         var profile = roster.find(villager.getUUID()).orElse(null);
         if (profile == null || profile.role().military()
                 || profile.training() != null && (order == null || order.base().isEmpty())) {
             clearOrder(villager);
             clearProfession(villager);
-            untrackIdle(villager);
+            onUnload(villager);
             return;
         }
         boolean follows = order != null && order.follower().isPresent();
-        if (IronChains.isLinked(villager) || !follows && !access.withinWorkHours(villager)
+        if (villager.isNoAi() || IronChains.isLinked(villager) || !follows && !access.withinWorkHours(villager)
                 || villager.isSleeping() || villager.isPassenger()
                 || !follows && (villager.getTarget() != null || villager.getBrain().isActive(Activity.PANIC))) {
+            if (career == Career.MINER && villager.level() instanceof ServerLevel level
+                    && !villager.isNoAi() && !IronChains.isLinked(villager) && !villager.isSleeping() && !villager.isPassenger()
+                    && Math.floorMod(level.getDefaultClockTime(), 24_000L) >= 12_000L
+                    && leaveMineToSleep(villager, level, owner, now)) return;
+            clearMineExit(villager);
             stopWalking(villager);
             WandererWork.stopHunting(villager);
+            if (schedulesCareer(villager)) ProfessionActions.stop(villager);
             return;
         }
+        clearMineExit(villager);
         var level = (ServerLevel) villager.level();
         if (order == null) {
-            if (job != null) work(villager, level, owner, job, now);
-            else findCareerSite(villager, level, owner, career, now);
+            if (schedulesCareer(villager)) {
+                if (job != null) clearProfession(villager);
+                workCareer(villager, level, owner, career, now);
+            } else if (job != null) {
+                if (career == null) saveCareer(villager, Career.valueOf(job.job().name()));
+            } else onUnload(villager);
         } else if (order.follower().isPresent()) {
             WandererWork.stopHunting(villager);
             var player = server.getPlayerList().getPlayer(order.follower().orElseThrow());
@@ -623,6 +694,160 @@ public final class Wanderers {
         }
     }
 
+    private void workCareer(Villager worker, ServerLevel level, UUID owner, Career career, long now) {
+        if (!access.workerEligible(owner, worker)) {
+            stopCareerTravel(worker);
+            return;
+        }
+        var clock = careers.computeIfAbsent(worker.getUUID(), ignored -> new CareerCycle());
+        if (now >= clock.nextSearch) {
+            clock.nextSearch = now + 160 + Math.floorMod(worker.getUUID().hashCode(), 35);
+            var projects = KingdomsMod.blueprints(level.getServer());
+            if (projects == null || clock.site == null || !projects.worksiteActive(level, clock.site)) {
+                clock.site = CareerWorkplaces.find(level, owner, worker, career);
+                clock.entered = false;
+                clock.stock = null;
+                if (career == Career.MINER) {
+                    clock.mineRoute = clock.site == null || projects == null ? List.of() : projects.mineRoute(clock.site);
+                    clock.mineStep = -1;
+                }
+            }
+            if (clock.site != null) {
+                var warehouse = CareerWorkplaces.warehouse(level, owner, worker);
+                clock.stock = warehouse == null ? clock.site.entrance() : warehouse.entrance();
+                if (!atActiveCareerSite(worker)) attachments(worker).setAttached(CAREER_AT_SITE, true);
+            } else {
+                stopCareerTravel(worker);
+                return;
+            }
+        }
+        if (clock.site == null || now < clock.nextPath) return;
+        clock.nextPath = now + (level.hasNearbyAlivePlayer(worker.getX(), worker.getY(), worker.getZ(), 96) ? 18 : 46);
+        var projects = KingdomsMod.blueprints(level.getServer());
+        if (projects == null || !projects.worksiteActive(level, clock.site)) {
+            clock.site = null;
+            clock.nextSearch = now + 100;
+            stopCareerTravel(worker);
+            return;
+        }
+        BlockPos entrance = clock.site.entrance().pos();
+        List<ItemStack> cargo = attachments(worker).getAttached(WORK_CARGO);
+        boolean delivering = cargo != null && !cargo.isEmpty();
+        if (delivering && now < clock.holdUntil) return;
+        boolean mine = career == Career.MINER;
+        boolean belowSurface = worker.getY() < entrance.getY() - 3;
+        if (mine) {
+            if (delivering && (clock.entered || belowSurface) && walkMine(worker, clock, true)) return;
+            if (!delivering) {
+                if (!clock.entered && !belowSurface
+                        && !entrance.closerToCenterThan(worker.position(), 2)) {
+                    walk(worker, new WalkTarget(entrance, 0.64F, 1));
+                    return;
+                }
+                clock.entered = true;
+                if (walkMine(worker, clock, false)) return;
+            }
+        }
+        GlobalPos destination = delivering ? clock.stock : clock.site.station();
+        if (destination == null || !destination.dimension().equals(level.dimension()) || !loaded(level, destination.pos())
+                || !ownsWorksite(owner, level, destination.pos())) {
+            stopCareerTravel(worker);
+            return;
+        }
+        if (worker.position().distanceToSqr(Vec3.atBottomCenterOf(destination.pos())) > (mine ? 3.25 : 7.0)) {
+            walk(worker, new WalkTarget(destination.pos(), 0.64F, 1));
+            return;
+        }
+        if (delivering) {
+            var warehouse = KingdomsMod.warehouse(level.getServer());
+            if (warehouse != null && warehouse.deposit(owner, cargo)) {
+                attachments(worker).removeAttached(WORK_CARGO);
+                clock.entered = false;
+            }
+            return;
+        }
+        if (now < clock.nextProduction) return;
+        clock.nextProduction = now + CareerProduction.interval(career) + Math.floorMod(worker.getUUID().hashCode(), 25);
+        setVanillaProfession(worker, level, nativeProfession(career));
+        List<ItemStack> produced = CareerProduction.work(level, worker, owner, career, clock.site,
+                target -> ownsWorksite(owner, level, target));
+        if (produced != null) {
+            if (!produced.isEmpty()) {
+                attachments(worker).setAttached(WORK_CARGO, produced);
+                clock.holdUntil = now + (mine ? 40 : career == Career.FISHERMAN ? 60 : 20);
+            }
+            roster.addExperience(worker.getUUID(), 1);
+        }
+    }
+
+    private boolean leaveMineToSleep(Villager worker, ServerLevel level, UUID owner, long now) {
+        var cycle = careers.computeIfAbsent(worker.getUUID(), ignored -> new CareerCycle());
+        if (cycle.site == null && now >= cycle.nextSearch) {
+            cycle.nextSearch = now + 160;
+            cycle.site = CareerWorkplaces.find(level, owner, worker, Career.MINER);
+            if (cycle.site != null) {
+                cycle.mineRoute = KingdomsMod.blueprints(level.getServer()).mineRoute(cycle.site);
+                cycle.mineStep = -1;
+            }
+        }
+        if (cycle.site == null || cycle.mineRoute.isEmpty()) return false;
+        var entrance = cycle.site.entrance().pos();
+        boolean belowSurface = worker.getY() < entrance.getY() - 2
+                && cycle.mineRoute.stream().anyMatch(point -> point.closerToCenterThan(worker.position(), 6.0));
+        if (!belowSurface && !exitingMine(worker)) return false;
+        if (!exitingMine(worker)) attachments(worker).setAttached(EXITING_MINE, true);
+        ProfessionActions.stop(worker);
+        if (now < cycle.nextPath) return true;
+        cycle.nextPath = now + 12;
+        if (walkMine(worker, cycle, true)) return true;
+        cycle.entered = false;
+        stopWalking(worker);
+        return false;
+    }
+
+    private boolean walkMine(Villager worker, CareerCycle cycle, boolean returning) {
+        List<BlockPos> route = cycle.mineRoute;
+        if (route.isEmpty()) return false;
+        if (cycle.mineStep < 0 || cycle.returning != returning) {
+            cycle.returning = returning;
+            cycle.mineStep = 0;
+            double best = Double.POSITIVE_INFINITY;
+            for (int step = 0; step < route.size(); step++) {
+                double distance = route.get(step).distToCenterSqr(worker.position());
+                if (distance >= best) continue;
+                best = distance;
+                cycle.mineStep = step;
+            }
+        }
+        int last = returning ? 0 : route.size() - 1;
+        BlockPos waypoint = route.get(cycle.mineStep);
+        if (waypoint.distManhattan(worker.blockPosition()) <= 1 || waypoint.closerToCenterThan(worker.position(), 1.55)) {
+            if (cycle.mineStep == last) {
+                if (returning) cycle.entered = false;
+                return false;
+            }
+            cycle.mineStep += returning ? -1 : 1;
+            waypoint = route.get(cycle.mineStep);
+        }
+        walk(worker, new WalkTarget(waypoint, 0.68F, 1));
+        return true;
+    }
+
+    private static void clearMineExit(Villager worker) {
+        if (exitingMine(worker)) attachments(worker).removeAttached(EXITING_MINE);
+    }
+
+    private void stopCareerTravel(Villager worker) {
+        if (atActiveCareerSite(worker)) attachments(worker).removeAttached(CAREER_AT_SITE);
+        stopWalking(worker);
+        ProfessionActions.stop(worker);
+    }
+
+    private static void dropWorkCargo(Villager worker) {
+        var cargo = attachments(worker).removeAttached(WORK_CARGO);
+        if (cargo != null && worker.level() instanceof ServerLevel level) cargo.forEach(stack -> worker.spawnAtLocation(level, stack));
+    }
+
     private void track(Villager villager) {
         UUID id = villager.getUUID();
         if (loaded.put(id, villager) == null) orders.addLast(id);
@@ -630,94 +855,6 @@ public final class Wanderers {
 
     private void untrackIdle(Villager villager) {
         if (!managed(villager)) onUnload(villager);
-    }
-
-    private void findCareerSite(Villager villager, ServerLevel level, UUID owner, Career career, long now) {
-        UUID id = villager.getUUID();
-        if (now < nextWork.getOrDefault(id, 0L) || !access.workerEligible(owner, villager)
-                || !level.hasNearbyAlivePlayer(villager.getX(), villager.getY(), villager.getZ(), 64)) return;
-        nextWork.put(id, now + 240);
-        findVanillaCareerSite(villager, level, owner, career);
-    }
-
-    private void findVanillaCareerSite(Villager villager, ServerLevel level, UUID owner, Career career) {
-        var manager = level.getPoiManager();
-        var type = level.registryAccess().lookupOrThrow(Registries.VILLAGER_PROFESSION)
-                .getOrThrow(career.vanilla()).value().heldJobSite();
-        var present = villager.getBrain().getMemory(MemoryModuleType.JOB_SITE).orElse(null);
-        if (validWorksite(owner, level, present, villager) && manager.exists(present.pos(), type)) return;
-        releaseWorkPoi(villager, MemoryModuleType.JOB_SITE);
-        releaseWorkPoi(villager, MemoryModuleType.POTENTIAL_JOB_SITE);
-        setVanillaProfession(villager, level, VillagerProfession.NITWIT);
-
-        BlockPos origin = villager.blockPosition();
-        manager.getInRange(type, origin, 16, PoiManager.Occupancy.HAS_SPACE)
-                .map(poi -> poi.getPos()).filter(pos -> validWorksite(owner, level, GlobalPos.of(level.dimension(), pos), villager))
-                .sorted(Comparator.comparingDouble(origin::distSqr)).limit(6)
-                .anyMatch(pos -> bindVanillaWorksite(villager, level, career, pos));
-    }
-
-    private static boolean bindVanillaWorksite(Villager villager, ServerLevel level, Career career, BlockPos station) {
-        var manager = level.getPoiManager();
-        var type = level.registryAccess().lookupOrThrow(Registries.VILLAGER_PROFESSION)
-                .getOrThrow(career.vanilla()).value().heldJobSite();
-        var job = GlobalPos.of(level.dimension(), station);
-        if (villager.getBrain().getMemory(MemoryModuleType.JOB_SITE).filter(job::equals).isPresent()
-                && manager.exists(station, type)) return true;
-        var path = villager.getNavigation().createPath(station, 1);
-        if (path == null || !path.canReach() || manager.take(type, (poi, pos) -> station.equals(pos), station, 1).isEmpty()) return false;
-        releaseWorkPoi(villager, MemoryModuleType.JOB_SITE);
-        releaseWorkPoi(villager, MemoryModuleType.POTENTIAL_JOB_SITE);
-        villager.getBrain().setMemory(MemoryModuleType.JOB_SITE, job);
-        setVanillaProfession(villager, level, career.vanilla());
-        return true;
-    }
-
-    private void work(Villager villager, ServerLevel level, UUID owner, WorkAssignment job, long now) {
-        if (!access.workerEligible(owner, villager)) {
-            stopWalking(villager);
-            return;
-        }
-        ItemStack cargo = attachments(villager).getAttached(CARGO);
-        GlobalPos target = cargo == null ? job.station() : job.destination().orElse(job.station());
-        if (!validWorksite(owner, level, target, villager)) {
-            stopWalking(villager);
-            return;
-        }
-        if (selectedCareer(villager) != null && cargo == null && !WandererWork.suitable(level, job)) {
-            clearProfession(villager);
-            return;
-        }
-        double distance = villager.distanceToSqr(Vec3.atCenterOf(target.pos()));
-        if (distance > 6.25) {
-            WandererWork.stopHunting(villager);
-            walk(villager, new WalkTarget(target.pos(), 0.62F, 2));
-        } else if (now >= nextWork.getOrDefault(villager.getUUID(), 0L)) {
-            var traits = profile(villager);
-            int interval = traits == null ? 120 : 144 - traits.workSkill() * 8;
-            nextWork.put(villager.getUUID(), now + interval);
-            if (job.job() == PastJob.PORTER) {
-                if (carry(villager, level, job, cargo, target.pos())) roster.addExperience(villager.getUUID(), 1);
-            } else if (WandererWork.perform(level, villager, job, owner, kingdoms, pos -> ownsWorksite(owner, level, pos))) {
-                roster.addExperience(villager.getUUID(), 1);
-                if (job.job() == PastJob.LUMBERJACK || job.job() == PastJob.MINER) clearProfession(villager);
-            } else if (job.job() == PastJob.HUNTER && WandererWork.isHunting(villager)) {
-                nextWork.put(villager.getUUID(), now + 20);
-            }
-        }
-    }
-
-    private static boolean carry(Villager worker, ServerLevel level, WorkAssignment job, ItemStack cargo, BlockPos target) {
-        if (cargo == null) {
-            var supplied = WandererWork.pickup(level, job.station().pos());
-            if (supplied.isEmpty()) return false;
-            attachments(worker).setAttached(CARGO, supplied);
-        } else if (WandererWork.deliver(level, target, cargo)) {
-            attachments(worker).removeAttached(CARGO);
-        } else return false;
-        ProfessionActions.play(worker, ProfessionActions.Action.WORK, 16);
-        worker.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT);
-        return true;
     }
 
     private void clearProfession(Villager villager) {
@@ -733,7 +870,6 @@ public final class Wanderers {
         }
         attachments(villager).removeAttached(JOB);
         attachments(villager).removeAttached(INTENDED_JOB);
-        nextWork.remove(villager.getUUID());
         stopWalking(villager);
     }
 

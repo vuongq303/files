@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'dev.kingdomsofmc'
-version = '2.18.0'
+version = '2.19.0'
 
 base {
     archivesName = 'kingdoms-of-minecraft-fabric-26.3'
@@ -144,6 +144,11 @@ tasks.register('verifyReleaseJar') {
             }
             requireEntry('dev/kingdomsofmc/fabric/territory/gate/GateKit.class')
             requireEntry('dev/kingdomsofmc/fabric/FoundingTerrain.class')
+            requireEntry('dev/kingdomsofmc/fabric/RealmProgression.class')
+            requireEntry('dev/kingdomsofmc/fabric/RealmWarehouse.class')
+            requireEntry('dev/kingdomsofmc/fabric/medieval/world/KingdomMine.class')
+            requireEntry('assets/kingdomsofmc/blockstates/mine_sample.json')
+            requireEntry('assets/kingdomsofmc/textures/entity/villager/profession/headwear.png')
             requireEntry('dev/kingdomsofmc/fabric/territory/protection/mixin/FoundingFluidMixin.class')
             if (!readJson('kingdomsofmc.territory-protection.mixins.json').mixins.contains('FoundingFluidMixin')) {
                 throw new GradleException('Release JAR is missing the founding terrain fluid Mixin registration')
@@ -201,8 +206,10 @@ tasks.register('verifyReleaseJar') {
                                        'kingdomsofmc.status.opening', 'kingdomsofmc.status.closing', 'kingdomsofmc.gate.management_hint',
                                        'kingdomsofmc.recruitment.hint',
                                        'kingdomsofmc.recruitment.recruit_existing', 'kingdomsofmc.profession.choose',
-                                       'kingdomsofmc.profession.change', 'kingdomsofmc.profession.current',
-                                       'kingdomsofmc.order.escort', 'kingdomsofmc.order.cancel_escort',
+                                       'kingdomsofmc.profession.fixed', 'kingdomsofmc.profession.current',
+                                       'kingdomsofmc.order.escort', 'kingdomsofmc.order.guard_wall',
+                                       'kingdomsofmc.progression.level', 'kingdomsofmc.progression.upgrade',
+                                       'kingdomsofmc.warehouse.open', 'blueprint.kingdomsofmc.extraction_mine',
                                        'kingdomsofmc.founding_terrain.working', 'kingdomsofmc.founding_terrain.ready',
                                        'kingdomsofmc.founding_terrain.progress',
                                        'kingdomsofmc.conquest.royal_objective', 'kingdomsofmc.conquest.royal_transfer_pending',
@@ -211,7 +218,7 @@ tasks.register('verifyReleaseJar') {
                                        'kingdomsofmc.blueprint.action.start', 'kingdomsofmc.blueprint.issue.territory',
                                        'kingdomsofmc.blueprint.required_materials', 'kingdomsofmc.blueprint.direction',
                                        'blueprint.kingdomsofmc.house_terrace']
-            ['army', 'construction', 'defense', 'diplomacy', 'kingdom', 'people', 'resources', 'settings', 'territory'].each {
+            ['army', 'construction', 'defense', 'kingdom', 'people', 'resources', 'settings', 'territory'].each {
                 essentialLocaleKeys.add("kingdomsofmc.menu.${it}".toString())
             }
             requiredLocales.each { locale ->

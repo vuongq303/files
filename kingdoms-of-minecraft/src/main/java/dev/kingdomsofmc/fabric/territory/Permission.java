@@ -19,6 +19,8 @@ public enum Permission {
     MANAGE_BADGES(Rank.DIAMOND, false, false),
     MANAGE_MEMBERS(Rank.DIAMOND, false, false),
     MANAGE_TERRITORY(Rank.DIAMOND, false, false),
+    /** Reads retired grants from old territory files. The member record discards them during loading. */
+    @Deprecated
     MANAGE_DIPLOMACY(Rank.DIAMOND, false, false),
     MANAGE_ANIMALS(Rank.EMERALD, false, false);
 

@@ -1057,7 +1057,6 @@ final class ManagementScreen extends Screen {
         CONSTRUCTION(Page.BUILDINGS, Page.BUILDINGS),
         RESOURCES(Page.RESOURCES, Page.RESOURCES, Page.ECONOMY),
         DEFENSE(Page.DEFENSE, Page.DEFENSE, Page.ACCESS, Page.GATES),
-        DIPLOMACY(Page.DIPLOMACY, Page.DIPLOMACY, Page.WAR),
         SETTINGS(Page.SETTINGS, Page.SETTINGS);
 
         private final Page icon;

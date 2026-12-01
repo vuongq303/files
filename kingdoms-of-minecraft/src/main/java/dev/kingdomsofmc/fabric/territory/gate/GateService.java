@@ -232,7 +232,7 @@ public final class GateService {
         var territory = territories.at(level, victim.blockPosition()).orElse(null);
         if (territory == null || !territories.belongsTo(victim, territory)) return;
         UUID hostileRealm = territories.combatRealm(attacker);
-        if (territories.shareCombatAlliance(hostileRealm, territory.realmId())) return;
+        if (territories.sameCombatRealm(hostileRealm, territory.realmId())) return;
         if (!(attacker instanceof ServerPlayer) && !(attacker instanceof Enemy && !(attacker instanceof NeutralMob))
                 && (hostileRealm == null || !territories.defendingUnit(attacker, hostileRealm)
                 && !atWar(hostileRealm, territory.realmId()))) return;
@@ -258,6 +258,20 @@ public final class GateService {
                 .min(Comparator.comparingDouble(gate -> actor.distanceToSqr(Vec3.atCenterOf(gate.shape.center()))))
                 .flatMap(gate -> territories.at(actor.level(), gate.shape.center())
                         .map(territory -> view(actor.level(), gate, territory, clock())));
+    }
+
+    /** Resolve a military destination to the interior of the existing physical gate. */
+    public Optional<BlockPos> orderedGuardPost(ServerLevel level, UUID realm, BlockPos selected, int slot) {
+        Vec3 target = Vec3.atCenterOf(selected);
+        return candidates(level, selected).stream()
+                .filter(gate -> !gate.retired && gate.shape.opening().distanceToSqr(target) <= 9
+                        && territories.owns(level, gate.shape.center(), realm) && intact(level, gate))
+                .min(Comparator.comparingDouble(gate -> gate.shape.opening().distanceToSqr(target)))
+                .map(gate -> guardPost(level, gate, Math.floorMod(slot, 8)))
+                .filter(post -> territories.owns(level, post, realm) && GateShape.loaded(level, post)
+                        && level.getBlockState(post.below()).isFaceSturdy(level, post.below(), Direction.UP)
+                        && level.getBlockState(post).getCollisionShape(level, post).isEmpty()
+                        && level.getBlockState(post.above()).getCollisionShape(level, post.above()).isEmpty());
     }
 
     /** Defense measures a gate from its real aperture, independently of border movement. */

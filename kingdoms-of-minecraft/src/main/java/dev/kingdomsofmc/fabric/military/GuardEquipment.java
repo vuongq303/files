@@ -9,15 +9,15 @@ import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.tags.EnchantmentTags;
 import net.minecraft.tags.ItemTags;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attribute;
-import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.npc.villager.VillagerType;
 import net.minecraft.world.item.Item;
@@ -25,8 +25,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
-import net.minecraft.world.item.enchantment.EnchantmentEffectComponents;
-import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.equipment.trim.ArmorTrim;
 import net.minecraft.world.item.equipment.trim.TrimMaterials;
 import net.minecraft.world.item.equipment.trim.TrimPatterns;
@@ -35,7 +33,6 @@ import java.util.List;
 
 final class GuardEquipment {
     static final String ISSUED = "kingdomsofmc_military_kit";
-    private static final double PICKUP_RANGE = 3.0;
     private static final AttachmentType<Integer> SUPPLIED_SLOTS = AttachmentRegistry.createPersistent(
             Identifier.fromNamespaceAndPath("kingdomsofmc", "soldier_supplied_slots"), Codec.INT);
     private static final List<EquipmentSlot> ARMOR = List.of(
@@ -80,46 +77,47 @@ final class GuardEquipment {
         }
     }
 
-    void acceptSupply(ServerLevel level, Villager guard) {
-        var nearby = level.getEntitiesOfClass(ItemEntity.class, guard.getBoundingBox().inflate(PICKUP_RANGE),
-                item -> item.isAlive() && !item.hasPickUpDelay() && guard.distanceToSqr(item) <= PICKUP_RANGE * PICKUP_RANGE
-                        && slot(guard, item.getItem()) != null && item.getOwner() instanceof ServerPlayer player && !player.isSpectator());
-        if (nearby.isEmpty()) return;
-        var territories = KingdomsMod.territories(level.getServer());
+    static InteractionResult interact(ServerPlayer player, Villager guard, InteractionHand hand) {
+        ItemStack offered = player.getItemInHand(hand);
+        EquipmentSlot slot = slot(guard, offered);
+        if (slot == null || VillageDefense.militaryRole(guard) == null) return InteractionResult.PASS;
+        var territories = KingdomsMod.territories(player.level().getServer());
         var realm = territories == null ? null : territories.realmOf(guard).orElse(null);
-        if (realm == null) return;
-        ItemEntity best = null;
-        EquipmentSlot bestSlot = null;
-        double bestUpgrade = 0.01;
-        for (var item : nearby) {
-            if (!(item.getOwner() instanceof ServerPlayer supplier)
-                    || !territories.mayRealm(supplier.getUUID(), realm, Permission.COMMAND_ARMY, guard.getUUID())) continue;
-            var offered = item.getItem();
-            EquipmentSlot slot = slot(guard, offered);
-            if (slot == null) continue;
-            var worn = guard.getItemBySlot(slot);
-            if (slot.isArmor() && EnchantmentHelper.has(worn, EnchantmentEffectComponents.PREVENT_ARMOR_CHANGE)) continue;
-            double prior = slot(guard, worn) == slot ? score(worn, slot) : 0;
-            double upgrade = score(offered, slot) - prior;
-            if (upgrade <= bestUpgrade || !guard.hasLineOfSight(item)) continue;
-            bestUpgrade = upgrade;
-            best = item;
-            bestSlot = slot;
+        if (realm == null) return InteractionResult.PASS;
+        if (!guard.isAlive() || !player.isAlive() || player.isSpectator() || player.level() != guard.level()
+                || !player.isWithinEntityInteractionRange(guard, 0)
+                || !territories.mayRealm(player.getUUID(), realm, Permission.COMMAND_ARMY, guard.getUUID())) {
+            player.sendSystemMessage(Component.translatable("kingdomsofmc.army.equipment_denied"), true);
+            return InteractionResult.FAIL;
         }
-        if (best == null) return;
-
-        ItemStack previous = guard.getItemBySlot(bestSlot);
-        boolean workTool = bestSlot == EquipmentSlot.MAINHAND && slot(guard, previous) == null
-                && guard.entityTags().contains("kingdomsofmc.work_tool");
-        if (!previous.isEmpty() && !workTool && guard.spawnAtLocation(level, previous.copy()) == null) return;
-        ItemStack taken = best.getItem().split(1);
-        guard.take(best, 1);
-        if (best.getItem().isEmpty()) best.discard();
-        if (bestSlot == EquipmentSlot.MAINHAND) guard.removeTag("kingdomsofmc.work_tool");
+        ItemStack previous = slot == EquipmentSlot.MAINHAND && guard.entityTags().contains("kingdomsofmc.work_tool")
+                ? ItemStack.EMPTY : guard.getItemBySlot(slot);
+        ItemStack taken = offered.copyWithCount(1);
+        var inventory = player.getInventory();
+        if (previous.isEmpty() || offered.getCount() == 1) {
+            if (offered.getCount() == 1) player.setItemInHand(hand, previous.copy());
+            else offered.shrink(1);
+        } else {
+            int destination = inventory.getSlotWithRemainingSpace(previous);
+            if (destination >= 0 && inventory.getItem(destination).getCount() + previous.getCount() >
+                    inventory.getMaxStackSize(previous)) destination = -1;
+            if (destination < 0) destination = inventory.getFreeSlot();
+            if (destination < 0) {
+                player.sendSystemMessage(Component.translatable("kingdomsofmc.army.equipment_inventory_full"), true);
+                return InteractionResult.FAIL;
+            }
+            offered.shrink(1);
+            ItemStack stored = inventory.getItem(destination);
+            if (stored.isEmpty()) inventory.setItem(destination, previous.copy());
+            else stored.grow(previous.getCount());
+        }
+        inventory.setChanged();
+        if (slot == EquipmentSlot.MAINHAND) guard.removeTag("kingdomsofmc.work_tool");
         if (guard.isUsingItem()) guard.stopUsingItem();
-        guard.setItemSlot(bestSlot, taken);
-        guard.setDropChance(bestSlot, 2F);
-        guard.setAttached(SUPPLIED_SLOTS, guard.getAttachedOrElse(SUPPLIED_SLOTS, 0) | (1 << bestSlot.ordinal()));
+        guard.setItemSlot(slot, taken);
+        guard.setDropChance(slot, 2F);
+        guard.setAttached(SUPPLIED_SLOTS, guard.getAttachedOrElse(SUPPLIED_SLOTS, 0) | (1 << slot.ordinal()));
+        return InteractionResult.SUCCESS;
     }
 
     private static EquipmentSlot slot(Villager guard, ItemStack stack) {
@@ -139,26 +137,6 @@ final class GuardEquipment {
 
     static double attribute(ItemStack stack, Holder<Attribute> attribute, double base, EquipmentSlot slot) {
         return stack.getOrDefault(DataComponents.ATTRIBUTE_MODIFIERS, ItemAttributeModifiers.EMPTY).compute(attribute, base, slot);
-    }
-
-    private static double score(ItemStack stack, EquipmentSlot slot) {
-        double score = 2;
-        if (slot.isArmor()) {
-            score += 3 * attribute(stack, Attributes.ARMOR, 0, slot)
-                    + 2 * attribute(stack, Attributes.ARMOR_TOUGHNESS, 0, slot)
-                    + 10 * attribute(stack, Attributes.KNOCKBACK_RESISTANCE, 0, slot);
-        } else if (slot == EquipmentSlot.MAINHAND) {
-            score += stack.is(Items.BOW) ? 11 : stack.is(Items.CROSSBOW) ? 12
-                    : 1.5 * attribute(stack, Attributes.ATTACK_DAMAGE, 1, slot);
-        }
-        for (var enchantment : stack.getEnchantments().entrySet()) {
-            score += (enchantment.getKey().is(EnchantmentTags.CURSE) ? -0.5 : 1) * enchantment.getIntValue();
-        }
-        if (stack.getMaxDamage() > 0) {
-            score += Math.min(1, stack.getMaxDamage() / 2000D)
-                    + 0.75 * (1D - stack.getDamageValue() / (double) stack.getMaxDamage());
-        }
-        return Math.max(0.1, score);
     }
 
     private static boolean supplied(Villager guard, EquipmentSlot slot) {

@@ -41,7 +41,7 @@ public final class Kingdoms {
         private static final long serialVersionUID = 1L;
         private final Reason reason;
 
-        private Failure(Reason reason) {
+        public Failure(Reason reason) {
             super(reason.name().toLowerCase(Locale.ROOT).replace('_', ' '));
             this.reason = reason;
         }
@@ -73,8 +73,8 @@ public final class Kingdoms {
         }
     }
 
-    /** first and second are sorted realm IDs. The offer comes from one side or is absent. */
-    public record War(String first, String second, String peaceOfferedBy) { }
+    /** First and second are sorted IDs of realms with active hostilities. */
+    public record War(String first, String second) { }
 
     public record Snapshot(List<Realm> realms, List<War> wars) {
         public Snapshot {
@@ -118,7 +118,7 @@ public final class Kingdoms {
     private final Map<String, RealmState> realms = new HashMap<>();
     private final Map<Land, RealmState> territory = new HashMap<>();
     private final Map<UUID, RealmState> citizenship = new HashMap<>();
-    private final Map<Conflict, Optional<String>> wars = new HashMap<>();
+    private final Set<Conflict> wars = new HashSet<>();
     private final Map<Land, Capture> captures = new HashMap<>();
     private Predicate<Land> additionalClaims = land -> false;
     private long revision;
@@ -150,8 +150,8 @@ public final class Kingdoms {
 
     /** Snapshot on the server thread. Its save method may be called off-thread. */
     public Snapshot snapshot() {
-        List<War> warsInOrder = wars.entrySet().stream()
-                .map(entry -> new War(entry.getKey().first(), entry.getKey().second(), entry.getValue().orElse(null)))
+        List<War> warsInOrder = wars.stream()
+                .map(conflict -> new War(conflict.first(), conflict.second()))
                 .sorted(Comparator.comparing(War::first).thenComparing(War::second))
                 .toList();
         return new Snapshot(all(), warsInOrder);
@@ -200,7 +200,7 @@ public final class Kingdoms {
             captures.remove(land);
         });
         captures.values().removeIf(capture -> capture.attacker.equals(realm.id));
-        wars.keySet().removeIf(conflict -> conflict.first.equals(realm.id) || conflict.second.equals(realm.id));
+        wars.removeIf(conflict -> conflict.first.equals(realm.id) || conflict.second.equals(realm.id));
         if (!realm.claims.isEmpty()) territoryRevision++;
         revision++;
     }
@@ -316,32 +316,11 @@ public final class Kingdoms {
 
     public void war(UUID owner, String rivalId) {
         Conflict conflict = conflict(owner, rivalId);
-        if (wars.putIfAbsent(conflict, Optional.empty()) == null) revision++;
-    }
-
-    /** First call proposes a ceasefire. A call from the other owner accepts it. */
-    public boolean offerPeace(UUID owner, String rivalId) {
-        RealmState realm = requireRealm(owner);
-        Conflict conflict = conflict(owner, rivalId);
-        Optional<String> offer = wars.get(conflict);
-        if (offer == null) throw new Failure(Reason.NOT_AT_WAR);
-        if (offer.isEmpty()) {
-            wars.put(conflict, Optional.of(realm.id));
-            revision++;
-            return false;
-        }
-        if (offer.orElseThrow().equals(realm.id)) return false;
-        wars.remove(conflict);
-        captures.entrySet().removeIf(entry -> {
-            RealmState defender = territory.get(entry.getKey());
-            return defender != null && conflict.equals(Conflict.between(entry.getValue().attacker, defender.id));
-        });
-        revision++;
-        return true;
+        if (wars.add(conflict)) revision++;
     }
 
     public boolean atWar(String first, String second) {
-        return wars.containsKey(Conflict.between(normalize(first), normalize(second)));
+        return wars.contains(Conflict.between(normalize(first), normalize(second)));
     }
 
     /** Merge a defeated realm after the world adapter verifies control of its seat. */
@@ -467,10 +446,6 @@ public final class Kingdoms {
                 throw new IllegalArgumentException("Invalid or duplicate war");
             }
             kingdoms.war(first.owner, war.second());
-            String offeredBy = war.peaceOfferedBy();
-            if (conflict.first.equals(offeredBy)) kingdoms.offerPeace(first.owner, war.second());
-            else if (conflict.second.equals(offeredBy)) kingdoms.offerPeace(kingdoms.realms.get(war.second()).owner, war.first());
-            else if (offeredBy != null) throw new IllegalArgumentException("Invalid ceasefire offer");
         }
         kingdoms.revision = 0;
         kingdoms.territoryRevision = 0;

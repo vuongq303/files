@@ -1,5 +1,13 @@
 # Nhật ký thay đổi
 
+## 2.19.0 cho Fabric 26.3
+
+- Chiêu mộ dân làng đến từ Village bằng Dây Xích tại doanh trại. Chỉ thu 10 Emerald khi gán được giường riêng và dân làng thực sự gia nhập.
+- Nâng vương quốc từ cấp 1 đến 30 bằng điểm EXP. Mỏ sâu 20 block dùng cấp vương quốc để mở khóa tài nguyên và hiển thị khối mẫu.
+- Cư dân giữ nghề cố định. Công trình tương ứng mở khóa nghề. Tối đa hai thợ xây dùng thức ăn và vật liệu từ kho chung.
+- Kho chung chuyển và lưu vật phẩm với dữ liệu Minecraft đầy đủ. Người có quyền cấp trang bị trực tiếp cho chiến binh bằng thao tác nhấp phải.
+- Que Chỉ Huy có bốn nhiệm vụ chiến binh. Trang phòng thủ giữ các thao tác chiếm đóng thực địa.
+
 ## 2.18.0 cho Fabric 26.3
 
 - Chọn góc thứ hai bằng Que Chỉ Huy để tự động san hình chữ nhật X/Z, tính cả đường biên. Cao độ mặt nền lấy từ góc đầu. Quá trình san dọn toàn bộ nội dung phía trên, đặt khối cỏ trên mặt và chỉ lấp đất nơi cần trong bốn lớp bên dưới.

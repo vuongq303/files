@@ -46,18 +46,18 @@ public final class EscortOrdersSmoke {
         float allyHealth = ally.getHealth();
         float decoyHealth = decoy.getHealth();
         Vec3[] combatPosition = new Vec3[1];
-        session.army.issue(session, commander, owner, ArmyOrders.Mode.FOLLOW, null, commander.blockPosition(), soldier.getUUID(), null);
 
         test.startSequence().thenIdle(35).thenExecute(() -> {
             test.assertTrue(VillageDefense.orderedTarget(soldier) == null && attacker.getHealth() == 200,
-                    "Ordinary Follow gives no proactive combat order");
+                    "An unassigned soldier waits until the protective order");
             var view = session.management.openView(commander, soldier, false);
             var snapshot = session.management.update(commander, view, Page.CONTEXT);
             var actions = snapshot.sections().getFirst().rows().getFirst().actions();
-            test.assertTrue(actions.stream().anyMatch(action -> action.id().equals("escort_start"))
-                    && actions.stream().noneMatch(action -> action.id().equals("escort_stop")), "The Command Stick offers a distinct escort action");
+            test.assertTrue(actions.stream().map(action -> action.id()).toList().equals(List.of("army_order:ESCORT",
+                            "begin_order:GUARD_GATE", "army_order:PATROL", "begin_order:GUARD_WALL")),
+                    "The soldier context contains exactly the four supported orders");
             session.management.request(commander, new Request(view.token, view.revision, 1,
-                    "escort_start", soldier.getUUID().toString(), List.of(), false));
+                    "army_order:ESCORT", soldier.getUUID().toString(), List.of("ESCORT"), false));
             test.assertTrue(session.army.escorting(owner, soldier.getUUID()) && VillageDefense.orderedTarget(soldier) == attacker,
                     "The individual escort selects the commander’s attacker before a closer hostile");
         }).thenWaitUntil(() -> test.assertTrue(attacker.getHealth() < 200, "The escort deals real damage to the selected attacker"))
@@ -85,7 +85,7 @@ public final class EscortOrdersSmoke {
         threat.setNoAi(true);
         threat.getAttribute(Attributes.MAX_HEALTH).setBaseValue(200);
         threat.setHealth(200);
-        session.army.issue(session, commander, owner, ArmyOrders.Mode.ESCORT, null, commander.blockPosition(), null, null);
+        session.army.issue(session, commander, owner, ArmyOrders.Mode.ESCORT, commander.blockPosition(), null);
         test.assertTrue(VillageDefense.orderedTarget(first) == threat && VillageDefense.orderedTarget(second) == threat,
                 "A company order activates both of the nearby soldiers");
         session.army.cancelEscort(session, commander, owner, first.getUUID());
@@ -135,7 +135,8 @@ public final class EscortOrdersSmoke {
 
     private static Villager soldier(GameTestHelper test, Session session, ServerPlayer commander, int x, int z) {
         var soldier = test.spawn(EntityTypes.VILLAGER, new BlockPos(x, 1, z));
-        TestManagement.recruit(commander, soldier);
+        session.kingdoms.recruit(commander.getUUID(), soldier.getUUID());
+        session.roster.register(soldier.getUUID(), null, true);
         session.roster.commission(soldier.getUUID(), Role.INFANTRY);
         soldier.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
         test.runBeforeTestEnd(() -> {

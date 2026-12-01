@@ -1,6 +1,7 @@
 package dev.kingdomsofmc.fabric;
 
 import com.mojang.authlib.GameProfile;
+import dev.kingdomsofmc.fabric.territory.Rank;
 import dev.kingdomsofmc.fabric.territory.protection.FriendlyFire;
 import io.netty.channel.embedded.EmbeddedChannel;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -41,7 +42,7 @@ public final class FriendlyFireSmoke {
     private static final String ARENA = "kingdoms_game_test:castle_arena";
 
     @GameTest(structure = ARENA, maxTicks = 120)
-    public void meleeAndSweepRespectLiveDiplomacy(GameTestHelper test) {
+    public void meleeAndSweepProtectOnlyCurrentRealmMembers(GameTestHelper test) {
         var level = test.getLevel();
         var session = KingdomsMod.active(level.getServer());
         if (session == null) throw test.assertionException("Kingdoms session is inactive");
@@ -57,14 +58,12 @@ public final class FriendlyFireSmoke {
         var bystander = spawn(test, EntityTypes.VILLAGER, 9, 7);
         var golem = spawn(test, EntityTypes.IRON_GOLEM, 11, 9);
         session.kingdoms.recruit(attacker.getUUID(), soldier.getUUID());
-        session.kingdoms.recruit(ally.getUUID(), king.getUUID());
-        session.kingdoms.recruit(ally.getUUID(), golem.getUUID());
-        var firstRealm = session.kingdoms.realm(attacker.getUUID()).orElseThrow();
-        var secondRealm = session.kingdoms.realm(ally.getUUID()).orElseThrow();
         test.assertFalse(FriendlyFire.blocks(level, attacker, ally), "Independent kingdoms have no friendly protection");
-        test.assertFalse(session.campaigns.offerAlliance(attacker, secondRealm.name()), "The first ruler proposes a treaty");
-        test.assertTrue(session.campaigns.offerAlliance(ally, firstRealm.name()), "The second ruler accepts the treaty");
-        test.assertTrue(FriendlyFire.blocks(level, attacker, ally), "The new treaty applies immediately");
+        session.kingdoms.disband(ally.getUUID());
+        session.territories.appoint(attacker.getUUID(), attacker.getUUID(), ally.getUUID(), Rank.COPPER);
+        session.kingdoms.recruit(attacker.getUUID(), king.getUUID());
+        session.kingdoms.recruit(attacker.getUUID(), golem.getUUID());
+        test.assertTrue(FriendlyFire.blocks(level, attacker, ally), "Same-realm protection applies immediately");
         test.assertFalse(FriendlyFire.blocks(level, attacker, attacker), "Self-damage remains permitted");
         test.assertFalse(ally.hurtServer(level, level.damageSources().playerAttack(attacker), 5F),
                 "Direct allied player damage is refused");
@@ -100,10 +99,10 @@ public final class FriendlyFireSmoke {
                     "Friendly sweep leaves the soldier's health, velocity and retaliation unchanged");
             test.assertTrue(king.getHealth() == kingHealth && king.getDeltaMovement().equals(kingVelocity)
                             && king.getLastHurtByMob() == null,
-                    "The same swing also skips the allied ruler");
-            session.campaigns.endAlliance(attacker, secondRealm.name());
+                    "The same swing also skips a second citizen of the kingdom");
+            session.kingdoms.release(attacker.getUUID(), king.getUUID());
             test.assertTrue(king.hurtServer(level, level.damageSources().playerAttack(attacker), 5F),
-                    "Ending the treaty immediately restores ordinary combat");
+                    "The former citizen is now an independent combat target");
             test.succeed();
         });
     }
@@ -239,7 +238,7 @@ public final class FriendlyFireSmoke {
         player.setGameMode(GameType.SURVIVAL);
         player.snapTo(at(test, x, z));
         UUID id = player.getUUID();
-        session.kingdoms.create(id, "Pact" + id.toString().substring(0, 8));
+        session.kingdoms.create(id, "Guard" + id.toString().substring(0, 8));
         test.runBeforeTestEnd(() -> {
             session.territories.removeRealm(id);
             if (session.kingdoms.hasRealm(id)) session.kingdoms.disband(id);

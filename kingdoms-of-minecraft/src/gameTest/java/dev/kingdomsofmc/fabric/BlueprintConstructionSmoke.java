@@ -5,6 +5,7 @@ import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Request;
 import dev.kingdomsofmc.fabric.medieval.world.Blueprint;
 import dev.kingdomsofmc.fabric.medieval.world.BlueprintCatalog;
 import dev.kingdomsofmc.fabric.medieval.world.BlueprintPlan;
+import dev.kingdomsofmc.fabric.medieval.world.KingdomMine;
 import dev.kingdomsofmc.fabric.territory.Rank;
 import dev.kingdomsofmc.fabric.territory.RealmStyle;
 import dev.kingdomsofmc.fabric.territory.TerritoryBounds;
@@ -22,6 +23,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -32,9 +34,16 @@ import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
+import net.minecraft.world.level.block.piston.PistonStructureResolver;
+import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.phys.Vec3;
 
@@ -279,7 +288,7 @@ public final class BlueprintConstructionSmoke {
         }).thenSucceed();
     }
 
-    @GameTest(structure = ARENA, environment = "kingdoms_game_test:overworld_blueprint_working_day", maxTicks = 2_400)
+    @GameTest(structure = ARENA, environment = "kingdoms_game_test:overworld_blueprint_working_day", maxTicks = 4_800)
     public void finishedWorkshopBuildsEmptyContainerAndRepairsOnlyDamage(GameTestHelper test) {
         Blueprint model = requiredPlan(test, WORKSHOP);
         BlockPos relative = new BlockPos(26, 12, 33);
@@ -309,6 +318,7 @@ public final class BlueprintConstructionSmoke {
         }).thenExecute(() -> {
             var finished = view(construction, yard.owner(), project);
             test.assertValueEqual(finished.completed(), finished.total(), "A complete workshop has no missing placements");
+            test.assertValueEqual(finished.builderLimit(), 2, "Only two builders can be scheduled for work");
             test.assertTrue(finished.stock().isEmpty(), "The completed fixture consumed its exact quote");
             assertEmptyChest(test, container);
             level.setBlockAndUpdate(container, Blocks.AIR.defaultBlockState());
@@ -325,6 +335,120 @@ public final class BlueprintConstructionSmoke {
                     "The repair consumes one replacement and restores the completed status");
             assertEmptyChest(test, container);
         }).thenSucceed();
+    }
+
+    @GameTest(structure = ARENA, environment = "kingdoms_game_test:overworld_blueprint_working_day", maxTicks = 8_000)
+    public void twoWorkersDigPaidMineAndLeaveATraversableStaircase(GameTestHelper test) {
+        Blueprint model = requiredPlan(test, KingdomMine.ID);
+        BlockPos localOrigin = new BlockPos(26, 30, 33);
+        BlockPos origin = test.absolutePos(localOrigin);
+        var level = test.getLevel();
+        var extent = model.bounds();
+        for (int x = extent.minX() - 3; x <= extent.maxX() + 3; x++) {
+            for (int z = extent.minZ() - 2; z <= extent.maxZ() + 5; z++) {
+                for (int y = -KingdomMine.DEPTH - 2; y < 0; y++) {
+                    level.setBlock(origin.offset(x, y, z), Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
+                }
+            }
+        }
+        var yard = estate(test, origin, origin.offset(-14, -23, -31), origin.offset(14, 8, 12), false);
+        var session = yard.session();
+        var construction = session.blueprints;
+        var quote = construction.quote(session, yard.ruler(), yard.owner(), fullId(KingdomMine.ID), "plains",
+                origin, Rotation.NONE, true);
+        test.assertTrue(quote.valid() && quote.grading() > 100 && quote.required().containsKey(Items.STONE_BRICK_STAIRS),
+                "The fixed mine quotes covered excavation and the paid staircase, issue " + quote.reasonKey());
+        UUID id = construction.start(session, yard.ruler(), yard.owner(), fullId(KingdomMine.ID), "plains",
+                origin, Rotation.NONE, true);
+        construction.changePriority(session, yard.ruler(), yard.owner(), id, 2);
+        var first = builder(test, yard, localOrigin.offset(-1, 0, 2));
+        var second = builder(test, yard, localOrigin.offset(1, 0, 2));
+        int firstY = first.blockPosition().getY();
+        boolean[] descended = {false};
+        MiningCareerFixture.Cycle[] mining = new MiningCareerFixture.Cycle[1];
+        quote.required().forEach((item, quantity) -> addStock(test, yard, item, quantity));
+        test.startSequence().thenWaitUntil(() -> {
+            var current = view(construction, yard.owner(), id);
+            test.assertTrue(current.status() == BlueprintConstruction.Status.WAITING_MATERIALS
+                            && "kingdomsofmc.blueprint.issue.food".equals(current.reasonKey()) && current.completed() == 0,
+                    "Common stock contains every block, but excavation cannot begin without food");
+        }).thenExecute(() -> addStock(test, yard, Items.BREAD, 64)).thenWaitUntil(() -> {
+            var current = view(construction, yard.owner(), id);
+            descended[0] |= Math.min(first.blockPosition().getY(), second.blockPosition().getY()) <= firstY - 12;
+            test.assertTrue(current.status() == BlueprintConstruction.Status.COMPLETE,
+                    "Two native builders must finish the paid mine (status " + current.status() + ", progress "
+                            + current.completed() + "/" + current.total() + ", issue " + current.reasonKey()
+                            + ", workers " + first.blockPosition() + " and " + second.blockPosition() + ")");
+        }).thenExecute(() -> {
+            test.assertValueEqual(model.bounds().minY(), -KingdomMine.DEPTH, "The built tunnel is exactly 20 blocks deep");
+            test.assertTrue(descended[0],
+                    "Builders really enter the quarry to finish work below surface reach");
+            test.assertTrue(session.warehouse.count(yard.owner(), Items.BREAD) < 64,
+                    "Digging and placing blocks spends real common stock food");
+            for (Item item : quote.required().keySet()) {
+                test.assertValueEqual(session.warehouse.count(yard.owner(), item), 0, "Each quoted material is paid once");
+            }
+            for (int i = 1; i <= KingdomMine.DEPTH; i++) {
+                test.assertTrue(level.getBlockState(origin.offset(0, -i, -i)).getBlock() instanceof StairBlock,
+                        "The center lane has its paid stair at depth " + i);
+            }
+            var site = construction.worksite(level, yard.owner(), first, Set.of(KingdomMine.ID), Set.of());
+            test.assertTrue(site != null && construction.worksiteActive(level, site)
+                            && site.station().pos().equals(origin.offset(KingdomMine.WORKSTATION)),
+                    "Only the completed and physically supported mine supplies the registered underground worksite");
+            var route = construction.mineRoute(site);
+            test.assertTrue(route.getFirst().equals(site.entrance().pos()) && route.getLast().equals(site.station().pos()),
+                    "The route covers the entrance, staircase and workroom");
+            for (int i = 0; i + 1 < route.size(); i++) {
+                assertMineSegment(test, first, route.get(i), route.get(i + 1));
+                assertMineSegment(test, first, route.get(i + 1), route.get(i));
+            }
+        }).thenWaitUntil(() -> {
+            BlockPos ore = origin.offset(KingdomMine.sampleOffsets().getFirst());
+            test.assertTrue(KingdomMine.isSample(level.getBlockState(ore)), "The completed mine renders real protected samples");
+        }).thenExecute(() -> {
+            BlockPos iron = origin.offset(KingdomMine.sampleOffsets().get(3));
+            test.assertTrue(level.getBlockState(iron).is(Blocks.CHISELED_STONE_BRICKS),
+                    "At level one the iron sample remains locked");
+            yard.ruler().giveExperiencePoints(100_000);
+            while (session.progression.level(yard.owner()) < 6) session.progression.upgrade(yard.ruler(), yard.owner());
+        }).thenWaitUntil(() -> {
+            BlockPos iron = origin.offset(KingdomMine.sampleOffsets().get(3));
+            test.assertValueEqual(level.getBlockState(iron), KingdomMine.display(Blocks.IRON_ORE),
+                    "Kingdom level six updates the display to iron");
+        }).thenExecute(() -> {
+            var site = construction.worksite(level, yard.owner(), first, Set.of(KingdomMine.ID), Set.of());
+            mining[0] = MiningCareerFixture.begin(test, session, yard.ruler(), yard.owner(), site);
+        }).thenWaitUntil(() -> mining[0].assertUnderground(test))
+                .thenWaitUntil(() -> mining[0].assertDeposited(test))
+                .thenWaitUntil(() -> mining[0].assertUnderground(test))
+                .thenExecute(() -> mining[0].startNight(test))
+                .thenWaitUntil(() -> mining[0].assertAsleep(test)).thenExecute(() -> {
+            BlockPos ore = origin.offset(KingdomMine.sampleOffsets().getFirst());
+            var state = level.getBlockState(ore);
+            yard.ruler().setGameMode(GameType.CREATIVE);
+            test.assertTrue(!yard.ruler().gameMode.destroyBlock(ore) && level.getBlockState(ore) == state,
+                    "Even creative player block breaking cannot harvest a representative sample");
+            test.assertTrue(!new PistonStructureResolver(level, ore.south(), Direction.NORTH, true).resolve(),
+                    "A vanilla piston cannot move the display block");
+            level.explode(null, ore.getX() + 0.5, ore.getY() + 0.5, ore.getZ() + 0.5, 4,
+                    Level.ExplosionInteraction.TNT);
+            test.assertValueEqual(level.getBlockState(ore), state, "The display block survives a real TNT explosion");
+            BlockPos natural = origin.east(8).above();
+            level.setBlock(natural, Blocks.DIAMOND_ORE.defaultBlockState(), Block.UPDATE_CLIENTS);
+            test.assertTrue(yard.ruler().gameMode.destroyBlock(natural) && level.getBlockState(natural).isAir(),
+                    "The mine protection leaves ordinary Minecraft ore harvest rules unchanged");
+        }).thenSucceed();
+    }
+
+    private static void assertMineSegment(GameTestHelper test, Villager actor, BlockPos from, BlockPos to) {
+        actor.getNavigation().stop();
+        actor.snapTo(Vec3.atBottomCenterOf(from));
+        actor.setOnGround(true);
+        var path = actor.getNavigation().createPath(to, 1);
+        test.assertTrue(path != null && path.canReach(),
+                "Native villager navigation reaches mine segment " + from + " → " + to + " (path end "
+                        + (path == null ? null : path.getEndNode()) + ")");
     }
 
     private static void assertEmptyChest(GameTestHelper test, BlockPos pos) {
@@ -353,6 +477,15 @@ public final class BlueprintConstructionSmoke {
         }
         test.assertValueEqual(view(estate.session().blueprints, estate.owner(), project).stock(), stock,
                 "All withdrawn items are credited exactly once");
+        if (estate.session().warehouse.count(estate.owner(), Items.BREAD) == 0) addStock(test, estate, Items.BREAD, 64);
+    }
+
+    private static void addStock(GameTestHelper test, Estate estate, Item item, int count) {
+        int stackLimit = new ItemStack(item).getMaxStackSize();
+        for (int remaining = count; remaining > 0; remaining -= stackLimit) {
+            test.assertTrue(estate.session().warehouse.deposit(estate.owner(),
+                    new ItemStack(item, Math.min(remaining, stackLimit))), "The exact declared stack fits in the warehouse");
+        }
     }
 
     private static void addItems(GameTestHelper test, ServerPlayer player, ItemStack stack) {
@@ -416,6 +549,19 @@ public final class BlueprintConstructionSmoke {
         yard.session().roster.assign(villager.getUUID(), Role.BUILDER);
         yard.session().territories.appoint(yard.owner(), yard.owner(), villager.getUUID(), Rank.COPPER);
         yard.session().loadBadge(villager);
+        var level = test.getLevel();
+        BlockPos head = test.absolutePos(relative.offset(0, 0, 5));
+        BlockPos foot = head.south();
+        var bed = Blocks.BED.white().defaultBlockState().setValue(BedBlock.FACING, Direction.NORTH);
+        for (var support : List.of(head.below(), foot.below(), head.west().below(), head.east().below(), head.north().below())) {
+            level.setBlock(support, Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
+        }
+        level.setBlock(foot, bed.setValue(BedBlock.PART, BedPart.FOOT), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+        level.setBlock(head, bed.setValue(BedBlock.PART, BedPart.HEAD), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+        var previous = yard.ruler().position();
+        yard.ruler().snapTo(Vec3.atBottomCenterOf(head.east()));
+        yard.session().settlements.designateHome(yard.ruler(), villager, head);
+        yard.ruler().snapTo(previous);
         test.runBeforeTestEnd(villager::discard);
         return villager;
     }
@@ -438,9 +584,10 @@ public final class BlueprintConstructionSmoke {
         var level = test.getLevel();
         var chunks = level.getChunkSource();
         BlockPos start = test.absolutePos(new BlockPos(19, 12, 19));
-        int chunkX = start.getX() >> 4;
+        int distantStart = (start.getX() >> 4) + 128;
+        int chunkX = distantStart;
         int chunkZ = start.getZ() >> 4;
-        while (chunkX < (start.getX() >> 4) + 64 && chunks.hasChunk(chunkX, chunkZ)) chunkX++;
+        while (chunkX < distantStart + 64 && chunks.hasChunk(chunkX, chunkZ)) chunkX++;
         test.assertTrue(!chunks.hasChunk(chunkX, chunkZ), "The test target chunk is absent before preview");
         BlockPos origin = new BlockPos((chunkX << 4) + 5, start.getY(), start.getZ());
         Estate yard = estate(test, origin, origin.offset(-14, -7, -15), origin.offset(14, 16, 14), false);
