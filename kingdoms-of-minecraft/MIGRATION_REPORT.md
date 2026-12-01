@@ -1,5 +1,11 @@
 # Báo cáo nâng cấp dữ liệu
 
+## Lên 2.18.0
+
+Tệp `kingdomsofmc/founding_terrain.dat` ghi phiên bản của lượt san nền mới, cột đã hoàn thành và độ cao đang xử lý. Hai góc đã chọn tiếp tục lưu cùng người chơi. Khi người chọn quay lại cùng chiều không gian và chunk cần thiết được tải, máy chủ tiếp tục từ vị trí đã lưu.
+
+Lượt san nền đã hoàn thành ở bản cũ vẫn cho phép xác nhận thành lập. Lượt cũ còn dang dở chờ thao tác trực tiếp trong Que Chỉ Huy trước khi áp dụng quy tắc san mới. Việc nâng cấp hoặc mở menu tự nó không bắt đầu lượt san cũ. Dữ liệu theo dõi block đã đặt ở bản trước vẫn đọc được.
+
 ## Lên 2.17.0
 
 Dữ liệu sở hữu, tường và cổng tiếp tục dùng các hồ sơ đã lưu. Tương tác block và sát thương đi qua quy tắc Minecraft cùng kiểm tra đồng minh. Khóa `borderProtection.protectAssets` cũ được bỏ qua.

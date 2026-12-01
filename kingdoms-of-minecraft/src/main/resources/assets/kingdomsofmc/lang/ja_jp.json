@@ -207,6 +207,7 @@
   "kingdomsofmc.hint.first_realm": "建国するか、統治者に徽章を申請してください。",
   "kingdomsofmc.hint.founding": "最初の角を左クリックして地面の高さを決めます。反対側の角を右クリックすると整地を開始します。",
   "kingdomsofmc.founding_terrain.working": "整地中です。",
+  "kingdomsofmc.founding_terrain.progress": "整地中（%s）。",
   "kingdomsofmc.founding_terrain.paused": "再開するにはこのディメンションに留まり、選択範囲のチャンクをすべて読み込んでください。",
   "kingdomsofmc.founding_terrain.protected": "選択範囲に建物、プレイヤーが設置したブロック、または保護された構造物があります。",
   "kingdomsofmc.founding_terrain.unsafe": "選択範囲に安全に整地できない地形があります。",

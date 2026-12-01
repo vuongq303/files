@@ -1,5 +1,17 @@
 # Báo cáo kiểm thử
 
+## Fabric 2.18.0 cho Minecraft Java 26.3
+
+**135/135 GameTest đạt** trên Fabric Dedicated Server độc lập với Loader 0.20.0 và đúng JAR phát hành. Các ca san nền kiểm tra hai thứ tự cao độ, xóa cây, vách đá, công trình mới đặt, rương có đồ, nước và dung nham. Ca hang kiểm tra Grass Block tại Y đã lấy, bốn lớp Dirt khi cần, không đổi lớp sâu hơn và giữ khối cạnh ranh giới. Menu hiển thị tiến độ khi đang san rồi mở khóa đúng thao tác xác nhận. [Kết quả GameTest](docs/test-reports/2.18.0/packaged-gametest.xml)
+
+Ca hồi quy kích hoạt dòng nước bằng tick Minecraft sau khi cột liền kề đã san. Bản thử trước khi sửa có nước chảy trở lại cột đó. JAR cuối giữ cột đã san khô tới khi hoàn thành, giữ nguồn nước bên ngoài và cho nước chảy bình thường sau đó. Bộ thử cũng kiểm tra quyền và chồng lấn, khôi phục vị trí đang san từ SavedData, giữ lệnh đã hoàn thành và đọc dữ liệu theo định dạng 2.17.0.
+
+Trong Minecraft Java 26.3, người chơi chọn hai góc bằng Que Chỉ Huy trên bản sao Overworld seed 42 ở chế độ Sinh tồn. Vùng 96 × 64 cắt qua sườn dốc, rừng và vũng nước tự nhiên. Kết quả có đúng 6.144 Grass Block ở Y64 và toàn bộ khoảng phía trên là không khí. Cả bốn mốc ngoài biên và các mẫu hang tự nhiên sâu bên dưới giữ nguyên. Sau khi khởi động lại Dedicated Server, menu còn đủ hai góc và một nút xác nhận. Người chơi xác nhận thành công, máy chủ lưu đúng lãnh thổ và giữ lại khối đã đặt sau khi san. [Phiên thử Minecraft và ảnh giao diện](docs/test-reports/2.18.0/native-founding.md)
+
+Vùng thứ hai có sông tự nhiên và góc đầu ở Y74, góc sau ở Y68. Cả 1.024 cột đều có Grass Block ở Y74 và không khí phía trên. Điểm đối chứng trên sông có bốn lớp Dirt từ Y70 đến Y73 và nước gốc ở Y62 vẫn còn. [Đối chiếu thế giới đã lưu](docs/test-reports/2.18.0/native-founding-evidence.txt)
+
+Máy chủ giới hạn mỗi lượt xử lý ở 12 cột, 192 lượt đọc trạng thái khối và 72 lượt ghi. Bản đồ độ cao của chunk giúp bỏ qua phần không khí phía trên. Khi gặp chunk chưa tải, quy trình tạm dừng và tự tiếp tục từ cột đó khi chunk được tải.
+
 ## Fabric 2.17.0 cho Minecraft Java 26.3
 
 **133/133 GameTest đạt** trên Dedicated Server Fabric độc lập dùng đúng JAR phát hành. Vua nhận sát thương khi cận vệ còn sống và thời gian miễn sát thương mặc định vẫn hoạt động. Ca khác xác nhận Warden giữ mức máu khi tải lại, rồi có thể bị hạ. Mũi tên đã rời cung vẫn gây sát thương khi lính không còn lệnh hiện tại. Ca liên minh xác nhận đòn đánh đồng minh vẫn bị chặn. [Kết quả GameTest](docs/test-reports/2.17.0/packaged-gametest.xml)

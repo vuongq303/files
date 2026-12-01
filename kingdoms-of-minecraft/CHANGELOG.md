@@ -1,5 +1,11 @@
 # Nhật ký thay đổi
 
+## 2.18.0 cho Fabric 26.3
+
+- Chọn góc thứ hai bằng Que Chỉ Huy để tự động san hình chữ nhật X/Z, tính cả đường biên. Cao độ mặt nền lấy từ góc đầu. Quá trình san dọn toàn bộ nội dung phía trên, đặt khối cỏ trên mặt và chỉ lấp đất nơi cần trong bốn lớp bên dưới.
+- Tạm giữ lịch cập nhật chất lỏng trong vùng đang san để nước và dung nham không chảy vào các cột đã hoàn thành. Dòng chảy tiếp tục theo Minecraft khi lượt san kết thúc.
+- Hiển thị phần trăm tiến độ và lưu vị trí đang xử lý để tiếp tục sau khi khởi động lại. Nút xác nhận được mở khóa khi san xong. Kiểm tra quyền, giới hạn thế giới và chồng lấn lãnh thổ trước khi nhận việc.
+
 ## 2.17.0 cho Fabric 26.3
 
 - Vua nhận sát thương theo quy tắc Minecraft. Cận vệ bảo vệ vua bằng AI chiến đấu. Mũi tên đã rời cung tiếp tục dùng va chạm và sát thương gốc khi người bắn đổi mục tiêu.

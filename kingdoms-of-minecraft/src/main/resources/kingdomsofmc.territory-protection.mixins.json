@@ -4,10 +4,10 @@
   "package": "dev.kingdomsofmc.fabric.territory.protection.mixin",
   "compatibilityLevel": "JAVA_25",
   "mixins": [
-    "BlockItemMixin",
     "CombatEffectMixin",
     "CombatOwnerAccessor",
     "ExplosionProtectionMixin",
+    "FoundingFluidMixin",
     "LingeringPotionOwnerMixin",
     "NaturalSpawnMixin",
     "ProjectileProtectionMixin",

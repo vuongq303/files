@@ -1,9 +1,9 @@
 # Kingdoms of Minecraft
 
-Kingdoms of Minecraft 2.17.0 là mod quản lý vương quốc cho Minecraft Java Edition 26.3 chạy Fabric. Cầm **Que Chỉ Huy** để quản lý lãnh thổ, dân cư, quân đội và kho trong game. Máy chủ kiểm tra quyền quản lý và lưu dữ liệu. JAR chứa cả giao diện, model dân làng và huy hiệu.
+Kingdoms of Minecraft 2.18.0 là mod quản lý vương quốc cho Minecraft Java Edition 26.3 chạy Fabric. Cầm **Que Chỉ Huy** để quản lý lãnh thổ, dân cư, quân đội và kho trong game. Máy chủ kiểm tra quyền quản lý và lưu dữ liệu. JAR chứa cả giao diện, model dân làng và huy hiệu.
 
 - Minecraft Java 26.3 · Java 25 · Fabric Loader từ 0.20.0, khuyến nghị 0.20.1 · Fabric API 0.167.0+26.3
-- Cài cùng bản trên client và Dedicated Server. [JAR 2.17.0](releases/kingdoms-of-minecraft-fabric-26.3-2.17.0.jar) · [Cài đặt, build và quản trị](INSTALL.md)
+- Cài cùng bản trên client và Dedicated Server. [JAR 2.18.0](releases/kingdoms-of-minecraft-fabric-26.3-2.18.0.jar) · [Cài đặt, build và quản trị](INSTALL.md)
 - [Nhật ký thay đổi](CHANGELOG.md) · [Báo cáo build](BUILD_REPORT.md) · [Báo cáo kiểm thử](TEST_REPORT.md) · [Hiệu năng](PERFORMANCE_REPORT.md) · [Báo cáo chuyển đổi dữ liệu](MIGRATION_REPORT.md)
 - [JAR 2.4.0 cho thế giới chưa nâng cấp](releases/kingdoms-of-minecraft-fabric-26.3-2.4.0.jar)
 
@@ -24,9 +24,9 @@ Bảng điều khiển chia thành chín nhóm vương quốc, lãnh thổ, dân
 
 ## Thành lập và quản lý lãnh thổ
 
-1. Mở Que Chỉ Huy và bấm **Chọn hai góc**. Nhấp trái vào block có cao độ nền mong muốn. Nhấp phải góc đối diện trong cùng dimension để gửi vùng khảo sát.
-2. Ngay sau góc thứ hai, máy chủ kiểm tra vùng và bắt đầu san địa hình hợp lệ. Mặt nền mới dùng tọa độ Y của block ở góc đầu. Công việc được chia qua nhiều tick. Giữ nhân vật trong cùng dimension và các chunk đã chọn tiếp tục tải.
-3. Sau khi san xong, đọc hai tọa độ, kích thước và diện tích. Bấm **Xác nhận thành lập vương quốc** để chuyển thẳng sang quản lý vương quốc. Quyền sở hữu vùng đầu tiên áp dụng trên toàn bộ chiều cao. Dùng **Lãnh thổ** để thêm căn cứ, mở rộng, thu hẹp, chọn thủ đô, chuyển nhượng hoặc bỏ vùng. **Bản đồ** thể hiện các vùng và cổng đã biết.
+1. Mở Que Chỉ Huy và bấm **Chọn hai góc**. Nhấp trái vào block có cao độ nền mong muốn. Nhấp phải góc đối diện trong cùng dimension để chọn hình chữ nhật theo X/Z, tính cả hai góc và các cột trên đường biên.
+2. Máy chủ kiểm tra quyền, giới hạn thế giới và vùng chồng lấn rồi tự động san nền. Công trình, cây và chất lỏng phía trên Y của góc đầu đều bị dọn. Máy chủ đặt khối cỏ ở Y đó và lấp đất nơi cần trong bốn lớp ngay bên dưới.
+3. Máy chủ chia công việc qua nhiều tick và hiển thị phần trăm tiến độ. Khi người chọn ở cùng chiều không gian và chunk tiếp theo được tải, máy chủ tiếp tục từ vị trí đã lưu. Nút **Xác nhận thành lập vương quốc** được mở khóa khi san xong. Quyền sở hữu vùng đầu tiên áp dụng trên toàn bộ chiều cao. Dùng **Lãnh thổ** để thêm căn cứ, mở rộng, thu hẹp, chọn thủ đô, chuyển nhượng hoặc bỏ vùng. **Bản đồ** thể hiện các vùng và cổng đã biết.
 
 Đường ranh trên bản đồ thể hiện quyền sở hữu. Người chơi đi qua ranh giới, đặt và phá block, mở rương và sử dụng nội thất theo quy tắc Minecraft. Tường và cổng đóng có va chạm vật lý. Các lệnh quản lý qua Que Chỉ Huy vẫn kiểm tra quyền.
 
@@ -98,4 +98,4 @@ Trong Sinh tồn, mỗi lần nối dùng một dây. Giữ Shift và nhấp ph�
 
 ## English overview
 
-Kingdoms of Minecraft 2.17.0 runs on Fabric for Minecraft Java 26.3. Ordinary block and container interactions follow Minecraft rules in kingdom territory. Royal guards defend their king in combat, and a credited defeat of the monarch transfers the kingdom. Install the same mod JAR and Fabric API on both client and server. [Installation and administration](INSTALL.md) · [Test coverage](TEST_REPORT.md)
+Kingdoms of Minecraft 2.18.0 runs on Fabric for Minecraft Java 26.3. The first corner selected with the Command Stick sets the founding ground height. Selecting the second corner starts clearing all blocks and fluids above that height in the selected area. Confirm founding after leveling completes. Install the same mod JAR and Fabric API on both client and server. [Installation and administration](INSTALL.md) · [Test coverage](TEST_REPORT.md)

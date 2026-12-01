@@ -207,6 +207,7 @@
   "kingdomsofmc.hint.first_realm": "Found a kingdom or ask a ruler for a badge.",
   "kingdomsofmc.hint.founding": "Left-click the first corner to set the ground height. Right-click the opposite corner to start leveling.",
   "kingdomsofmc.founding_terrain.working": "Terrain preparation is in progress.",
+  "kingdomsofmc.founding_terrain.progress": "Leveling terrain (%s).",
   "kingdomsofmc.founding_terrain.paused": "Stay in this dimension and load all selected chunks to resume.",
   "kingdomsofmc.founding_terrain.protected": "The selection contains a building, player-placed block, or protected structure.",
   "kingdomsofmc.founding_terrain.unsafe": "The selection contains terrain that cannot be leveled safely.",

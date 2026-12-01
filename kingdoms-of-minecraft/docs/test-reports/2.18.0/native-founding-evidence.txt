@@ -1,0 +1,86 @@
+Exact release SHA-256 df974903318be2371e0e71ba5f8b0da15a7485237d6474d1b57926aa3fea7f6c
+Minecraft 26.3, Java 25, Fabric API 0.167.0+26.3, Dedicated Loader 0.20.1, Client Loader 0.20.0.
+
+[11:33:44] [Server thread/INFO]: System chat: 76, 66, -80 has the following block data: [{count: 1, Slot: 0b, id: "minecraft:diamond"}]
+[11:34:13] [Server thread/INFO]: [Not Secure] [Server] qa-native-placement
+[11:34:13] [Server thread/INFO]: [Not Secure] [Server] qa-source-lower-confirmed
+[11:34:13] [Server thread/INFO]: [Not Secure] [Server] qa-no-input-item-debris
+[11:34:29] [Server thread/INFO]: System chat: TerrainQA has the following entity data: {"kingdomsofmc:command_stick_given": 1b, "kingdomsofmc:founding_survey": {dimension: "minecraft:overworld", first: [I; 32, 64, -96], second: [I; 127, 76, -33]}}
+[11:35:07] [Server thread/INFO]: [Not Secure] [Server] qa-lower-grade-witness
+[11:35:08] [Server thread/INFO]: [Not Secure] [Server] qa-lower-grade-witness
+[11:35:08] [Server thread/INFO]: [Not Secure] [Server] qa-lower-controls
+[11:35:08] [Server thread/INFO]: [Not Secure] [Server] qa-lower-controls
+[11:35:08] [Server thread/INFO]: [Not Secure] [Server] qa-lower-no-item-debris
+[11:35:09] [Server thread/INFO]: [Not Secure] [Server] qa-lower-no-item-debris
+[11:35:19] [Server thread/INFO]: [Not Secure] [Server] qa-lower-before-marker-saved
+[11:35:29] [Server thread/INFO]: [Not Secure] [Server] qa-completed-marker-placed
+[11:35:30] [Server thread/INFO]: [Not Secure] [Server] qa-completed-marker-placed
+
+Saved block data after initial leveling
+plane lower 64 columns 6144 chunk_count 24 {'minecraft:grass_block': 6144}
+blocks above plane lower count 0 sample []
+physical block (54, 60, -64) minecraft:dirt
+physical block (54, 61, -64) minecraft:dirt
+physical block (54, 62, -64) minecraft:dirt
+physical block (54, 63, -64) minecraft:dirt
+physical block (54, 59, -64) minecraft:air
+physical block (54, 58, -64) minecraft:emerald_block
+physical block (56, 61, -65) minecraft:polished_andesite
+physical block (58, 61, -66) minecraft:dirt
+physical block (31, 78, -96) minecraft:gold_block
+physical block (128, 78, -34) minecraft:iron_block
+physical block (96, 78, -97) minecraft:lapis_block
+physical block (92, 78, -32) minecraft:diamond_block
+natural below-cap cavern x=80 z=-45 y=9..36 28 matching Air blocks
+natural below-cap cavern x=92 z=-51 y=-5..21 27 matching Air blocks
+natural below-cap cavern x=83 z=-48 y=9..35 27 matching Air blocks
+
+Reopened same world and confirmed through real client
+[11:37:09] [Server thread/INFO]: [Not Secure] [Server] qa-completed-marker-after-restart
+[11:37:09] [Server thread/INFO]: [Not Secure] [Server] qa-completed-marker-after-restart
+[11:40:54] [Server thread/INFO]: System chat: TerrainQA has the following entity data: {"kingdomsofmc:command_stick_given": 1b, "kingdomsofmc:management_journal": [{with: [27623L, {translate: "kingdomsofmc.action.confirm_kingdom"}], translate: "kingdomsofmc.panel.journal_event"}]}
+[11:41:23] [Server thread/INFO]: [Not Secure] [Server] qa-marker-after-successful-confirm
+[11:41:23] [Server thread/INFO]: [Not Secure] [Server] qa-lower-restart-ownership-saved
+[11:41:24] [Server thread/INFO]: Stopping server
+Saved territory.dat verified capital=true and exact bounds Overworld X32..127 Z-96..-33.
+plane restarted 64 columns 6144 chunk_count 24 {'minecraft:grass_block': 6144}
+blocks above plane restarted count 1 sample [((100, 71, -70, 'minecraft:blue_wool'), 1)]
+physical block (54, 60, -64) minecraft:dirt
+physical block (54, 61, -64) minecraft:dirt
+physical block (54, 62, -64) minecraft:dirt
+physical block (54, 63, -64) minecraft:dirt
+physical block (54, 59, -64) minecraft:air
+physical block (54, 58, -64) minecraft:emerald_block
+physical block (56, 61, -65) minecraft:polished_andesite
+physical block (58, 61, -66) minecraft:dirt
+physical block (31, 78, -96) minecraft:gold_block
+physical block (128, 78, -34) minecraft:iron_block
+physical block (96, 78, -97) minecraft:lapis_block
+physical block (92, 78, -32) minecraft:diamond_block
+
+Higher-first plot, same exact JAR on a separate copied world
+[11:42:30] [Server thread/INFO]: [Not Secure] [Server] qa-higher-native-river-before
+[11:42:31] [Server thread/INFO]: [Not Secure] [Server] qa-higher-native-river-before
+[11:47:05] [Server thread/INFO]: System chat: TerrainQA has the following entity data: {"kingdomsofmc:command_stick_given": 1b, "kingdomsofmc:founding_survey": {dimension: "minecraft:overworld", first: [I; -80, 74, -96], second: [I; -49, 68, -65]}}
+[11:47:33] [Server thread/INFO]: [Not Secure] [Server] qa-higher-grade-witness
+[11:47:33] [Server thread/INFO]: [Not Secure] [Server] qa-higher-native-river-kept
+[11:47:36] [Server thread/INFO]: [Not Secure] [Server] qa-higher-saved
+[11:47:41] [Server thread/INFO]: Stopping server
+plane higher 74 columns 1024 chunk_count 4 {'minecraft:grass_block': 1024}
+blocks above plane higher count 0 sample []
+native river with capped fill (-78, 62, -94) minecraft:water
+native river with capped fill (-78, 74, -94) minecraft:grass_block
+native river with capped fill (-78, 70, -94) minecraft:dirt
+native river with capped fill (-78, 71, -94) minecraft:dirt
+native river with capped fill (-78, 72, -94) minecraft:dirt
+native river with capped fill (-78, 73, -94) minecraft:dirt
+
+Natural water in lower plot, before → afterwards
+(60,62,-92) minecraft:water → minecraft:dirt; Grass at Y64
+(62,62,-92) minecraft:water → minecraft:dirt; Grass at Y64
+(64,62,-90) minecraft:water → minecraft:dirt; Grass at Y64
+
+Unmodified source before/after checksums
+level.dat: OK
+dimensions/minecraft/overworld/region/r.0.-1.mca: OK
+dimensions/minecraft/overworld/region/r.-1.-1.mca: OK

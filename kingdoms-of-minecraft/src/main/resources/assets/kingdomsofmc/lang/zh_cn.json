@@ -207,6 +207,7 @@
   "kingdomsofmc.hint.first_realm": "建立王国或向统治者申请徽章。",
   "kingdomsofmc.hint.founding": "左键点击第一角确定地面高度，右键点击对角开始平整。",
   "kingdomsofmc.founding_terrain.working": "正在整平地形。",
+  "kingdomsofmc.founding_terrain.progress": "正在平整地形（%s）。",
   "kingdomsofmc.founding_terrain.paused": "请留在此维度并加载选定的所有区块，以继续平整。",
   "kingdomsofmc.founding_terrain.protected": "所选范围含有建筑、玩家放置的方块或受保护的结构。",
   "kingdomsofmc.founding_terrain.unsafe": "无法安全地平整所选地形。",

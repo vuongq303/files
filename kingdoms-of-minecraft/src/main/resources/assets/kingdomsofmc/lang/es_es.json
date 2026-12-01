@@ -207,6 +207,7 @@
   "kingdomsofmc.hint.first_realm": "Funda un reino o pide una insignia a un gobernante.",
   "kingdomsofmc.hint.founding": "Haz clic izquierdo en la primera esquina para fijar la altura. Haz clic derecho en la opuesta para empezar a nivelar.",
   "kingdomsofmc.founding_terrain.working": "Se está preparando el terreno.",
+  "kingdomsofmc.founding_terrain.progress": "Nivelando el terreno (%s).",
   "kingdomsofmc.founding_terrain.paused": "Quédate en esta dimensión y carga todos los chunks seleccionados para continuar.",
   "kingdomsofmc.founding_terrain.protected": "La selección contiene un edificio, un bloque colocado por un jugador o una estructura protegida.",
   "kingdomsofmc.founding_terrain.unsafe": "No se puede nivelar el terreno seleccionado de forma segura.",

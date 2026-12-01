@@ -207,6 +207,7 @@
   "kingdomsofmc.hint.first_realm": "ก่อตั้งอาณาจักรหรือขอตราจากผู้ปกครอง",
   "kingdomsofmc.hint.founding": "คลิกซ้ายที่มุมแรกเพื่อกำหนดความสูงของพื้น คลิกขวาที่มุมตรงข้ามเพื่อเริ่มปรับระดับ",
   "kingdomsofmc.founding_terrain.working": "กำลังเตรียมพื้นที่",
+  "kingdomsofmc.founding_terrain.progress": "กำลังปรับระดับพื้นที่ (%s)",
   "kingdomsofmc.founding_terrain.paused": "อยู่ในมิตินี้และโหลดชังก์ที่เลือกทั้งหมดเพื่อดำเนินการต่อ",
   "kingdomsofmc.founding_terrain.protected": "พื้นที่ที่เลือกมีอาคาร บล็อกที่ผู้เล่นวาง หรือสิ่งปลูกสร้างที่ได้รับการคุ้มครอง",
   "kingdomsofmc.founding_terrain.unsafe": "ไม่สามารถปรับระดับพื้นที่ที่เลือกได้อย่างปลอดภัย",

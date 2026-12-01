@@ -207,6 +207,7 @@
   "kingdomsofmc.hint.first_realm": "왕국을 세우거나 통치자에게 휘장을 요청하세요.",
   "kingdomsofmc.hint.founding": "첫 모서리를 왼쪽 클릭해 지면 높이를 정하세요. 반대쪽 모서리를 오른쪽 클릭하면 평탄화를 시작합니다.",
   "kingdomsofmc.founding_terrain.working": "지형을 정리하고 있습니다.",
+  "kingdomsofmc.founding_terrain.progress": "지형 평탄화 중 (%s).",
   "kingdomsofmc.founding_terrain.paused": "계속하려면 이 차원에 머물며 선택한 청크를 모두 불러오세요.",
   "kingdomsofmc.founding_terrain.protected": "선택 영역에 건물, 플레이어가 설치한 블록 또는 보호된 구조물이 있습니다.",
   "kingdomsofmc.founding_terrain.unsafe": "선택한 지형을 안전하게 평탄화할 수 없습니다.",

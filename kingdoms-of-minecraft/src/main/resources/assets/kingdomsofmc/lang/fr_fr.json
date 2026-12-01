@@ -207,6 +207,7 @@
   "kingdomsofmc.hint.first_realm": "Fondez un royaume ou demandez un insigne à un souverain.",
   "kingdomsofmc.hint.founding": "Faites un clic gauche sur le premier coin pour fixer la hauteur. Faites un clic droit sur le coin opposé pour aplanir le terrain.",
   "kingdomsofmc.founding_terrain.working": "La préparation du terrain est en cours.",
+  "kingdomsofmc.founding_terrain.progress": "Aplanissement du terrain (%s).",
   "kingdomsofmc.founding_terrain.paused": "Restez dans cette dimension et chargez tous les chunks sélectionnés pour continuer.",
   "kingdomsofmc.founding_terrain.protected": "La zone contient un bâtiment, un bloc posé par un joueur ou une structure protégée.",
   "kingdomsofmc.founding_terrain.unsafe": "Le terrain sélectionné ne peut pas être aplani en toute sécurité.",

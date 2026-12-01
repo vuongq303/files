@@ -29,6 +29,7 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentSerialization;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
@@ -94,6 +95,7 @@ final class ManagementService {
         BlockPos second;
         String selectionError = "";
         String terrainStatus;
+        int terrainPercentage = -1;
         boolean foundingOpen;
         boolean quick;
         boolean closedForWorld;
@@ -286,8 +288,9 @@ final class ManagementService {
                 }
                 view.closedForWorld = false;
                 view.foundingOpen = false;
-                String status = view.selectionError.isEmpty() ? FoundingTerrain.WORKING : view.selectionError;
-                send(player, new Feedback(view.token, 0, view.selectionError.isEmpty(), displayMessage(status), false, false));
+                boolean accepted = view.selectionError.isEmpty();
+                Component message = accepted ? terrainProgressText(0) : displayMessage(view.selectionError);
+                send(player, new Feedback(view.token, 0, accepted, message, false, false));
                 return true;
             }
             view.closedForWorld = false;
@@ -1011,8 +1014,9 @@ final class ManagementService {
 
     Snapshot update(ServerPlayer player, View view, Page initial) {
         view.expiry = session.time() + VIEW_TICKS;
-        if (initial == Page.FOUNDING && view.surveyedFounding()) {
+        if (view.surveyedFounding()) {
             view.terrainStatus = session.foundingTerrain.status(player, view.first, view.second);
+            view.terrainPercentage = terrainPercentage(session.foundingTerrain.progress(player, view.first, view.second));
         }
         Snapshot snapshot = new ManagementPages(session, player, view).snapshot(++view.revision, initial);
         var actions = new HashMap<ActionKey, Action>();
@@ -1041,6 +1045,7 @@ final class ManagementService {
         view.second = null;
         view.selectionError = "";
         view.terrainStatus = null;
+        view.terrainPercentage = -1;
         view.foundingOpen = false;
         view.mode = Mode.NONE;
         view.closedForWorld = false;
@@ -1061,15 +1066,9 @@ final class ManagementService {
         if (time % 10 != 0) return;
         views.entrySet().removeIf(entry -> entry.getValue().expiry < time || session.server.getPlayerList().getPlayer(entry.getKey()) == null);
         for (ServerPlayer player : session.server.getPlayerList().getPlayers()) {
-            if (!CommandStick.held(player) && !viewBorder(player)) continue;
             var view = current(player);
-            if (view != null && view.foundingOpen && view.surveyedFounding()) {
-                String status = session.foundingTerrain.status(player, view.first, view.second);
-                if (!Objects.equals(status, view.terrainStatus)) {
-                    view.selectionError = validate(player, view);
-                    update(player, view, Page.FOUNDING);
-                }
-            }
+            updateFoundingProgress(player, view, time);
+            if (!CommandStick.held(player) && !viewBorder(player)) continue;
             if (view != null && view.first != null) {
                 particle(player, view.first.getX() + .5, view.first.getY() + 1.2, view.first.getZ() + .5, YELLOW);
                 if (view.second != null) {
@@ -1084,6 +1083,34 @@ final class ManagementService {
                         .ifPresent(territory -> outline(player, territory.bounds(), player.getY() + .25, BLUE));
             }
         }
+    }
+
+    private void updateFoundingProgress(ServerPlayer player, View view, long time) {
+        var survey = player.getAttached(FOUNDING_SURVEY);
+        if (survey == null || !survey.dimension().equals(player.level().dimension().identifier())) return;
+        boolean refreshHud = time % 20 == 0;
+        boolean viewing = view != null && view.foundingOpen && view.surveyedFounding();
+        if (!viewing && !refreshHud) return;
+        String status = session.foundingTerrain.status(player, survey.first(), survey.second());
+        int percentage = terrainPercentage(session.foundingTerrain.progress(player, survey.first(), survey.second()));
+        if (refreshHud && percentage >= 0 && (FoundingTerrain.WORKING.equals(status) || FoundingTerrain.PAUSED.equals(status))) {
+            var message = terrainProgressText(percentage);
+            if (FoundingTerrain.PAUSED.equals(status)) message.append(" ").append(displayMessage(status));
+            player.sendSystemMessage(message, true);
+        }
+        if (viewing) {
+            boolean statusChanged = !Objects.equals(status, view.terrainStatus);
+            if (statusChanged) view.selectionError = validate(player, view);
+            if (statusChanged || refreshHud && percentage != view.terrainPercentage) update(player, view, Page.FOUNDING);
+        }
+    }
+
+    private static int terrainPercentage(FoundingTerrain.ViewProgress progress) {
+        return progress == null ? -1 : (int) (100L * progress.processedColumns() / progress.totalColumns());
+    }
+
+    static MutableComponent terrainProgressText(int percentage) {
+        return Component.translatable("kingdomsofmc.founding_terrain.progress", percentage + "%");
     }
 
     private static void outline(ServerPlayer player, TerritoryBounds bounds, double y, int color) {

@@ -207,6 +207,7 @@
   "kingdomsofmc.hint.first_realm": "Dirikan kerajaan atau mintalah lencana kepada penguasa.",
   "kingdomsofmc.hint.founding": "Klik kiri sudut pertama untuk menentukan tinggi tanah. Klik kanan sudut seberang untuk mulai meratakan.",
   "kingdomsofmc.founding_terrain.working": "Persiapan lahan sedang berlangsung.",
+  "kingdomsofmc.founding_terrain.progress": "Meratakan lahan (%s).",
   "kingdomsofmc.founding_terrain.paused": "Tetap di dimensi ini dan muat semua chunk yang dipilih untuk melanjutkan.",
   "kingdomsofmc.founding_terrain.protected": "Area berisi bangunan, blok yang ditempatkan pemain, atau struktur yang dilindungi.",
   "kingdomsofmc.founding_terrain.unsafe": "Medan yang dipilih tidak dapat diratakan dengan aman.",

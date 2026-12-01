@@ -142,12 +142,14 @@ final class ManagementPages {
             return new Section(Page.FOUNDING, text("hint.founding"), List.of(), List.of(start));
         }
         var b = view.bounds(false);
-        String terrain = session.foundingTerrain.status(player, view.first, view.second);
+        String terrain = view.terrainStatus;
         boolean working = FoundingTerrain.WORKING.equals(terrain) || FoundingTerrain.PAUSED.equals(terrain);
         String issue = view.selectionError.isEmpty() && terrain != null ? terrain : view.selectionError;
+        var details = new ArrayList<>(List.of(text("panel.corner", 1, view.first.toShortString()),
+                text("panel.corner", 2, view.second.toShortString()), text("panel.area", b.width(), b.depth(), b.area())));
+        if (working && view.terrainPercentage >= 0) details.add(ManagementService.terrainProgressText(view.terrainPercentage));
         var area = new Row("selection", text("panel.selected_area"), Component.literal(view.dimension.toString()),
-                message(issue), List.of(text("panel.corner", 1, view.first.toShortString()),
-                text("panel.corner", 2, view.second.toShortString()), text("panel.area", b.width(), b.depth(), b.area())), List.of());
+                message(issue), details, List.of());
         var confirm = localizedAction("found", "action.confirm_kingdom", "golden_helmet",
                 working ? message(terrain) : Component.empty(), Component.empty());
         return new Section(Page.FOUNDING, Component.empty(), List.of(area), List.of(

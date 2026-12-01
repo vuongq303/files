@@ -207,6 +207,7 @@
   "kingdomsofmc.hint.first_realm": "Основайте королевство или попросите правителя выдать знак отличия.",
   "kingdomsofmc.hint.founding": "Щёлкните по первому углу левой кнопкой, чтобы задать высоту. Щёлкните по противоположному углу правой кнопкой, чтобы начать выравнивание.",
   "kingdomsofmc.founding_terrain.working": "Идёт подготовка местности.",
+  "kingdomsofmc.founding_terrain.progress": "Выравнивание местности (%s).",
   "kingdomsofmc.founding_terrain.paused": "Чтобы продолжить, оставайтесь в этом измерении и загрузите все выбранные чанки.",
   "kingdomsofmc.founding_terrain.protected": "В выбранной области есть здание, поставленный игроком блок или защищённое сооружение.",
   "kingdomsofmc.founding_terrain.unsafe": "Выбранную местность нельзя безопасно выровнять.",

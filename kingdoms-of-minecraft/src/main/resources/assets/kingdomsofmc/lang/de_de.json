@@ -207,6 +207,7 @@
   "kingdomsofmc.hint.first_realm": "Gründe ein Königreich oder bitte einen Herrscher um ein Abzeichen.",
   "kingdomsofmc.hint.founding": "Linksklick auf die erste Ecke legt die Bodenhöhe fest. Rechtsklick auf die gegenüberliegende Ecke startet das Einebnen.",
   "kingdomsofmc.founding_terrain.working": "Das Gelände wird vorbereitet.",
+  "kingdomsofmc.founding_terrain.progress": "Gelände wird eingeebnet (%s).",
   "kingdomsofmc.founding_terrain.paused": "Bleibe in dieser Dimension und lade alle ausgewählten Chunks, um fortzufahren.",
   "kingdomsofmc.founding_terrain.protected": "Die Auswahl enthält ein Gebäude, einen von Spielern gesetzten Block oder ein geschütztes Bauwerk.",
   "kingdomsofmc.founding_terrain.unsafe": "Das ausgewählte Gelände kann nicht sicher eingeebnet werden.",

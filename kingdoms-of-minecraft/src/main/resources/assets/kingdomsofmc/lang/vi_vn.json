@@ -207,6 +207,7 @@
   "kingdomsofmc.hint.first_realm": "Thành lập vương quốc hoặc xin người cai trị cấp huy hiệu.",
   "kingdomsofmc.hint.founding": "Nhấp trái góc thứ nhất để chọn độ cao mặt đất. Nhấp phải góc đối diện để bắt đầu san nền.",
   "kingdomsofmc.founding_terrain.working": "Đang san phẳng địa hình.",
+  "kingdomsofmc.founding_terrain.progress": "Đang san nền (%s).",
   "kingdomsofmc.founding_terrain.paused": "Hãy ở trong chiều không gian này và tải đủ các chunk đã chọn để tiếp tục.",
   "kingdomsofmc.founding_terrain.protected": "Vùng chọn có công trình, khối do người chơi đặt hoặc kiến trúc được bảo vệ.",
   "kingdomsofmc.founding_terrain.unsafe": "Vùng chọn có địa hình không thể san phẳng an toàn.",
