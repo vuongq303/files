@@ -142,9 +142,11 @@ public final class VillagerPresentation {
         ProfessionLook previous = attachments.getAttached(PROFESSION_LOOK);
         if (look == null || look == ProfessionLook.CIVILIAN) {
             if (previous != null) {
+                ProfessionActions.stop(villager);
                 attachments.removeAttached(PROFESSION_LOOK);
             }
         } else if (look != previous) {
+            ProfessionActions.stop(villager);
             attachments.setAttached(PROFESSION_LOOK, look);
         }
     }

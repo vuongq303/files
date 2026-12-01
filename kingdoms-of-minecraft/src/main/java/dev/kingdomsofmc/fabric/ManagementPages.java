@@ -25,7 +25,6 @@ import dev.kingdomsofmc.fabric.territory.gate.GateService;
 import dev.kingdomsofmc.fabric.wanderer.Wanderers;
 import dev.kingdomsofmc.fabric.wanderer.Wanderers.Career;
 import dev.kingdomsofmc.simulation.NpcRoster.Role;
-import net.minecraft.ChatFormatting;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
@@ -143,11 +142,16 @@ final class ManagementPages {
             return new Section(Page.FOUNDING, text("hint.founding"), List.of(), List.of(start));
         }
         var b = view.bounds(false);
+        String terrain = session.foundingTerrain.status(player, view.first, view.second);
+        boolean working = FoundingTerrain.WORKING.equals(terrain) || FoundingTerrain.PAUSED.equals(terrain);
+        String issue = view.selectionError.isEmpty() && terrain != null ? terrain : view.selectionError;
         var area = new Row("selection", text("panel.selected_area"), Component.literal(view.dimension.toString()),
-                message(view.selectionError), List.of(text("panel.corner", 1, view.first.toShortString()),
+                message(issue), List.of(text("panel.corner", 1, view.first.toShortString()),
                 text("panel.corner", 2, view.second.toShortString()), text("panel.area", b.width(), b.depth(), b.area())), List.of());
-        var confirm = localizedAction("found", "action.confirm_kingdom", "golden_helmet", Component.empty(), Component.empty());
-        return new Section(Page.FOUNDING, Component.empty(), List.of(area), List.of(view.selectionError.isEmpty() ? confirm : start));
+        var confirm = localizedAction("found", "action.confirm_kingdom", "golden_helmet",
+                working ? message(terrain) : Component.empty(), Component.empty());
+        return new Section(Page.FOUNDING, Component.empty(), List.of(area), List.of(
+                issue.isEmpty() || view.selectionError.isEmpty() && working ? confirm : start));
     }
 
     private Section territory() {
@@ -298,7 +302,12 @@ final class ManagementPages {
     private List<Action> unitOrders(UUID soldier) {
         var list = new ArrayList<Action>();
         Component reason = armyLockText(soldier);
-        for (var order : List.of(ArmyOrders.Mode.FOLLOW, ArmyOrders.Mode.HOLD, ArmyOrders.Mode.DEFEND, ArmyOrders.Mode.RETREAT, ArmyOrders.Mode.BARRACKS)) {
+        list.add(order("army_order", ArmyOrders.Mode.FOLLOW, reason));
+        list.add(localizedAction("escort_start", "order.escort", "shield", reason, Component.empty()));
+        if (owner != null && session.army.escorting(owner, soldier)) {
+            list.add(localizedAction("escort_stop", "order.cancel_escort", "barrier", reason, Component.empty()));
+        }
+        for (var order : List.of(ArmyOrders.Mode.HOLD, ArmyOrders.Mode.DEFEND, ArmyOrders.Mode.RETREAT, ArmyOrders.Mode.BARRACKS)) {
             list.add(order("army_order", order, reason));
         }
         for (var order : List.of(ArmyOrders.Mode.PATROL, ArmyOrders.Mode.GUARD_GATE, ArmyOrders.Mode.GUARD_KING, ArmyOrders.Mode.GUARD_GOLEM)) {
@@ -378,19 +387,18 @@ final class ManagementPages {
         var rows = new ArrayList<Row>();
         for (var gate : indexed.values()) {
             boolean own = gate.realmId().equals(owner);
-            boolean destroyed = gate.health() == 0;
             Component reason = !own ? text("panel.foreign_gate")
                     : session.territories.territory(gate.territoryId())
                             .filter(area -> session.territories.may(player.getUUID(), area, Permission.MANAGE_GATES)).isPresent()
                             ? Component.empty() : lockText(Permission.MANAGE_GATES);
-            Component controls = destroyed ? text("gate.destroyed_manage") : reason;
+            Component controls = gate.state() == GateService.State.INVALID ? text("gate.restore_opening") : reason;
             var buttons = new ArrayList<Action>();
-            var details = new ArrayList<>(List.of(gateHealth(gate), text("panel.guards", gate.guards().size(), gate.requiredGuards()),
+            var details = new ArrayList<>(List.of(text("panel.guards", gate.guards().size(), gate.requiredGuards()),
                     text("panel.gate_size", gate.shape().width(), gate.shape().height())));
             if (own) {
                 buttons.add(localizedAction("gate_open", "action.open_gate", "oak_fence_gate", controls, Component.empty()));
                 buttons.add(localizedAction("gate_close", "action.close_gate", "oak_fence_gate", controls, Component.empty()));
-                if ((gate.large() || gate.natural()) && !destroyed) {
+                if (gate.large() || gate.natural()) {
                     boolean automatic = gate.mode() == GateService.Mode.AUTO;
                     details.add(text(automatic ? "gate.automatic_hint" : "gate.automatic_override"));
                     if (!automatic) {
@@ -398,41 +406,22 @@ final class ManagementPages {
                     }
                 }
                 buttons.add(localizedAction("gate_lock", "action.blockade", "iron_door", controls, RISK, BOOLEAN));
-                if (destroyed) details.add(text(gate.large() ? "gate.rebuild_large_hint" : "gate.rebuild_hint"));
-                else if (gate.health() < gate.maxHealth()) details.add(text("gate.repair_hint"));
-                buttons.add(localizedAction("gate_repair", destroyed ? "action.rebuild_gate" : "action.repair_gate",
-                        destroyed ? "oak_fence_gate" : "iron_ingot", gate.health() >= gate.maxHealth()
-                                ? text("gate.full_health") : reason, RISK));
                 buttons.add(localizedAction("gate_guard", "action.assign_selected_soldier", "shield", view.selectedSoldier == null
                         ? text("panel.choose_soldier") : controls, Component.empty()));
-                if (!gate.natural() && !gate.multiblock() && !destroyed) {
+                if (!gate.natural()) {
                     buttons.add(localizedAction("gate_remove", "action.unregister_gate", "barrier", reason, RISK));
                 }
                 if (!gate.guards().isEmpty()) buttons.add(localizedAction("gate_unassign", "action.remove_guard", "shears", reason, RISK,
                         options("field.assigned_guard", gate.guards().getFirst().toString(), gate.guards().stream().limit(16)
                                 .map(guard -> localizedChoice(guard.toString(), text("panel.guard", shortId(guard)))).toList())));
-            } else {
-                var rival = session.kingdoms.realm(gate.realmId()).orElse(null);
-                Component blocked = realm != null && rival != null && session.kingdoms.atWar(realm.id(), rival.id())
-                        ? Component.empty() : text("panel.need_war_for_gate");
-                if (blocked.getString().isEmpty() && !destroyed) details.add(text("gate.attack_hint"));
-                buttons.add(localizedAction("gate_siege", "action.capture_gate", "iron_sword",
-                        destroyed ? text("gate.destroyed_manage") : blocked, RISK));
             }
             rows.add(new Row(gate.id().toString(), GateService.title(gate), Component.literal(gate.shape().center().toShortString()),
-                    destroyed ? text("status.destroyed") : enumText(gate.state()), details, buttons));
+                    enumText(gate.state()), details, buttons));
         }
         var actions = new ArrayList<Action>();
         actions.add(localizedAction("begin_gate", "action.select_gate_blocks", "oak_fence_gate", lockText(Permission.MANAGE_GATES), Component.empty()));
         if (view.mode == Mode.GATE && view.second != null) actions.add(localizedAction("gate_register", "action.register_gate", "oak_fence_gate", lockText(Permission.MANAGE_GATES), RISK, SITE_NAME));
         return new Section(Page.GATES, text("gate.management_hint"), rows, actions);
-    }
-
-    private static Component gateHealth(GateService.Gate gate) {
-        int filled = Math.clamp((int) Math.ceil(10.0 * gate.health() / gate.maxHealth()), 0, 10);
-        return Component.empty().append(Component.literal("■".repeat(filled)).withStyle(ChatFormatting.GREEN))
-                .append(Component.literal("■".repeat(10 - filled)).withStyle(ChatFormatting.DARK_GRAY))
-                .append("  ").append(GateService.healthLabel(gate.health(), gate.maxHealth()));
     }
 
     private Section buildings() {
@@ -477,12 +466,12 @@ final class ManagementPages {
             if (realm.id().equals(rival.id())) continue;
             boolean war = session.kingdoms.atWar(realm.id(), rival.id());
             boolean ally = session.campaigns.allied(owner, rival.owner());
+            boolean crown = ArmyOrders.isMonarchTarget(session, owner, rival.id());
             boolean pending = session.campaigns.alliancePending(owner, rival.owner());
             var commands = new ArrayList<Action>();
             if (war) {
                 commands.add(labelAction("peace", "conquest.offer_peace", "minecraft:paper", lockText(Permission.MANAGE_DIPLOMACY), text("panel.confirm")));
-                commands.add(order("army_order", ArmyOrders.Mode.ATTACK, armyLock(view.selectedSoldier)));
-                if (page == Page.WAR) {
+                if (page == Page.WAR && !crown) {
                     commands.add(labelAction("siege_capital", "conquest.begin", "minecraft:golden_helmet",
                             ownerLockText(Permission.COMMAND_ARMY), text("conquest.confirm"),
                             localizedChoices("conquest.after_victory", Campaigns.Disposition.ANNEX.name(), List.of(
@@ -498,6 +487,8 @@ final class ManagementPages {
                         lockText(Permission.MANAGE_DIPLOMACY), text("panel.confirm")));
             }
             var details = new ArrayList<Component>();
+            if (war || crown) commands.add(order("army_order", ArmyOrders.Mode.ATTACK, armyLock(view.selectedSoldier)));
+            if (crown) details.add(text("conquest.royal_guard_objective"));
             if (war && page == Page.WAR) session.campaigns.seat(rival.owner(), player.level())
                     .ifPresent(at -> details.add(text("conquest.seat_at", at.pos().toShortString())));
             rows.add(new Row(rival.id(), Component.literal(rival.name()), text("conquest.relationship"),

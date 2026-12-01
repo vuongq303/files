@@ -1,8 +1,10 @@
 package dev.kingdomsofmc.fabric.client;
 
+import dev.kingdomsofmc.fabric.villager.ProfessionActions.Action;
 import dev.kingdomsofmc.fabric.villager.VillagerPresentation.ProfessionLook;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
@@ -11,10 +13,25 @@ import java.util.Map;
 
 /** Outfit and hand prop instances are cached locally and never placed in an entity inventory. */
 record ProfessionStyle(Identifier texture, ItemStack tool) {
+    private static final ItemStack DRAWING_BOW = modeled(Items.BOW, "villager_hunter_bow_drawing");
+    private static final ItemStack DRAWN_BOW = modeled(Items.BOW, "villager_hunter_bow_drawn");
+    private static final ItemStack CAST_ROD = modeled(Items.FISHING_ROD, "villager_fishing_rod_cast");
     private static final Map<ProfessionLook, ProfessionStyle> STYLES = createStyles();
 
     static ProfessionStyle forJob(ProfessionLook job) {
         return STYLES.get(job);
+    }
+
+    ItemStack tool(Action action, float elapsed) {
+        if (action == null) {
+            return tool;
+        }
+        return switch (action) {
+            case AIM_BOW -> elapsed < 7F ? DRAWING_BOW : DRAWN_BOW;
+            case CAST_ROD -> elapsed < 8F ? tool : CAST_ROD;
+            case REEL_ROD -> elapsed < 8F ? CAST_ROD : tool;
+            default -> tool;
+        };
     }
 
     private static Map<ProfessionLook, ProfessionStyle> createStyles() {
@@ -24,13 +41,13 @@ record ProfessionStyle(Identifier texture, ItemStack tool) {
                     : id("textures/entity/villager/profession/" + job.getSerializedName() + ".png");
             ItemStack tool = switch (job) {
                 case CIVILIAN -> ItemStack.EMPTY;
-                case BUILDER -> hammer("builder_hammer");
-                case SMITH, ARMORER, TOOLSMITH, WEAPONSMITH -> hammer("forge_hammer");
+                case BUILDER -> modeled(Items.IRON_HOE, "builder_hammer");
+                case SMITH, ARMORER, TOOLSMITH, WEAPONSMITH -> modeled(Items.IRON_HOE, "forge_hammer");
                 case MINER -> new ItemStack(Items.IRON_PICKAXE);
                 case LUMBERJACK -> new ItemStack(Items.IRON_AXE);
                 case FARMER -> new ItemStack(Items.IRON_HOE);
                 case CARPENTER -> new ItemStack(Items.COPPER_AXE);
-                case HUNTER -> new ItemStack(Items.WOODEN_SPEAR);
+                case HUNTER -> new ItemStack(Items.BOW);
                 case RANCHER -> new ItemStack(Items.WHEAT);
                 case TRADER -> new ItemStack(Items.EMERALD);
                 case COOK -> new ItemStack(Items.BOWL);
@@ -46,19 +63,15 @@ record ProfessionStyle(Identifier texture, ItemStack tool) {
                 case CLERIC -> new ItemStack(Items.BREWING_STAND);
                 case LIBRARIAN -> new ItemStack(Items.BOOK);
                 case FLETCHER -> new ItemStack(Items.ARROW);
-                case ARCHER -> new ItemStack(Items.BOW);
-                case CROSSBOWMAN -> new ItemStack(Items.CROSSBOW);
-                case CAVALRY -> new ItemStack(Items.IRON_SPEAR);
-                case ELITE -> new ItemStack(Items.IRON_AXE);
-                case SOLDIER, INFANTRY, GUARD, SHIELD_GUARD -> new ItemStack(Items.IRON_SWORD);
+                case SOLDIER, INFANTRY, GUARD, ARCHER, CROSSBOWMAN, SHIELD_GUARD, CAVALRY, ELITE -> ItemStack.EMPTY;
             };
             styles.put(job, new ProfessionStyle(texture, tool));
         }
         return styles;
     }
 
-    private static ItemStack hammer(String model) {
-        var stack = new ItemStack(Items.IRON_HOE);
+    private static ItemStack modeled(Item item, String model) {
+        var stack = new ItemStack(item);
         stack.set(DataComponents.ITEM_MODEL, id(model));
         return stack;
     }

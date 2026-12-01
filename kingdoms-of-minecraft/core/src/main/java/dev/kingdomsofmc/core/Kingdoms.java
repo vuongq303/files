@@ -355,6 +355,10 @@ public final class Kingdoms {
         RealmState loser = requireRealm(defeated);
         if (winner == loser) throw new Failure(Reason.SAME_REALM);
         if (!atWar(winner.id, loser.id)) throw new Failure(Reason.NOT_AT_WAR);
+        validateAbsorption(winner, loser, acceptedCitizens);
+    }
+
+    private static void validateAbsorption(RealmState winner, RealmState loser, Set<UUID> acceptedCitizens) {
         if (!loser.citizens.containsAll(acceptedCitizens)) throw new Failure(Reason.NPC_NOT_IN_REALM);
         if (loser.claims.size() > MAX_CLAIMS - winner.claims.size()) throw new Failure(Reason.CLAIM_LIMIT);
         if (acceptedCitizens.size() > MAX_CITIZENS - winner.citizens.size()) throw new Failure(Reason.CITIZEN_LIMIT);
@@ -369,11 +373,36 @@ public final class Kingdoms {
     public Realm annex(UUID conqueror, UUID defeated, Set<UUID> acceptedCitizens) {
         Set<UUID> acquiredCitizens = Set.copyOf(acceptedCitizens);
         validateAnnexation(conqueror, defeated, acquiredCitizens);
-        RealmState winner = requireRealm(conqueror);
+        return absorb(requireRealm(conqueror), requireRealm(defeated), acquiredCitizens);
+    }
+
+    /** The world adapter has verified a legitimate killing blow against this kingdom's current monarch. */
+    public Realm occupyAfterMonarchDeath(UUID conqueror, UUID defeated, Set<UUID> acceptedCitizens) {
+        Set<UUID> acquiredCitizens = Set.copyOf(acceptedCitizens);
+        RealmState winner = validatedMonarchSuccessor(conqueror, defeated, acquiredCitizens);
+        return absorb(winner, requireRealm(defeated), acquiredCitizens);
+    }
+
+    public void validateMonarchOccupation(UUID conqueror, UUID defeated, Set<UUID> acceptedCitizens) {
+        validatedMonarchSuccessor(conqueror, defeated, acceptedCitizens);
+    }
+
+    private RealmState validatedMonarchSuccessor(UUID conqueror, UUID defeated, Set<UUID> acceptedCitizens) {
+        Objects.requireNonNull(conqueror, "conqueror");
+        if (conqueror.equals(defeated)) throw new Failure(Reason.SAME_REALM);
         RealmState loser = requireRealm(defeated);
+        RealmState winner = owners.get(conqueror);
+        if (winner == null) winner = new RealmState(loser.id, loser.name, conqueror);
+        validateAbsorption(winner, loser, acceptedCitizens);
+        return winner;
+    }
+
+    private Realm absorb(RealmState winner, RealmState loser, Set<UUID> acquiredCitizens) {
         Set<Land> acquiredLand = Set.copyOf(loser.claims);
         Map<Resource, Integer> acquiredResources = Map.copyOf(loser.resources);
-        disband(defeated);
+        disband(loser.owner);
+        owners.put(winner.owner, winner);
+        realms.put(winner.id, winner);
         winner.claims.addAll(acquiredLand);
         acquiredLand.forEach(land -> territory.put(land, winner));
         winner.citizens.addAll(acquiredCitizens);

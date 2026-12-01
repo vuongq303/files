@@ -4,6 +4,7 @@ import com.google.common.collect.ImmutableList;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.mojang.datafixers.util.Pair;
 import dev.kingdomsofmc.fabric.medieval.settlement.CivilianSchedule;
+import dev.kingdomsofmc.fabric.villager.ProfessionWorkAtPoi;
 import net.minecraft.core.Holder;
 import net.minecraft.world.entity.ai.behavior.BehaviorControl;
 import net.minecraft.world.entity.ai.behavior.GiveGiftToHero;
@@ -13,7 +14,6 @@ import net.minecraft.world.entity.ai.behavior.RunOne;
 import net.minecraft.world.entity.ai.behavior.UseBonemeal;
 import net.minecraft.world.entity.ai.behavior.VillagerGoalPackages;
 import net.minecraft.world.entity.ai.behavior.WorkAtComposter;
-import net.minecraft.world.entity.ai.behavior.WorkAtPoi;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.npc.villager.VillagerProfession;
 import org.spongepowered.asm.mixin.Mixin;
@@ -41,7 +41,7 @@ abstract class VillagerRouteGoalsMixin {
             Holder<VillagerProfession> profession, float speed) {
         boolean farmer = profession.is(VillagerProfession.FARMER);
         BehaviorControl<? super Villager> work = farmer
-                ? new WorkAtComposter() : new WorkAtPoi();
+                ? new WorkAtComposter() : new ProfessionWorkAtPoi();
         // The vanilla RunOne combines work and random site strolling. Its remaining children do actual work.
         var duties = CivilianSchedule.nativeWork(new RunOne<Villager>(List.of(Pair.of(work, 7),
                 Pair.of(new HarvestFarmland(), farmer ? 2 : 5), Pair.of(new UseBonemeal(), farmer ? 4 : 7))));

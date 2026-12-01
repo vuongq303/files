@@ -97,6 +97,7 @@ public final class SettlementService implements GolemSupport {
 
     public record Summary(UUID id, String realmName, String province, String scale, BlockPos center, BlockPos throne,
                           UUID ruler, UUID successor, int population, int guards, int golems, boolean occupied) { }
+    public record MonarchOccupation(UUID defeated, String realmName, int civilians) { }
 
     private record Siege(UUID settlement, boolean acceptCivilians, long started, long lastSample) { }
     private record Aggression(UUID settlement, UUID aggressor) { }
@@ -192,6 +193,7 @@ public final class SettlementService implements GolemSupport {
                 discharge(site, villager);
                 return;
             }
+            if (unit != null) SettlementWork.professionLook(villager, unit.duty());
             reconcileGateGuard(level, villager, site, unit);
             trackCivilian(villager);
         }
@@ -212,6 +214,9 @@ public final class SettlementService implements GolemSupport {
 
     public void onUnload(Entity entity, ServerLevel level) {
         if (entity instanceof Villager villager) {
+            if (entity.getRemovalReason() != null && entity.getRemovalReason().shouldDestroy() && isAssignedRoyalGuard(villager)) {
+                onDeath(villager);
+            }
             relocatingGateGuards.remove(villager);
             civilianPhases.get(civilianPhase(villager.getUUID())).remove(villager.getUUID(), villager);
             civilianSchedule.unload(villager);
@@ -249,6 +254,82 @@ public final class SettlementService implements GolemSupport {
         }
         if (unit.equals(site.successor)) site.successor = null;
         data.setDirty();
+    }
+
+    public boolean isRoyalCombatant(Entity entity) {
+        return entity instanceof Villager villager && villager.isAlive()
+                && (monarchSite(villager) != null || isAssignedRoyalGuard(villager));
+    }
+
+    private boolean isAssignedRoyalGuard(Villager villager) {
+        Site site = members.get(villager.getUUID());
+        Unit unit = site == null ? null : site.units.get(villager.getUUID());
+        return unit != null && !unit.dead() && unit.duty() == Duty.ROYAL_GUARD
+                && kingdoms.citizenOwner(unit.id()).filter(site.id::equals).isPresent();
+    }
+
+    private Site monarchSite(LivingEntity entity) {
+        Site site = members.get(entity.getUUID());
+        if (!(entity instanceof Villager) || site == null || site.occupied || !entity.getUUID().equals(site.ruler)) return null;
+        Unit unit = site.units.get(entity.getUUID());
+        return unit != null && !unit.dead() && unit.duty() == Duty.KING ? site : null;
+    }
+
+    public UUID monarchRealm(LivingEntity entity) {
+        Site site = monarchSite(entity);
+        return site == null ? null : site.id;
+    }
+
+    public boolean hasMonarch(UUID settlement) {
+        Site site = data.sites.get(settlement);
+        return site != null && !site.occupied && site.ruler != null;
+    }
+
+    public boolean royalGuardProtects(LivingEntity entity) {
+        Site site = monarchSite(entity);
+        return site != null && hasLivingRoyalGuard(site);
+    }
+
+    public void validateMonarchOccupation(LivingEntity monarch, UUID winner) {
+        Site site = monarchSite(monarch);
+        if (site == null || controller(site).filter(site.id::equals).isEmpty()) return;
+        kingdoms.realm(site.id).ifPresent(former ->
+                kingdoms.validateMonarchOccupation(winner, site.id, civilianSuccessors(site, former)));
+    }
+
+    private boolean hasLivingRoyalGuard(Site site) {
+        var dimension = level(site.dimension);
+        for (Unit guard : site.units.values()) {
+            if (guard.dead() || guard.duty() != Duty.ROYAL_GUARD
+                    || kingdoms.citizenOwner(guard.id()).filter(site.id::equals).isEmpty()) continue;
+            var loadedGuard = dimension == null ? null : dimension.getEntity(guard.id());
+            if (loadedGuard == null || loadedGuard.isAlive()) return true;
+        }
+        return false;
+    }
+
+    /** Finalize the physical monarch's defeat before the normal death handler clears the site ruler. */
+    public Optional<MonarchOccupation> occupyAfterMonarchDeath(LivingEntity monarch, UUID winner) {
+        Site site = monarchSite(monarch);
+        if (site == null || monarch.isAlive() || winner.equals(site.id) || hasLivingRoyalGuard(site)
+                || !(monarch.level() instanceof ServerLevel level) || controller(site).filter(site.id::equals).isEmpty()) {
+            return Optional.empty();
+        }
+        Realm former = kingdoms.realm(site.id).orElse(null);
+        if (former == null) return Optional.empty();
+        Set<UUID> accepted = civilianSuccessors(site, former);
+        if (territories == null) {
+            kingdoms.occupyAfterMonarchDeath(winner, site.id, accepted);
+        } else {
+            territories.occupyAfterMonarchDeath(winner, site.id,
+                    () -> kingdoms.occupyAfterMonarchDeath(winner, site.id, accepted));
+        }
+        site.ruler = null;
+        completeOccupation(site, level, accepted, server.overworld().getGameTime());
+        sieges.values().removeIf(siege -> siege.settlement().equals(site.id));
+        besiegedCities.remove(site.id);
+        cityPopulation.remove(site.id);
+        return Optional.of(new MonarchOccupation(site.id, former.name(), accepted.size()));
     }
 
     public void onDamage(LivingEntity defender, DamageSource source) {
@@ -475,6 +556,13 @@ public final class SettlementService implements GolemSupport {
 
     public boolean isSovereignLand(Land land) {
         return kingdoms.territory(land).map(realm -> data.sites.containsKey(realm.owner())).orElse(false);
+    }
+
+    /** Former sovereign settlements remain fortress holdings after occupation. */
+    public boolean isFortressLand(ServerLevel level, BlockPos position, UUID realm) {
+        if (isSettlementLand(realm, level, position)) return true;
+        return data.sites.values().stream().anyMatch(site -> site.occupied
+                && isSettlementLand(site.id, level, position) && controller(site).filter(realm::equals).isPresent());
     }
 
     /** Answer a ruler-to-ruler ceasefire offer through the same core diplomacy transaction. */
@@ -1493,20 +1581,29 @@ public final class SettlementService implements GolemSupport {
 
     private void occupy(ServerPlayer player, Site site, boolean acceptCivilians, long now) {
         Realm former = kingdoms.realm(site.id).orElseThrow();
-        // The residents who already have civilian posts retain their work and family records.
-        Set<UUID> accepted = new HashSet<>();
-        if (acceptCivilians) {
-            for (Unit unit : site.units.values()) {
-                if (!unit.dead() && !unit.duty().military() && unit.duty() != Duty.GOLEM
-                        && unit.duty() != Duty.KING && former.citizens().contains(unit.id())) accepted.add(unit.id());
-            }
-        }
+        Set<UUID> accepted = acceptCivilians ? civilianSuccessors(site, former) : Set.of();
         UUID winner = player.getUUID();
         if (territories == null) {
             kingdoms.annex(winner, site.id, accepted);
         } else {
             territories.annexRealmVerified(winner, site.id, () -> kingdoms.annex(winner, site.id, accepted));
         }
+        completeOccupation(site, player.level(), accepted, now);
+        player.sendSystemMessage(Component.translatable("kingdomsofmc.conquest.complete", former.name(), accepted.size()));
+    }
+
+    private static Set<UUID> civilianSuccessors(Site site, Realm former) {
+        // The residents who already have civilian posts retain their work and family records.
+        Set<UUID> accepted = new HashSet<>();
+        for (Unit unit : site.units.values()) {
+            if (!unit.dead() && !unit.duty().military() && unit.duty() != Duty.GOLEM
+                    && unit.duty() != Duty.KING && unit.duty() != Duty.DISCHARGED
+                    && former.citizens().contains(unit.id())) accepted.add(unit.id());
+        }
+        return accepted;
+    }
+
+    private void completeOccupation(Site site, ServerLevel level, Set<UUID> accepted, long now) {
         for (var unit : List.copyOf(site.units.values())) {
             if (unit.dead() || accepted.contains(unit.id())) continue;
             UUID id = unit.id();
@@ -1518,12 +1615,11 @@ public final class SettlementService implements GolemSupport {
             }
             roster.standDown(id);
             site.units.put(id, new Unit(id, Duty.DISCHARGED, false, now));
-            if (player.level().getEntity(id) instanceof Villager villager) discharge(site, villager);
+            if (level.getEntity(id) instanceof Villager villager) discharge(site, villager);
         }
         site.occupied = true;
         site.successor = null;
         data.setDirty();
-        player.sendSystemMessage(Component.translatable("kingdomsofmc.conquest.complete", former.name(), accepted.size()));
     }
 
     private void discharge(Site site, Villager villager) {

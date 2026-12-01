@@ -19,12 +19,12 @@ import java.util.Optional;
 import java.util.UUID;
 
 final class GateData extends SavedData {
-    private static final int SCHEMA = 2;
+    private static final int SCHEMA = 3;
     static final int MAX_GATES = 512;
-    static final int MAX_HEALTH = 500;
+    static final int MAX_RECORDS = 16_384;
     private static final Codec<GateData> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             Codec.intRange(1, SCHEMA).fieldOf("schema").forGetter(data -> SCHEMA),
-            Entry.CODEC.listOf(0, MAX_GATES).fieldOf("gates").forGetter(data -> List.copyOf(data.gates.values()))
+            Entry.CODEC.listOf(0, MAX_RECORDS).fieldOf("gates").forGetter(data -> List.copyOf(data.gates.values()))
     ).apply(instance, GateData::new));
 
     static final SavedDataType<GateData> TYPE = new SavedDataType<>(
@@ -36,20 +36,11 @@ final class GateData extends SavedData {
     private GateData(int schema, List<Entry> gates) {
         for (Entry gate : gates) {
             // Old natural fence rows shared CLOSED with the default approach-only behavior.
-            if (schema == 1 && gate.naturalSite.isPresent() && !gate.large && !gate.destroyed()
+            if (schema == 1 && gate.naturalSite.isPresent() && !gate.large && !gate.retired
                     && gate.mode == GateService.Mode.CLOSED) gate.mode = GateService.Mode.AUTO;
             this.gates.put(gate.id, gate);
         }
         if (schema < SCHEMA) setDirty();
-    }
-
-    record Breach(UUID attacker, UUID defender, UUID territory, long expires) {
-        private static final Codec<Breach> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-                UUIDUtil.CODEC.fieldOf("attacker").forGetter(Breach::attacker),
-                UUIDUtil.CODEC.fieldOf("defender").forGetter(Breach::defender),
-                UUIDUtil.CODEC.fieldOf("territory").forGetter(Breach::territory),
-                Codec.LONG.fieldOf("expires").forGetter(Breach::expires)
-        ).apply(instance, Breach::new));
     }
 
     record Staff(UUID id, BlockPos post, Optional<VillageDefense.Assignment> previous) {
@@ -70,9 +61,9 @@ final class GateData extends SavedData {
                 StringRepresentable.fromEnum(GateService.Mode::values).fieldOf("mode").forGetter(gate -> gate.mode),
                 Staff.CODEC.listOf(0, 8).fieldOf("staff").forGetter(gate -> List.copyOf(gate.staff)),
                 Codec.intRange(0, 8).optionalFieldOf("initial_staff", 0).forGetter(gate -> gate.initialStaff),
-                // Prior saves include approach coordinates, which are no longer needed once the row is open.
-                Breach.CODEC.optionalFieldOf("siege_lane").forGetter(gate -> Optional.ofNullable(gate.breach)),
-                Codec.intRange(0, MAX_HEALTH).optionalFieldOf("health", MAX_HEALTH).forGetter(gate -> gate.health),
+                Codec.BOOL.optionalFieldOf("retired", false).forGetter(gate -> gate.retired),
+                // A legacy gate with no remaining panel must stay absent. New saves never write health.
+                Codec.INT.optionalFieldOf("health").forGetter(gate -> Optional.empty()),
                 Codec.BOOL.optionalFieldOf("panel", false).forGetter(gate -> gate.panel),
                 Codec.BOOL.optionalFieldOf("raised", false).forGetter(gate -> gate.raised),
                 Codec.BOOL.optionalFieldOf("large", false).forGetter(gate -> gate.large),
@@ -89,8 +80,7 @@ final class GateData extends SavedData {
         final List<Staff> staff;
         GateService.Mode mode;
         int initialStaff;
-        Breach breach;
-        int health;
+        boolean retired;
         boolean panel;
         boolean raised;
         final boolean large;
@@ -104,12 +94,12 @@ final class GateData extends SavedData {
 
         Entry(UUID id, String name, Identifier dimension, GateShape shape, Optional<UUID> naturalSite, boolean large) {
             this(id, name, dimension, shape, naturalSite, large || naturalSite.isPresent() ? GateService.Mode.AUTO : GateService.Mode.CLOSED,
-                    List.of(), 0, Optional.empty(), MAX_HEALTH, large, false, large, 0, false, 0);
+                    List.of(), 0, false, Optional.empty(), large, false, large, 0, false, 0);
         }
 
         private Entry(UUID id, String name, Identifier dimension, GateShape shape, Optional<UUID> naturalSite,
-                      GateService.Mode mode, List<Staff> staff, int initialStaff, Optional<Breach> breach,
-                      int health, boolean panel, boolean raised, boolean large, int lift, boolean targetRaised,
+                      GateService.Mode mode, List<Staff> staff, int initialStaff, boolean retired,
+                      Optional<Integer> legacyHealth, boolean panel, boolean raised, boolean large, int lift, boolean targetRaised,
                       long alertUntil) {
             this.id = id;
             this.name = name;
@@ -119,8 +109,7 @@ final class GateData extends SavedData {
             this.mode = mode;
             this.staff = new ArrayList<>(staff);
             this.initialStaff = initialStaff;
-            this.breach = breach.orElse(null);
-            this.health = health;
+            this.retired = retired || legacyHealth.filter(value -> value <= 0).isPresent();
             this.panel = panel || large;
             this.raised = large ? lift == GatePanel.LIFT : raised;
             this.large = large;
@@ -129,16 +118,12 @@ final class GateData extends SavedData {
             this.alertUntil = alertUntil;
         }
 
-        boolean destroyed() {
-            return health == 0;
-        }
-
         boolean scheduled() {
             return large || naturalSite.isPresent();
         }
 
         boolean moving() {
-            return large && !destroyed() && lift != (targetRaised ? GatePanel.LIFT : 0);
+            return large && !retired && lift != (targetRaised ? GatePanel.LIFT : 0);
         }
     }
 }

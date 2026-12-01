@@ -52,6 +52,7 @@ final class Session {
     final Campaigns campaigns;
     final GameplayActions actions;
     final ManagementService management;
+    final FoundingTerrain foundingTerrain;
     private final LinkedHashMap<UUID, LivingEntity> badgeCandidates = new LinkedHashMap<>();
     private final Families families = new Families();
     private final Path storage;
@@ -65,6 +66,7 @@ final class Session {
     Session(MinecraftServer server) throws IOException {
         this.server = server;
         army = server.overworld().getDataStorage().computeIfAbsent(ArmyOrders.TYPE);
+        foundingTerrain = server.overworld().getDataStorage().computeIfAbsent(FoundingTerrain.TYPE);
         storage = server.getWorldPath(LevelResource.ROOT).resolve("kingdomsofmc");
         kingdoms = Kingdoms.load(storage.resolve("realms.dat"));
         roster = NpcRoster.load(storage.resolve("citizens.dat"));
@@ -153,6 +155,7 @@ final class Session {
     void tick() {
         flushDeaths();
         long now = time();
+        foundingTerrain.tick(this);
         management.tick(now);
         gates.tick(now);
         defense.tick(now);
@@ -168,6 +171,7 @@ final class Session {
         if (phase == 12 && Settings.current().army()) {
             army.tick(this, now);
         }
+        if (Settings.current().army()) army.tickEscorts(this, now);
         if (phase != 0) {
             return;
         }

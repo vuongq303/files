@@ -40,7 +40,7 @@ public final class ZombieTacticsSmoke {
 
     @GameTest(structure = "kingdoms_game_test:castle_arena", environment = "kingdoms_game_test:overworld_night",
             maxTicks = 170)
-    public void zombiePackAssistsAndBreaksPartsOnSeparateLanes(GameTestHelper test) {
+    public void zombiePackSharesTargetsWithoutGateHitPoints(GameTestHelper test) {
         var level = test.getLevel();
         var gates = GateService.active(level);
         var territories = KingdomsMod.territories(level.getServer());
@@ -58,7 +58,7 @@ public final class ZombieTacticsSmoke {
         Runnable cleanup = () -> {
             group.forEach(Entity::discard);
             for (var gate : placed) {
-                if (gates.inspect(owner, gate.id()).filter(current -> current.health() > 0).isPresent()) {
+                if (gates.inspect(owner, gate.id()).isPresent()) {
                     gates.remove(owner, gate.id());
                 }
             }
@@ -86,28 +86,13 @@ public final class ZombieTacticsSmoke {
         }
         var first = group.getFirst();
         first.setTarget(target);
-        var behindStone = ground.offset(-3, 2, 1);
-        level.setBlockAndUpdate(behindStone, Blocks.STONE.defaultBlockState());
-        test.assertFalse(gates.damageFromZombie(first, gate.id(), ground.offset(-3, 2, 0)),
-                "A zombie cannot apply a gate hit through a solid obstruction");
-        level.removeBlock(behindStone, false);
-        var objective = gates.zombieGate(first, null);
-        test.assertTrue(objective.isPresent() && objective.get().id().equals(gate.id()), "The real closed gate is found by the lead zombie");
-        test.assertTrue(gates.reachableZombiePart(first, objective.get()).isPresent(), "A physical component is within reach once the stone is gone");
-
         test.runAtTickTime(130, () -> {
             try {
-                var current = gates.inspect(owner, gate.id());
-                test.assertTrue(current.isPresent(), "The placed gate remains enlisted during the attack");
-                test.assertTrue(current.get().health() <= 420,
-                        "The native pack applied repeated hits to the same shared gate health (HP " + current.get().health() + ")");
+                test.assertTrue(gates.inspect(owner, gate.id()).isPresent(), "The closed gate stays registered");
+                test.assertTrue(level.getBlockState(ground.above()).is(Blocks.DARK_OAK_PLANKS),
+                        "The native pack cannot apply former HP damage to a physical gate");
                 test.assertTrue(group.stream().skip(1).anyMatch(zombie -> zombie.getTarget() == target),
-                        "At least one follower assisted the first zombie's target");
-                long lanes = group.stream().filter(zombie -> zombie.blockPosition().getZ() <= ground.getZ() + 2)
-                        .map(zombie -> zombie.blockPosition().getX()).distinct().count();
-                test.assertTrue(lanes >= 2, "At least two zombies approached distinct positions along the gate");
-                test.assertTrue(gates.ward(level, claimant) == GateService.Ward.SEALED,
-                        "Damaging a living gate preserves its existing ward");
+                        "At least one follower still assists the first zombie's target");
                 test.succeed();
             } finally {
                 target.discard();

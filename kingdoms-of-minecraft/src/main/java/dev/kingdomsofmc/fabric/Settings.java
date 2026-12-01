@@ -74,8 +74,7 @@ record Settings(boolean work, boolean families, boolean army, boolean recruitmen
                 GolemOptions.fromJson(group(root, "ironGolem")),
                 new TerritoryService.Limits(integer(area, "maxTerritoriesPerRealm", 24, 1, 64),
                         integer(area, "maxSideLength", 512, 16, 1024), integer(area, "maxTotalArea", 1_048_576, 256, 4_194_304)),
-                new GateOptions(integer(gates, "guardsPerGate", 2, 2, 8), integer(gates, "captureSeconds", 25, 5, 300),
-                        integer(gates, "accessSeconds", 90, 10, 600), integer(gates, "threatRadius", 12, 4, 24),
+                new GateOptions(integer(gates, "guardsPerGate", 2, 2, 8), integer(gates, "threatRadius", 12, 4, 24),
                         bool(gates, "closeWhenThreatened", true)),
                 new TerritoryProtection.Options(bool(protection, "preventNaturalHostileSpawns", true),
                         bool(protection, "protectAssets", true)),
@@ -178,8 +177,6 @@ record Settings(boolean work, boolean families, boolean army, boolean recruitmen
         root.add("territory", area);
         var gates = flags("closeWhenThreatened", true);
         gates.addProperty("guardsPerGate", 2);
-        gates.addProperty("captureSeconds", 25);
-        gates.addProperty("accessSeconds", 90);
         gates.addProperty("threatRadius", 12);
         root.add("gates", gates);
         root.add("borderProtection", flags("preventNaturalHostileSpawns", true, "protectAssets", true));

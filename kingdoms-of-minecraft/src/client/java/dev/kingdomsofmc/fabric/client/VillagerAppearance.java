@@ -1,5 +1,6 @@
 package dev.kingdomsofmc.fabric.client;
 
+import dev.kingdomsofmc.fabric.villager.ProfessionActions.Action;
 import dev.kingdomsofmc.fabric.villager.VillagerPresentation.Outfit;
 import dev.kingdomsofmc.fabric.villager.VillagerPresentation.ProfessionLook;
 
@@ -20,26 +21,26 @@ final class VillagerAppearance {
     private static final String DIRECTORY = "textures/entity/villager/";
     private static final Identifier ROYAL_ROBES = texture("royal/robes");
     private static final Identifier GUARD_TABARD = texture("royal/guard");
+    private static final Identifier NITWIT = texture("profession/nitwit");
     private static final int VARIANTS = 3;
     private static final Map<ResourceKey<VillagerType>, Biome> BIOMES = Map.of(
             VillagerType.PLAINS, Biome.PLAINS, VillagerType.DESERT, Biome.DESERT,
             VillagerType.JUNGLE, Biome.JUNGLE, VillagerType.SAVANNA, Biome.SAVANNA,
             VillagerType.SNOW, Biome.SNOW, VillagerType.SWAMP, Biome.SWAMP, VillagerType.TAIGA, Biome.TAIGA);
-    private static final Map<ResourceKey<VillagerProfession>, Identifier> OUTFITS = Map.ofEntries(
-            Map.entry(VillagerProfession.ARMORER, texture("profession/armorer")),
-            Map.entry(VillagerProfession.BUTCHER, texture("profession/butcher")),
-            Map.entry(VillagerProfession.CARTOGRAPHER, texture("profession/cartographer")),
-            Map.entry(VillagerProfession.CLERIC, texture("profession/cleric")),
-            Map.entry(VillagerProfession.FARMER, texture("profession/farmer")),
-            Map.entry(VillagerProfession.FISHERMAN, texture("profession/fisherman")),
-            Map.entry(VillagerProfession.FLETCHER, texture("profession/fletcher")),
-            Map.entry(VillagerProfession.LEATHERWORKER, texture("profession/leatherworker")),
-            Map.entry(VillagerProfession.LIBRARIAN, texture("profession/librarian")),
-            Map.entry(VillagerProfession.MASON, texture("profession/mason")),
-            Map.entry(VillagerProfession.NITWIT, texture("profession/nitwit")),
-            Map.entry(VillagerProfession.SHEPHERD, texture("profession/shepherd")),
-            Map.entry(VillagerProfession.TOOLSMITH, texture("profession/toolsmith")),
-            Map.entry(VillagerProfession.WEAPONSMITH, texture("profession/weaponsmith")));
+    private static final Map<ResourceKey<VillagerProfession>, ProfessionLook> NATIVE_JOBS = Map.ofEntries(
+            Map.entry(VillagerProfession.ARMORER, ProfessionLook.ARMORER),
+            Map.entry(VillagerProfession.BUTCHER, ProfessionLook.BUTCHER),
+            Map.entry(VillagerProfession.CARTOGRAPHER, ProfessionLook.CARTOGRAPHER),
+            Map.entry(VillagerProfession.CLERIC, ProfessionLook.CLERIC),
+            Map.entry(VillagerProfession.FARMER, ProfessionLook.FARMER),
+            Map.entry(VillagerProfession.FISHERMAN, ProfessionLook.FISHERMAN),
+            Map.entry(VillagerProfession.FLETCHER, ProfessionLook.FLETCHER),
+            Map.entry(VillagerProfession.LEATHERWORKER, ProfessionLook.LEATHERWORKER),
+            Map.entry(VillagerProfession.LIBRARIAN, ProfessionLook.LIBRARIAN),
+            Map.entry(VillagerProfession.MASON, ProfessionLook.MASON),
+            Map.entry(VillagerProfession.SHEPHERD, ProfessionLook.SHEPHERD),
+            Map.entry(VillagerProfession.TOOLSMITH, ProfessionLook.TOOLSMITH),
+            Map.entry(VillagerProfession.WEAPONSMITH, ProfessionLook.WEAPONSMITH));
 
     private VillagerAppearance() {
     }
@@ -70,7 +71,32 @@ final class VillagerAppearance {
         if (options.enableMilitary() && (outfit.military() || job != null && job.military() || isArmed(villager))) {
             return biome.military;
         }
-        return options.enableProfessionVariants() ? data.profession().unwrapKey().map(OUTFITS::get).orElse(null) : null;
+        if (!options.enableProfessionVariants()) {
+            return null;
+        }
+        if (data.profession().is(VillagerProfession.NITWIT)) {
+            return NITWIT;
+        }
+        ProfessionLook nativeJob = nativeJob(data);
+        return nativeJob == null ? null : ProfessionStyle.forJob(nativeJob).texture();
+    }
+
+    static ProfessionLook workLook(VillagerData data, Action action) {
+        return switch (action) {
+            case BUILD -> ProfessionLook.BUILDER;
+            case CHOP, PLANT_TREE -> data.profession().is(VillagerProfession.FLETCHER)
+                    ? ProfessionLook.CARPENTER : ProfessionLook.LUMBERJACK;
+            case MINE -> ProfessionLook.MINER;
+            case SOW, HARVEST -> ProfessionLook.FARMER;
+            case SMITH -> ProfessionLook.SMITH;
+            case CAST_ROD, REEL_ROD -> ProfessionLook.FISHERMAN;
+            case AIM_BOW, FIRE_BOW -> ProfessionLook.HUNTER;
+            case WORK -> nativeJob(data);
+        };
+    }
+
+    private static ProfessionLook nativeJob(VillagerData data) {
+        return data.profession().unwrapKey().map(NATIVE_JOBS::get).orElse(null);
     }
 
     private static boolean isArmed(Villager villager) {

@@ -297,11 +297,23 @@ public final class BorderDefense {
             assigned = new ArrayList<>();
             engagements.put(target.getUUID(), assigned);
         }
-        assigned.removeIf(entry -> entry.until() <= now);
-        boolean already = assigned.removeIf(entry -> entry.guard().equals(guard.getUUID()));
+        UUID id = guard.getUUID();
+        boolean already = false;
+        int occupied = 0;
+        for (int i = assigned.size() - 1; i >= 0; i--) {
+            Engagement entry = assigned.get(i);
+            if (entry.until() <= now) {
+                assigned.remove(i);
+            } else if (entry.guard().equals(id)) {
+                assigned.remove(i);
+                already = true;
+            } else if (entry.ranged() == ranged) {
+                occupied++;
+            }
+        }
         int limit = ranged ? 3 : 4;
-        if (!already && assigned.stream().filter(entry -> entry.ranged() == ranged).count() >= limit) return false;
-        assigned.add(new Engagement(guard.getUUID(), ranged, now + FOCUS_TICKS));
+        if (!already && occupied >= limit) return false;
+        assigned.add(new Engagement(id, ranged, now + FOCUS_TICKS));
         return true;
     }
 
@@ -334,14 +346,22 @@ public final class BorderDefense {
     public void tick(long now) {
         if (now % 20 == 0) {
             incidents.values().removeIf(until -> until <= now);
-            engagements.values().removeIf(entries -> entries.stream().allMatch(entry -> entry.until() <= now));
+            engagements.values().removeIf(entries -> allExpired(entries, now));
         }
+        if (markers.isEmpty()) return;
         for (Marker marker : markers.values().stream().limit(MARKERS_PER_TICK).toList()) {
             markers.remove(marker.getUUID());
             if (marker.isAlive() && marker.level() instanceof ServerLevel level && !activate(level, marker)) {
                 markers.put(marker.getUUID(), marker);
             }
         }
+    }
+
+    private static boolean allExpired(List<Engagement> entries, long now) {
+        for (int i = 0; i < entries.size(); i++) {
+            if (entries.get(i).until() > now) return false;
+        }
+        return true;
     }
 
     public Optional<Territory> physicalSite(ServerLevel level, UUID realm, Vec3 subject, int radius) {

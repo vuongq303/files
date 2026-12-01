@@ -1,5 +1,19 @@
 # Nhật ký thay đổi
 
+## 2.16.0 cho Fabric 26.3
+
+- Dựng trực tiếp các mặt gốc của mô hình Warden Golem theo tỷ lệ 16 pixel mỗi block, dùng texture và sáu hoạt ảnh từ Blockbench.
+- Chọn góc thứ hai để máy chủ khảo sát và san vùng thành lập theo tọa độ Y của góc đầu. Công việc được chia qua nhiều tick. Xác nhận thành lập sau khi san xong.
+- Phải hạ hết hộ vệ hoàng gia của thành NPC trước khi có thể gây sát thương cho vua. Khi người chơi hoặc quân lính đủ điều kiện hạ vua, quyền sở hữu thành chuyển ngay.
+- Cổng dùng cơ cấu mở, đóng và khóa vật lý. Bỏ HP chung, thao tác sửa bằng sắt và lớp bảo vệ tài sản dựa trên HP. Cổng tự động theo ngày đêm và báo động. Cánh Cổng Lớn nâng hạ từng hàng.
+
+## 2.15.0 cho Fabric 26.3
+
+- Thêm lệnh hộ tống và dừng hộ tống vào Quân đội, vòng lệnh nhanh và hồ sơ lính. Có thể dừng hộ tống cho cả đội hoặc từng lính.
+- Binh lính do người chơi tuyển bắt đầu với huy hiệu Bạc và ô trang bị trống. Người có quyền chỉ huy cấp vũ khí, giáp và khiên bằng cách thả món phù hợp gần lính.
+- Trang phục, công cụ và động tác của cư dân bám theo nghề và công việc đang thực hiện.
+- Lính hộ tống dùng chung lượt dò mối đe dọa theo người được bảo vệ. Các lượt kiểm tra vật phẩm được giãn theo từng lính. Máy khách tái sử dụng dữ liệu màu huy hiệu và chỉ nhận tín hiệu hoạt ảnh nghề khi cần.
+
 ## 2.14.0 cho Fabric 26.3
 
 - Thêm dạng Warden Golem với 297 khối mô hình, texture gốc và sáu hoạt ảnh từ tệp Blockbench. Warden có thêm cử động khi trúng đòn. Golem vương quốc cùng các golem được đăng ký hoặc liên kết lò rèn giữ UUID và dùng cấu hình chiến đấu, kỹ năng, nhiệm vụ và sửa chữa hiện có.

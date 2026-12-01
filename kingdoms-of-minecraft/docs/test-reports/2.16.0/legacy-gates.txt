@@ -1,0 +1,31 @@
+Fabric Dedicated 26.3 · Loader 0.20.1 · API 0.167.0+26.3 · Java 25
+Release SHA-256 e7cb71701731cab686849f4a6b31fc36d32261c0d79d803ab3bb1915dab74a77
+Isolated copy of the 2.12.0 seed 42 test world and its four physical gates
+Old saved schema=2 records=4 with legacy default full HP
+midnight: six physical samples matched across the four gates
+noon: six physical samples matched across the four gates
+night: six physical samples matched across the four gates
+New saved schema=3 records=4, no HP field
+Four UUIDs, apertures, modes, native sites and guard assignments retained
+Dedicated Server exited 0
+[07:49:12] [Server thread/INFO]: Done (2.023s)! For help, type "help"
+[07:49:20] [Server thread/INFO]: [Not Secure] [Server] VERIFIED_midnight_side1
+[07:49:20] [Server thread/INFO]: [Not Secure] [Server] VERIFIED_midnight_side2
+[07:49:23] [Server thread/INFO]: [Not Secure] [Server] VERIFIED_midnight_main1_bottom
+[07:49:23] [Server thread/INFO]: [Not Secure] [Server] VERIFIED_midnight_main1_raised
+[07:49:23] [Server thread/INFO]: [Not Secure] [Server] VERIFIED_midnight_main2_bottom
+[07:49:23] [Server thread/INFO]: [Not Secure] [Server] VERIFIED_midnight_main2_raised
+[07:49:32] [Server thread/INFO]: [Not Secure] [Server] VERIFIED_noon_main1_bottom
+[07:49:32] [Server thread/INFO]: [Not Secure] [Server] VERIFIED_noon_main1_raised
+[07:49:32] [Server thread/INFO]: [Not Secure] [Server] VERIFIED_noon_main2_bottom
+[07:49:32] [Server thread/INFO]: [Not Secure] [Server] VERIFIED_noon_main2_raised
+[07:49:32] [Server thread/INFO]: [Not Secure] [Server] VERIFIED_noon_side1
+[07:49:32] [Server thread/INFO]: [Not Secure] [Server] VERIFIED_noon_side2
+[07:49:41] [Server thread/INFO]: [Not Secure] [Server] VERIFIED_night_main1_bottom
+[07:49:41] [Server thread/INFO]: [Not Secure] [Server] VERIFIED_night_main1_raised
+[07:49:41] [Server thread/INFO]: [Not Secure] [Server] VERIFIED_night_main2_bottom
+[07:49:41] [Server thread/INFO]: [Not Secure] [Server] VERIFIED_night_main2_raised
+[07:49:41] [Server thread/INFO]: [Not Secure] [Server] VERIFIED_night_side1
+[07:49:41] [Server thread/INFO]: [Not Secure] [Server] VERIFIED_night_side2
+lifecycle-world/level.dat: OK
+lifecycle-world/dimensions/minecraft/overworld/data/kingdomsofmc/realm_gates.dat: OK

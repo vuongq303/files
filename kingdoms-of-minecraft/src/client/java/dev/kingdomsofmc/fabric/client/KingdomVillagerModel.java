@@ -64,6 +64,7 @@ final class KingdomVillagerModel extends HumanoidModel<KingdomVillagerRenderer.S
         if (state.armMotion != null) {
             state.armMotion.apply(state, rightArm, leftArm);
         }
+        ProfessionWorkPose.apply(state, rightArm, leftArm, head, body);
         if (sharePose) {
             pose.capture(poseParts);
         }

@@ -7,6 +7,8 @@ import dev.kingdomsofmc.core.Kingdoms;
 import dev.kingdomsofmc.core.Kingdoms.Land;
 import dev.kingdomsofmc.core.Kingdoms.Realm;
 import dev.kingdomsofmc.core.Kingdoms.Resource;
+import dev.kingdomsofmc.fabric.villager.ProfessionActions;
+import dev.kingdomsofmc.fabric.villager.ProfessionActions.Action;
 import dev.kingdomsofmc.simulation.NpcRoster;
 import dev.kingdomsofmc.simulation.NpcRoster.Role;
 import net.minecraft.core.BlockPos;
@@ -18,11 +20,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.npc.villager.Villager;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.SwingAnimation;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CropBlock;
@@ -206,7 +204,7 @@ public final class WorldTasks {
             return;
         }
         worker.getNavigation().stop();
-        equipWorkTool(worker, Items.WOODEN_HOE);
+        ProfessionActions.harvestAndSow(worker);
         worker.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT);
     }
 
@@ -252,7 +250,7 @@ public final class WorldTasks {
             return;
         }
         worker.getNavigation().stop();
-        equipWorkTool(worker, Items.WOODEN_AXE);
+        ProfessionActions.play(worker, Action.BUILD, 20);
         worker.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT);
         advanceProject(realm.owner(), project);
     }
@@ -260,21 +258,6 @@ public final class WorldTasks {
     private static boolean permitsWork(ServerLevel level, BlockPos target, Villager worker, BlockState replacement) {
         return level.getGameRules().get(GameRules.MOB_GRIEFING)
                 && SettlementBlockEvents.BEFORE_CHANGE.invoker().allow(level, target, worker, replacement);
-    }
-
-    private static void equipWorkTool(Villager worker, Item tool) {
-        ItemStack held = worker.getMainHandItem();
-        if (held.isEmpty() || (hasIssuedWorkTool(worker) && !held.is(tool))) {
-            worker.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(tool));
-            worker.setDropChance(EquipmentSlot.MAINHAND, 0.0F);
-            worker.addTag("kingdomsofmc.work_tool");
-        }
-    }
-
-    static boolean hasIssuedWorkTool(Villager worker) {
-        ItemStack held = worker.getMainHandItem();
-        return worker.entityTags().contains("kingdomsofmc.work_tool")
-                && (held.is(Items.WOODEN_HOE) || held.is(Items.WOODEN_AXE));
     }
 
     private void advanceProject(UUID owner, Project project) {

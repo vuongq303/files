@@ -4,13 +4,15 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.logging.LogUtils;
 import com.mojang.math.Axis;
 import dev.kingdomsofmc.fabric.medieval.golem.WardenGolem;
-import net.minecraft.client.model.animal.golem.IronGolemModel;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.IronGolemRenderer;
 import net.minecraft.client.renderer.entity.state.IronGolemRenderState;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.ARGB;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.animal.golem.IronGolem;
 import net.minecraft.world.phys.AABB;
@@ -20,14 +22,13 @@ import java.io.IOException;
 /** Supplies a Warden model only when the server marks an owned iron golem as a warden. */
 public final class RunestoneWardenRenderer extends IronGolemRenderer {
     private static final Identifier TEXTURE = Identifier.fromNamespaceAndPath("kingdomsofmc", "textures/entity/runestone_warden.png");
-    private final IronGolemModel vanilla;
     private final RunestoneWardenModel warden;
 
     public RunestoneWardenRenderer(EntityRendererProvider.Context context) {
         super(context);
-        vanilla = model;
         RunestoneWardenModel model;
         try {
+            if (context.getResourceManager().getResource(TEXTURE).isEmpty()) throw new IOException("Runestone Warden texture is missing");
             model = RunestoneWardenModel.load(context.getResourceManager());
         } catch (IOException | RuntimeException failure) {
             LogUtils.getLogger().warn("Unable to load the Runestone Warden model", failure);
@@ -55,38 +56,42 @@ public final class RunestoneWardenRenderer extends IronGolemRenderer {
     }
 
     @Override
-    public Identifier getTextureLocation(IronGolemRenderState state) {
-        return ((State) state).warden ? TEXTURE : super.getTextureLocation(state);
+    protected RenderType getRenderType(IronGolemRenderState state, boolean visible, boolean ghost, boolean outlined) {
+        return ((State) state).warden ? null : super.getRenderType(state, visible, ghost, outlined);
     }
 
     @Override
-    public void submit(IronGolemRenderState state, PoseStack stack, SubmitNodeCollector output, CameraRenderState camera) {
-        if (!((State) state).warden) {
-            super.submit(state, stack, output, camera);
-            return;
+    public void submit(IronGolemRenderState basicState, PoseStack stack, SubmitNodeCollector output, CameraRenderState camera) {
+        var state = (State) basicState;
+        if (state.warden) {
+            boolean visible = isBodyVisible(state);
+            boolean ghost = !visible && !state.isInvisibleToPlayer;
+            if (visible || ghost || state.outlineColor != 0) {
+                var motion = new RunestoneWardenModel.Motion(state.ageInTicks, state.walkAnimationSpeed, state.deathTime,
+                        state.animation, state.actionSeconds, state.xRot, state.yRot, state.recoil);
+                int overlay = getOverlayCoords(state, getWhiteOverlayProgress(state));
+                stack.pushPose();
+                stack.scale(state.scale, state.scale, state.scale);
+                stack.rotateDegrees(Axis.YP, 180 - state.bodyRot);
+                if (visible || ghost) {
+                    var type = ghost ? RenderTypes.entityTranslucentCull(TEXTURE) : RenderTypes.entityCutout(TEXTURE);
+                    int tint = ARGB.multiply(ghost ? 0x26ffffff : 0xffffffff, getModelTint(state));
+                    output.submitCustomGeometry(stack, type, warden.draw(motion, state.lightCoords, overlay, tint));
+                }
+                if (state.outlineColor != 0) {
+                    output.submitCustomGeometry(stack, RenderTypes.outline(TEXTURE),
+                            warden.draw(motion, state.lightCoords, overlay, state.outlineColor));
+                }
+                stack.popPose();
+            }
         }
-        // Keep the native opacity, hurt overlay, selection glow, name tag and tether submission.
-        model = warden;
-        try {
-            super.submit(state, stack, output, camera);
-        } finally {
-            model = vanilla;
-        }
+        // Vanilla still handles tethers and names. Its default body is submitted only for ordinary iron golems.
+        super.submit(state, stack, output, camera);
     }
 
     @Override
     protected boolean shouldRenderLayers(IronGolemRenderState state) {
         return !((State) state).warden && super.shouldRenderLayers(state);
-    }
-
-    @Override
-    protected void setupRotations(IronGolemRenderState state, PoseStack stack, float yaw, float scale) {
-        if (((State) state).warden) {
-            // The authored death and walking clips already contain all body rotations.
-            stack.rotateDegrees(Axis.YP, 180 - yaw);
-        } else {
-            super.setupRotations(state, stack, yaw, scale);
-        }
     }
 
     @Override

@@ -6,6 +6,9 @@ import dev.kingdomsofmc.fabric.SettlementBlockEvents;
 import dev.kingdomsofmc.fabric.medieval.KingdomOptions;
 import dev.kingdomsofmc.fabric.medieval.world.CityLayout;
 import dev.kingdomsofmc.fabric.medieval.world.CityLayout.District;
+import dev.kingdomsofmc.fabric.villager.ProfessionActions;
+import dev.kingdomsofmc.fabric.villager.ProfessionActions.Action;
+import dev.kingdomsofmc.fabric.villager.VillagerPresentation;
 import dev.kingdomsofmc.fabric.wanderer.Wanderers;
 import dev.kingdomsofmc.fabric.wanderer.Wanderers.PastJob;
 import dev.kingdomsofmc.simulation.NpcRoster;
@@ -127,8 +130,11 @@ final class SettlementWork {
                 BlockPos stock = site.city.houseVersion() >= 2 ? post.offset(-3, 0, -2) : post;
                 Wanderers.performSettlementWork(level, villager, PastJob.valueOf(duty.name()), post, stock,
                         owner, kingdoms, pos -> site.city.contains(pos.getX(), pos.getZ(), 0));
+                if (duty == Duty.HUNTER && Wanderers.isHunting(villager)) work.nextWork = now + 20;
             }
-            case MERCHANT -> trade(owner, kingdoms);
+            case MERCHANT -> {
+                if (trade(owner, kingdoms)) ProfessionActions.play(villager, Action.WORK, 16);
+            }
             case MINER -> {
                 BlockPos start = site.city == null ? site.center.offset(14, 0, -12) : station.offset(3, 0, -1);
                 gather(level, villager, start, site.city == null ? start.south(2) : start, owner, kingdoms, false);
@@ -165,6 +171,7 @@ final class SettlementWork {
     }
 
     static void profession(Villager villager, SettlementData.Site site, Duty duty, boolean generated) {
+        professionLook(villager, duty);
         var level = (ServerLevel) villager.level();
         if (generated) villager.setVillagerData(villager.getVillagerData().withType(level.registryAccess(), type(site.province)));
         if (generated) {
@@ -174,18 +181,16 @@ final class SettlementWork {
                 if (plot != null) bindWorkshop(level, site, villager, duty, plot);
             }
         }
-        if (!generated || villager.isBaby() || duty.military() || duty == Duty.KING) return;
-        ItemStack held = switch (duty) {
-            case FARMER -> new ItemStack(Items.WOODEN_HOE);
-            case SMITH, MINER -> new ItemStack(Items.IRON_PICKAXE);
-            case CARPENTER -> new ItemStack(Items.IRON_AXE);
-            case BUILDER -> new ItemStack(Items.WOODEN_SHOVEL);
-            default -> ItemStack.EMPTY;
+    }
+
+    static void professionLook(Villager villager, Duty duty) {
+        if (duty.military() || Wanderers.selectedCareer(villager) != null) return;
+        var look = switch (duty) {
+            case KING, CIVILIAN, DISCHARGED, GOLEM -> null;
+            case MERCHANT -> VillagerPresentation.ProfessionLook.TRADER;
+            default -> VillagerPresentation.ProfessionLook.valueOf(duty.name());
         };
-        if (!held.isEmpty()) {
-            villager.setItemSlot(EquipmentSlot.MAINHAND, held);
-            villager.setDropChance(EquipmentSlot.MAINHAND, 0.0F);
-        }
+        VillagerPresentation.setProfessionLook(villager, look);
     }
 
     private static void bindWorkshop(ServerLevel level, SettlementData.Site site, Villager villager,
@@ -322,6 +327,7 @@ final class SettlementWork {
             kingdoms.spend(owner, Resource.FOOD, 1);
             return;
         }
+        ProfessionActions.harvestAndSow(worker);
         worker.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT);
         work.crop = null;
         work.nextCropSearch = now;
@@ -366,12 +372,13 @@ final class SettlementWork {
         return nearest;
     }
 
-    private static void trade(UUID owner, Kingdoms kingdoms) {
+    private static boolean trade(UUID owner, Kingdoms kingdoms) {
         var realm = kingdoms.realm(owner).orElse(null);
         if (realm == null || realm.balance(Resource.FOOD) < 30
-                || realm.balance(Resource.TREASURY) > Kingdoms.MAX_RESOURCE - 2) return;
+                || realm.balance(Resource.TREASURY) > Kingdoms.MAX_RESOURCE - 2) return false;
         kingdoms.spend(owner, Resource.FOOD, 4);
         kingdoms.add(owner, Resource.TREASURY, 2);
+        return true;
     }
 
     private static void gather(ServerLevel level, Villager worker, BlockPos min, BlockPos max, UUID owner,
@@ -403,6 +410,7 @@ final class SettlementWork {
             kingdoms.spend(owner, material, 1);
             return false;
         }
+        ProfessionActions.play(worker, material == Resource.WOOD ? Action.CHOP : Action.MINE, 20);
         worker.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT);
         return true;
     }
@@ -423,7 +431,10 @@ final class SettlementWork {
                     && SettlementBlockEvents.BEFORE_CHANGE.invoker().allow(level, gap, worker, support)) {
                 kingdoms.spend(owner, Resource.STONE, 1);
                 if (!level.setBlockAndUpdate(gap, support)) kingdoms.add(owner, Resource.STONE, 1);
-                else worker.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT);
+                else {
+                    ProfessionActions.play(worker, Action.BUILD, 20);
+                    worker.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT);
+                }
             }
             return true;
         }
@@ -478,6 +489,7 @@ final class SettlementWork {
                 continue;
             }
             stock.removeItem(slot, amount);
+            ProfessionActions.play(worker, Action.WORK, 16);
             worker.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT);
             return true;
         }

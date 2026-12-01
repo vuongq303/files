@@ -639,12 +639,29 @@ public final class TerritoryService {
     /** Commit a verified whole-realm conquest alongside the core's transactional realm merge. */
     public List<Territory> annexRealmVerified(UUID winner, UUID defeated, Runnable coreConquest) {
         if (!atWar(winner, defeated)) throw new IllegalStateException("Annexation requires active war.");
+        return reassignHoldings(winner, defeated, coreConquest, false);
+    }
+
+    /** Mirror an authorized killing-blow transaction without invoking the timed war campaign. */
+    public List<Territory> occupyAfterMonarchDeath(UUID winner, UUID defeated, Runnable coreConquest) {
+        return reassignHoldings(winner, defeated, coreConquest, true);
+    }
+
+    private List<Territory> reassignHoldings(UUID winner, UUID defeated, Runnable coreConquest, boolean succession) {
         var parcels = records.values().stream().filter(territory -> territory.realmId().equals(defeated)).toList();
         var formerSubjects = new HashSet<>(kingdoms.realm(defeated).orElseThrow().citizens());
         formerSubjects.add(defeated);
         boolean winnerHasCapital = !list(winner).isEmpty();
         UUID retainedCapital = capitals.get(defeated);
+        boolean newRuler = succession && !kingdoms.hasRealm(winner);
+        RealmStyle inheritedStyle = newRuler ? styles.get(defeated) : null;
         coreConquest.run();
+        if (newRuler) {
+            var formerMembership = members.get(winner);
+            if (formerMembership != null && !formerMembership.realmId().equals(winner)) {
+                depart(formerMembership, winner, "assume crown");
+            }
+        }
         var annexed = new ArrayList<Territory>(parcels.size());
         // Inherited parcels keep their original dimensions and do not count as a new placement.
         for (Territory lost : parcels) {
@@ -659,6 +676,7 @@ public final class TerritoryService {
             capitals.put(winner, capital);
         }
         removeRealm(defeated);
+        if (inheritedStyle != null) styles.put(winner, inheritedStyle);
         for (UUID subject : formerSubjects) accessBook.withdraw(winner, subject);
         permits.values().stream().filter(permit -> permit.realmId().equals(winner) && formerSubjects.contains(permit.holder()))
                 .map(VisitorPermit::id).toList().forEach(this::removePermit);

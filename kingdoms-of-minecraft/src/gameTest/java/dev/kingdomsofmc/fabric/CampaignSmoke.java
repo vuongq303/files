@@ -3,6 +3,9 @@ package dev.kingdomsofmc.fabric;
 import com.mojang.authlib.GameProfile;
 import dev.kingdomsofmc.core.Kingdoms;
 import dev.kingdomsofmc.core.Kingdoms.Resource;
+import dev.kingdomsofmc.fabric.medieval.settlement.RoyalGuardFixture;
+import dev.kingdomsofmc.fabric.military.VillageDefense;
+import dev.kingdomsofmc.fabric.territory.Rank;
 import dev.kingdomsofmc.fabric.territory.RealmStyle;
 import dev.kingdomsofmc.fabric.territory.TerritoryBounds;
 import dev.kingdomsofmc.fabric.territory.TerritoryStatus;
@@ -16,13 +19,135 @@ import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.UUID;
+import java.util.List;
 
 public final class CampaignSmoke {
+    @GameTest(structure = "kingdoms_game_test:royal_castle_arena", maxTicks = 100)
+    public void royalGuardsMustDieBeforeTheKillerInheritsTheCastle(GameTestHelper test) {
+        var level = test.getLevel();
+        var session = KingdomsMod.active(level.getServer());
+        var local = new BlockPos(25, 12, 25);
+        var center = test.absolutePos(local);
+        var killer = player(test, center);
+        var previousSovereign = UUID.randomUUID();
+        session.kingdoms.create(previousSovereign, name("Allegiance", previousSovereign));
+        session.territories.appoint(previousSovereign, previousSovereign, killer.getUUID(), Rank.COPPER);
+        var residents = List.of(courtResident(test, local.east(2)), courtResident(test, local.south(2)),
+                courtResident(test, local.west(2)), courtResident(test, local.north(2)));
+        var site = session.settlements.adopt(level, center, "plains", residents);
+        var king = residents.stream().filter(resident -> resident.getUUID().equals(site.ruler())).findFirst().orElseThrow();
+        var subjects = residents.stream().filter(resident -> resident != king).toList();
+        var guard = subjects.getFirst();
+        var infantry = subjects.get(1);
+        var civilian = subjects.getLast();
+        RoyalGuardFixture.assign(level, site, guard, true);
+        RoyalGuardFixture.assign(level, site, infantry, false);
+        var parcel = session.territories.at(level, center).orElseThrow();
+        var strongbox = local.south(4);
+        test.setBlock(strongbox, Blocks.CHEST);
+        var chest = (ChestBlockEntity) level.getBlockEntity(test.absolutePos(strongbox));
+        chest.setItem(0, new ItemStack(Items.DIAMOND, 5));
+        var former = session.kingdoms.realm(site.id()).orElseThrow();
+        var strike = level.damageSources().playerAttack(killer);
+        test.runBeforeTestEnd(() -> {
+            if (session.kingdoms.hasRealm(killer.getUUID())) session.actions.disband(killer);
+            session.territories.removeRealm(previousSovereign);
+            if (session.kingdoms.hasRealm(previousSovereign)) session.kingdoms.disband(previousSovereign);
+            level.getServer().getPlayerList().remove(killer);
+        });
+
+        test.assertTrue(session.settlements.royalGuardProtects(king) && !king.hurtServer(level, strike, 1_000)
+                && king.getHealth() == king.getMaxHealth(), "The assigned royal guard blocks actual hostile damage");
+        UUID royalId = guard.getUUID();
+        BlockPos post = guard.blockPosition();
+        guard.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+        test.assertTrue(level.getEntity(royalId) == null && session.settlements.royalGuardProtects(king),
+                "Unload cannot dismiss a living assigned royal guard");
+
+        test.runAfterDelay(2, () -> {
+            var reloaded = EntityTypes.VILLAGER.create(level, EntitySpawnReason.LOAD);
+            reloaded.setUUID(royalId);
+            reloaded.setNoAi(true);
+            reloaded.snapTo(Vec3.atBottomCenterOf(post));
+            VillageDefense.assignGuard(reloaded, site.id(), VillageDefense.Role.ROYAL_GUARD, post, List.of());
+            test.assertTrue(level.addFreshEntity(reloaded), "The same guard UUID can return to its loaded chunk");
+            test.assertTrue(reloaded.hurtServer(level, strike, 1_000) && !reloaded.isAlive()
+                    && infantry.isAlive(), "A foreign player can kill the royal guard without a declaration of war");
+            test.assertFalse(session.settlements.royalGuardProtects(king), "Living ordinary infantry do not protect the monarch");
+            king.damageCooldownTime = 0;
+            test.assertTrue(king.hurtServer(level, strike, 1_000) && !king.isAlive(), "The monarch dies after the last royal guard");
+            var realm = session.kingdoms.realm(killer.getUUID()).orElseThrow();
+            test.assertTrue(realm.id().equals(former.id()) && realm.name().equals(former.name())
+                    && realm.claims().equals(former.claims()) && realm.resources().equals(former.resources())
+                    && realm.citizens().contains(civilian.getUUID()), "The killer inherits the original title, land, stock and residents");
+            var inherited = session.territories.at(level, center).orElseThrow();
+            test.assertTrue(inherited.id().equals(parcel.id()) && inherited.realmId().equals(killer.getUUID())
+                    && chest.getItem(0).getCount() == 5 && session.settlements.settlementAt(level, center).orElseThrow().occupied(),
+                    "The same castle site, parcel and strongbox remain in place");
+            test.assertTrue(session.territories.member(killer.getUUID()).isEmpty() && session.kingdoms.hasRealm(previousSovereign),
+                    "A non-owner member receives the crown personally");
+            session.campaigns.onMonarchKilled(king, strike);
+            test.assertValueEqual(session.kingdoms.realm(killer.getUUID()).orElseThrow().resources(), realm.resources(),
+                    "Replaying the death cannot transfer resources a second time");
+            test.succeed();
+        });
+    }
+
+    @GameTest(structure = "kingdoms_game_test:royal_castle_arena", maxTicks = 100)
+    public void aManagedSoldierCanInheritWithoutWarOnceStockFits(GameTestHelper test) {
+        var level = test.getLevel();
+        var session = KingdomsMod.active(level.getServer());
+        var local = new BlockPos(25, 12, 25);
+        var center = test.absolutePos(local);
+        var player = player(test, center.east(3));
+        UUID winner = player.getUUID();
+        session.kingdoms.create(winner, name("Commander", winner));
+        session.kingdoms.add(winner, Resource.IRON, Kingdoms.MAX_RESOURCE);
+        var king = courtResident(test, local);
+        var fortress = session.settlements.adopt(level, center, "plains", List.of(king));
+        var defeated = session.kingdoms.realm(fortress.id()).orElseThrow();
+        var soldier = courtResident(test, local.east(2));
+        session.kingdoms.recruit(winner, soldier.getUUID());
+        session.roster.register(soldier.getUUID(), null, true);
+        session.roster.commission(soldier.getUUID(), Role.INFANTRY);
+        session.army.issue(session, player, winner, ArmyOrders.Mode.ATTACK, defeated.id(), center, soldier.getUUID(), null);
+        test.runBeforeTestEnd(() -> {
+            if (session.kingdoms.hasRealm(winner)) session.actions.disband(player);
+            level.getServer().getPlayerList().remove(player);
+        });
+        king.hurtServer(level, level.damageSources().playerAttack(player), 1_000);
+        test.assertTrue(king.isAlive() && king.getHealth() == 1.0F && session.kingdoms.hasRealm(fortress.id())
+                && session.kingdoms.realm(winner).orElseThrow().balance(Resource.IRON) == Kingdoms.MAX_RESOURCE,
+                "An overflowing lethal conquest preserves the monarch and both holdings");
+        session.kingdoms.spend(winner, Resource.IRON, defeated.balance(Resource.IRON));
+        king.damageCooldownTime = 0;
+        VillageDefense.attackOrdered(soldier, king, () -> { });
+        test.assertTrue(king.hurtServer(level, level.damageSources().mobAttack(soldier), 1_000) && !king.isAlive(),
+                "The army's actual attributed killing blow can defeat a king in peacetime");
+        test.assertTrue(!session.kingdoms.hasRealm(fortress.id()) && session.kingdoms.realm(winner).orElseThrow()
+                .balance(Resource.IRON) == Kingdoms.MAX_RESOURCE && session.territories.owns(level, center, winner),
+                "The managing player realm receives the holding and complete stock without war");
+        test.succeed();
+    }
+
+    private static Villager courtResident(GameTestHelper test, BlockPos pos) {
+        test.setBlock(pos.below(), Blocks.STONE);
+        var resident = test.spawn(EntityTypes.VILLAGER, pos);
+        resident.setNoAi(true);
+        return resident;
+    }
+
     @GameTest(structure = "kingdoms_game_test:castle_arena", maxTicks = 760)
     public void physicalCapitalAndSelectiveOccupation(GameTestHelper test) {
         var level = test.getLevel();

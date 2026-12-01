@@ -1,0 +1,93 @@
+Minecraft Java 26.3 | graphics | dedicated Fabric, isolated from other Java jobs at measurement
+Temurin 25.0.5.1+2; Linux, 4-vCPU cgroup quota; the server and client JVMs each see two processors
+Flat seed 42, Normal, midnight and clear weather locked, natural spawn off, six fixed stone obstacles
+Same guard/zombie coordinates and UUIDs across versions; 80 sword infantry (diamond) + 80 zombies (iron)
+No armor supplied, no enchantments; each actor starts with 1024 HP to keep numbers representative throughout
+Measured 400 complete native server ticks after 240 live warmup ticks; sampled 20 times for active AI cohorts
+View and simulation distance 5 chunks on both sides. Initial and final gear/head counts verified.
+Procfs CPU/RSS: 0.5 s polling; 100% CPU = one core. G1 events from monitored phase wall-clock timestamps.
+JVM exit status 0 for each run. The listed order is chronological within each pair.
+Native Java client on localhost; llvmpipe 1,024×768, VSync off, software-renderer threads = 1
+Fixed camera at (0.5, -34, 40.5), yaw 180°, pitch 30°. Minecraft native FPS sampled about once/s.
+80 visible infantry outfits by role, without personal badges. No dedicated escort order in this fixture.
+Guard target count uses Mob.getTarget, which does not represent the military AI custom target.
+Use max_aggressive, active snapshots and HP losses to establish participation.
+
+baseline-graphics: {'fabric-api': '0.167.0+26.3', 'fabricloader': '0.20.1', 'java': '25', 'kingdomsofmc': '2.14.0', 'minecraft': '26.3'}
+Release SHA-256 fa7cf0a9956d6e2c42278cccff52bb4161401ea329e29a1571b8c15ae3f4b02e
+Instrumentation SHA-256 d590b121f9804c103958482fb77ee62e20399525c96e4ed602d82e18ebfa73bd
+Config SHA-256 (server) 3914f8d9440b60170e90c888854da0cf7b7026d9a445b61b6e6960d247594af4
+Config SHA-256 (client) 96ad06478bbf6d32db6276337ad68bbf2d5a4a21fe6d36dd167961468c9815df
+[17:19:18] [Server thread/INFO]: [STDOUT]: BATTLE_ARMED tick=621 soldiers=80 zombies=80 camera=0.5,-34,40.5 yaw=180 pitch=30 gear_guard=diamond_sword gear_zombie=iron_sword
+BATTLE_BEGIN tick=861 soldiers=80 zombies=80 normalized_guard=80 normalized_zombie=80 infantry_outfit=80 total_guard_hp=81232.0 total_zombie_hp=80859.2
+BATTLE_END tick=1261 soldiers=80 zombies=80 normalized_guard=80 normalized_zombie=80 infantry_outfit=80 total_guard_hp=79152.0 total_zombie_hp=75920.6
+BATTLE_RESULT ticks=400 tps=20.002 mspt=10.767 p50=9.039 p95=19.044 p99=47.523 max_aggressive=80 active_snapshots=20
+BATTLE_ACTIVITY min_ticking_guards=80 min_ticking_zombies=80 max_guards_with_target=0 max_zombies_with_target=80
+cgroup delta {'usage_usec': 36316313, 'user_usec': 33879783, 'system_usec': 2436530, 'nice_usec': 0, 'nr_periods': 201, 'nr_throttled': 5, 'throttled_usec': 204246, 'nr_bursts': 0, 'burst_usec': 0}
+[17:19:06] [Render thread/INFO]: Using graphics device: llvmpipe (LLVM 19.1.7, 256 bits) (Mesa)
+FPS raw [10, 10, 11, 6, 11, 7, 12, 11, 11, 10, 13, 12, 9, 11, 12, 12, 12, 12, 11]
+FPS median 11.0, mean 10.684
+server CPU 44.177%; RSS MiB start 1233.395 median 1235.082 end 1246.395 max 1246.395; observed 19.535s
+server [2026-11-30T17:19:45.884+0000][85102ms][gc] GC(18) Pause Young (Normal) (G1 Evacuation Pause) 817M->179M(1200M) 51.942ms
+client CPU 115.946%; RSS MiB start 1487.117 median 1489.367 end 1491.117 max 1491.117; observed 19.535s
+client [2026-11-30T17:19:38.622+0000][50076ms][gc] GC(29) Pause Young (Concurrent Start) (G1 Evacuation Pause) 423M->258M(472M) 17.508ms
+client [2026-11-30T17:19:39.039+0000][50493ms][gc] GC(30) Pause Remark 263M->262M(472M) 33.794ms
+client [2026-11-30T17:19:39.166+0000][50620ms][gc] GC(30) Pause Cleanup 264M->264M(472M) 0.054ms
+
+candidate-graphics: {'fabric-api': '0.167.0+26.3', 'fabricloader': '0.20.1', 'java': '25', 'kingdomsofmc': '2.15.0', 'minecraft': '26.3'}
+Release SHA-256 d0b8c217fd5a0f2e40d6a526c5e1276c03807c92668b0e475e70e3602df0591c
+Instrumentation SHA-256 d590b121f9804c103958482fb77ee62e20399525c96e4ed602d82e18ebfa73bd
+Config SHA-256 (server) 3914f8d9440b60170e90c888854da0cf7b7026d9a445b61b6e6960d247594af4
+Config SHA-256 (client) 96ad06478bbf6d32db6276337ad68bbf2d5a4a21fe6d36dd167961468c9815df
+[17:35:30] [Server thread/INFO]: [STDOUT]: BATTLE_ARMED tick=611 soldiers=80 zombies=80 camera=0.5,-34,40.5 yaw=180 pitch=30 gear_guard=diamond_sword gear_zombie=iron_sword
+BATTLE_BEGIN tick=851 soldiers=80 zombies=80 normalized_guard=80 normalized_zombie=80 infantry_outfit=80 total_guard_hp=81120.0 total_zombie_hp=80893.7
+BATTLE_END tick=1251 soldiers=80 zombies=80 normalized_guard=80 normalized_zombie=80 infantry_outfit=80 total_guard_hp=79192.0 total_zombie_hp=76182.3
+BATTLE_RESULT ticks=400 tps=20.001 mspt=11.565 p50=9.269 p95=20.287 p99=41.125 max_aggressive=80 active_snapshots=20
+BATTLE_ACTIVITY min_ticking_guards=80 min_ticking_zombies=80 max_guards_with_target=0 max_zombies_with_target=80
+cgroup delta {'usage_usec': 33830735, 'user_usec': 31695556, 'system_usec': 2135180, 'nice_usec': 0, 'nr_periods': 201, 'nr_throttled': 0, 'throttled_usec': 0, 'nr_bursts': 0, 'burst_usec': 0}
+[17:35:18] [Render thread/INFO]: Using graphics device: llvmpipe (LLVM 19.1.7, 256 bits) (Mesa)
+FPS raw [11, 10, 7, 6, 9, 11, 10, 12, 12, 12, 10, 11, 11, 12, 13, 12, 11, 13, 9]
+FPS median 11.0, mean 10.632
+server CPU 44.557%; RSS MiB start 1270.496 median 1272.559 end 1273.371 max 1273.371; observed 19.548s
+server no GC event recorded inside observed measurement window
+client CPU 112.543%; RSS MiB start 1698.473 median 1700.535 end 1702.098 max 1702.098; observed 19.548s
+client no GC event recorded inside observed measurement window
+
+candidate-graphics-repeat: {'fabric-api': '0.167.0+26.3', 'fabricloader': '0.20.1', 'java': '25', 'kingdomsofmc': '2.15.0', 'minecraft': '26.3'}
+Release SHA-256 d0b8c217fd5a0f2e40d6a526c5e1276c03807c92668b0e475e70e3602df0591c
+Instrumentation SHA-256 d590b121f9804c103958482fb77ee62e20399525c96e4ed602d82e18ebfa73bd
+Config SHA-256 (server) 3914f8d9440b60170e90c888854da0cf7b7026d9a445b61b6e6960d247594af4
+Config SHA-256 (client) 96ad06478bbf6d32db6276337ad68bbf2d5a4a21fe6d36dd167961468c9815df
+[17:39:32] [Server thread/INFO]: [STDOUT]: BATTLE_ARMED tick=629 soldiers=80 zombies=80 camera=0.5,-34,40.5 yaw=180 pitch=30 gear_guard=diamond_sword gear_zombie=iron_sword
+BATTLE_BEGIN tick=869 soldiers=80 zombies=80 normalized_guard=80 normalized_zombie=80 infantry_outfit=80 total_guard_hp=81048.0 total_zombie_hp=80893.7
+BATTLE_END tick=1269 soldiers=80 zombies=80 normalized_guard=80 normalized_zombie=80 infantry_outfit=80 total_guard_hp=78704.0 total_zombie_hp=75996.3
+BATTLE_RESULT ticks=400 tps=20.003 mspt=14.533 p50=10.260 p95=36.658 p99=81.188 max_aggressive=80 active_snapshots=20
+BATTLE_ACTIVITY min_ticking_guards=80 min_ticking_zombies=80 max_guards_with_target=0 max_zombies_with_target=80
+cgroup delta {'usage_usec': 35017450, 'user_usec': 33171946, 'system_usec': 1845503, 'nice_usec': 0, 'nr_periods': 200, 'nr_throttled': 0, 'throttled_usec': 0, 'nr_bursts': 0, 'burst_usec': 0}
+[17:39:20] [Render thread/INFO]: Using graphics device: llvmpipe (LLVM 19.1.7, 256 bits) (Mesa)
+FPS raw [10, 11, 10, 12, 10, 10, 10, 11, 9, 9, 11, 12, 12, 11, 10, 12, 11, 6, 6]
+FPS median 10.0, mean 10.158
+server CPU 53.874%; RSS MiB start 1235.848 median 1237.785 end 1238.473 max 1238.473; observed 19.564s
+server [2026-11-30T17:40:05.887+0000][97688ms][gc] GC(17) Pause Young (Normal) (G1 Evacuation Pause) 858M->177M(1200M) 80.766ms
+client CPU 111.480%; RSS MiB start 1451.879 median 1453.504 end 1456.379 max 1456.379; observed 19.564s
+client [2026-11-30T17:39:57.656+0000][55599ms][gc] GC(34) Pause Young (Mixed) (G1 Evacuation Pause) 400M->261M(441M) 20.645ms
+
+baseline-graphics-repeat: {'fabric-api': '0.167.0+26.3', 'fabricloader': '0.20.1', 'java': '25', 'kingdomsofmc': '2.14.0', 'minecraft': '26.3'}
+Release SHA-256 fa7cf0a9956d6e2c42278cccff52bb4161401ea329e29a1571b8c15ae3f4b02e
+Instrumentation SHA-256 d590b121f9804c103958482fb77ee62e20399525c96e4ed602d82e18ebfa73bd
+Config SHA-256 (server) 3914f8d9440b60170e90c888854da0cf7b7026d9a445b61b6e6960d247594af4
+Config SHA-256 (client) 96ad06478bbf6d32db6276337ad68bbf2d5a4a21fe6d36dd167961468c9815df
+[17:41:18] [Server thread/INFO]: [STDOUT]: BATTLE_ARMED tick=753 soldiers=80 zombies=80 camera=0.5,-34,40.5 yaw=180 pitch=30 gear_guard=diamond_sword gear_zombie=iron_sword
+BATTLE_BEGIN tick=993 soldiers=80 zombies=80 normalized_guard=80 normalized_zombie=80 infantry_outfit=80 total_guard_hp=81168.0 total_zombie_hp=80831.7
+BATTLE_END tick=1393 soldiers=80 zombies=80 normalized_guard=80 normalized_zombie=80 infantry_outfit=80 total_guard_hp=79152.0 total_zombie_hp=75955.0
+BATTLE_RESULT ticks=400 tps=20.002 mspt=12.563 p50=9.519 p95=31.956 p99=54.879 max_aggressive=80 active_snapshots=20
+BATTLE_ACTIVITY min_ticking_guards=80 min_ticking_zombies=80 max_guards_with_target=0 max_zombies_with_target=80
+cgroup delta {'usage_usec': 34849640, 'user_usec': 32681885, 'system_usec': 2167756, 'nice_usec': 0, 'nr_periods': 200, 'nr_throttled': 0, 'throttled_usec': 0, 'nr_bursts': 0, 'burst_usec': 0}
+[17:41:04] [Render thread/INFO]: Using graphics device: llvmpipe (LLVM 19.1.7, 256 bits) (Mesa)
+FPS raw [7, 4, 7, 10, 12, 10, 9, 6, 8, 10, 11, 12, 7, 11, 11, 11, 12, 11, 11]
+FPS median 10.0, mean 9.474
+server CPU 46.998%; RSS MiB start 1207.586 median 1242.023 end 1242.586 max 1242.586; observed 19.554s
+server [2026-11-30T17:41:30.238+0000][75997ms][gc] GC(19) Pause Young (Normal) (G1 Evacuation Pause) 202M->179M(1200M) 80.116ms
+server [2026-11-30T17:41:41.970+0000][87729ms][gc] GC(20) Pause Young (Normal) (G1 Evacuation Pause) 533M->178M(1200M) 10.890ms
+client CPU 112.918%; RSS MiB start 1696.812 median 1699.562 end 1702.438 max 1702.438; observed 19.554s
+client [2026-11-30T17:41:38.465+0000][57349ms][gc] GC(28) Pause Young (Mixed) (G1 Evacuation Pause) 462M->263M(684M) 68.850ms

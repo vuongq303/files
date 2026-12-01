@@ -1,5 +1,27 @@
 # Báo cáo kiểm thử
 
+## Fabric 2.16.0 cho Minecraft Java 26.3
+
+**125/125 GameTest đạt** trên Dedicated Server Fabric độc lập dùng đúng JAR phát hành. Đã kiểm tra san nền sau điểm thứ hai, cắt và lấp tại Y của điểm đầu, giới hạn chồng lấn, lưu tiến độ, quyền xây dựng và bảo toàn công trình. Phiên Minecraft Client xác nhận vùng 120 block được chuẩn bị trước khi người chơi bấm xác nhận. Menu mở lại giữ hai tọa độ và chỉ hiện nút xác nhận cho vùng hợp lệ. [GameTest độc lập](docs/test-reports/2.16.0/packaged-gametest.xml) · [Phiên thử Que Chỉ Huy](docs/test-reports/2.16.0/native-founding.md)
+
+Vua chặn sát thương của đối phương khi còn cận vệ được phân công, kể cả lúc cận vệ đang ở chunk chưa tải. Đòn kết liễu sau khi hạ cận vệ cuối chuyển quyền ngay trong hòa bình. Hai ca xác nhận chuyển cho chính người chơi hạ vua và cho vương quốc quản lý lính hạ vua. Dữ liệu thử kiểm tra UUID thửa đất, rương hiện hữu, kho tài nguyên, giới hạn sức chứa và xử lý lần chuyển trùng.
+
+Đã dùng sát thương và rương thật để kiểm tra đột kích khi cánh cổng còn nguyên. Cổng nâng hạ từng hàng và vẫn đóng khi đêm đến hoặc có báo động. Trên bản sao thế giới 2.12.0, hai cổng nâng và hai cổng phụ đổi trạng thái thật qua nửa đêm, trưa và đêm. Cả bốn giữ UUID, vị trí, lính gác và chế độ. Bản sao được ghi theo định dạng không có HP. [Nhật ký nâng cấp bốn cổng](docs/test-reports/2.16.0/legacy-gates.txt)
+
+Warden dùng 1.782 mặt của hình học gốc. Đã kiểm tra trực quan Warden với JAR phát hành trong Minecraft Client 26.3. Bộ thử Dedicated tiếp tục kiểm tra kích thước, ba kỹ năng và quy trình sửa chữa. Bản 2.15.0 cũng hiện đủ mô hình trong cấu hình OpenGL thử nghiệm, nên chưa tái hiện được triệu chứng chấm nhỏ. [Phiên đồ họa và ảnh đối chiếu](docs/test-reports/2.16.0/native-warden.md)
+
+## Fabric 2.15.0 cho Minecraft Java 26.3
+
+**122/122 GameTest đạt** trên Dedicated Server Fabric độc lập với đúng JAR phát hành. Hai ca hộ tống giao lệnh qua Que Chỉ Huy, ưu tiên mob đe dọa người được bảo vệ, xác nhận sát thương thực, không đánh đồng minh, quay lại đội hình, bỏ mục tiêu nằm ngoài giới hạn và lưu hủy lệnh một lính trong đội. [Kết quả GameTest](docs/test-reports/2.15.0/packaged-gametest.xml)
+
+Ca trang bị dùng thao tác ném từ người chơi, kiểm tra quyền, mặc đúng ô, hai lính không cùng nhận một món, món cũ rơi đúng một lần và dữ liệu vật phẩm còn sau khi tải lại thực thể. Ca chiến đấu xác nhận cung và nỏ bắn đạn thật. Kiếm giữ hiệu ứng khi lính chuyển về cận chiến. Ca tuyển mộ xác nhận tân binh của người chơi không nhận vũ khí hay giáp miễn phí.
+
+Ca nghề nghiệp xác nhận đào quặng rồi phát động tác, chặt và trồng lại bằng cây non có thật, câu tại mặt nước rồi thu cá vào túi NPC. Các ca có thao tác thực giữ ô trang bị rỗng cho công cụ hiển thị. Kiểm tra gói phát hành xác nhận có 25 texture nghề dân sự riêng và 13 bản dịch với cùng 810 khóa. Ca săn bằng cung và hoạt ảnh đồ họa của từng nghề riêng lẻ chưa có lượt kiểm thử trực tiếp.
+
+Minecraft Client kết nối localhost với Dedicated Server độc lập và dùng đúng JAR phát hành. Đã ném đồ bằng phím Q, xác nhận lính mặc đúng ô, trả mũ cũ và giữ đủ trang bị khi mở lại cùng bản lưu sau khi khởi động lại máy chủ. Đã giao lệnh hộ tống để lính chủ động hạ Vindicator rồi quay lại đi theo, đổi thợ xây sang thợ mỏ, chỉ định quặng và quan sát động tác vung cúp khi NPC đào. Client và Dedicated Server đều thoát mã 0. [Nhật ký kiểm thử trực tiếp và ảnh](docs/test-reports/2.15.0/native-escort-equipment.md)
+
+Báo cáo hiệu năng ghi phép đo cùng trận 80 lính và 80 zombie trước và sau cập nhật. [Báo cáo hiệu năng](PERFORMANCE_REPORT.md#fabric-2150-so-với-2140)
+
 ## Fabric 2.14.0 cho Minecraft Java 26.3
 
 **116/116 GameTest đạt** trên Dedicated Server Fabric độc lập với đúng JAR phát hành. Ca Warden kiểm tra tải lại bằng NBT với cùng UUID và lượng máu, hình va chạm và tầm mắt, trạng thái chỉ bật với quyền sở hữu thực, tên hiển thị, Địa Chấn, Xung Phong, Hộ Vệ, ngăn sát thương đồng minh và thợ rèn tiêu thụ sắt thật khi sửa. Ca tử vong kiểm tra Warden giữ đủ 64 tick cho hoạt ảnh và Iron Golem Vanilla dùng thời gian cũ. [Kết quả GameTest](docs/test-reports/2.14.0/packaged-gametest.xml)

@@ -211,10 +211,10 @@ public final class RecruitmentOrdersSmoke {
                 test.assertValueEqual(VillageDefense.militaryRole(soldier), VillageDefense.Role.CROSSBOWMAN,
                         "The existing defense service sees the native crossbow role");
                 test.assertValueEqual(BadgePresentation.display(soldier).rank(), Rank.SILVER, "The soldier shows its Silver badge immediately");
-                test.assertTrue(soldier.getMainHandItem().is(Items.CROSSBOW)
+                test.assertTrue(VillageDefense.selfEquipped(soldier) && soldier.getMainHandItem().isEmpty() && soldier.getOffhandItem().isEmpty()
                                 && List.of(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET)
-                                .stream().noneMatch(slot -> soldier.getItemBySlot(slot).isEmpty()),
-                        "The existing crossbow loadout is available before the next tick");
+                                .stream().allMatch(slot -> soldier.getItemBySlot(slot).isEmpty()),
+                        "Player purchases create their intended military role without any free equipment");
                 test.assertTrue(ArmyOrders.canCommand(session, owner, owner, id), "The new soldier accepts current army authority");
                 session.army.issue(session, player, owner, ArmyOrders.Mode.FOLLOW, null, center, id, null);
             }

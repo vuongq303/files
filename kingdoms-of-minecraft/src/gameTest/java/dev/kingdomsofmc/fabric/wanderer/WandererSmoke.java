@@ -1,6 +1,8 @@
 package dev.kingdomsofmc.fabric.wanderer;
 
 import dev.kingdomsofmc.core.Kingdoms;
+import dev.kingdomsofmc.fabric.villager.ProfessionActions;
+import dev.kingdomsofmc.fabric.villager.ProfessionActions.Action;
 import dev.kingdomsofmc.fabric.villager.VillagerPresentation;
 import dev.kingdomsofmc.simulation.NpcRoster;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -22,6 +24,38 @@ import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import java.util.UUID;
 
 public final class WandererSmoke {
+    @GameTest(structure = "kingdoms_game_test:castle_arena")
+    public void successfulGatheringEmitsItsActualAction(GameTestHelper test) {
+        var level = test.getLevel();
+        var kingdoms = new Kingdoms();
+        var owner = UUID.randomUUID();
+        kingdoms.create(owner, "WorkActionQA");
+        var worker = test.spawn(EntityTypes.VILLAGER, new BlockPos(7, 12, 10));
+        worker.setNoAi(true);
+        var ore = new BlockPos(8, 12, 10);
+        var stump = new BlockPos(9, 12, 10);
+        test.setBlock(ore, Blocks.IRON_ORE);
+        test.setBlock(stump.below(), Blocks.DIRT);
+        test.setBlock(stump, Blocks.BIRCH_LOG);
+        var mine = new Wanderers.WorkAssignment(Wanderers.PastJob.MINER,
+                GlobalPos.of(level.dimension(), test.absolutePos(ore)), java.util.Optional.empty());
+        var chop = new Wanderers.WorkAssignment(Wanderers.PastJob.LUMBERJACK,
+                GlobalPos.of(level.dimension(), test.absolutePos(stump)), java.util.Optional.empty());
+        test.assertTrue(ProfessionActions.cue(worker) == null, "Waiting produces no work cue");
+        test.assertTrue(WandererWork.perform(level, worker, mine, owner, kingdoms, pos -> true)
+                        && level.getBlockState(test.absolutePos(ore)).isAir()
+                        && ProfessionActions.cue(worker).action() == Action.MINE,
+                "A mined ore block produces the mining cue");
+        worker.getInventory().setItem(0, new ItemStack(Items.BIRCH_SAPLING, 2));
+        test.assertTrue(WandererWork.perform(level, worker, chop, owner, kingdoms, pos -> true)
+                        && level.getBlockState(test.absolutePos(stump)).is(Blocks.BIRCH_SAPLING)
+                        && worker.getInventory().getItem(0).getCount() == 1
+                        && ProfessionActions.cue(worker).action() == Action.CHOP,
+                "Chopping suitable owned terrain spends one matching sapling from inventory");
+        test.assertTrue(worker.getMainHandItem().isEmpty(), "The occupational cue does not issue a held item");
+        test.succeed();
+    }
+
     @GameTest(structure = "kingdoms_game_test:royal_castle_arena")
     public void generatedRanchAndClinicWorkFromExistingStock(GameTestHelper test) {
         var level = test.getLevel();

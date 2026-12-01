@@ -93,6 +93,8 @@ final class ManagementService {
         BlockPos first;
         BlockPos second;
         String selectionError = "";
+        String terrainStatus;
+        boolean foundingOpen;
         boolean quick;
         boolean closedForWorld;
         Map<ActionKey, Action> offered = Map.of();
@@ -165,6 +167,7 @@ final class ManagementService {
         view.quick = quick;
         view.target = target == null ? null : target.getUUID();
         view.closedForWorld = false;
+        view.foundingOpen = !quick && target == null && view.surveyedFounding();
         return view;
     }
 
@@ -274,6 +277,18 @@ final class ManagementService {
             view.selectionError = validate(player, view);
             if (view.surveyedFounding()) {
                 player.setAttached(FOUNDING_SURVEY, new FoundingSurvey(view.dimension, view.first, view.second));
+                if (view.selectionError.isEmpty()) {
+                    try {
+                        session.foundingTerrain.start(session, player, view.first, view.second);
+                    } catch (IllegalArgumentException | IllegalStateException error) {
+                        view.selectionError = safe(error.getMessage());
+                    }
+                }
+                view.closedForWorld = false;
+                view.foundingOpen = false;
+                String status = view.selectionError.isEmpty() ? FoundingTerrain.WORKING : view.selectionError;
+                send(player, new Feedback(view.token, 0, view.selectionError.isEmpty(), displayMessage(status), false, false));
+                return true;
             }
             view.closedForWorld = false;
             update(player, view, switch (view.mode) {
@@ -327,6 +342,9 @@ final class ManagementService {
                 session.territories.validateResize(player.level(), player.getUUID(), view.selectedTerritory, bounds);
             } else {
                 var bounds = view.mode == Mode.FOUND ? checkedBounds(player, view, "full") : view.bounds(false);
+                if (view.mode == Mode.FOUND && (realm != null || session.territories.member(player.getUUID()).isPresent())) {
+                    return "kingdomsofmc.panel.existing_realm";
+                }
                 defendCastleClaims(player, bounds);
                 session.territories.validate(player.level(), realm, bounds);
             }
@@ -638,6 +656,18 @@ final class ManagementService {
                 issue(player, view, mode, player.blockPosition(), null, request.subject().isEmpty() ? null : request.subject());
                 yield view.target != null && request.subject().equals(view.target.toString()) ? Page.CONTEXT : Page.MILITARY;
             }
+            case "escort_start", "escort_stop" -> {
+                UUID soldier = request.subject().isEmpty() ? view.selectedSoldier : uuid(request.subject());
+                var realm = requireArmy(player, soldier);
+                if (key.equals("escort_stop")) {
+                    session.army.cancelEscort(session, player, realm.owner(), soldier);
+                } else {
+                    if (!Settings.current().army()) throw new IllegalStateException("This military order is disabled on this server.");
+                    session.army.issue(session, player, realm.owner(), ArmyOrders.Mode.ESCORT, null, player.blockPosition(), soldier, null);
+                }
+                if (view.quick) yield Page.QUICK;
+                yield view.target != null && request.subject().equals(view.target.toString()) ? Page.CONTEXT : Page.MILITARY;
+            }
             case "begin_order" -> {
                 UUID soldier = request.subject().isEmpty() ? view.selectedSoldier : uuid(request.subject());
                 requireArmy(player, soldier);
@@ -662,8 +692,8 @@ final class ManagementService {
                 yield Page.WAR;
             }
             case "build", "build_cancel", "field_mark", "field_clear" -> build(player, request);
-            case "gate_register", "gate_open", "gate_close", "gate_auto", "gate_lock", "gate_siege", "gate_guard", "gate_unassign",
-                 "gate_remove", "gate_repair" -> gate(player, view, request);
+            case "gate_register", "gate_open", "gate_close", "gate_auto", "gate_lock", "gate_guard", "gate_unassign",
+                 "gate_remove" -> gate(player, view, request);
             case "golem_repair", "register_animal" -> entityAction(player, request);
             case "view_border" -> {
                 player.setAttached(VIEW_BORDER, !viewBorder(player));
@@ -720,6 +750,7 @@ final class ManagementService {
             throw new IllegalStateException("kingdomsofmc.panel.existing_realm");
         }
         player.removeAttached(FOUNDING_SURVEY);
+        session.foundingTerrain.remove(player.getUUID());
         beginSelection(view, Mode.FOUND, null);
         view.target = null;
         return Page.FOUNDING;
@@ -729,9 +760,18 @@ final class ManagementService {
         requireMode(view, Mode.FOUND);
         var bounds = checkedBounds(player, view, "full");
         defendCastleClaims(player, bounds);
+        session.territories.validate(player.level(), null, bounds);
+        var terrain = session.foundingTerrain.status(player, view.first, view.second);
+        if (terrain == null) {
+            // Surveys saved before automatic preparation need explicit interaction before editing an old world.
+            session.foundingTerrain.start(session, player, view.first, view.second);
+            throw new IllegalStateException(FoundingTerrain.WORKING);
+        }
+        if (!terrain.isEmpty()) throw new IllegalStateException(terrain);
         String name = foundingName(player);
         session.territories.found(player.level(), player.getUUID(), name, name, bounds, new RealmStyle(BLUE, "shield"));
         player.removeAttached(FOUNDING_SURVEY);
+        session.foundingTerrain.remove(player.getUUID());
         reset(view);
         view.target = null;
         view.quick = false;
@@ -801,7 +841,9 @@ final class ManagementService {
 
     private void issue(ServerPlayer player, View view, ArmyOrders.Mode mode, BlockPos point, Entity target, String rival) {
         var realm = requireArmy(player, view.selectedSoldier);
-        if (!Settings.current().army() || (mode == ArmyOrders.Mode.ATTACK || mode == ArmyOrders.Mode.CAPTURE) && !Settings.current().war()
+        boolean monarchAttack = mode == ArmyOrders.Mode.ATTACK && ArmyOrders.isMonarchTarget(session, realm.owner(), rival);
+        if (!Settings.current().army()
+                || (mode == ArmyOrders.Mode.ATTACK || mode == ArmyOrders.Mode.CAPTURE) && !Settings.current().war() && !monarchAttack
                 || mode == ArmyOrders.Mode.CAPTURE && !Settings.current().capture()) {
             throw new IllegalStateException("This military order is disabled on this server.");
         }
@@ -910,9 +952,7 @@ final class ManagementService {
             case "gate_close" -> session.gates.close(player, id);
             case "gate_auto" -> session.gates.automatic(player, id);
             case "gate_lock" -> session.gates.setLockdown(player, id, Boolean.parseBoolean(request.arguments().getFirst()));
-            case "gate_siege" -> session.gates.beginCapture(player, id);
             case "gate_remove" -> session.gates.remove(player, id);
-            case "gate_repair" -> session.gates.repair(player, id);
             case "gate_guard" -> {
                 if (view.selectedSoldier == null) throw new IllegalStateException("Select a soldier in the army panel first.");
                 session.gates.assignGuard(player, id, villager(player, view.selectedSoldier.toString(), false));
@@ -971,6 +1011,9 @@ final class ManagementService {
 
     Snapshot update(ServerPlayer player, View view, Page initial) {
         view.expiry = session.time() + VIEW_TICKS;
+        if (initial == Page.FOUNDING && view.surveyedFounding()) {
+            view.terrainStatus = session.foundingTerrain.status(player, view.first, view.second);
+        }
         Snapshot snapshot = new ManagementPages(session, player, view).snapshot(++view.revision, initial);
         var actions = new HashMap<ActionKey, Action>();
         for (Section section : snapshot.sections()) {
@@ -997,6 +1040,8 @@ final class ManagementService {
         view.first = null;
         view.second = null;
         view.selectionError = "";
+        view.terrainStatus = null;
+        view.foundingOpen = false;
         view.mode = Mode.NONE;
         view.closedForWorld = false;
         view.selectedTerritory = null;
@@ -1018,12 +1063,20 @@ final class ManagementService {
         for (ServerPlayer player : session.server.getPlayerList().getPlayers()) {
             if (!CommandStick.held(player) && !viewBorder(player)) continue;
             var view = current(player);
+            if (view != null && view.foundingOpen && view.surveyedFounding()) {
+                String status = session.foundingTerrain.status(player, view.first, view.second);
+                if (!Objects.equals(status, view.terrainStatus)) {
+                    view.selectionError = validate(player, view);
+                    update(player, view, Page.FOUNDING);
+                }
+            }
             if (view != null && view.first != null) {
                 particle(player, view.first.getX() + .5, view.first.getY() + 1.2, view.first.getZ() + .5, YELLOW);
                 if (view.second != null) {
                     int color = view.selectionError.isEmpty() ? GREEN : RED;
                     particle(player, view.second.getX() + .5, view.second.getY() + 1.2, view.second.getZ() + .5, color);
-                    outline(player, view.bounds(false), Math.max(view.first.getY(), view.second.getY()) + 1.1, color);
+                    double ground = view.mode == Mode.FOUND ? view.first.getY() : Math.max(view.first.getY(), view.second.getY());
+                    outline(player, view.bounds(false), ground + 1.1, color);
                 }
             } else {
                 session.territories.at(player.level(), player.blockPosition()).filter(territory ->

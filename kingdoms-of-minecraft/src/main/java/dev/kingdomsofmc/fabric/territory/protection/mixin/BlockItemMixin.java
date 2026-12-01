@@ -1,9 +1,11 @@
 package dev.kingdomsofmc.fabric.territory.protection.mixin;
 
+import dev.kingdomsofmc.fabric.FoundingTerrain;
 import dev.kingdomsofmc.fabric.territory.Permission;
 import dev.kingdomsofmc.fabric.territory.protection.TerritoryProtection;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.block.BedBlock;
@@ -35,6 +37,13 @@ abstract class BlockItemMixin {
         };
         if (second != null && !TerritoryProtection.mayAct(level, context.getPlayer(), second, Permission.BUILD)) {
             callback.setReturnValue(false);
+        }
+    }
+
+    @Inject(method = "placeBlock", at = @At("RETURN"))
+    private void kingdoms$rememberTerrainPlacement(BlockPlaceContext context, BlockState block, CallbackInfoReturnable<Boolean> callback) {
+        if (callback.getReturnValue() && context.getPlayer() instanceof ServerPlayer player) {
+            FoundingTerrain.rememberPlacement(player.level(), context.getClickedPos(), block);
         }
     }
 }

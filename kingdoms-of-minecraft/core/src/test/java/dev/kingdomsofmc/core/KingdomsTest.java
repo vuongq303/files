@@ -25,8 +25,9 @@ public final class KingdomsTest {
         resourceAccounting();
         warAndCapture();
         settlementAnnexation();
+        monarchOccupation();
         snapshotsAndRecovery();
-        System.out.println("Kingdoms tests passed (5 scenarios)");
+        System.out.println("Kingdoms tests passed (6 scenarios)");
     }
 
     private static void membershipAndOwnership() {
@@ -162,6 +163,28 @@ public final class KingdomsTest {
         require(annexed.balance(Resource.IRON) == 54, "Annexation transfers the settlement stock");
         require(kingdoms.citizenOwner(NPC).orElseThrow().equals(FIRST), "Annexation transfers citizens");
         require(kingdoms.find("north").isEmpty() && !kingdoms.atWar("south", "north"), "The defeated realm is dissolved");
+    }
+
+    private static void monarchOccupation() {
+        Kingdoms kingdoms = realms();
+        UUID newcomer = new UUID(0, 4);
+        kingdoms.recruit(SECOND, NPC);
+        kingdoms.claim(SECOND, FIELD);
+        kingdoms.claim(FIRST, NETHER_FIELD);
+        kingdoms.add(SECOND, Resource.IRON, 29);
+        kingdoms.add(FIRST, Resource.IRON, Kingdoms.MAX_RESOURCE);
+        var before = kingdoms.snapshot();
+        rejects(Reason.RESOURCE_LIMIT, () -> kingdoms.validateMonarchOccupation(FIRST, SECOND, Set.of(NPC)));
+        require(before.equals(kingdoms.snapshot()), "Preflight leaves all property intact when it cannot be inherited");
+        var crown = kingdoms.occupyAfterMonarchDeath(newcomer, SECOND, Set.of(NPC));
+        require(crown.id().equals("north") && crown.owner().equals(newcomer), "An unaffiliated killer assumes the original title");
+        require(crown.balance(Resource.IRON) == 29 && crown.claims().equals(Set.of(FIELD)),
+                "New ownership preserves exact stock and land");
+        require(kingdoms.citizenOwner(NPC).orElseThrow().equals(newcomer)
+                        && kingdoms.territory(NETHER_FIELD).orElseThrow().owner().equals(FIRST),
+                "Civilians follow the inherited title without affecting another realm");
+        rejects(Reason.NO_REALM, () -> kingdoms.occupyAfterMonarchDeath(newcomer, SECOND, Set.of(NPC)));
+        require(Kingdoms.fromSnapshot(kingdoms.snapshot()).snapshot().equals(kingdoms.snapshot()), "The inherited title survives reload");
     }
 
     private static Kingdoms realms() {

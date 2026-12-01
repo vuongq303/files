@@ -5,10 +5,12 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.util.Unit;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.behavior.EntityTracker;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
@@ -21,7 +23,6 @@ import net.minecraft.world.item.ArrowItem;
 import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.component.ChargedProjectiles;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.pathfinder.Path;
@@ -60,6 +61,7 @@ final class GuardCombat {
     private long outsideReachSince = -1;
     private boolean holding;
     private boolean seekingLane;
+    private ItemStack attackingWith = ItemStack.EMPTY;
 
     private record Chase(PathNavigation navigation, Path path, BlockPos destination,
                          boolean firingLane, Predicate<BlockPos> area) {}
@@ -84,8 +86,8 @@ final class GuardCombat {
     }
 
     // VillageDefense validates the target's life, world and current diplomacy before each attack update.
-    boolean attack(ServerLevel level, Villager guard, LivingEntity target, VillageDefense.Role role,
-                   boolean holdRangedPost, long now, Runnable onHit, Predicate<BlockPos> chaseArea) {
+    boolean attack(ServerLevel level, Villager guard, LivingEntity target, boolean holdRangedPost,
+                   long now, Runnable onHit, Predicate<BlockPos> chaseArea) {
         if (!targets(target)) {
             stopUsing(guard);
             clearChase();
@@ -109,17 +111,18 @@ final class GuardCombat {
             guard.getBrain().setMemory(MemoryModuleType.LOOK_TARGET, lookTarget);
         }
         ItemStack weapon = guard.getMainHandItem();
-        boolean bow = weapon.is(Items.BOW);
-        boolean crossbow = weapon.is(Items.CROSSBOW);
-        boolean practiceWeapon = weapon.isEmpty() && VillageDefense.selfEquipped(guard);
-        if (practiceWeapon) {
-            bow = role.weapon() == GuardEquipment.Weapon.BOW;
-            crossbow = role.weapon() == GuardEquipment.Weapon.CROSSBOW;
+        if (attackingWith != weapon) {
+            attackingWith = weapon;
+            stopUsing(guard);
+            if (chase != null && chase.firingLane()) clearChase();
+            firingPost = holdRangedPost ? guard.blockPosition() : null;
+            seekingLane = false;
         }
-        if (bow || crossbow) {
-            return shoot(level, guard, target, weapon, crossbow, holdRangedPost, now, chaseArea);
+        if (GuardEquipment.ranged(weapon)) {
+            return shoot(level, guard, target, weapon, weapon.is(Items.CROSSBOW), holdRangedPost, now, chaseArea);
         }
-        double reach = role.weapon() == GuardEquipment.Weapon.SPEAR ? 4.5D : 3.25D;
+        var attackRange = weapon.get(DataComponents.ATTACK_RANGE);
+        double reach = attackRange == null ? 3.25D : attackRange.effectiveMaxRange(guard);
         double distance = guard.distanceToSqr(target);
         boolean visible = distance <= (reach + 0.5D) * (reach + 0.5D) && guard.getSensing().hasLineOfSight(target);
         if (distance > reach * reach || !visible) {
@@ -137,18 +140,25 @@ final class GuardCombat {
             return true;
         }
         stopUsing(guard);
-        var source = guard.damageSources().mobAttack(guard);
-        float damage = role.weapon().damage + (weapon.is(role.weapon().netherite) ? 1F : 0F);
+        var source = weapon.getDamageSource(guard);
+        float baseDamage = (float) GuardEquipment.attribute(weapon, Attributes.ATTACK_DAMAGE, 1, EquipmentSlot.MAINHAND);
+        float damage = EnchantmentHelper.modifyDamage(level, weapon, target, source, baseDamage);
+        damage += weapon.getItem().getAttackDamageBonus(target, damage, source);
+        Vec3 previousMovement = target.getDeltaMovement();
         guard.swingForAttack(InteractionHand.MAIN_HAND);
-        if (target.hurtServer(level, source, EnchantmentHelper.modifyDamage(level, weapon, target, source, damage))) {
+        if (target.hurtServer(level, source, damage)) {
+            float baseKnockback = (float) GuardEquipment.attribute(weapon, Attributes.ATTACK_KNOCKBACK, 0, EquipmentSlot.MAINHAND);
+            float knockback = EnchantmentHelper.modifyKnockback(level, weapon, target, source, baseKnockback);
+            guard.causeExtraKnockback(target, knockback, previousMovement, source, damage, true);
+            weapon.hurtEnemy(target, guard);
             EnchantmentHelper.doPostAttackEffectsWithItemSource(level, target, source, weapon);
-            weapon.hurtAndBreak(1, guard, EquipmentSlot.MAINHAND);
+            weapon.postHurtEnemy(target, guard);
             guard.setLastHurtMob(target);
             if (onHit != null) {
                 onHit.run();
             }
         }
-        nextStrike = now + (role.weapon() == GuardEquipment.Weapon.AXE ? 26 : 18);
+        nextStrike = now + (weapon.is(ItemTags.AXES) ? 26 : 18);
         return true;
     }
 
@@ -178,13 +188,18 @@ final class GuardCombat {
         }
         holdPosition(guard);
         if (now < nextStrike) {
+            if (guard.getOffhandItem().is(Items.SHIELD) && !guard.isUsingItem()) {
+                guard.startUsingItem(InteractionHand.OFF_HAND);
+            }
             return true;
         }
         if (drawStarted < 0) {
-            if (!weapon.isEmpty()) guard.startUsingItem(InteractionHand.MAIN_HAND);
+            stopUsing(guard);
+            guard.startUsingItem(InteractionHand.MAIN_HAND);
             drawStarted = now;
         }
-        int drawTime = crossbow ? weapon.isEmpty() ? 25 : Math.max(8, CrossbowItem.getChargeDuration(weapon, guard)) : 20;
+        boolean loadedCrossbow = crossbow && CrossbowItem.isCharged(weapon);
+        int drawTime = crossbow ? loadedCrossbow ? 1 : Math.max(8, CrossbowItem.getChargeDuration(weapon, guard)) : 20;
         if (now - drawStarted < drawTime) {
             return true;
         }
@@ -195,20 +210,29 @@ final class GuardCombat {
             seekFiringLane(level, guard, target, now, range, velocity, chaseArea);
             return true;
         }
-        ItemStack ammunition = new ItemStack(Items.ARROW);
-        ammunition.set(DataComponents.INTANGIBLE_PROJECTILE, Unit.INSTANCE);
-        // A crossbow creates a single ordinary arrow. Aim the shot independently of the visible body rotation.
-        if (crossbow && !weapon.isEmpty()) weapon.set(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.EMPTY);
-        ItemStack launcher = weapon.isEmpty() ? new ItemStack(crossbow ? Items.CROSSBOW : Items.BOW) : weapon;
-        AbstractArrow arrow = crossbow
-                ? ((ArrowItem) ammunition.getItem()).createArrow(level, ammunition, guard, launcher)
-                : ProjectileUtil.getMobArrow(guard, ammunition, 1F, launcher);
-        if (!crossbow || weapon.isEmpty()) arrow.pickup = AbstractArrow.Pickup.DISALLOWED;
-        Vec3 aim = aimAtTarget(arrow.position(), target, velocity);
-        Projectile.spawnProjectileUsingShoot(arrow, level, crossbow ? ammunition : launcher, aim.x, aim.y, aim.z, velocity, 0F);
-        if (crossbow) guard.playSound(SoundEvents.CROSSBOW_SHOOT, 1F, 1F);
-        else guard.playSound(SoundEvents.SKELETON_SHOOT, 0.9F, 1.08F);
-        if (!weapon.isEmpty()) weapon.hurtAndBreak(1, guard, EquipmentSlot.MAINHAND);
+        if (loadedCrossbow) {
+            ((CrossbowItem) weapon.getItem()).performShooting(level, guard, InteractionHand.MAIN_HAND, weapon, velocity, 0F, target);
+        } else {
+            int arrows = Math.clamp(EnchantmentHelper.processProjectileCount(level, weapon, guard, 1), 1, 8);
+            float spread = EnchantmentHelper.processProjectileSpread(level, weapon, guard, 0);
+            for (int index = 0; index < arrows; index++) {
+                var ammunition = new ItemStack(Items.ARROW);
+                ammunition.set(DataComponents.INTANGIBLE_PROJECTILE, Unit.INSTANCE);
+                AbstractArrow arrow = crossbow
+                        ? ((ArrowItem) ammunition.getItem()).createArrow(level, ammunition, guard, weapon)
+                        : ProjectileUtil.getMobArrow(guard, ammunition, 1F, weapon);
+                arrow.pickup = AbstractArrow.Pickup.DISALLOWED;
+                Vec3 aim = aimAtTarget(arrow.position(), target, velocity);
+                if (index > 0) {
+                    float angle = (float) Math.toRadians(spread * ((index + 1) / 2) * (index % 2 == 0 ? 1 : -1));
+                    aim = aim.yRot(angle);
+                    if (allyBlocksShot(level, guard, target, arrow.position(), aim, velocity)) continue;
+                }
+                Projectile.spawnProjectileUsingShoot(arrow, level, weapon, aim.x, aim.y, aim.z, velocity, 0F);
+            }
+            guard.playSound(crossbow ? SoundEvents.CROSSBOW_SHOOT : SoundEvents.SKELETON_SHOOT, 1F, 1F);
+            weapon.hurtAndBreak(1, guard, EquipmentSlot.MAINHAND);
+        }
         nextStrike = now + (crossbow ? 30 : 22);
         return true;
     }
@@ -225,6 +249,11 @@ final class GuardCombat {
 
     private static boolean allyBlocksShot(ServerLevel level, Villager guard, LivingEntity target,
                                           Vec3 origin, float speed) {
+        return allyBlocksShot(level, guard, target, origin, aimAtTarget(origin, target, speed), speed);
+    }
+
+    private static boolean allyBlocksShot(ServerLevel level, Villager guard, LivingEntity target,
+                                          Vec3 origin, Vec3 aim, float speed) {
         Vec3 destination = target.getBoundingBox().getCenter();
         var allies = level.getEntitiesOfClass(LivingEntity.class, new AABB(origin, destination).inflate(0.75D, 3.5D, 0.75D),
                 entity -> entity != guard && entity != target && entity.isAlive() && FriendlyFire.blocks(level, guard, entity));
@@ -233,7 +262,7 @@ final class GuardCombat {
         for (int index = 0; index < allyBoxes.length; index++) {
             allyBoxes[index] = allies.get(index).getBoundingBox().inflate(0.3D);
         }
-        Vec3 movement = aimAtTarget(origin, target, speed).normalize().scale(speed);
+        Vec3 movement = aim.normalize().scale(speed);
         var targetBox = target.getBoundingBox().inflate(0.3D);
         Vec3 position = origin;
         double maxDistance = origin.distanceToSqr(destination) + 16D;

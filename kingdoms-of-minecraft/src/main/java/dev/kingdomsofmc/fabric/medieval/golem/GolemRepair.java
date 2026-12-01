@@ -1,5 +1,8 @@
 package dev.kingdomsofmc.fabric.medieval.golem;
 
+import dev.kingdomsofmc.fabric.villager.ProfessionActions;
+import dev.kingdomsofmc.fabric.villager.ProfessionActions.Action;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.particles.ParticleTypes;
@@ -120,6 +123,7 @@ final class GolemRepair {
         worker.getLookControl().setLookAt(golem);
         worker.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT);
         golem.heal((float) options.repairHealthPerIronIngot());
+        ProfessionActions.play(worker, Action.SMITH, 24);
         golem.playSound(SoundEvents.IRON_GOLEM_REPAIR, 0.9F, 1.15F);
         level.sendParticles(ParticleTypes.WAX_ON, golem.getX(), golem.getY() + 1, golem.getZ(),
                 13, 0.43, 0.65, 0.43, 0.035);

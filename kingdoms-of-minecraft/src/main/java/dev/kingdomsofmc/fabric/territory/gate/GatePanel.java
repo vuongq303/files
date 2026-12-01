@@ -51,18 +51,16 @@ final class GatePanel {
         return true;
     }
 
-    static boolean canBuild(ServerLevel level, GateShape shape, boolean large, GateData.Entry replacing) {
-        return canBuild(level, shape, large, replacing, false);
+    static boolean canBuild(ServerLevel level, GateShape shape, boolean large) {
+        return canBuild(level, shape, large, false);
     }
 
-    private static boolean canBuild(ServerLevel level, GateShape shape, boolean large, GateData.Entry replacing,
-                                    boolean clearNaturalGrowth) {
+    private static boolean canBuild(ServerLevel level, GateShape shape, boolean large, boolean clearNaturalGrowth) {
         if (!usable(level, shape, large) || occupied(level, shape.opening())) return false;
         for (int column = 0; column < shape.width(); column++) {
             for (int row = 0; row < rows(shape, large); row++) {
                 var state = level.getBlockState(shape.at(column).above(row));
-                if (state.isAir() || clearNaturalGrowth && shortGrowth(state)) continue;
-                if (replacing == null || !matches(replacing, state, column, row)) return false;
+                if (!state.isAir() && !(clearNaturalGrowth && shortGrowth(state))) return false;
             }
         }
         return true;
@@ -70,7 +68,7 @@ final class GatePanel {
 
     /** Generated terrain may decorate the otherwise clear opening after its structure runs. */
     static boolean initializeNatural(ServerLevel level, GateShape shape) {
-        if (!canBuild(level, shape, true, null, true)) return false;
+        if (!canBuild(level, shape, true, true)) return false;
         var changes = new ArrayList<Change>(shape.width() * rows(shape, true));
         for (int column = 0; column < shape.width(); column++) {
             BlockPos base = shape.at(column);
@@ -148,7 +146,7 @@ final class GatePanel {
     /** Chunk saves can retain different stages of one move. Match every column before changing any of them. */
     static boolean reconcile(ServerLevel level, GateData.Entry gate) {
         GateShape shape = gate.shape;
-        if (gate.destroyed() || !usable(level, shape, true) || occupied(level, swept(shape, true))) return false;
+        if (gate.retired || !usable(level, shape, true) || occupied(level, swept(shape, true))) return false;
         int[] observed = new int[shape.width()];
         for (int column = 0; column < shape.width(); column++) {
             int lift = 0;

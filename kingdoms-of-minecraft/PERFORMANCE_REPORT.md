@@ -1,5 +1,39 @@
 # Báo cáo hiệu năng
 
+## Fabric 2.15.0 so với 2.14.0
+
+Hai JAR phát hành dùng Minecraft Java 26.3, Temurin 25, Fabric API 0.167.0+26.3 và quota 4 vCPU. Mỗi lượt dùng sân phẳng seed 42 ở nửa đêm, cùng sáu cụm vật cản, vị trí xuất phát và trang bị. Đo 400 tick sau 240 tick làm nóng. Cả 80 bộ binh và 80 zombie đều sống, được mô phỏng và bật AI tại 20 lần lấy mẫu. Hai phe gây sát thương thực tế. Chỉ sân thử đặt lượng máu cao để giữ nguyên tải trong cả cửa sổ đo.
+
+Các lượt đối chiếu dùng cùng lối giao chiến, trang bị và cấu hình. Các ca hộ tống, nhặt đồ mới ném và hoạt ảnh nghề nghiệp được kiểm tra riêng. Lượt đồ họa dùng Minecraft Client kết nối qua localhost và Mesa llvmpipe ở 1.024 × 768. [Kiểm thử chức năng](TEST_REPORT.md#fabric-2150-cho-minecraft-java-263)
+
+### Dedicated Server
+
+| Thứ tự chạy trong cặp | JAR | TPS | MSPT trung bình | P50 (ms) | P95 (ms) | P99 (ms) |
+|---|---|---:|---:|---:|---:|---:|
+| Cặp 1, lượt 1 | 2.14.0 | 20,011 | 8,359 | 7,625 | 13,776 | 20,240 |
+| Cặp 1, lượt 2 | 2.15.0 | 20,001 | 8,944 | 7,401 | 12,383 | 37,557 |
+| Cặp 2, lượt 1 | 2.15.0 | 20,003 | 7,886 | 7,345 | 11,053 | 13,041 |
+| Cặp 2, lượt 2 | 2.14.0 | 19,999 | 9,125 | 7,711 | 11,836 | 30,243 |
+
+Tính trung bình hai lượt mỗi JAR, MSPT giảm từ 8,742 xuống 8,415, khoảng 3,7%. P95 giảm trong cả hai cặp. P99 tăng ở cặp đầu và giảm ở cặp sau. Trong cặp đầu, G1 ghi một lần tạm dừng 6,156 ms ở 2.14.0 và một lần 186,100 ms ở 2.15.0. Ở cặp sau, G1 ghi một lần 270,253 ms ở 2.14.0. RSS trung vị từ 1.298,8 xuống 1.199,3 MiB ở cặp đầu và từ 1.279,3 lên 1.325,5 MiB ở cặp sau. [Nhật ký Dedicated, CPU, RSS và GC](docs/test-reports/2.15.0/dedicated-battle.txt)
+
+### Dedicated Server có Minecraft Client
+
+| Thứ tự chạy trong cặp | JAR | TPS | MSPT trung bình | P95 (ms) | P99 (ms) | FPS trung vị |
+|---|---|---:|---:|---:|---:|---:|
+| Cặp 1, lượt 1 | 2.14.0 | 20,002 | 10,767 | 19,044 | 47,523 | 11 (6–13) |
+| Cặp 1, lượt 2 | 2.15.0 | 20,001 | 11,565 | 20,287 | 41,125 | 11 (6–13) |
+| Cặp 2, lượt 1 | 2.15.0 | 20,003 | 14,533 | 36,658 | 81,188 | 10 (6–12) |
+| Cặp 2, lượt 2 | 2.14.0 | 20,002 | 12,563 | 31,956 | 54,879 | 10 (4–12) |
+
+FPS lấy từ Minecraft khoảng mỗi giây, với 19 mẫu mỗi lượt. FPS trung vị giữ nguyên theo từng cặp. MSPT trung bình tăng ở cả hai cặp, từ trung bình 11,665 lên 13,049, khoảng 11,9%. CPU máy khách giảm từ 115,9% xuống 112,5% ở cặp đầu và từ 112,9% xuống 111,5% ở cặp sau. RSS trung vị của máy khách tăng từ 1.489,4 lên 1.700,5 MiB ở cặp đầu rồi giảm từ 1.699,6 xuống 1.453,5 MiB ở cặp sau. Các lính đều dùng kiểu hiển thị bộ binh. Huy hiệu cá nhân được kiểm tra ở phiên chức năng. [Nhật ký đồ họa, FPS, CPU, RSS và GC](docs/test-reports/2.15.0/graphics-battle.txt)
+
+### Rà soát chi phí và bộ nhớ
+
+Lượt hộ tống chia lịch theo chu kỳ và dùng chung danh sách đe dọa ở gần từng người được bảo vệ. Việc nhặt trang bị chỉ tìm trong ba block và giãn thời điểm kiểm tra theo từng lính. Dữ liệu hoạt ảnh nghề nghiệp giữ tối đa hai động tác trên mỗi cư dân. Bộ đệm tư thế của máy khách dùng khóa yếu theo thực thể và bộ đệm màu huy hiệu giữ tối đa 32 màu mỗi lớp kết xuất.
+
+Các truy vấn cục bộ vẫn tạo danh sách nếu có nhiều quái hoặc vật phẩm tập trung. Hàng đợi AI cũ giữ tham chiếu của lính vừa rời vùng tải đến khi mục hàng đợi được xử lý. Các lượt đo ngắn ghi nhận tải và bộ nhớ của sân này. Chưa đo mức sử dụng bộ nhớ qua nhiều giờ, qua nhiều lần tải và dỡ vương quốc, hoặc FPS trên GPU phần cứng.
+
 ## Fabric 2.10.0 so với 2.9.0
 
 Hai JAR chạy tuần tự trên Minecraft Java 26.3, Temurin 25 và Fabric API 0.167.0+26.3 với quota 4 vCPU. Mỗi ca giao chiến giữ đủ 80 bộ binh và 80 Zombie trong cả hai lượt. Hai phe gây sát thương thực tế. Sân Flat seed 42 khóa ở nửa đêm, với cùng vật cản, điểm xuất phát và trang bị. Đo 400 tick sau 240 tick làm nóng.

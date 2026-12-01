@@ -16,7 +16,9 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.datafix.DataFixTypes;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.TraceableEntity;
 import net.minecraft.world.entity.animal.golem.IronGolem;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.level.block.Blocks;
@@ -63,6 +65,7 @@ final class Campaigns {
     }
 
     private record Hold(UUID defender, UUID capital, GlobalPos point, Disposition disposition, long started, long sampled) { }
+    private record Claimant(UUID owner, ServerPlayer notifier) { }
 
     private static final class Store extends SavedData {
         private static final Codec<Store> CODEC = RecordCodecBuilder.create(instance -> instance.group(
@@ -191,6 +194,10 @@ final class Campaigns {
     void start(ServerPlayer player, String rivalName, Disposition disposition) {
         var attacker = session.actions.requireOwner(player, Permission.COMMAND_ARMY);
         var defender = rival(attacker, rivalName);
+        if (session.settlements.hasMonarch(defender.owner())) {
+            player.sendSystemMessage(Component.translatable("kingdomsofmc.conquest.royal_guard_objective"));
+            return;
+        }
         if (!Settings.current().capture() || !Settings.current().war()) throw new IllegalStateException("Capture is disabled.");
         if (session.settlements.isSovereignRealm(defender.owner())) {
             player.sendSystemMessage(Component.translatable("kingdomsofmc.conquest.hold_throne",
@@ -308,6 +315,71 @@ final class Campaigns {
 
     void onDeath(LivingEntity npc) {
         if (data.discharged.remove(npc.getUUID())) data.setDirty();
+    }
+
+    private Claimant claimant(LivingEntity monarch, DamageSource source) {
+        UUID defender = session.settlements.monarchRealm(monarch);
+        if (defender == null) return null;
+        var credited = source.getEntity();
+        if (credited == null && source.getDirectEntity() instanceof TraceableEntity projectile) credited = projectile.getOwner();
+        if (credited == null || session.territories.shareCombatAlliance(defender, session.territories.combatRealm(credited))) return null;
+        UUID winner;
+        if (credited instanceof ServerPlayer player) {
+            winner = player.getUUID();
+        } else if (credited instanceof Villager soldier && military(soldier)) {
+            winner = session.kingdoms.citizenOwner(soldier.getUUID()).orElse(null);
+            if (winner == null || session.settlements.isSovereignRealm(winner)
+                    || !ArmyOrders.canCommand(session, winner, winner, soldier.getUUID())) return null;
+        } else {
+            return null;
+        }
+        var conqueror = session.server.getPlayerList().getPlayer(winner);
+        if (conqueror == null && credited instanceof ServerPlayer player) conqueror = player;
+        return new Claimant(winner, conqueror);
+    }
+
+    boolean allowsMonarchDeath(LivingEntity monarch, DamageSource source) {
+        var claimant = claimant(monarch, source);
+        if (claimant == null) return true;
+        try {
+            session.settlements.validateMonarchOccupation(monarch, claimant.owner());
+            return true;
+        } catch (Kingdoms.Failure full) {
+            // The event runs after health reaches zero. Preserve the monarch and property if no valid merge exists.
+            monarch.setHealth(1.0F);
+            if (claimant.notifier() != null) {
+                claimant.notifier().sendSystemMessage(Component.translatable("kingdomsofmc.conquest.royal_capacity"), true);
+            }
+            return false;
+        }
+    }
+
+    void onMonarchKilled(LivingEntity monarch, DamageSource source) {
+        var claimant = claimant(monarch, source);
+        if (claimant == null) return;
+        UUID winner = claimant.owner();
+        ServerPlayer conqueror = claimant.notifier();
+        try {
+            var result = session.settlements.occupyAfterMonarchDeath(monarch, winner).orElse(null);
+            if (result == null) return;
+            Seat formerSeat = data.seats.get(result.defeated());
+            if (formerSeat != null && !data.seats.containsKey(winner)) {
+                data.seats.put(winner, new Seat(winner, formerSeat.point()));
+                data.setDirty();
+            }
+            holds.values().removeIf(hold -> hold.defender().equals(result.defeated()));
+            session.army.remove(result.defeated());
+            session.work.remove(result.defeated());
+            removeRealm(result.defeated());
+            if (conqueror != null) {
+                conqueror.sendSystemMessage(Component.translatable("kingdomsofmc.conquest.complete",
+                        result.realmName(), result.civilians()));
+            }
+        } catch (IllegalArgumentException | IllegalStateException rejected) {
+            if (conqueror != null) {
+                conqueror.sendSystemMessage(Component.translatable("kingdomsofmc.conquest.failed", rejected.getMessage()));
+            }
+        }
     }
 
     private Realm rival(Realm realm, String id) {

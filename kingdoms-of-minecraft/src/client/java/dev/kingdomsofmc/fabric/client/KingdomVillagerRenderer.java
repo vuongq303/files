@@ -1,6 +1,8 @@
 package dev.kingdomsofmc.fabric.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import dev.kingdomsofmc.fabric.villager.ProfessionActions;
+import dev.kingdomsofmc.fabric.villager.ProfessionActions.Action;
 import dev.kingdomsofmc.fabric.villager.VillagerPresentation;
 import dev.kingdomsofmc.fabric.villager.VillagerPresentation.Outfit;
 import dev.kingdomsofmc.fabric.villager.VillagerPresentation.ProfessionLook;
@@ -17,9 +19,9 @@ import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.HumanoidMobRenderer;
 import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
+import net.minecraft.client.renderer.entity.state.HumanoidRenderState;
 import net.minecraft.client.renderer.item.ItemModelResolver;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
-import net.minecraft.client.renderer.entity.state.HumanoidRenderState;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.HumanoidArm;
@@ -65,33 +67,48 @@ final class KingdomVillagerRenderer
         state.skin = VillagerAppearance.skin(villager.getUUID(), biome, state.isBaby, options.enableGender());
         Outfit outfit = VillagerPresentation.outfit(villager);
         ProfessionLook job = state.isBaby ? null : VillagerPresentation.professionLook(villager);
-        state.outfit = state.isBaby ? null : VillagerAppearance.outfit(villager, data, biome, options, outfit, job);
         state.royal = !state.isBaby && outfit == Outfit.KING;
-        renderProfessionTool(villager, state, job);
+        boolean military = outfit.military() || job != null && job.military();
+        boolean sleeping = state.hasPose(Pose.SLEEPING);
+        state.workAction = null;
+        if (options.enableProfessionVariants() && !state.isBaby && villager.isAlive() && !military
+                && !state.royal && !state.isUsingItem && !sleeping) {
+            var cue = ProfessionActions.cue(villager);
+            if (cue != null) {
+                state.workElapsed = (villager.level().getGameTime() - cue.startedAt()) + partialTick;
+                state.workDuration = cue.expiresAt() - cue.startedAt();
+                if (state.workElapsed >= 0F && state.workElapsed < state.workDuration) {
+                    state.workAction = cue.action();
+                    if (job == null) {
+                        job = VillagerAppearance.workLook(data, state.workAction);
+                    }
+                }
+            }
+            if (job != null) {
+                renderProfessionTool(villager, state, job);
+            }
+        }
+        state.outfit = state.isBaby ? null : VillagerAppearance.outfit(villager, data, biome, options, outfit, job);
+        state.workJob = job;
         VillagerMotion motion = motionByVillager.computeIfAbsent(villager, ignored -> new VillagerMotion());
         state.poseMemory = motion.pose;
         state.poseGeneration = ++motion.pose.generation;
-        if ((outfit.military() || job != null && job.military()) && !state.hasPose(Pose.SLEEPING)) {
+        state.armPoseSampled = false;
+        state.armBlendOrigin = null;
+        if (military && !sleeping) {
             if (motion.arms == null) {
                 motion.arms = new KingdomVillagerModel.ArmMotion();
             }
-            state.armMotion = motion.arms;
         } else {
             motion.arms = null;
         }
+        state.armMotion = motion.arms;
         state.unhappy = villager.getUnhappyCounter() > 0;
         state.standingHeight = villager.getDimensions(Pose.STANDING).height();
     }
 
     private void renderProfessionTool(Villager villager, State state, ProfessionLook job) {
-        if (job == null || state.royal || state.isUsingItem || state.hasPose(Pose.SLEEPING)) {
-            return;
-        }
-        if (job.military() ? !options.enableMilitary() || !villager.getMainHandItem().isEmpty()
-                : !options.enableProfessionVariants()) {
-            return;
-        }
-        ItemStack prop = ProfessionStyle.forJob(job).tool();
+        ItemStack prop = ProfessionStyle.forJob(job).tool(state.workAction, state.workElapsed);
         if (prop.isEmpty()) {
             return;
         }
@@ -153,6 +170,10 @@ final class KingdomVillagerRenderer
         boolean unhappy;
         boolean royal;
         float standingHeight;
+        Action workAction;
+        ProfessionLook workJob;
+        float workElapsed;
+        float workDuration;
         KingdomVillagerModel.PoseMemory poseMemory;
         long poseGeneration;
         KingdomVillagerModel.ArmMotion armMotion;

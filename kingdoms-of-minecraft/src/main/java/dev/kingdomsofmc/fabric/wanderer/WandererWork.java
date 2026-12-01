@@ -3,28 +3,40 @@ package dev.kingdomsofmc.fabric.wanderer;
 import dev.kingdomsofmc.core.Kingdoms;
 import dev.kingdomsofmc.core.Kingdoms.Resource;
 import dev.kingdomsofmc.fabric.SettlementBlockEvents;
+import dev.kingdomsofmc.fabric.villager.ProfessionActions;
+import dev.kingdomsofmc.fabric.villager.ProfessionActions.Action;
 import dev.kingdomsofmc.fabric.wanderer.Wanderers.WorkAssignment;
+import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
+import net.fabricmc.fabric.api.attachment.v1.AttachmentTarget;
+import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.animal.rabbit.Rabbit;
 import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
+import net.minecraft.world.entity.projectile.arrow.Arrow;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.SwingAnimation;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gamerules.GameRules;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.AABB;
 
 import java.util.HashMap;
@@ -44,6 +56,17 @@ final class WandererWork {
             Items.COOKED_COD, Items.COOKED_MUTTON, Items.COOKED_PORKCHOP, Items.COOKED_RABBIT,
             Items.COOKED_SALMON, Items.BAKED_POTATO);
     private static final int FURNACE_RESULT_SLOT = 2;
+    private static final int AIM_TICKS = 20;
+    private static final AttachmentType<Hunt> HUNT = AttachmentRegistry.create(
+            Identifier.fromNamespaceAndPath("kingdomsofmc", "hunting_target"));
+    private static final Map<Block, Block> SAPLINGS = Map.of(
+            Blocks.OAK_LOG, Blocks.OAK_SAPLING, Blocks.SPRUCE_LOG, Blocks.SPRUCE_SAPLING,
+            Blocks.BIRCH_LOG, Blocks.BIRCH_SAPLING, Blocks.JUNGLE_LOG, Blocks.JUNGLE_SAPLING,
+            Blocks.ACACIA_LOG, Blocks.ACACIA_SAPLING, Blocks.DARK_OAK_LOG, Blocks.DARK_OAK_SAPLING,
+            Blocks.CHERRY_LOG, Blocks.CHERRY_SAPLING, Blocks.PALE_OAK_LOG, Blocks.PALE_OAK_SAPLING,
+            Blocks.MANGROVE_LOG, Blocks.MANGROVE_PROPAGULE);
+
+    private record Hunt(UUID target, long fireAt) {}
 
     private WandererWork() {}
 
@@ -71,9 +94,11 @@ final class WandererWork {
             case FARMER -> {
                 var state = level.getBlockState(station);
                 var wheat = (CropBlock) Blocks.WHEAT;
-                yield state.is(Blocks.WHEAT) && wheat.isMaxAge(state)
+                boolean harvested = state.is(Blocks.WHEAT) && wheat.isMaxAge(state)
                         && level.getBlockState(station.below()).is(Blocks.FARMLAND)
                         && harvest(level, station, worker, owner, kingdoms, Resource.FOOD, wheat.defaultBlockState());
+                if (harvested) ProfessionActions.harvestAndSow(worker);
+                yield harvested;
             }
             case MINER -> {
                 var state = level.getBlockState(station);
@@ -81,8 +106,7 @@ final class WandererWork {
                 yield suitable(level, assignment) && harvest(level, station, worker, owner, kingdoms,
                         resource, Blocks.AIR.defaultBlockState());
             }
-            case LUMBERJACK -> suitable(level, assignment) && harvest(level, station, worker, owner, kingdoms,
-                    Resource.WOOD, Blocks.AIR.defaultBlockState());
+            case LUMBERJACK -> suitable(level, assignment) && chop(level, station, worker, owner, kingdoms, inRealm);
             case SMITH -> furnace(level, station, owner, kingdoms, Resource.IRON, stack -> stack.is(Items.IRON_INGOT));
             case COOK -> furnace(level, station, owner, kingdoms, Resource.FOOD, stack -> COOKED_FOOD.contains(stack.getItem()));
             case CARPENTER -> level.getBlockEntity(station) instanceof BarrelBlockEntity barrel && carpentry(barrel);
@@ -93,7 +117,15 @@ final class WandererWork {
             case HUNTER -> suitable(level, assignment) && hunt(level, station, worker, inRealm);
             case TRADER -> level.getBlockState(station).is(Blocks.BELL) && exchange(owner, kingdoms);
         };
-        if (worked) worker.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT);
+        if (worked) {
+            switch (assignment.job()) {
+                case MINER -> ProfessionActions.play(worker, Action.MINE, 20);
+                case SMITH -> ProfessionActions.play(worker, Action.SMITH, 24);
+                case FARMER, LUMBERJACK, HUNTER -> { }
+                default -> ProfessionActions.play(worker, Action.WORK, 16);
+            }
+            worker.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT);
+        }
         return worked;
     }
 
@@ -114,8 +146,59 @@ final class WandererWork {
                     && heal(level, station, worker, chest, owner, kingdoms);
             default -> false;
         };
-        if (worked) worker.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT);
+        if (worked) {
+            if (assignment.job() != Wanderers.PastJob.HUNTER) ProfessionActions.play(worker, Action.WORK, 16);
+            worker.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT);
+        }
         return worked;
+    }
+
+    private static boolean chop(ServerLevel level, BlockPos pos, Villager worker, UUID owner,
+                                Kingdoms kingdoms, Predicate<BlockPos> inRealm) {
+        if (!inRealm.test(pos) || !level.getGameRules().get(GameRules.MOB_GRIEFING)) return false;
+        Block species = SAPLINGS.get(level.getBlockState(pos).getBlock());
+        if (species != null && !level.getBlockState(pos.above()).is(BlockTags.LOGS)
+                && species.defaultBlockState().canSurvive(level, pos)
+                && replant(level, pos, worker, owner, kingdoms, inRealm, species)) {
+            ProfessionActions.playPair(worker, Action.CHOP, 16, Action.PLANT_TREE, 14);
+            return true;
+        }
+        if (!harvest(level, pos, worker, owner, kingdoms, Resource.WOOD, Blocks.AIR.defaultBlockState())) return false;
+        ProfessionActions.play(worker, Action.CHOP, 20);
+        return true;
+    }
+
+    private static boolean replant(ServerLevel level, BlockPos pos, Villager worker, UUID owner, Kingdoms kingdoms,
+                                   Predicate<BlockPos> inRealm, Block species) {
+        Item sapling = species.asItem();
+        Container source = worker.getInventory();
+        int slot = find(source, stack -> stack.is(sapling));
+        if (slot < 0) {
+            for (Direction side : Direction.Plane.HORIZONTAL) {
+                BlockPos supply = pos.relative(side);
+                var chunk = ChunkPos.containing(supply);
+                if (level.getChunkSource().getChunkNow(chunk.x(), chunk.z()) == null || !inRealm.test(supply)
+                        || !(level.getBlockEntity(supply) instanceof BarrelBlockEntity barrel)
+                        || barrel.getLootTable() != null) continue;
+                slot = find(barrel, stack -> stack.is(sapling));
+                if (slot >= 0) {
+                    source = barrel;
+                    break;
+                }
+            }
+        }
+        if (slot < 0) return false;
+        var seed = source.removeItem(slot, 1);
+        if (seed.is(sapling) && harvest(level, pos, worker, owner, kingdoms, Resource.WOOD, species.defaultBlockState())) return true;
+        if (!seed.isEmpty()) {
+            var remaining = source.getItem(slot);
+            if (remaining.isEmpty()) source.setItem(slot, seed);
+            else if (ItemStack.isSameItemSameComponents(remaining, seed) && remaining.getCount() < remaining.getMaxStackSize()) {
+                remaining.grow(1);
+                source.setChanged();
+            } else worker.spawnAtLocation(level, seed);
+        }
+        return false;
     }
 
     private static boolean harvest(ServerLevel level, BlockPos pos, Villager worker, UUID owner, Kingdoms kingdoms,
@@ -213,12 +296,63 @@ final class WandererWork {
     }
 
     private static boolean hunt(ServerLevel level, BlockPos pos, Villager hunter, Predicate<BlockPos> inRealm) {
-        var rabbits = level.getEntitiesOfClass(Rabbit.class, new AABB(pos).inflate(4), rabbit -> rabbit.isAlive()
-                && !rabbit.isBaby() && !rabbit.hasCustomName() && !rabbit.isPersistenceRequired()
-                && inRealm.test(rabbit.blockPosition()));
+        var attachments = (AttachmentTarget) hunter;
+        var pending = attachments.getAttached(HUNT);
+        long now = level.getGameTime();
+        if (pending != null) {
+            if (now < pending.fireAt()) return false;
+            attachments.removeAttached(HUNT);
+            if (now - pending.fireAt() > 48 || !(level.getEntity(pending.target()) instanceof Rabbit rabbit)
+                    || !huntable(rabbit, inRealm) || !safeShot(level, hunter, rabbit)) {
+                ProfessionActions.stop(hunter);
+                return false;
+            }
+            return shoot(level, hunter, rabbit);
+        }
+        var rabbits = level.getEntitiesOfClass(Rabbit.class, new AABB(pos).inflate(4), rabbit -> huntable(rabbit, inRealm));
         if (rabbits.size() < 3) return false;
-        return rabbits.stream().filter(rabbit -> rabbit.distanceToSqr(hunter) <= 9 && hunter.hasLineOfSight(rabbit)).findFirst()
-                .map(rabbit -> rabbit.hurtServer(level, level.damageSources().mobAttack(hunter), 3)).orElse(false);
+        var target = rabbits.stream().filter(rabbit -> safeShot(level, hunter, rabbit))
+                .min(java.util.Comparator.comparingDouble(hunter::distanceToSqr)).orElse(null);
+        if (target == null) return false;
+        hunter.getLookControl().setLookAt(target);
+        attachments.setAttached(HUNT, new Hunt(target.getUUID(), now + AIM_TICKS));
+        ProfessionActions.play(hunter, Action.AIM_BOW, 52);
+        return false;
+    }
+
+    static boolean isHunting(Villager worker) {
+        return ((AttachmentTarget) worker).hasAttached(HUNT);
+    }
+
+    static void stopHunting(Villager worker) {
+        if (((AttachmentTarget) worker).removeAttached(HUNT) != null) ProfessionActions.stop(worker);
+    }
+
+    private static boolean huntable(Rabbit rabbit, Predicate<BlockPos> inRealm) {
+        return rabbit.isAlive() && !rabbit.isBaby() && !rabbit.hasCustomName() && !rabbit.isPersistenceRequired()
+                && inRealm.test(rabbit.blockPosition());
+    }
+
+    private static boolean safeShot(ServerLevel level, Villager hunter, Rabbit rabbit) {
+        if (rabbit.distanceToSqr(hunter) > 7 * 7 || !hunter.hasLineOfSight(rabbit)) return false;
+        var eye = hunter.getEyePosition();
+        var aim = rabbit.position().add(0, rabbit.getBbHeight() * 0.6, 0);
+        return level.getEntitiesOfClass(LivingEntity.class, new AABB(eye, aim).inflate(0.25),
+                entity -> entity != hunter && entity != rabbit && entity.isAlive() && !entity.isSpectator()
+                        && entity.getBoundingBox().inflate(0.1).clip(eye, aim).isPresent()).isEmpty();
+    }
+
+    private static boolean shoot(ServerLevel level, Villager hunter, Rabbit rabbit) {
+        var arrow = new Arrow(level, hunter, new ItemStack(Items.ARROW), new ItemStack(Items.BOW));
+        var aim = rabbit.position().add(0, rabbit.getBbHeight() * 0.6, 0).subtract(arrow.position());
+        double distance = aim.horizontalDistance();
+        arrow.pickup = AbstractArrow.Pickup.DISALLOWED;
+        arrow.setBaseDamage(2);
+        arrow.shoot(aim.x, aim.y + distance * 0.035, aim.z, 1.6F, 0);
+        if (!level.addFreshEntity(arrow)) return false;
+        hunter.getLookControl().setLookAt(rabbit);
+        ProfessionActions.play(hunter, Action.FIRE_BOW, 16);
+        return true;
     }
 
     private static boolean exchange(UUID owner, Kingdoms kingdoms) {

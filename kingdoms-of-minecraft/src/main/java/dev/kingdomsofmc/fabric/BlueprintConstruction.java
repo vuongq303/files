@@ -19,7 +19,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.EquipmentSlot;
+import dev.kingdomsofmc.fabric.villager.ProfessionActions;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.memory.WalkTarget;
@@ -434,7 +434,7 @@ public final class BlueprintConstruction {
                 if (!level.setBlock(cut.position(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL)) {
                     return waitFor(project, Status.BLOCKED, "occupied") + placed;
                 }
-                swing(worker, Items.WOODEN_SHOVEL);
+                swing(worker);
             }
             project.grading++;
             placed++;
@@ -569,7 +569,7 @@ public final class BlueprintConstruction {
         }
         project.completed.set(candidate.index());
         project.repairs.clear(candidate.index());
-        if (!changed.isEmpty()) swing(candidate.actor(), Items.WOODEN_AXE);
+        if (!changed.isEmpty()) swing(candidate.actor());
         dirty = true;
         return true;
     }
@@ -719,14 +719,8 @@ public final class BlueprintConstruction {
         actor.getBrain().setMemory(MemoryModuleType.WALK_TARGET, new WalkTarget(best, 0.75F, 0));
     }
 
-    private static void swing(Villager actor, Item tool) {
-        if (actor.getMainHandItem().isEmpty() || WorldTasks.hasIssuedWorkTool(actor)) {
-            if (!actor.getMainHandItem().is(tool)) {
-                actor.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(tool));
-                actor.setDropChance(EquipmentSlot.MAINHAND, 0F);
-                actor.addTag("kingdomsofmc.work_tool");
-            }
-        }
+    private static void swing(Villager actor) {
+        ProfessionActions.play(actor, ProfessionActions.Action.BUILD, 20);
         actor.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT);
     }
 

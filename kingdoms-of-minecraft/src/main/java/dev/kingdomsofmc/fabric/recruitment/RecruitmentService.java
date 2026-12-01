@@ -277,6 +277,7 @@ public final class RecruitmentService {
         var payment = player.getInventory();
         if (!quote.affordable()) throw new IllegalStateException(key("insufficient_emerald"));
         roster.train(villager.getUUID(), kind.role, server.overworld().getGameTime(), quote.trainingTicks());
+        VillageDefense.registerUnissuedService(villager);
         takeEmeralds(payment, quote.totalPrice());
         VillageDefense.clearSelfEquipped(villager);
     }
@@ -333,7 +334,7 @@ public final class RecruitmentService {
                 for (Villager recruit : recruits) {
                     wanderers.receiveHire(recruit, kind.job, kind == Kind.WANDERER && preferred == null);
                     BadgePresentation.refresh(recruit, territories);
-                    if (kind.military()) VillageDefense.equipRecruit(level, recruit, combatRole(kind.role));
+                    if (kind.military()) VillageDefense.registerUnissuedService(recruit);
                 }
                 if (emeralds(payment) < quote.totalPrice()) throw new IllegalStateException(key("insufficient_emerald"));
                 if (order.candidate() != null) {

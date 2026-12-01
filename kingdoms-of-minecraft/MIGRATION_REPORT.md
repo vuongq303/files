@@ -1,5 +1,15 @@
 # Báo cáo nâng cấp dữ liệu
 
+## Lên 2.16.0
+
+`kingdomsofmc/realm_gates.dat` lưu theo schema 3. Dữ liệu cổng đang hoạt động giữ UUID, khung, lính gác, chế độ và nấc nâng. Trường HP cũ được bỏ khi ghi lại. Bản ghi cổng đã mất cánh được giữ ở trạng thái ngừng vận hành để máy chủ nhận ra vị trí và tránh sinh lại cổng.
+
+Đã chạy đúng JAR phát hành trên bản sao thế giới 2.12.0. Máy chủ ghi lại đủ bốn cổng từ schema 2 lên schema 3 và xác nhận cả bốn vẫn tự đóng mở. Mã băm tệp dữ liệu và tệp cổng của thế giới gốc giữ nguyên. [Nhật ký nâng cấp](docs/test-reports/2.16.0/legacy-gates.txt)
+
+Máy chủ lưu tiến độ san nền để tiếp tục cùng lựa chọn sau khi khởi động lại. Với cặp góc đã lưu từ trước, người chơi chủ động xác nhận trong Que Chỉ Huy để yêu cầu kiểm tra và chuẩn bị nền. Nâng cấp JAR không tự kích hoạt san nền trên những cặp góc cũ.
+
+Khi chuyển quyền sau trận đánh vua, các thửa đất tiếp tục dùng cùng UUID và tọa độ. Công trình, rương và vật phẩm bên trong vẫn nằm ở vị trí lưu cũ. Kho tài nguyên của vương quốc được chuyển một lần. Nếu vượt giới hạn lưu trữ của vương quốc bên thắng, lần đánh kết liễu bị chặn để giữ nguyên quyền sở hữu và dữ liệu hiện có.
+
 ## Từ 2.13.0 lên 2.14.0
 
 Golem thuộc vương quốc nhận dạng Warden trên chính thực thể Minecraft đã lưu. UUID, nhiệm vụ, liên kết lò rèn, lượt hồi kỹ năng và tỷ lệ máu hiện tại được giữ. Máy chủ suy ra dạng Warden từ sở hữu hoặc đăng ký thực tế. Iron Golem chưa đăng ký từng nhận đủ bộ chỉ số nâng cấp của mod cũ được khôi phục chỉ số Vanilla theo cùng tỷ lệ máu.

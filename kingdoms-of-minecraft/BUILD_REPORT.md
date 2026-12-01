@@ -1,5 +1,17 @@
 # Báo cáo build và khởi động
 
+## Fabric 2.16.0 cho Minecraft Java 26.3
+
+`./gradlew --offline clean build --stacktrace` hoàn tất 18 tác vụ trong 31 giây với Temurin 25.0.5.1+2, Gradle Wrapper 9.8.2 và Fabric Loom 1.19.6. `verifyReleaseJar` kiểm tra entrypoint, mixin, tài nguyên Warden, lớp san nền và các khóa giao diện mới. Gradle ghi cảnh báo về API cũ và khả năng tương thích Gradle 10.
+
+JAR nặng 2.142.779 byte, SHA-256 `e7cb71701731cab686849f4a6b31fc36d32261c0d79d803ab3bb1915dab74a77`. Kiểm tra ZIP xác nhận 182 mục kiến trúc, loot, dữ liệu mô hình và gameplay Warden trùng từng byte với 2.15.0. 13 tệp ngôn ngữ có cùng 794 khóa. [JAR 2.16.0](releases/kingdoms-of-minecraft-fabric-26.3-2.16.0.jar)
+
+## Fabric 2.15.0 cho Minecraft Java 26.3
+
+`./gradlew --offline clean build --stacktrace` hoàn tất 18 tác vụ trong 26 giây với Temurin 25.0.5.1+2, Gradle Wrapper 9.8.2 và Fabric Loom 1.19.6. `verifyReleaseJar` kiểm tra tài nguyên và lớp hoạt ảnh nghề, hai nhãn hộ tống và cấu hình Fabric. Gradle ghi cảnh báo về API cũ và khả năng tương thích Gradle 10.
+
+JAR nặng 2.134.582 byte, SHA-256 `d0b8c217fd5a0f2e40d6a526c5e1276c03807c92668b0e475e70e3602df0591c`. Đã đối chiếu 89 lớp và tài nguyên dựng công trình, cổng và mô hình Warden với 2.14.0. Cả 89 mục giống từng byte. 13 tệp ngôn ngữ có cùng 810 khóa. [JAR 2.15.0](releases/kingdoms-of-minecraft-fabric-26.3-2.15.0.jar) · [Báo cáo kiểm thử](TEST_REPORT.md)
+
 ## Fabric 2.14.0 cho Minecraft Java 26.3
 
 `./gradlew --offline clean build --stacktrace` hoàn tất 18 tác vụ với Temurin 25.0.5.1+2, Gradle Wrapper 9.8.2 và Fabric Loom 1.19.6. `verifyReleaseJar` kiểm tra các tài nguyên Warden, sáu hoạt ảnh, công thức Dây Xích và các điểm nạp của Fabric.

@@ -3,6 +3,7 @@ package dev.kingdomsofmc.fabric.client.badge;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import dev.kingdomsofmc.fabric.badge.BadgePresentation;
+import it.unimi.dsi.fastutil.ints.Int2ObjectLinkedOpenHashMap;
 import net.fabricmc.fabric.api.client.rendering.v1.FabricRenderState;
 import net.fabricmc.fabric.api.client.rendering.v1.LivingEntityRenderLayerRegistrationCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey;
@@ -28,6 +29,7 @@ public final class BadgeLayer<S extends LivingEntityRenderState, M extends Entit
 
     private static final Quaternionfc MODEL_UPRIGHT = Axis.ZP.rotationDegrees(180);
     private static final double MAX_VISIBLE_DISTANCE_SQUARED = 48 * 48;
+    private static final int MAX_CACHED_TINTS = 32;
 
     private enum Placement {
         HUMANOID(1.75F, 2.35F, -2.27F, 0.27F),
@@ -50,7 +52,7 @@ public final class BadgeLayer<S extends LivingEntityRenderState, M extends Entit
     private final Placement placement;
     private @Nullable M torsoModel;
     private @Nullable ModelPart torso;
-    private int[] tint = {0};
+    private final Int2ObjectLinkedOpenHashMap<int[]> tints = new Int2ObjectLinkedOpenHashMap<>();
 
     private BadgeLayer(RenderLayerParent<S, M> renderer, Placement placement) {
         super(renderer);
@@ -111,12 +113,18 @@ public final class BadgeLayer<S extends LivingEntityRenderState, M extends Entit
         poses.rotate(MODEL_UPRIGHT);
         poses.scale(placement.size, placement.size, placement.size);
         poses.translate(-0.5F, -0.5F, -0.5F);
-        if (tint[0] != appearance.tint()) {
-            // Render submissions may still reference the previous color array.
-            tint = new int[] {appearance.tint()};
-        }
-        output.order(1).submitBlockModel(poses, Sheets.cutoutBlockItemSheet(), parts, tint,
+        output.order(1).submitBlockModel(poses, Sheets.cutoutBlockItemSheet(), parts, tint(appearance.tint()),
                 light, LivingEntityRenderer.getOverlayCoords(state, 0), state.outlineColor);
         poses.popPose();
+    }
+
+    private int[] tint(int color) {
+        int[] cached = tints.getAndMoveToFirst(color);
+        if (cached != null) return cached;
+        // Queued draw calls retain the array, so each color needs immutable storage.
+        var stored = new int[] {color};
+        tints.putAndMoveToFirst(color, stored);
+        if (tints.size() > MAX_CACHED_TINTS) tints.removeLast();
+        return stored;
     }
 }

@@ -5,6 +5,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.kingdomsofmc.core.Kingdoms;
 import dev.kingdomsofmc.core.Kingdoms.Land;
 import dev.kingdomsofmc.fabric.IronChains;
+import dev.kingdomsofmc.fabric.villager.ProfessionActions;
 import dev.kingdomsofmc.fabric.villager.VillagerPresentation;
 import dev.kingdomsofmc.simulation.NpcRoster;
 import dev.kingdomsofmc.simulation.NpcRoster.Role;
@@ -329,6 +330,10 @@ public final class Wanderers {
         return WandererWork.performSettlement(level, worker, assignment, supplies, owner, kingdoms, inRealm);
     }
 
+    public static boolean isHunting(Villager worker) {
+        return WandererWork.isHunting(worker);
+    }
+
     public static boolean isWorkplace(ServerLevel level, PastJob job, GlobalPos station) {
         return station.dimension().equals(level.dimension()) && loaded(level, station.pos())
                 && WandererWork.suitable(level, new WorkAssignment(job, station, Optional.empty()));
@@ -586,6 +591,7 @@ public final class Wanderers {
                 || villager.isSleeping() || villager.isPassenger()
                 || !follows && (villager.getTarget() != null || villager.getBrain().isActive(Activity.PANIC))) {
             stopWalking(villager);
+            WandererWork.stopHunting(villager);
             return;
         }
         var level = (ServerLevel) villager.level();
@@ -593,6 +599,7 @@ public final class Wanderers {
             if (job != null) work(villager, level, owner, job, now);
             else findCareerSite(villager, level, owner, career, now);
         } else if (order.follower().isPresent()) {
+            WandererWork.stopHunting(villager);
             var player = server.getPlayerList().getPlayer(order.follower().orElseThrow());
             if (player == null || player.level() != level || player.isSpectator()) {
                 stopWalking(villager);
@@ -603,6 +610,7 @@ public final class Wanderers {
             else if (range > 9 && range <= ORDER_RANGE * ORDER_RANGE) walk(villager, new WalkTarget(player, 0.68F, 3));
             else stopWalking(villager);
         } else if (order.base().isPresent()) {
+            WandererWork.stopHunting(villager);
             GlobalPos base = order.base().orElseThrow();
             if (!base.dimension().equals(level.dimension())
                     || !(access.registeredBase(owner, base) || ownsWorksite(owner, level, base.pos()))) {
@@ -682,6 +690,7 @@ public final class Wanderers {
         }
         double distance = villager.distanceToSqr(Vec3.atCenterOf(target.pos()));
         if (distance > 6.25) {
+            WandererWork.stopHunting(villager);
             walk(villager, new WalkTarget(target.pos(), 0.62F, 2));
         } else if (now >= nextWork.getOrDefault(villager.getUUID(), 0L)) {
             var traits = profile(villager);
@@ -692,6 +701,8 @@ public final class Wanderers {
             } else if (WandererWork.perform(level, villager, job, owner, kingdoms, pos -> ownsWorksite(owner, level, pos))) {
                 roster.addExperience(villager.getUUID(), 1);
                 if (job.job() == PastJob.LUMBERJACK || job.job() == PastJob.MINER) clearProfession(villager);
+            } else if (job.job() == PastJob.HUNTER && WandererWork.isHunting(villager)) {
+                nextWork.put(villager.getUUID(), now + 20);
             }
         }
     }
@@ -704,11 +715,13 @@ public final class Wanderers {
         } else if (WandererWork.deliver(level, target, cargo)) {
             attachments(worker).removeAttached(CARGO);
         } else return false;
+        ProfessionActions.play(worker, ProfessionActions.Action.WORK, 16);
         worker.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT);
         return true;
     }
 
     private void clearProfession(Villager villager) {
+        WandererWork.stopHunting(villager);
         var assignment = profession(villager);
         var cargo = attachments(villager).getAttached(CARGO);
         if (cargo != null && villager.level() instanceof ServerLevel level) {

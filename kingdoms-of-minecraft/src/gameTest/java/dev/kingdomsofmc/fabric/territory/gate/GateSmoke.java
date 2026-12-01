@@ -48,7 +48,7 @@ import java.util.UUID;
 
 public final class GateSmoke {
     @GameTest(structure = "kingdoms_game_test:castle_arena")
-    public void gateSavePreservesBreachAndReconcilesOnlyKnownHealthyColumns(GameTestHelper test) {
+    public void legacyGateSaveDropsHitPointsAndReconcilesKnownColumns(GameTestHelper test) {
         var level = test.getLevel();
         BlockPos focus = test.absolutePos(new BlockPos(8, 1, 8));
         var chunk = ChunkPos.containing(focus);
@@ -67,25 +67,29 @@ public final class GateSmoke {
         var large = new GateData.Entry(UUID.randomUUID(), "Panel", dimension, shape, Optional.of(realm), true);
         large.mode = GateService.Mode.OPEN;
         large.targetRaised = true;
-        large.health = 317;
-        large.breach = new GateData.Breach(UUID.randomUUID(), realm, UUID.randomUUID(), 48_000L);
         var oldFence = new GateData.Entry(UUID.randomUUID(), "Fence", dimension, shape, Optional.of(realm));
         oldFence.mode = GateService.Mode.CLOSED;
         var destroyed = new GateData.Entry(UUID.randomUUID(), "Ruins", dimension, shape, Optional.of(realm));
         destroyed.mode = GateService.Mode.CLOSED;
-        destroyed.health = 0;
         var savedData = GateData.TYPE.constructor().get();
         for (var entry : List.of(large, oldFence, destroyed)) savedData.gates.put(entry.id, entry);
         var codec = GateData.TYPE.codec();
         var oldFile = codec.encodeStart(JsonOps.INSTANCE, savedData).getOrThrow().getAsJsonObject();
         oldFile.addProperty("schema", 1);
+        var oldGates = oldFile.getAsJsonArray("gates");
+        oldGates.get(0).getAsJsonObject().addProperty("health", 317);
+        oldGates.get(0).getAsJsonObject().addProperty("siege_lane", "obsolete");
+        oldGates.get(2).getAsJsonObject().addProperty("health", 0);
         var restored = codec.parse(JsonOps.INSTANCE, oldFile).getOrThrow();
         var reloaded = restored.gates.get(large.id);
-        test.assertValueEqual(reloaded.breach, large.breach, "Temporary siege access survives re-reading saved gate data");
-        test.assertValueEqual(reloaded.health, large.health, "Reload keeps the saved shared HP");
         test.assertValueEqual(restored.gates.get(oldFence.id).mode, GateService.Mode.AUTO,
                 "An old approach-only natural fence row opts into daylight when upgraded");
-        test.assertTrue(restored.gates.get(destroyed.id).destroyed(), "Upgrading does not resurrect old destroyed gates");
+        test.assertTrue(!reloaded.retired && restored.gates.get(destroyed.id).retired,
+                "A physically present gate stays usable and a legacy absent panel stays retired");
+        var upgraded = codec.encodeStart(JsonOps.INSTANCE, restored).getOrThrow().getAsJsonObject();
+        test.assertTrue(upgraded.get("schema").getAsInt() == 3 && upgraded.getAsJsonArray("gates").asList().stream()
+                .noneMatch(gate -> gate.getAsJsonObject().has("health") || gate.getAsJsonObject().has("siege_lane")),
+                "The migrated save drops all HP and siege-lane data");
 
         // Emulate the later snapshot of one chunk by raising only its copy of the same panel.
         for (int column = 0; column < shape.width(); column++) {
@@ -101,10 +105,8 @@ public final class GateSmoke {
         test.assertValueEqual(GatePanel.observedLift(level, shape), -1, "The two chunk snapshots omit a uniform lift");
         test.assertTrue(GatePanel.reconcile(level, reloaded) && GatePanel.intact(level, reloaded),
                 "Recognized columns are reconciled to the saved phase without inventing a second panel");
-        test.assertValueEqual(reloaded.health, 317, "Physical reconciliation leaves HP untouched");
-        test.assertValueEqual(reloaded.breach, large.breach, "Physical reconciliation leaves siege access untouched");
-        reloaded.health = 0;
-        test.assertFalse(GatePanel.reconcile(level, reloaded), "The physical reconciler rejects a destroyed gate");
+        reloaded.retired = true;
+        test.assertFalse(GatePanel.reconcile(level, reloaded), "The physical reconciler skips any retired gate");
         test.succeed();
     }
 
@@ -146,24 +148,22 @@ public final class GateSmoke {
 
         var gate = service.gates(member).stream().filter(candidate -> candidate.territoryId().equals(territory.id()))
                 .findFirst().orElseThrow();
-        helper.assertTrue(gate.multiblock() && gate.health() == 500 && gate.shape().width() == 7 && gate.shape().height() == 5,
-                "One record covers the 7 by 5 physical panel and its 500 common HP");
+        helper.assertTrue(gate.multiblock() && gate.shape().width() == 7 && gate.shape().height() == 5,
+                "One record covers the 7 by 5 physical panel");
         for (int x = -3; x <= 3; x++) for (int y = 1; y <= 5; y++) {
             var at = support.offset(x, y, 0);
-            helper.assertTrue(service.isPanel(level, at) && !level.getBlockState(at).isAir(),
-                    "All 35 sections are placed and protected");
+            helper.assertTrue(service.interactivePanel(level, at) && !level.getBlockState(at).isAir(),
+                    "All 35 physical sections are placed");
         }
         var upper = support.above(5);
-        helper.assertFalse(level.destroyBlock(upper, true), "A normal destruction call cannot remove one upper segment");
-        helper.assertFalse(level.setBlockAndUpdate(support.west(3), Blocks.AIR.defaultBlockState()),
-                "Direct writes cannot undermine the registered foundation");
-
         service.open(member, gate.id());
         for (int x = -3; x <= 3; x++) for (int y = 1; y <= 5; y++) {
             helper.assertTrue(level.getBlockState(support.offset(x, y, 0)).isAir(), "Opening clears the entire passage");
         }
-        helper.assertFalse(level.setBlockAndUpdate(support.above(2), Blocks.STONE.defaultBlockState()),
-                "The open panel reserves its full volume from obstruction");
+        helper.assertTrue(level.setBlockAndUpdate(support.above(2), Blocks.STONE.defaultBlockState()),
+                "The open passage accepts an ordinary physical obstruction");
+        rejects(helper, () -> service.close(member, gate.id()), "Closing must keep the obstacle intact");
+        level.removeBlock(support.above(2), false);
         member.snapTo(Vec3.atBottomCenterOf(support.above()));
         service.close(member, gate.id());
         helper.assertTrue(level.getBlockState(support.above()).isAir(), "Closing waits while a player occupies the opening");
@@ -231,67 +231,28 @@ public final class GateSmoke {
         helper.succeed();
     }
 
-    @GameTest(structure = "kingdoms_game_test:castle_arena", maxTicks = 180)
-    public void capturedGateIsPhysicallyOpenToAnyone(GameTestHelper helper) {
+    @GameTest(structure = "kingdoms_game_test:castle_arena")
+    public void closedFenceGateHasOnlyPhysicalCollision(GameTestHelper helper) {
         var f = new Fixture(helper);
-        var attacker = player(helper, f.outside);
-        var outsider = player(helper, f.outside.east());
-        String invader = "Invader" + attacker.getUUID().toString().substring(0, 6);
-        f.kingdoms.create(attacker.getUUID(), invader);
+        var visitor = player(helper, f.outside);
         var gate = f.gates.register(f.owner, "South Gate", f.first, f.last);
-        rejects(helper, () -> f.gates.beginCapture(attacker, gate.id()), "Gate capture requires an active war");
-        f.kingdoms.war(attacker.getUUID(), f.defender);
-        outsider.snapTo(Vec3.atBottomCenterOf(f.outside.east(3)));
-        moveToward(outsider, f.center.east(3).north(2));
-        helper.assertTrue(f.territory.bounds().contains(outsider.blockPosition()),
-                "Open ground beside the gates stays walkable without permission");
-        outsider.snapTo(Vec3.atBottomCenterOf(f.outside.east()));
-        f.gates.beginCapture(attacker, gate.id());
-        helper.onEachTick(() -> f.gates.tick(f.clock()));
-
-        helper.startSequence().thenIdle(30).thenExecute(() -> assertRow(helper, f, false))
-                .thenIdle(78).thenExecute(() -> {
-            helper.assertTrue(f.gates.inspect(f.owner, gate.id()).orElseThrow().state() == GateService.State.CAPTURED,
-                    "Holding beside the gates long enough forces the physical row open");
-            assertRow(helper, f, true);
-            moveToward(attacker, f.center.north(2));
-            moveToward(outsider, f.center.east().north(2));
-            helper.assertTrue(f.territory.bounds().contains(attacker.blockPosition())
-                            && f.territory.bounds().contains(outsider.blockPosition()),
-                    "Any actor can walk through a captured gate's open blocks");
-            helper.assertTrue(f.territories.access(f.owner.getUUID(), outsider, f.territory.id()) == AccessStatus.UNAUTHORIZED,
-                    "Using a captured opening grants no credential");
-            helper.assertTrue(f.territories.territory(f.territory.id()).orElseThrow().realmId().equals(f.owner.getUUID()),
-                    "A gate capture leaves territory ownership intact");
-
-            helper.assertFalse(f.kingdoms.offerPeace(attacker.getUUID(), f.defender), "First realm offers peace");
-            helper.assertTrue(f.kingdoms.offerPeace(f.owner.getUUID(), invader), "Second realm accepts peace");
-            f.gates.tick(f.clock());
-            assertRow(helper, f, false);
-            helper.assertTrue(f.territory.bounds().contains(outsider.blockPosition()),
-                    "Closing the captured row leaves entrants in place");
-            f.gates.remove(f.owner, gate.id());
-            removePlayers(f.level, attacker, outsider, f.owner);
-        }).thenSucceed();
-    }
-
-    @GameTest(structure = "kingdoms_game_test:castle_arena", maxTicks = 360)
-    public void capturedGateClosesAfterTimedOpening(GameTestHelper helper) {
-        var f = new Fixture(helper);
-        var attacker = player(helper, f.outside);
-        f.kingdoms.create(attacker.getUUID(), "Raider" + attacker.getUUID().toString().substring(0, 6));
-        f.kingdoms.war(attacker.getUUID(), f.defender);
-        var gate = f.gates.register(f.owner, "South Gate", f.first, f.last);
-        f.gates.beginCapture(attacker, gate.id());
-        helper.onEachTick(() -> f.gates.tick(f.clock()));
-        helper.startSequence().thenIdle(109).thenExecute(() -> assertRow(helper, f, true))
-                .thenIdle(200).thenExecute(() -> {
-            assertRow(helper, f, false);
-            helper.assertTrue(f.gates.inspect(f.owner, gate.id()).orElseThrow().state() != GateService.State.CAPTURED,
-                    "An elapsed breach restores ordinary gate operation during an ongoing war");
-            f.gates.remove(f.owner, gate.id());
-            removePlayers(f.level, attacker, f.owner);
-        }).thenSucceed();
+        assertRow(helper, f, false);
+        moveToward(visitor, f.center.north(2));
+        helper.assertTrue(visitor.getZ() > f.center.getZ() + 0.5, "The closed gate has ordinary fence collision");
+        visitor.snapTo(Vec3.atBottomCenterOf(f.outside.east(3)));
+        moveToward(visitor, f.center.east(3).north(2));
+        helper.assertTrue(f.territory.bounds().contains(visitor.blockPosition()),
+                "Ordinary open ground beside a gate has no invisible barrier");
+        visitor.snapTo(Vec3.atBottomCenterOf(f.outside));
+        f.gates.open(f.owner, gate.id());
+        assertRow(helper, f, true);
+        moveToward(visitor, f.center.north(2));
+        helper.assertTrue(f.territory.bounds().contains(visitor.blockPosition())
+                        && f.territories.access(f.owner.getUUID(), visitor, f.territory.id()) == AccessStatus.UNAUTHORIZED,
+                "Walking through a raised gate changes no ownership or credentials");
+        f.gates.remove(f.owner, gate.id());
+        removePlayers(f.level, visitor, f.owner);
+        helper.succeed();
     }
 
     private static void assertRow(GameTestHelper helper, Fixture f, boolean open) {
@@ -378,7 +339,7 @@ public final class GateSmoke {
             var settlements = new SettlementService(level.getServer(), kingdoms, roster);
             territories.setNpcIdentity(settlements::npcIdentity);
             gates = new GateService(level.getServer(), kingdoms, roster, territories, settlements,
-                    () -> new GateOptions(2, 5, 10, 12, true));
+                    () -> new GateOptions(2, 12, true));
         }
 
         long clock() {

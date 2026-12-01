@@ -1,14 +1,11 @@
 package dev.kingdomsofmc.fabric.undead;
 
 import dev.kingdomsofmc.fabric.castle.Castles;
-import dev.kingdomsofmc.fabric.territory.gate.GateService;
-import dev.kingdomsofmc.fabric.territory.gate.GateService.ZombieGate;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Difficulty;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
@@ -18,7 +15,6 @@ import net.minecraft.world.entity.animal.golem.IronGolem;
 import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.entity.npc.villager.AbstractVillager;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.component.SwingAnimation;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 
@@ -26,7 +22,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
-import java.util.UUID;
 import java.util.WeakHashMap;
 import java.util.function.Supplier;
 
@@ -130,15 +125,10 @@ public final class ZombieTactics {
         private long nextDecision;
         private long deadline;
         private long lastMove;
-        private long nextStrike;
-        private UUID unreachableGate;
-        private long retryGateAt;
         private Vec3 lastPosition;
         private BlockPos destination;
         private BlockPos quarryStart;
         private LivingEntity quarry;
-        private GateService gates;
-        private ZombieGate gate;
         private Path route;
 
         private ApproachGoal(Zombie zombie) {
@@ -156,17 +146,6 @@ public final class ZombieTactics {
             var allies = allies(level);
             LivingEntity target = target(allies);
             int sector = allies.indexOf(zombie) + alternate;
-            gates = GateService.active(level);
-            if (gates != null) {
-                var candidate = gates.zombieGate(zombie, now < retryGateAt ? unreachableGate : null).orElse(null);
-                if (candidate != null && focusGate(candidate, target, allies.size())) {
-                    if (approachGate(level, candidate, allies, sector)) {
-                        gate = candidate;
-                        return true;
-                    }
-                    deferGate(candidate, now);
-                }
-            }
             if (allies.size() < 2 || target == null || zombie.isWithinMeleeAttackRange(target)) return false;
             for (int attempt = 0; attempt < MAX_PATH_ATTEMPTS; attempt++) {
                 int[] offset = RING[Math.floorMod(sector + attempt * 3, RING.length)];
@@ -208,30 +187,6 @@ public final class ZombieTactics {
                     && (!(target instanceof Player player) || !player.isCreative()) && zombie.distanceToSqr(target) <= 625;
         }
 
-        private boolean focusGate(ZombieGate candidate, LivingEntity target, int allies) {
-            double distance = zombie.distanceToSqr(Vec3.atBottomCenterOf(candidate.shape().center()));
-            if (target == null) return distance <= 36 || allies >= 2;
-            var delta = target.blockPosition().subtract(candidate.shape().center());
-            boolean targetBeyond = delta.getX() * candidate.side().getStepX() + delta.getZ() * candidate.side().getStepZ() <= 0;
-            return targetBeyond && (!zombie.getSensing().hasLineOfSight(target) || distance <= 64);
-        }
-
-        private boolean approachGate(ServerLevel level, ZombieGate candidate, List<Zombie> allies, int sector) {
-            var shape = candidate.shape();
-            int slots = (shape.width() + 1) / 2;
-            Direction transverse = shape.alongX() ? Direction.EAST : Direction.SOUTH;
-            for (int attempt = 0; attempt < MAX_PATH_ATTEMPTS; attempt++) {
-                int lane = Math.floorMod(sector + attempt, slots);
-                int slope = (sector / slots + attempt) % 2;
-                BlockPos stand = shape.base().relative(transverse, lane * 2).relative(candidate.side(), 1 + slope);
-                if (plan(level, allies, stand)) return true;
-            }
-            if (gates.reachableZombiePart(zombie, candidate).isEmpty()) return false;
-            destination = zombie.blockPosition();
-            route = null;
-            return true;
-        }
-
         private boolean plan(ServerLevel level, List<Zombie> allies, BlockPos preferred) {
             BlockPos stand = walkableNear(level, preferred);
             if (stand == null || crowded(allies, stand)) return false;
@@ -265,7 +220,6 @@ public final class ZombieTactics {
             lastPosition = zombie.position();
             lastMove = now;
             deadline = now + 110;
-            nextStrike = now;
             if (route != null) zombie.getNavigation().moveTo(route, 1.05);
             else zombie.getNavigation().stop();
         }
@@ -274,9 +228,6 @@ public final class ZombieTactics {
         public boolean canContinueToUse() {
             if (!(zombie.level() instanceof ServerLevel level) || !operational(zombie, level)
                     || level.getGameTime() >= deadline) return false;
-            if (gate != null) {
-                return gates.zombieCanTargetGate(zombie, gate.id());
-            }
             return valid(quarry) && !zombie.isWithinMeleeAttackRange(quarry)
                     && quarryStart.distSqr(quarry.blockPosition()) <= 9
                     && zombie.distanceToSqr(Vec3.atBottomCenterOf(destination)) > 1.0
@@ -291,36 +242,13 @@ public final class ZombieTactics {
         @Override
         public void tick() {
             long now = zombie.level().getGameTime();
-            if (gate != null && now >= nextStrike) {
-                nextStrike = now + 5;
-                var part = gates.reachableZombiePart(zombie, gate).orElse(null);
-                if (part != null && (route == null || zombie.getNavigation().isDone()
-                        || zombie.distanceToSqr(Vec3.atBottomCenterOf(destination)) <= 2.25)) {
-                    zombie.getLookControl().setLookAt(part.getX() + 0.5, part.getY() + 0.5, part.getZ() + 0.5);
-                    zombie.getNavigation().stop();
-                    if (gates.damageFromZombie(zombie, gate.id(), part)) {
-                        zombie.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT);
-                    }
-                    nextStrike = now + 20;
-                    lastMove = now;
-                    return;
-                }
-            } else if (quarry != null) {
-                zombie.getLookControl().setLookAt(quarry);
-            }
+            if (quarry != null) zombie.getLookControl().setLookAt(quarry);
             if (zombie.position().distanceToSqr(lastPosition) >= 0.16) {
                 lastPosition = zombie.position();
                 lastMove = now;
             } else if (now - lastMove >= 24) {
-                if (gate != null) deferGate(gate, now);
                 deadline = now;
             }
-        }
-
-        private void deferGate(ZombieGate failed, long now) {
-            unreachableGate = failed.id();
-            retryGateAt = now + 65;
-            alternate++;
         }
 
         @Override
@@ -328,7 +256,6 @@ public final class ZombieTactics {
             nextDecision = zombie.level().getGameTime() + 24 + stagger;
             alternate++;
             zombie.getNavigation().stop();
-            gate = null;
             quarry = null;
             quarryStart = null;
             destination = null;

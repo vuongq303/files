@@ -29,6 +29,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.phys.Vec3;
@@ -68,7 +69,7 @@ public final class ManagementSmoke {
         test.succeed();
     }
 
-    @GameTest(structure = "kingdoms_game_test:castle_arena")
+    @GameTest(structure = "kingdoms_game_test:castle_arena", skyAccess = true)
     public void commandStickRestoresAndConfirmsFoundingSurvey(GameTestHelper test) {
         var level = test.getLevel();
         var server = level.getServer();
@@ -77,9 +78,18 @@ public final class ManagementSmoke {
         var player = test.makeMockServerPlayerInLevel();
         var owner = player.getUUID();
         test.runBeforeTestEnd(() -> {
+            session.foundingTerrain.remove(owner);
             if (session.kingdoms.hasRealm(owner)) TestManagement.dissolve(player);
             server.getPlayerList().remove(player);
         });
+        for (int x = 3; x <= 8; x++) for (int z = 3; z <= 7; z++) {
+            test.setBlock(x, 0, z, Blocks.STONE);
+            var base = test.absolutePos(new BlockPos(x, 0, z));
+            int top = level.getHeight(Heightmap.Types.WORLD_SURFACE, base.getX(), base.getZ());
+            for (int y = base.getY() + 1; y < top; y++) {
+                level.setBlockAndUpdate(base.atY(y), Blocks.AIR.defaultBlockState());
+            }
+        }
         BlockPos first = test.absolutePos(new BlockPos(3, 0, 3));
         BlockPos second = test.absolutePos(new BlockPos(8, 0, 7));
         player.snapTo(test.absoluteVec(new Vec3(5.5, 1, 5.5)));
@@ -96,61 +106,64 @@ public final class ManagementSmoke {
         test.assertTrue(management.block(player, first, true) && management.block(player, second, false),
                 "The Command Stick's server block handlers record the corners");
         test.assertTrue(!management.block(player, second.north(), false), "Reopening on a block does not replace the second corner");
+        test.startSequence()
+                .thenWaitUntil(() -> test.assertValueEqual(session.foundingTerrain.status(player, first, second), "",
+                        "This survey finishes preparing before stale confirmation is simulated"))
+                .thenExecute(() -> {
+                    var reopened = management.openView(player, null, false);
+                    var preview = management.update(player, reopened, management.overviewPage(player, reopened));
+                    var section = preview.sections().getFirst();
+                    test.assertTrue(!reopened.token.equals(initial.token) && !preview.cancelOnEscape()
+                                    && preview.initial() == Page.FOUNDING && preview.sections().size() == 1
+                                    && section.actions().stream().map(Action::id).toList().equals(List.of("found"))
+                                    && section.actions().getFirst().fields().isEmpty()
+                                    && section.actions().getFirst().confirmation().getString().isEmpty()
+                                    && section.rows().getFirst().details().size() == 3,
+                            "Reopening provides both coordinates, area and one direct confirmation in a fresh menu session");
 
-        var reopened = management.openView(player, null, false);
-        var preview = management.update(player, reopened, management.overviewPage(player, reopened));
-        var section = preview.sections().getFirst();
-        test.assertTrue(!reopened.token.equals(initial.token) && !preview.cancelOnEscape()
-                        && preview.initial() == Page.FOUNDING && preview.sections().size() == 1
-                        && section.actions().stream().map(Action::id).toList().equals(List.of("found"))
-                        && section.actions().getFirst().fields().isEmpty()
-                        && section.actions().getFirst().confirmation().getString().isEmpty()
-                        && section.rows().getFirst().details().size() == 3,
-                "Reopening provides both coordinates, area and one direct confirmation in a fresh menu session");
+                    var saved = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, level.registryAccess());
+                    player.saveWithoutId(saved);
+                    management.disconnect(owner);
+                    // A detached player must not take ownership of the live player's advancement tracker.
+                    var reloaded = new ServerPlayer(server, level, new GameProfile(UUID.randomUUID(), "SurveyReload"),
+                            player.clientInformation());
+                    reloaded.load(TagValueInput.create(ProblemReporter.DISCARDING, level.registryAccess(), saved.buildResult()));
+                    var restored = management.openView(reloaded, null, false);
+                    var expected = TerritoryBounds.between(level.dimension().identifier(), first, second, false);
+                    test.assertTrue(first.equals(restored.first) && second.equals(restored.second) && expected.equals(restored.bounds(false)),
+                            "Player-data serialization restores both corners and the same full-height bounds after clearing the view");
 
-        var saved = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, level.registryAccess());
-        player.saveWithoutId(saved);
-        management.disconnect(owner);
-        // A detached player must not take ownership of the live player's advancement tracker.
-        var reloaded = new ServerPlayer(server, level, new GameProfile(UUID.randomUUID(), "SurveyReload"),
-                player.clientInformation());
-        reloaded.load(TagValueInput.create(ProblemReporter.DISCARDING, level.registryAccess(), saved.buildResult()));
-        var restored = management.openView(reloaded, null, false);
-        var expected = TerritoryBounds.between(level.dimension().identifier(), first, second, false);
-        test.assertTrue(first.equals(restored.first) && second.equals(restored.second) && expected.equals(restored.bounds(false)),
-                "Player-data serialization restores both corners and the same full-height bounds after clearing the view");
+                    management.disconnect(owner);
+                    var pending = management.openView(player, null, false);
+                    management.update(player, pending, management.overviewPage(player, pending));
+                    UUID other = UUID.randomUUID();
+                    session.territories.found(level, other, "Survey" + other.toString().substring(0, 7), "Competing plot", expected, RealmStyle.DEFAULT);
+                    try {
+                        management.request(player, new Request(pending.token, pending.revision, 1, "found", "", List.of(), false));
+                        test.assertTrue(!session.kingdoms.hasRealm(owner) && !pending.selectionError.isEmpty()
+                                        && pending.offered.containsKey(new ManagementService.ActionKey("begin_found", ""))
+                                        && !pending.offered.containsKey(new ManagementService.ActionKey("found", "")),
+                                "A new overlap rejects stale confirmation and restores only the reselect action");
+                    } finally {
+                        session.territories.removeRealm(other);
+                        session.kingdoms.disband(other);
+                    }
 
-        management.disconnect(owner);
-        var pending = management.openView(player, null, false);
-        management.update(player, pending, management.overviewPage(player, pending));
-        UUID other = UUID.randomUUID();
-        session.territories.found(level, other, "Survey" + other.toString().substring(0, 7), "Competing plot", expected, RealmStyle.DEFAULT);
-        try {
-            management.request(player, new Request(pending.token, pending.revision, 1, "found", "", List.of(), false));
-            test.assertTrue(!session.kingdoms.hasRealm(owner) && !pending.selectionError.isEmpty()
-                            && pending.offered.containsKey(new ManagementService.ActionKey("begin_found", ""))
-                            && !pending.offered.containsKey(new ManagementService.ActionKey("found", "")),
-                    "A new overlap rejects stale confirmation and restores only the reselect action");
-        } finally {
-            session.territories.removeRealm(other);
-            session.kingdoms.disband(other);
-        }
-
-        var finalView = management.openView(player, null, false);
-        management.update(player, finalView, management.overviewPage(player, finalView));
-        management.request(player, new Request(finalView.token, finalView.revision, 1, "found", "", List.of(), false));
-        test.assertTrue(session.territories.list(owner).stream().anyMatch(territory -> territory.bounds().equals(expected)),
-                "The server claims exactly the saved bounds when the only confirmation action is selected");
-        var managed = management.openView(player, null, false);
-        var destination = management.update(player, managed, management.overviewPage(player, managed));
-        test.assertTrue(destination.initial() == Page.OVERVIEW && destination.sections().stream().anyMatch(page -> page.page() == Page.TERRITORY)
-                        && destination.sections().stream().noneMatch(page -> page.page() == Page.FOUNDING) && managed.first == null,
-                "Successful confirmation consumes the draft and opens the existing kingdom management");
-        test.succeed();
+                    var finalView = management.openView(player, null, false);
+                    management.update(player, finalView, management.overviewPage(player, finalView));
+                    management.request(player, new Request(finalView.token, finalView.revision, 1, "found", "", List.of(), false));
+                    test.assertTrue(session.territories.list(owner).stream().anyMatch(territory -> territory.bounds().equals(expected)),
+                            "The server claims exactly the saved bounds when the only confirmation action is selected");
+                    var managed = management.openView(player, null, false);
+                    var destination = management.update(player, managed, management.overviewPage(player, managed));
+                    test.assertTrue(destination.initial() == Page.OVERVIEW && destination.sections().stream().anyMatch(page -> page.page() == Page.TERRITORY)
+                                    && destination.sections().stream().noneMatch(page -> page.page() == Page.FOUNDING) && managed.first == null,
+                            "Successful confirmation consumes the draft and opens the existing kingdom management");
+                }).thenSucceed();
     }
 
     @GameTest(structure = "kingdoms_game_test:castle_arena")
-    public void commandStickOffersSharedGateHealthAndRepair(GameTestHelper test) {
+    public void commandStickOffersPhysicalGateControlsWithoutHitPoints(GameTestHelper test) {
         var level = test.getLevel();
         var session = KingdomsMod.active(level.getServer());
         var ruler = test.makeMockServerPlayerInLevel();
@@ -175,10 +188,13 @@ public final class ManagementSmoke {
         var row = snapshot.sections().stream().filter(section -> section.page() == Page.GATES).findFirst().orElseThrow()
                 .rows().stream().filter(candidate -> candidate.id().equals(gate.id().toString())).findFirst().orElseThrow();
         test.assertValueEqual(row.title(), GateService.title(gate), "The menu forwards the translatable kit name");
-        test.assertTrue(row.details().getFirst().getSiblings().contains(GateService.healthLabel(gate.health(), gate.maxHealth())),
-                "The gate row shows the server's shared health");
-        test.assertTrue(row.actions().stream().anyMatch(action -> action.id().equals("gate_repair")
-                        && !action.lockReason().getString().isEmpty()), "The existing gate menu offers repair with a full-health reason");
+        test.assertTrue(row.actions().stream().anyMatch(action -> action.id().equals("gate_open"))
+                        && row.actions().stream().anyMatch(action -> action.id().equals("gate_close")),
+                "Physical opening and closing remain available");
+        test.assertTrue(row.actions().stream().noneMatch(action ->
+                        List.of("gate_repair", "gate_siege").contains(action.id()))
+                        && row.details().stream().noneMatch(detail -> detail.getString().contains("■")),
+                "The menu offers no gate repair, capture or health display");
         test.succeed();
     }
     @GameTest(structure = "kingdoms_game_test:castle_arena")

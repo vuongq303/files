@@ -1,6 +1,5 @@
 package dev.kingdomsofmc.fabric.territory.gate;
 
-import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Registry;
@@ -34,13 +33,6 @@ public final class GateKit extends Item {
     }
 
     public static void register() {
-        AttackBlockCallback.EVENT.register((player, level, hand, pos, face) -> {
-            if (level instanceof ServerLevel server && player instanceof ServerPlayer actor) {
-                var gates = GateService.active(server);
-                if (gates != null && gates.damage(actor, pos)) return InteractionResult.SUCCESS;
-            }
-            return InteractionResult.PASS;
-        });
         UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
             if (!player.isSpectator() && !(player.getItemInHand(hand).getItem() instanceof GateKit)
                     && level instanceof ServerLevel server && player instanceof ServerPlayer actor) {

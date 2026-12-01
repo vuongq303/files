@@ -66,7 +66,7 @@ public final class ZombieCycleSmoke {
     }
 
     @GameTest(structure = "kingdoms_game_test:castle_arena", environment = "kingdoms_game_test:overworld_zombie_day")
-    public void sunlightKillsProtectedZombiesOnFirstTick(GameTestHelper test) {
+    public void sunlightKillsZombiesInAnIntactFortressOnFirstTick(GameTestHelper test) {
         var level = test.getLevel();
         var session = KingdomsMod.active(level.getServer());
         if (session == null) throw test.assertionException("Kingdoms session is inactive");
@@ -89,14 +89,14 @@ public final class ZombieCycleSmoke {
 
         test.startSequence().thenIdle(2).thenExecute(() -> {
             try {
-                test.assertTrue(session.gates.ward(level, territory) == GateService.Ward.SEALED, "Closed gate has its ward");
+                test.assertTrue(session.gates.historicallyGated(level, territory), "The physical gate belongs to the test fortress");
                 var exposed = test.absolutePos(new BlockPos(4, 1, 4));
                 for (var type : ZOMBIES) {
                     var mob = spawnLoaded(test, type, exposed);
                     test.assertTrue(mob.hasEffect(MobEffects.FIRE_RESISTANCE), "Zombie has the Fire Resistance effect before its tick");
-                    test.assertFalse(TerritoryProtection.mayAttackEntity(level, outsider, mob), "Ward blocks outsider damage");
+                    test.assertTrue(TerritoryProtection.mayAttackEntity(level, outsider, mob), "A physical gate does not block combat inside");
                     test.assertTrue(TerritoryProtection.mayDamage(level, mob, level.damageSources().genericKill()),
-                            "Environmental death passes the sealed gate ward");
+                            "Environmental death still applies inside the fortress");
                     level.tickNonPassenger(mob);
                     test.assertFalse(mob.isAlive(), type + " died on its first direct-sunlight server tick");
                     mob.discard();

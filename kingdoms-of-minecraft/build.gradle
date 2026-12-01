@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'dev.kingdomsofmc'
-version = '2.14.0'
+version = '2.16.0'
 
 base {
     archivesName = 'kingdoms-of-minecraft-fabric-26.3'
@@ -143,6 +143,7 @@ tasks.register('verifyReleaseJar') {
                 requireEntry("dev/kingdomsofmc/fabric/medieval/world/${piece}.class")
             }
             requireEntry('dev/kingdomsofmc/fabric/territory/gate/GateKit.class')
+            requireEntry('dev/kingdomsofmc/fabric/FoundingTerrain.class')
             requireEntry('dev/kingdomsofmc/fabric/medieval/settlement/CivilianSchedule.class')
             requireEntry('dev/kingdomsofmc/fabric/client/golem/RunestoneWardenRenderer.class')
             requireEntry('assets/kingdomsofmc/textures/entity/runestone_warden.png')
@@ -154,6 +155,11 @@ tasks.register('verifyReleaseJar') {
             requireEntry('dev/kingdomsofmc/fabric/BlueprintConstruction.class')
             requireEntry('dev/kingdomsofmc/fabric/medieval/world/BlueprintCatalog.class')
             requireEntry('dev/kingdomsofmc/fabric/client/blueprint/BlueprintPreview.class')
+            requireEntry('dev/kingdomsofmc/fabric/villager/ProfessionActions.class')
+            requireEntry('dev/kingdomsofmc/fabric/client/ProfessionWorkPose.class')
+            ['villager_fishing_rod_cast', 'villager_hunter_bow_drawing', 'villager_hunter_bow_drawn'].each { prop ->
+                requireEntry("assets/kingdomsofmc/items/${prop}.json")
+            }
             ['builder_hammer', 'forge_hammer'].each { prop ->
                 requireEntry("assets/kingdomsofmc/items/${prop}.json")
                 requireEntry("assets/kingdomsofmc/models/item/${prop}.json")
@@ -185,13 +191,15 @@ tasks.register('verifyReleaseJar') {
             def essentialLocaleKeys = ['item.kingdomsofmc.command_stick', 'item.kingdomsofmc.gate_kit', 'item.kingdomsofmc.large_gate_kit',
                                        'entity.kingdomsofmc.warden_golem', 'item.kingdomsofmc.chain_rope',
                                        'kingdomsofmc.action.gate_automatic', 'kingdomsofmc.gate.automatic_hint',
-                                       'kingdomsofmc.gate.automatic_override', 'kingdomsofmc.gate.rebuild_large_hint',
-                                       'kingdomsofmc.gate.repair_large_material', 'kingdomsofmc.gate.restore_opening',
-                                       'kingdomsofmc.gate.siege_control', 'kingdomsofmc.gate.hold_locked',
+                                       'kingdomsofmc.gate.automatic_override',
                                        'kingdomsofmc.status.opening', 'kingdomsofmc.status.closing', 'kingdomsofmc.gate.management_hint',
-                                       'kingdomsofmc.action.repair_gate', 'kingdomsofmc.status.destroyed', 'kingdomsofmc.recruitment.hint',
+                                       'kingdomsofmc.recruitment.hint',
                                        'kingdomsofmc.recruitment.recruit_existing', 'kingdomsofmc.profession.choose',
                                        'kingdomsofmc.profession.change', 'kingdomsofmc.profession.current',
+                                       'kingdomsofmc.order.escort', 'kingdomsofmc.order.cancel_escort',
+                                       'kingdomsofmc.founding_terrain.working', 'kingdomsofmc.founding_terrain.ready',
+                                       'kingdomsofmc.conquest.royal_guard_objective', 'kingdomsofmc.conquest.royal_guards_survive',
+                                       'kingdomsofmc.conquest.royal_capacity',
                                        'kingdomsofmc.defense.hint', 'kingdomsofmc.access.hint',
                                        'kingdomsofmc.panel.housing_shortage', 'kingdomsofmc.panel.home_missing',
                                        'kingdomsofmc.blueprint.action.start', 'kingdomsofmc.blueprint.issue.territory',
