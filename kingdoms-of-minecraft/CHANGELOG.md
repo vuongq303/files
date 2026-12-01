@@ -1,5 +1,10 @@
 # Nhật ký thay đổi
 
+## 2.19.1 cho Fabric 26.3
+
+- Nhấp phải bằng tay chính trống để tháo Dây Xích của đúng NPC đang tương tác và nhận lại dây trong túi đồ.
+- Dùng Que Chỉ Huy chiêu mộ dân làng đủ điều kiện đang ở trong lãnh thổ với giá 10 Emerald. Chỉ định giường và chọn nghề được thực hiện sau khi dân làng nhận huy hiệu Đồng.
+
 ## 2.19.0 cho Fabric 26.3
 
 - Chiêu mộ dân làng đến từ Village bằng Dây Xích tại doanh trại. Chỉ thu 10 Emerald khi gán được giường riêng và dân làng thực sự gia nhập.

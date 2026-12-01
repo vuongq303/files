@@ -95,10 +95,8 @@ final class Session {
         wanderers = new Wanderers(server, kingdoms, roster);
         settlements.manualFollow(wanderers::hasActiveFollow);
         actions = new GameplayActions(this);
-        recruitment = new RecruitmentService(server, kingdoms, roster, wanderers, territories, settlements,
-                () -> Settings.current().recruiting(), (player, villager, realm) ->
-                blueprints.isRecruitBarracks(player.level(), villager.blockPosition(), realm)
-                        || settlements.isRecruitBarracks(player.level(), villager.blockPosition(), realm));
+        recruitment = new RecruitmentService(server, kingdoms, roster, wanderers, territories,
+                () -> Settings.current().recruiting());
         management = new ManagementService(this);
         wanderers.access(new Wanderers.Access() {
             @Override public UUID employer(ServerPlayer player) {

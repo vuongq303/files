@@ -27,7 +27,6 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.tags.StructureTags;
 import net.minecraft.util.Prediction;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -60,11 +59,10 @@ public final class IronChains {
 
     private static final Codec<ItemStack> PAYMENT = ItemStack.CODEC.validate(stack -> stack.is(ITEM) && stack.getCount() == 1
             ? DataResult.success(stack) : DataResult.error(() -> "A Chain Rope link can retain one Chain Rope item"));
-    private record Binding(UUID holder, Optional<ItemStack> payment, boolean villageOrigin) {
+    private record Binding(UUID holder, Optional<ItemStack> payment) {
         private static final Codec<Binding> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 UUIDUtil.CODEC.fieldOf("holder").forGetter(Binding::holder),
-                PAYMENT.optionalFieldOf("payment").forGetter(Binding::payment),
-                Codec.BOOL.optionalFieldOf("village_origin", false).forGetter(Binding::villageOrigin)
+                PAYMENT.optionalFieldOf("payment").forGetter(Binding::payment)
         ).apply(instance, Binding::new));
     }
 
@@ -106,7 +104,7 @@ public final class IronChains {
             if (player instanceof ServerPlayer serverPlayer) return interact(serverPlayer, hand, entity);
             var stack = player.getItemInHand(hand);
             boolean sendsChainUse = stack.is(ITEM) && entity instanceof LivingEntity;
-            boolean sendsRelease = player.isShiftKeyDown() && holderEntityId(entity) == player.getId();
+            boolean sendsRelease = emptyMainHand(hand, stack) && holderEntityId(entity) == player.getId();
             boolean sendsLeadUse = stack.is(Items.LEAD) && holderEntityId(entity) >= 0;
             return sendsChainUse || sendsRelease || sendsLeadUse ? InteractionResult.SUCCESS : InteractionResult.PASS;
         });
@@ -133,21 +131,6 @@ public final class IronChains {
         return supports(entity) && ((AttachmentTarget) entity).hasAttached(LINK);
     }
 
-    public static boolean isVillageTransport(ServerPlayer player, Villager villager) {
-        Binding link = villager.getAttached(LINK);
-        return link != null && link.villageOrigin() && link.holder().equals(player.getUUID());
-    }
-
-    public static void finishVillageTransport(ServerPlayer player, Villager villager) {
-        if (isVillageTransport(player, villager)) refund(player, clear(villager, player.level()));
-    }
-
-    private static void refund(ServerPlayer player, Binding binding) {
-        if (binding != null) {
-            binding.payment().ifPresent(stack -> player.getInventory().placeItemBackInInventory(stack, Prediction.SERVER_ONLY));
-        }
-    }
-
     /** Runtime ID for the rendering endpoint, or -1 while the holder is unavailable in this dimension. */
     public static int holderEntityId(Entity entity) {
         return supports(entity) ? ((AttachmentTarget) entity).getAttachedOrElse(ANCHOR, -1) : -1;
@@ -172,7 +155,7 @@ public final class IronChains {
         }
         var attachments = (AttachmentTarget) actor;
         Binding binding = attachments.getAttached(LINK);
-        boolean releases = binding != null && player.isShiftKeyDown() && binding.holder().equals(player.getUUID());
+        boolean releases = binding != null && emptyMainHand(hand, held) && binding.holder().equals(player.getUUID());
         if (!chain && !releases && !(held.is(Items.LEAD) && binding != null)) return InteractionResult.PASS;
         var level = player.level();
         if (!player.isAlive() || !actor.isAlive() || actor.level() != level
@@ -183,15 +166,16 @@ public final class IronChains {
                 return chain || held.is(Items.LEAD) ? message(player, "other_holder") : InteractionResult.PASS;
             }
             if (!releases) return message(player, "already_linked");
-            refund(player, clear(actor, level));
+            Binding released = clear(actor, level);
+            if (released != null) released.payment().ifPresent(stack ->
+                    player.getInventory().placeItemBackInInventory(stack, Prediction.SERVER_ONLY));
             return message(player, "released");
         }
         if (!chain || player.isShiftKeyDown()) return InteractionResult.PASS;
         if (actor.isBaby() || actor.isLeashed() || actor.isPassenger() || actor.isVehicle()) return message(player, "ineligible");
         if (!mayLead(level, player, actor)) return message(player, "protected");
         Optional<ItemStack> payment = player.isCreative() ? Optional.empty() : Optional.of(held.copyWithCount(1));
-        boolean fromVillage = actor instanceof Villager villager && atVillage(level, villager);
-        attachments.setAttached(LINK, new Binding(player.getUUID(), payment, fromVillage));
+        attachments.setAttached(LINK, new Binding(player.getUUID(), payment));
         held.consume(1, player);
         player.getInventory().setChanged();
         actor.setTarget(null);
@@ -211,16 +195,9 @@ public final class IronChains {
         return entity instanceof Villager || entity instanceof IronGolem;
     }
 
-    private static boolean atVillage(ServerLevel level, Villager villager) {
-        var villages = level.registryAccess().lookupOrThrow(Registries.STRUCTURE).get(StructureTags.VILLAGE).orElse(null);
-        if (villages == null) return false;
-        BlockPos current = villager.blockPosition();
-        if (level.structureManager().getStructureAt(current, villages).isValid()) return true;
-        var brain = villager.getBrain();
-        return brain.getMemory(MemoryModuleType.HOME).or(() -> brain.getMemory(MemoryModuleType.MEETING_POINT))
-                .filter(site -> level.dimension().equals(site.dimension()) && current.distSqr(site.pos()) <= 48 * 48
-                        && level.hasChunkAt(site.pos()))
-                .map(site -> level.structureManager().getStructureAt(site.pos(), villages).isValid()).orElse(false);
+    private static boolean emptyMainHand(InteractionHand hand, ItemStack held) {
+        // A failed main-hand interaction can also send an automatic off-hand interaction.
+        return hand == InteractionHand.MAIN_HAND && held.isEmpty();
     }
 
     private static boolean mayLead(ServerLevel level, ServerPlayer player, Mob captive) {

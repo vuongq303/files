@@ -1,0 +1,28 @@
+SHA-256 5f665b724b3824e08c4001dd9274aad3dd27487a7179c6b805d989bb9230fa59
+Minecraft Java 26.3, Fabric Client 0.20.0 and Dedicated 0.20.1
+[16:48:52] [main/INFO]: Loading Minecraft 26.3 with Fabric Loader 0.20.1
+[16:49:21] [Server thread/INFO]: Done (3.811s)! For help, type "help"
+[16:49:57] [Server thread/INFO]: TerrainQA[IP hidden] logged in with entity id 4 at (79.5, 107.0, -101.5)
+[16:51:05] [Server thread/INFO]: [Not Secure] [Server] qa-empty-main-hand
+[16:51:08] [Server thread/INFO]: [Not Secure] [Server] qa-a-released
+[16:51:08] [Server thread/INFO]: [Not Secure] [Server] qa-b-kept
+[16:51:13] [Server thread/INFO]: [Not Secure] [Server] qa-unchained-recruit
+[16:51:36] [Server thread/INFO]: [Not Secure] [Server] qa-native-post-save
+[16:53:23] [Server thread/INFO]: [Not Secure] [Server] qa-native-post-save
+[16:49:24] [main/INFO]: Loading Minecraft 26.3 with Fabric Loader 0.20.0
+[16:49:54] [Render thread/INFO]: Connecting to 127.0.0.1, 25891
+[16:53:25] [Render thread/INFO]: Stopping!
+qa-stock-before ropes 3 emeralds 14 remaining links 0 recruit UUID 6eb5db7b-1b3c-44e3-b5d3-2cc8b561befb
+qa-stock-two-links ropes 1 emeralds 14 remaining links 2 recruit UUID 6eb5db7b-1b3c-44e3-b5d3-2cc8b561befb
+qa-stock-one-link ropes 2 emeralds 14 remaining links 1 recruit UUID 6eb5db7b-1b3c-44e3-b5d3-2cc8b561befb
+qa-stock-after-repeat ropes 2 emeralds 14 remaining links 1 recruit UUID 6eb5db7b-1b3c-44e3-b5d3-2cc8b561befb
+qa-stock-after-recruit ropes 2 emeralds 14 remaining links 1 recruit UUID 6eb5db7b-1b3c-44e3-b5d3-2cc8b561befb
+qa-stock-after-recruit-success ropes 2 emeralds 4 remaining links 1 recruit UUID 6eb5db7b-1b3c-44e3-b5d3-2cc8b561befb
+NBT persisted exact count/name after save.
+Persisted 6eb5db7b-1b3c-44e3-b5d3-2cc8b561befb is a civilian in TerrainQA realm.
+World template hashes validated after fixture. Both processes exited 0.
+[16:55:28] [Server thread/INFO]: Done (5.049s)! For help, type "help"
+[16:58:48] After restart, the second villager still held its iron_chain_link with the saved custom-named QA Rope payment.
+[16:59:51] Follow-up player Pos [94.5, 65.0, -75.25], villager Pos [94.5, 65.0, -72.5], UUID e846172c-7a86-41ee-8c33-aa630fdaa927.
+[16:59:56] After the direct click at 2.75 blocks Emerald 14→4, same UUID and attachments resident_career_pending, recruited_villager, villager_profession_look=civilian.
+After the follow-up the source-world hashes still matched and both processes exited 0.

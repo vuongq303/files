@@ -24,6 +24,7 @@ import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.CraftingInput;
@@ -100,15 +101,24 @@ public final class IronChainSmoke {
         }
         stranger.getInventory().setItem(0, new ItemStack(IronChains.ITEM));
         use(stranger, InteractionHand.MAIN_HAND, villagers.getFirst(), true);
+        stranger.getInventory().setSelectedSlot(1);
+        use(stranger, InteractionHand.MAIN_HAND, villagers.getFirst(), false);
         test.assertTrue(IronChains.isLinked(villagers.getFirst()) && countChains(stranger) == 1,
                 "Another player cannot release or take over a link");
 
         var released = villagers.getFirst();
+        owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(CommandStick.ITEM));
         use(owner, InteractionHand.MAIN_HAND, released, true);
-        use(owner, InteractionHand.MAIN_HAND, released, true);
+        use(owner, InteractionHand.OFF_HAND, released, false);
+        test.assertTrue(IronChains.isLinked(released) && countChains(owner) == 0,
+                "The Command Stick and its empty off-hand fallback do not release the villager");
+        owner.getInventory().setSelectedSlot(1);
+        use(owner, InteractionHand.MAIN_HAND, released, false);
+        owner.getInventory().setSelectedSlot(2);
+        use(owner, InteractionHand.MAIN_HAND, released, false);
         test.assertTrue(!IronChains.isLinked(released) && IronChains.holderEntityId(released) < 0
-                        && countChains(owner) == 1 && ItemStack.matches(owner.getMainHandItem(), one),
-                "Only the owner gets the exact retained item once, even on repeat release");
+                        && countChains(owner) == 1 && ItemStack.matches(owner.getInventory().getItem(1), one),
+                "Only the owner gets the exact retained item once after a normal empty-hand interaction");
         test.assertTrue(villagers.subList(1, 10).stream().allMatch(IronChains::isLinked),
                 "Releasing one target does not release the other nine");
 
@@ -121,6 +131,33 @@ public final class IronChainSmoke {
         int expected = level.getGameRules().get(GameRules.MOB_DROPS) ? 1 : 0;
         test.assertTrue(dropped == expected && !IronChains.isLinked(captive) && countChains(owner) == 1,
                 "Captive death clears the link and drops at most its one escrowed chain");
+        test.succeed();
+    }
+
+    @GameTest(structure = ARENA)
+    public void emptySelectedSlotRecoversRopeFromAnOtherwiseFullInventory(GameTestHelper test) {
+        var owner = connected(test, profile(), 4, 4);
+        var target = villager(test, 5, 4);
+        var inventory = owner.getInventory();
+        var paid = new ItemStack(IronChains.ITEM);
+        paid.set(DataComponents.CUSTOM_NAME, Component.literal("Refund into last slot"));
+        inventory.setItem(0, paid.copy());
+        for (int slot = 1; slot < Inventory.INVENTORY_SIZE; slot++) {
+            inventory.setItem(slot, new ItemStack(Items.COBBLESTONE, 64));
+        }
+        owner.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.SHIELD));
+
+        use(owner, InteractionHand.MAIN_HAND, target, false);
+        test.assertTrue(IronChains.isLinked(target) && inventory.getFreeSlot() == 0,
+                "Binding frees only the held hotbar slot in an otherwise full inventory");
+        use(owner, InteractionHand.MAIN_HAND, target, false);
+        test.assertTrue(!IronChains.isLinked(target) && inventory.getFreeSlot() == -1
+                        && countChains(owner) == 1 && ItemStack.matches(owner.getMainHandItem(), paid)
+                        && owner.getOffhandItem().is(Items.SHIELD),
+                "Empty main hand recovers the exact rope into the last slot and keeps off-hand equipment");
+        test.assertTrue(test.getLevel().getEntitiesOfClass(ItemEntity.class, target.getBoundingBox().inflate(3),
+                        entity -> entity.getItem().is(IronChains.ITEM)).isEmpty(),
+                "The refund stays in the inventory rather than becoming a ground item");
         test.succeed();
     }
 
@@ -139,9 +176,11 @@ public final class IronChainSmoke {
         var saved = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, level.registryAccess());
         original.saveWithoutId(saved);
         var previousVersion = saved.buildResult();
-        var payment = previousVersion.getCompound("fabric:attachments")
+        var binding = previousVersion.getCompound("fabric:attachments")
                 .flatMap(attachments -> attachments.getCompound("kingdomsofmc:iron_chain_link"))
-                .flatMap(binding -> binding.getCompound("payment"))
+                .orElseThrow(() -> test.assertionException("The linked entity has saved ownership"));
+        binding.putBoolean("village_origin", true);
+        var payment = binding.getCompound("payment")
                 .orElseThrow(() -> test.assertionException("The linked entity has a persisted escrow stack"));
         payment.putString("id", "kingdomsofmc:iron_chain");
         original.discard();
@@ -168,11 +207,14 @@ public final class IronChainSmoke {
                         "The player UUID reconnects the rendering endpoint to their replacement entity"))
                 .thenExecute(() -> {
                     var player = returning[0];
-                    test.assertTrue(player.getOffhandItem().isEmpty() && countChains(player) == 0,
+                    player.getInventory().setSelectedSlot(1);
+                    test.assertValueEqual(countChains(player), 0,
                             "Reconnecting does not grant an extra chain in inventory");
-                    use(player, InteractionHand.OFF_HAND, reloaded, true);
-                    test.assertTrue(!IronChains.isLinked(reloaded), "Sneaking with an empty hand releases the restored ownership");
-                    use(player, InteractionHand.OFF_HAND, reloaded, true);
+                    test.assertTrue(player.getMainHandItem().isEmpty(), "Select an empty slot before releasing the restored link");
+                    use(player, InteractionHand.MAIN_HAND, reloaded, false);
+                    test.assertTrue(!IronChains.isLinked(reloaded), "Normal empty-hand use releases the restored ownership");
+                    player.getInventory().setSelectedSlot(2);
+                    use(player, InteractionHand.MAIN_HAND, reloaded, false);
                     test.assertValueEqual(countChains(player), 1,
                             "Only one chain can be recovered after entity unload and player logout");
                 })
@@ -220,10 +262,9 @@ public final class IronChainSmoke {
         test.startSequence()
                 .thenWaitUntil(() -> test.assertTrue(golem.distanceToSqr(ruler) <= 7, "The controlled golem follows its holder"))
                 .thenExecute(() -> {
-                    ruler.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(CommandStick.ITEM));
-                    use(ruler, InteractionHand.MAIN_HAND, golem, true);
-                    test.assertTrue(!IronChains.isLinked(golem) && countChains(ruler) == 1
-                            && ruler.getMainHandItem().is(CommandStick.ITEM), "Shift and right-click releases even with the Command Stick");
+                    use(ruler, InteractionHand.MAIN_HAND, golem, false);
+                    test.assertTrue(!IronChains.isLinked(golem) && countChains(ruler) == 1,
+                            "Normal empty-hand use also releases the golem");
                 })
                 .thenSucceed();
     }

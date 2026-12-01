@@ -1,5 +1,14 @@
 # Báo cáo kiểm thử
 
+## Fabric 2.19.1 cho Minecraft Java 26.3
+
+**144/144 GameTest đạt** trên Fabric Dedicated Server độc lập, dùng đúng JAR phát hành. [Kết quả GameTest](docs/test-reports/2.19.1/packaged-gametest.xml)
+
+- Gói tương tác Minecraft với tay chính trống tháo đúng một liên kết trong nhóm mười NPC. Người giữ nhận lại dây có tên riêng ngay cả khi tay chính là ô trống duy nhất. Ca kiểm thử cũng gửi lại tương tác, dùng tay phụ khi đang cầm Que Chỉ Huy và thử tháo dây của người khác. Bộ thử giữ được liên kết dây cũ qua NBT của 2.19.0 và kiểm tra NPC đi vòng qua vật cản.
+- Dân làng đứng ngoài trời trong lãnh thổ có thể gia nhập ngay từ Que Chỉ Huy, kể cả khi người chơi đứng ngay ngoài ranh giới. Ca thành công thu đúng 10 Emerald từ nhiều ô, giữ nguyên UUID, trao huy hiệu Đồng và để giường, nghề ở trạng thái chưa được chỉ định. Máy chủ từ chối chi thiếu, vượt sức chứa, dùng NPC đã gia nhập, gửi lại giao dịch hoặc tiếp tục khi NPC đã bước ra ngoài biên.
+
+Trong Minecraft Client kết nối Dedicated Server với cùng JAR, người chơi buộc hai dây có tên, tháo một dây bằng tay chính trống và giữ liên kết còn lại qua lần mở lại máy chủ. Các lượt chiêu mộ đã xác nhận ở khoảng cách 2 và 2,75 block. Mỗi lượt thành công giảm từ 14 xuống 4 Emerald và giữ UUID của dân làng ngoài trời. Báo cáo ghi lại cả những lượt bị máy chủ từ chối và túi đồ sau mỗi thao tác. [Phiên Minecraft và ảnh giao diện](docs/test-reports/2.19.1/native-interactions.md)
+
 ## Fabric 2.19.0 cho Minecraft Java 26.3
 
 **143/143 GameTest đạt** trên Fabric Dedicated Server độc lập, dùng đúng JAR phát hành. [Kết quả GameTest](docs/test-reports/2.19.0/packaged-gametest.xml)

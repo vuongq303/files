@@ -481,8 +481,8 @@ final class ManagementPages {
     }
 
     private Section recruitment() {
-        return translatedSection(Page.RECRUITMENT, text("recruitment.chain_guide", RecruitmentService.DIRECT_VILLAGER_PRICE), List.of(),
-                localizedAction("register_barracks", "recruitment.register_barracks", "bell", lockText(Permission.RECRUIT), Component.empty()));
+        return translatedSection(Page.RECRUITMENT,
+                text("recruitment.territory_guide", RecruitmentService.DIRECT_VILLAGER_PRICE), List.of());
     }
 
     private Section journal() {

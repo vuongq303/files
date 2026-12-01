@@ -5,7 +5,6 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.kingdomsofmc.fabric.castle.Castles;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Action;
-import dev.kingdomsofmc.fabric.recruitment.RecruitmentService;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Feedback;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Page;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Request;
@@ -52,7 +51,7 @@ final class ManagementService {
     static final int RED = 0xf15656;
     static final int BLUE = 0x51a3f1;
 
-    enum Mode { NONE, FOUND, CLAIM, RESIZE, GATE, ORDER, LINK_FORGE, HOME, RECRUIT_BED, BARRACKS,
+    enum Mode { NONE, FOUND, CLAIM, RESIZE, GATE, ORDER, LINK_FORGE, HOME,
         DEFENSE_WALL, CAPITAL_SEAT, BLUEPRINT_SITE }
 
     record ActionKey(String action, String subject) { }
@@ -79,7 +78,6 @@ final class ManagementService {
         ArmyOrders.Mode order;
         boolean choosingCareer;
         UUID worker;
-        RecruitmentService.Arrival recruitment;
         int accessPage;
         final BlueprintMenu.Selection building = new BlueprintMenu.Selection();
         BlockPos first;
@@ -186,8 +184,7 @@ final class ManagementService {
             }
             return true;
         }
-        if (view.mode == Mode.HOME || view.mode == Mode.RECRUIT_BED || view.mode == Mode.BARRACKS
-                || view.mode == Mode.CAPITAL_SEAT) {
+        if (view.mode == Mode.HOME || view.mode == Mode.CAPITAL_SEAT) {
             if (!first) {
                 try {
                     var page = finishPointSelection(player, view, pos);
@@ -264,16 +261,6 @@ final class ManagementService {
                 session.settlements.designateHome(player, resident, point);
                 note(player, ManagementPayloads.text("panel.assigned_home", point.toShortString()));
                 yield resident.getUUID().equals(view.target) ? Page.CONTEXT : Page.POPULATION;
-            }
-            case RECRUIT_BED -> {
-                session.recruitment.recruitExistingCivilian(player, view.recruitment, point);
-                note(player, "kingdomsofmc.recruitment.success_civilian");
-                yield Page.CONTEXT;
-            }
-            case BARRACKS -> {
-                session.recruitment.designateBarracks(player, point);
-                note(player, "kingdomsofmc.recruitment.barracks_saved");
-                yield Page.RECRUITMENT;
             }
             case CAPITAL_SEAT -> {
                 session.campaigns.registerSeat(player, point);
@@ -357,8 +344,7 @@ final class ManagementService {
                     case CAPITAL_SEAT -> ManagementPayloads.text("conquest.select_seat");
                     case BLUEPRINT_SITE -> ManagementPayloads.text(view.building.origin == null
                             ? "blueprint.site_prompt" : "blueprint.site_review");
-                    case HOME, RECRUIT_BED -> ManagementPayloads.text("panel.select_home_bed");
-                    case BARRACKS -> ManagementPayloads.text("recruitment.select_barracks_bell");
+                    case HOME -> ManagementPayloads.text("panel.select_home_bed");
                     case ORDER -> ManagementPayloads.text(view.order == ArmyOrders.Mode.GUARD_GATE
                             ? "army.gate_required" : "army.wall_required");
                     case NONE -> Component.empty();
@@ -366,8 +352,10 @@ final class ManagementService {
                 };
                 send(player, new Feedback(view.token, request.sequence(), true, prompt, true, view.mode != Mode.NONE));
             } else {
-                if (!request.action().equals("select_soldier") && !BlueprintMenu.transientAction(request.action())) note(player, action.label());
-                send(player, new Feedback(view.token, request.sequence(), true, action.label()));
+                Component message = request.action().equals("recruit_existing")
+                        ? ManagementPayloads.text("recruitment.success_civilian") : action.label();
+                if (!request.action().equals("select_soldier") && !BlueprintMenu.transientAction(request.action())) note(player, message);
+                send(player, new Feedback(view.token, request.sequence(), true, message));
                 update(player, view, next);
             }
         } catch (IllegalArgumentException | IllegalStateException failure) {
@@ -441,14 +429,12 @@ final class ManagementService {
             case "transfer" -> transfer(player, request);
             case "accept_transfer" -> acceptTransfer(player, request);
             case "recruit_existing" -> {
-                var candidate = villager(player, request.subject(), true);
+                var candidate = villager(player, request.subject(), false);
                 if (!candidate.getUUID().equals(view.target)) throw new IllegalStateException("kingdomsofmc.panel.invalid_action");
-                var arrival = session.recruitment.beginRecruitment(player, candidate);
-                beginSelection(view, Mode.RECRUIT_BED, null);
-                view.recruitment = arrival;
+                session.recruitment.recruitExistingCivilian(player, candidate);
+                reset(view);
                 yield Page.CONTEXT;
             }
-            case "register_barracks" -> begin(player, view, Mode.BARRACKS, Permission.RECRUIT, null);
             case "wanderer_follow" -> {
                 session.wanderers.setFollowing(player, villager(player, request.subject(), true), Boolean.parseBoolean(args.getFirst()));
                 yield Page.WANDERERS;
@@ -842,7 +828,6 @@ final class ManagementService {
         view.order = null;
         view.choosingCareer = false;
         view.worker = null;
-        view.recruitment = null;
     }
 
     void tick(long time) {

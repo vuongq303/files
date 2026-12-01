@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'dev.kingdomsofmc'
-version = '2.19.0'
+version = '2.19.1'
 
 base {
     archivesName = 'kingdoms-of-minecraft-fabric-26.3'
@@ -204,8 +204,8 @@ tasks.register('verifyReleaseJar') {
                                        'kingdomsofmc.action.gate_automatic', 'kingdomsofmc.gate.automatic_hint',
                                        'kingdomsofmc.gate.automatic_override',
                                        'kingdomsofmc.status.opening', 'kingdomsofmc.status.closing', 'kingdomsofmc.gate.management_hint',
-                                       'kingdomsofmc.recruitment.hint',
-                                       'kingdomsofmc.recruitment.recruit_existing', 'kingdomsofmc.profession.choose',
+                                       'kingdomsofmc.recruitment.recruit_existing', 'kingdomsofmc.recruitment.territory_guide',
+                                       'kingdomsofmc.recruitment.outside_territory', 'kingdomsofmc.profession.choose',
                                        'kingdomsofmc.profession.fixed', 'kingdomsofmc.profession.current',
                                        'kingdomsofmc.order.escort', 'kingdomsofmc.order.guard_wall',
                                        'kingdomsofmc.progression.level', 'kingdomsofmc.progression.upgrade',

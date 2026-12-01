@@ -233,19 +233,6 @@ public final class BlueprintConstruction {
         return nearest;
     }
 
-    boolean isRecruitBarracks(ServerLevel level, BlockPos pos, UUID realm) {
-        for (Project project : completed.getOrDefault(realm, Set.of())) {
-            if (!BARRACKS_DESIGNS.contains(project.style.id().getPath())
-                    || !project.site.dimension().equals(level.dimension())) continue;
-            BlockPos inside = pos.subtract(project.site.pos()).rotate(inverse(project.style.rotation()));
-            boolean wide = project.style.id().getPath().equals("barracks_wide");
-            if (Math.abs(inside.getX()) <= (wide ? 3 : 2) && inside.getZ() >= (wide ? -19 : -8)
-                    && inside.getZ() <= (wide ? -11 : -4) && inside.getY() >= 1 && inside.getY() <= 3
-                    && intact(level, project)) return true;
-        }
-        return false;
-    }
-
     public Worksite worksite(ServerLevel level, UUID realm, Entity worker, Set<String> blueprintIds,
                              Set<Block> workstationTypes) {
         Worksite nearest = null;

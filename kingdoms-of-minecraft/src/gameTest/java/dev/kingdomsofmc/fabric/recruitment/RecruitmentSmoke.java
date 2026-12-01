@@ -1,7 +1,6 @@
 package dev.kingdomsofmc.fabric.recruitment;
 
 import dev.kingdomsofmc.core.Kingdoms;
-import dev.kingdomsofmc.fabric.medieval.settlement.SettlementService;
 import dev.kingdomsofmc.fabric.territory.RealmStyle;
 import dev.kingdomsofmc.fabric.territory.TerritoryBounds;
 import dev.kingdomsofmc.fabric.territory.TerritoryService;
@@ -9,71 +8,76 @@ import dev.kingdomsofmc.fabric.wanderer.Wanderers;
 import dev.kingdomsofmc.simulation.NpcRoster;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
-import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.phys.Vec3;
+
+import java.util.UUID;
 
 public final class RecruitmentSmoke {
     @GameTest(structure = "kingdoms_game_test:castle_arena", maxTicks = 100, skyAccess = true)
-    public void ownerCanRegisterOnlyAnOwnedRoofedBarracksWithCompleteBed(GameTestHelper test) {
+    public void directRecruitmentRechecksOwnershipAndAvailabilityBeforeCollectingPayment(GameTestHelper test) {
         var level = test.getLevel();
         var server = level.getServer();
         var kingdoms = new Kingdoms();
         var roster = new NpcRoster();
         var territories = new TerritoryService(kingdoms, roster);
         var wanderers = new Wanderers(server, kingdoms, roster);
-        var settlements = new SettlementService(server, kingdoms, roster);
-        settlements.territories(territories);
-        var service = new RecruitmentService(server, kingdoms, roster, wanderers, territories, settlements,
-                () -> new RecruitmentService.Options(true, 3), (player, villager, realm) -> false);
+        var service = new RecruitmentService(server, kingdoms, roster, wanderers, territories,
+                () -> new RecruitmentService.Options(true, 1));
         var player = test.makeMockServerPlayerInLevel();
         test.runBeforeTestEnd(() -> server.getPlayerList().remove(player));
         player.setGameMode(GameType.SURVIVAL);
+        player.snapTo(Vec3.atBottomCenterOf(test.absolutePos(new BlockPos(7, 2, 8))));
+        player.getInventory().setItem(1, new ItemStack(Items.EMERALD, 20));
+
         var owner = player.getUUID();
-        var bell = test.absolutePos(new BlockPos(8, 2, 8));
-        var bed = bell.east(2);
-        var foot = bed.south();
-        var visitor = bell.south();
-        for (BlockPos pos : BlockPos.betweenClosed(bell.offset(-2, -1, -2), bell.offset(4, -1, 4))) {
+        var other = UUID.randomUUID();
+        var home = test.absolutePos(new BlockPos(8, 2, 7));
+        var foreign = test.absolutePos(new BlockPos(9, 2, 7));
+        var first = test.spawn(EntityTypes.VILLAGER, new BlockPos(9, 2, 7));
+        var second = test.spawn(EntityTypes.VILLAGER, new BlockPos(8, 2, 9));
+        for (BlockPos pos : BlockPos.betweenClosed(home.offset(-2, -1, -1), foreign.offset(2, -1, 3))) {
             level.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
-            for (int height = 1; height <= 4; height++) level.setBlockAndUpdate(pos.above(height), Blocks.AIR.defaultBlockState());
-            level.setBlockAndUpdate(pos.above(4), Blocks.STONE.defaultBlockState());
+            for (int y = 1; y <= 3; y++) level.setBlockAndUpdate(pos.above(y), Blocks.AIR.defaultBlockState());
         }
-        level.setBlockAndUpdate(bell, Blocks.BELL.defaultBlockState());
-        player.snapTo(Vec3.atBottomCenterOf(visitor));
-        reject(test, "unauthorized", () -> service.designateBarracks(player, bell));
-        territories.found(level, owner, "Recruit" + owner.toString().substring(0, 6), "Barracks proof",
-                TerritoryBounds.between(level.dimension().identifier(), bell.offset(-3, -1, -3), bell.offset(5, -1, 5),
-                        false), RealmStyle.DEFAULT);
-        var state = Blocks.BED.white().defaultBlockState().setValue(BedBlock.FACING, Direction.NORTH);
-        level.setBlockAndUpdate(foot, state.setValue(BedBlock.PART, BedPart.FOOT));
-        test.startSequence().thenWaitUntil(() -> test.assertTrue(!level.canSeeSky(bell.above()) && !level.canSeeSky(bed.above()),
-                        "Physical roof light has settled"))
+        var dimension = level.dimension().identifier();
+        territories.found(level, owner, "Recruit" + owner.toString().substring(0, 6), "Open field",
+                TerritoryBounds.between(dimension, home.offset(-2, 0, -1), home.offset(0, 0, 3), false), RealmStyle.DEFAULT);
+        territories.found(level, other, "Neighbor" + other.toString().substring(0, 6), "Neighbor's field",
+                TerritoryBounds.between(dimension, foreign.offset(0, 0, -1), foreign.offset(2, 0, 3), false), RealmStyle.DEFAULT);
+
+        test.startSequence().thenWaitUntil(() -> test.assertTrue(level.getEntity(first.getUUID()) == first
+                        && level.getEntity(second.getUUID()) == second, "The native villagers must be loaded"))
                 .thenExecute(() -> {
-                    reject(test, "invalid_barracks", () -> service.designateBarracks(player, bell));
-                    level.setBlockAndUpdate(bed, state.setValue(BedBlock.PART, BedPart.HEAD));
-                    service.designateBarracks(player, bell);
-                    test.assertTrue(service.isRegisteredBarracks(level, visitor, owner), "The roofed barracks has a complete bed");
-                    test.assertTrue(!service.isRegisteredBarracks(level, bell.east(10), owner), "The owning territory alone is not a barracks");
-                    var reopened = new RecruitmentService(server, kingdoms, roster, wanderers, territories, settlements,
-                            () -> new RecruitmentService.Options(true, 3), (actor, villager, realm) -> false);
-                    test.assertTrue(reopened.isRegisteredBarracks(level, visitor, owner),
-                            "Rebuilding the service keeps the designation in world SavedData");
-                    level.removeBlock(bed, false);
-                    test.assertTrue(!reopened.isRegisteredBarracks(level, visitor, owner), "Breaking the bed makes the little barracks invalid");
+                    reject(test, "outside_territory", () -> service.recruitExistingCivilian(player, first));
+                    test.assertTrue(kingdoms.citizenOwner(first.getUUID()).isEmpty() && roster.find(first.getUUID()).isEmpty()
+                                    && player.getInventory().countItem(Items.EMERALD) == 20,
+                            "The actor standing on owned land cannot buy a villager in another kingdom");
+
+                    first.snapTo(Vec3.atBottomCenterOf(home));
+                    service.recruitExistingCivilian(player, first);
+                    test.assertTrue(kingdoms.citizenOwner(first.getUUID()).filter(owner::equals).isPresent()
+                                    && player.getInventory().countItem(Items.EMERALD) == 10,
+                            "Moving the same villager onto owned land permits one charge");
+                    reject(test, "candidate_missing", () -> service.recruitExistingCivilian(player, first));
+                    reject(test, "population_limit", () -> service.recruitExistingCivilian(player, second));
+                    test.assertTrue(kingdoms.citizenOwner(second.getUUID()).isEmpty() && roster.find(second.getUUID()).isEmpty()
+                                    && player.getInventory().countItem(Items.EMERALD) == 10,
+                            "Already recruited villagers and a full realm leave the remaining inventory untouched");
                 }).thenSucceed();
     }
 
     private static void reject(GameTestHelper test, String message, Runnable action) {
         try {
             action.run();
-            throw test.assertionException("The invalid barracks registration succeeded.");
+            throw test.assertionException("The invalid recruitment succeeded.");
         } catch (IllegalStateException failure) {
-            test.assertValueEqual(failure.getMessage(), "kingdomsofmc.recruitment." + message, "The resource requirement is explained");
+            test.assertValueEqual(failure.getMessage(), "kingdomsofmc.recruitment." + message, "The server reports the rejection");
         }
     }
 }

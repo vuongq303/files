@@ -1,9 +1,9 @@
 # Kingdoms of Minecraft
 
-Kingdoms of Minecraft 2.19.0 là mod quản lý vương quốc cho Minecraft Java Edition 26.3 chạy Fabric. Cầm **Que Chỉ Huy** để quản lý lãnh thổ, dân cư, quân đội và kho trong game. Máy chủ kiểm tra quyền quản lý và lưu dữ liệu. JAR chứa cả giao diện, model dân làng và huy hiệu.
+Kingdoms of Minecraft 2.19.1 là mod quản lý vương quốc cho Minecraft Java Edition 26.3 chạy Fabric. Cầm **Que Chỉ Huy** để quản lý lãnh thổ, dân cư, quân đội và kho trong game. Máy chủ kiểm tra quyền quản lý và lưu dữ liệu. JAR chứa cả giao diện, model dân làng và huy hiệu.
 
 - Minecraft Java 26.3 · Java 25 · Fabric Loader từ 0.20.0, khuyến nghị 0.20.1 · Fabric API 0.167.0+26.3
-- Cài cùng bản trên client và Dedicated Server. [JAR 2.19.0](releases/kingdoms-of-minecraft-fabric-26.3-2.19.0.jar) · [Cài đặt, build và quản trị](INSTALL.md)
+- Cài cùng bản trên client và Dedicated Server. [JAR 2.19.1](releases/kingdoms-of-minecraft-fabric-26.3-2.19.1.jar) · [Cài đặt, build và quản trị](INSTALL.md)
 - [Nhật ký thay đổi](CHANGELOG.md) · [Báo cáo build](BUILD_REPORT.md) · [Báo cáo kiểm thử](TEST_REPORT.md) · [Hiệu năng](PERFORMANCE_REPORT.md) · [Báo cáo chuyển đổi dữ liệu](MIGRATION_REPORT.md)
 - [JAR 2.4.0 cho thế giới chưa nâng cấp](releases/kingdoms-of-minecraft-fabric-26.3-2.4.0.jar)
 
@@ -34,7 +34,7 @@ Bảng điều khiển có các nhóm vương quốc, lãnh thổ, dân số và
 
 Trong chunk mới, Minecraft sinh làng Vanilla theo bộ sinh gốc. Vương quốc NPC rộng 128 × 128 block sinh từ bộ cấu trúc `kingdomsofmc:kingdoms` riêng, với cùng kiến trúc theo vùng. Bộ sinh xét khoảng cách với các ứng viên làng để tránh chồng lấn. Để tìm vương quốc Đồng bằng, dùng `/locate structure kingdomsofmc:kingdom_plains`. [Cấu hình sinh thế giới và các mã cấu trúc](INSTALL.md#sinh-làng-và-vương-quốc)
 
-Chunk đã lưu tiếp tục dùng công trình và dữ liệu hiện có. Dân làng trong Village là nguồn chiêu mộ của vương quốc.
+Chunk đã lưu tiếp tục dùng công trình và dữ liệu hiện có. Có thể dẫn dân làng từ Village về lãnh thổ bằng Dây Xích.
 
 ## Phòng thủ và quyền ra vào
 
@@ -49,10 +49,9 @@ Chunk đã lưu tiếp tục dùng công trình và dữ liệu hiện có. Dân
 
 ## Dân cư, nghề và quân đội
 
-1. Trong vương quốc mới, dựng một phòng có mái, chuông và giường hai phần. Chọn **Dân số và tuyển mộ → Tuyển mộ → Đăng ký doanh trại** rồi chỉ vào chuông. Doanh trại đã xây từ bản thiết kế và doanh trại của thành tự sinh cũng dùng được.
-2. Dùng Dây Xích nối một dân làng trưởng thành ngay trong Village, rồi dẫn họ vào doanh trại. Nhấp phải dân làng bằng Que Chỉ Huy, chọn chiêu mộ và chỉ một giường còn trống trong vương quốc. Giao dịch thành công dùng 10 Emerald, giữ UUID của dân làng và cấp huy hiệu Đồng.
-3. Chọn nghề trong hồ sơ cư dân. Mỗi cư dân chọn một lần. Thợ xây có thể làm việc ngay khi có giường. Các nghề khác cần công trình tương ứng hoàn thành. Dùng đúng trạm và tiếp tế từ kho chung để cư dân thực hiện công việc.
-4. Ban đêm, cư dân dừng công việc và tự về giường đã chỉ định. Nếu giường bị phá, người quản lý nhận thông báo. Chọn **Chỉ định giường** trong hồ sơ cư dân để gán lại.
+1. Cầm Que Chỉ Huy, nhấp phải một dân làng trưởng thành chưa thuộc vương quốc đang đứng trong lãnh thổ của bạn rồi chọn **Chiêu mộ**. Khi giao dịch thành công, bạn trả 10 Emerald. Dân làng giữ UUID, nhận huy hiệu Đồng và bắt đầu với vai trò công dân chưa có nghề.
+2. Mở hồ sơ công dân để **Chỉ định giường**, sau đó chọn nghề. Mỗi cư dân chọn nghề một lần. Thợ xây có thể làm việc khi có giường. Các nghề khác cần công trình tương ứng hoàn thành.
+3. Ban đêm, cư dân dừng công việc và tự về giường đã chỉ định. Nếu giường bị phá, người quản lý nhận thông báo. Dùng **Chỉ định giường** để gán lại.
 
 Hồ sơ chiến binh có bốn nhiệm vụ: **Đi theo bảo vệ**, **Canh cổng thành**, **Đi tuần tra** và **Canh trên tường thành**. Khi cầm vũ khí, giáp hoặc khiên, người có quyền nhấp phải lính để trang bị trực tiếp. Đồ cũ trở vào túi của người cấp trang bị. [Điểm làm việc và cấu hình](INSTALL.md#điểm-làm-việc)
 
@@ -60,7 +59,7 @@ Hồ sơ chiến binh có bốn nhiệm vụ: **Đi theo bảo vệ**, **Canh c�
 
 Đặt ba vật phẩm Xích Sắt Vanilla (`minecraft:iron_chain`) vào cùng một cột trên bàn chế tạo để nhận một **Dây Xích** (`kingdomsofmc:chain_rope`). Có thể xếp tối đa 64 dây trong một ô. Cầm dây rồi nhấp phải dân làng trưởng thành hoặc golem thuộc vương quốc mà bạn có quyền quản lý. Dân làng Vanilla ở ngoài vùng bảo vệ cũng có thể được dẫn. Golem tạm dừng nhiệm vụ trong lúc đi theo.
 
-Trong Sinh tồn, mỗi lần nối dùng một dây. Giữ Shift và nhấp phải NPC đang nối với bạn để tháo và nhận lại dây, kể cả khi đang cầm món khác. NPC đi theo bằng đường đi Minecraft. Liên kết được lưu và việc đi theo tạm dừng khi người dẫn rời máy chủ, chết hoặc sang dimension khác. Khi NPC chết, quy tắc rơi vật phẩm của sinh vật quyết định việc thả dây đã dùng.
+Trong Sinh tồn, mỗi lần nối dùng một dây. Để tháo, chọn một ô tay chính trống và nhấp phải đúng NPC đang nối với bạn. Dây trở lại túi đồ. Các NPC khác tiếp tục đi theo. Liên kết được lưu và việc đi theo tạm dừng khi người dẫn rời máy chủ, chết hoặc sang dimension khác. Khi NPC chết, quy tắc rơi vật phẩm của sinh vật quyết định việc thả dây đã dùng.
 
 ### Warden Golem
 
@@ -88,4 +87,4 @@ Trong Sinh tồn, mỗi lần nối dùng một dây. Giữ Shift và nhấp ph�
 
 ## English overview
 
-Kingdoms of Minecraft 2.19.0 runs on Fabric for Minecraft Java 26.3. Recruit villagers by leading them from a Village to your barracks and assigning a bed. Residents have permanent professions and share the kingdom warehouse. Spend XP on kingdom levels to unlock mining resources. Install the same mod JAR and Fabric API on both client and server. [Installation and administration](INSTALL.md) · [Test coverage](TEST_REPORT.md)
+Kingdoms of Minecraft 2.19.1 runs on Fabric for Minecraft Java 26.3. Use the Command Stick to recruit eligible villagers inside your territory for 10 emeralds. Right-click an NPC on your Chain Rope with an empty main hand to release that NPC and recover the rope. Install the same mod JAR and Fabric API on both client and server. [Installation and administration](INSTALL.md) · [Test coverage](TEST_REPORT.md)

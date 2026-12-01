@@ -545,22 +545,6 @@ public final class SettlementService implements GolemSupport {
         return civilianSchedule.hasAssignedHome(villager);
     }
 
-    public static BlockPos completeBedHead(ServerLevel level, BlockPos clickedBed) {
-        return CivilianSchedule.completeBedHead(level, clickedBed);
-    }
-
-    public boolean isRecruitBarracks(ServerLevel level, BlockPos position, UUID realm) {
-        if (territories == null || !territories.owns(level, position, realm) || !loaded(level, position)
-                || level.canSeeSky(position.above())) return false;
-        var site = nearest(level, position).orElse(null);
-        if (site == null || site.city == null || !site.populated) return false;
-        var plot = site.city.plot(position.getX(), position.getZ());
-        int radius = plot.compact() ? 4 : 10;
-        return plot.district() == CityLayout.District.MILITARY && position.getY() >= site.center.getY()
-                && position.getY() <= site.center.getY() + 10
-                && Math.abs(position.getX() - plot.x()) <= radius && Math.abs(position.getZ() - plot.z()) <= radius;
-    }
-
     private boolean notifyBedLoss(UUID owner, BlockPos position) {
         if (territories == null) return false;
         boolean sent = false;

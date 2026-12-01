@@ -1,5 +1,9 @@
 # Báo cáo nâng cấp dữ liệu
 
+## Lên 2.19.1
+
+Liên kết Dây Xích đã lưu tiếp tục đọc UUID người giữ và dữ liệu vật phẩm hoàn trả. Máy chủ chuyển sang kiểm tra lãnh thổ của dân làng khi chiêu mộ. Dữ liệu đăng ký doanh trại cũ và dấu nguồn Village được bỏ qua. [Hướng dẫn chiêu mộ](README.md#dân-cư-nghề-và-quân-đội)
+
 ## Lên 2.19.0
 
 Vương quốc chưa có dữ liệu cấp bắt đầu ở cấp 1. Cấp và vật phẩm kho chung lưu theo UUID vương quốc bằng SavedData trong Overworld. Số dư tài nguyên dạng đếm cũ vẫn phục vụ các hệ thống lịch sử như gia đình và sửa Golem. Kho chung lưu đồ Minecraft thật và được nạp qua giao diện.

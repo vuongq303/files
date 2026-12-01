@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "kingdoms_game_test",
-  "version": "2.19.0",
+  "version": "2.19.1",
   "name": "Kingdoms of Minecraft GameTests",
   "environment": "*",
   "entrypoints": {
