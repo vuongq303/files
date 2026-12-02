@@ -1,5 +1,9 @@
 # Báo cáo nâng cấp dữ liệu
 
+## Lên 2.23.0
+
+Công trình giữ tọa độ, hướng, các bước đã đặt và vật liệu còn dành riêng. Khi mở lại thế giới, máy chủ khôi phục phân công của công trình đang chạy trước khi nhận dự án mới. Giai đoạn hiển thị được xác định lại theo thợ xây và công việc có thể thực hiện.
+
 ## Lên 2.22.0
 
 Kho và công trình tiếp tục đọc định dạng đã lưu. Tọa độ, tiến độ, hướng và danh sách vật phẩm dành riêng giữ nguyên. Khi thi công hoặc hoàn trả, chương trình dùng nhóm để tính số lượng nhưng vẫn ghi nhận từng vật phẩm thực tế trong phần dành riêng.

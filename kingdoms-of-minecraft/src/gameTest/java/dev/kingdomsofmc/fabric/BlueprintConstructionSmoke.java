@@ -57,8 +57,9 @@ public final class BlueprintConstructionSmoke {
     private static final String RESIDENCE = "house_terrace";
     private static final String WORKSHOP = "fletcher";
     private static final String ARENA = "kingdoms_game_test:royal_castle_arena";
+    private static final String DAY = "kingdoms_game_test:overworld_blueprint_working_day";
 
-    @GameTest(structure = ARENA)
+    @GameTest(structure = ARENA, environment = DAY)
     public void commandStickGoesFromAvailableDesignsThroughPlacementToConfirmedProject(GameTestHelper test) {
         BlockPos origin = test.absolutePos(new BlockPos(26, 12, 33));
         var yard = estate(test, origin, origin.offset(-20, -10, -20), origin.offset(20, 25, 20), false);
@@ -109,6 +110,8 @@ public final class BlueprintConstructionSmoke {
                 .toList()), "Prepare all but one material unit in the live warehouse");
         test.assertTrue(session.warehouse.deposit(yard.owner(), new ItemStack(Items.NETHERRACK)),
                 "An unrelated item remains available in the common warehouse");
+        addStock(test, yard, Items.BREAD, 32);
+        var worker = builder(test, yard, new BlockPos(33, 12, 35));
         var beforePayment = session.warehouse.blueprintStock(yard.owner());
         var liveMaterials = BlueprintMenu.materialSnapshot(session, view, yard.owner());
         var shortageRow = liveMaterials.materials().stream()
@@ -159,8 +162,9 @@ public final class BlueprintConstructionSmoke {
         test.assertTrue(project.origin().equals(origin) && project.blueprint().toString().equals(fullId(WORKSHOP))
                         && project.province().equals(province) && project.rotation() == Rotation.CLOCKWISE_90
                         && project.stock().equals(supplied) && project.completed() == 0
-                        && session.warehouse.blueprintStock(yard.owner()).equals(Map.of(Items.NETHERRACK, 1)),
-                "Confirmation queues the selected plan and reserves the contributed material variants once");
+                        && project.builders().equals(List.of(worker.getUUID()))
+                        && session.warehouse.blueprintStock(yard.owner()).equals(Map.of(Items.NETHERRACK, 1, Items.BREAD, 32)),
+                "Confirmation immediately mobilizes the builder and reserves the contributed material variants once");
         test.succeed();
     }
 
@@ -200,7 +204,7 @@ public final class BlueprintConstructionSmoke {
         test.succeed();
     }
 
-    @GameTest(structure = ARENA)
+    @GameTest(structure = ARENA, environment = DAY)
     public void siteQuoteAcceptsObstructionsAndPreservesBlocksUntilWorkStarts(GameTestHelper test) {
         Blueprint plan = requiredPlan(test, WORKSHOP);
         BlockPos origin = test.absolutePos(new BlockPos(26, 12, 33));
@@ -233,6 +237,8 @@ public final class BlueprintConstructionSmoke {
         test.assertTrue(occupied.valid() && occupied.grading() > 0,
                 "The site can include uneven ground and an existing container: " + occupied.reasonKey());
         occupied.required().forEach((item, quantity) -> addStock(test, yard, item, quantity));
+        addStock(test, yard, Items.BREAD, 32);
+        builder(test, yard, new BlockPos(26, 12, 33 + plan.bounds().maxZ() + 3));
         UUID project = construction.start(yard.session(), yard.ruler(), owner, fullId(WORKSHOP),
                 "plains", origin, Rotation.NONE, false);
         test.assertTrue(level.getBlockEntity(target) == barrel && barrel.getItem(0).getCount() == 3
@@ -241,7 +247,7 @@ public final class BlueprintConstructionSmoke {
         test.succeed();
     }
 
-    @GameTest(structure = ARENA, environment = "kingdoms_game_test:overworld_blueprint_working_day", maxTicks = 560)
+    @GameTest(structure = ARENA, environment = DAY, maxTicks = 560)
     public void nativeBuildersConsumeExactStockAndResumeAfterPause(GameTestHelper test) {
         Rotation rotation = Rotation.CLOCKWISE_90;
         Blueprint model = requiredPlan(test, WORKSHOP).rotated(rotation);
@@ -256,6 +262,9 @@ public final class BlueprintConstructionSmoke {
                 "An unfunded clear site receives an exact bill: " + quote.reasonKey());
         quote.required().forEach((item, quantity) -> addStock(test, yard, item, quantity));
         addStock(test, yard, Items.BREAD, 64);
+        int x = model.bounds().minX() - 2;
+        var first = builder(test, yard, relativeOrigin.offset(x, 0, 0));
+        var second = builder(test, yard, relativeOrigin.offset(x, 0, 2));
         UUID project = construction.start(yard.session(), yard.ruler(), yard.owner(), fullId(WORKSHOP),
                 "plains", origin, rotation, false);
         test.assertValueEqual(view(construction, yard.owner(), project).stock(), quote.required(),
@@ -267,9 +276,6 @@ public final class BlueprintConstructionSmoke {
         test.assertTrue(!construction.quote(yard.session(), yard.ruler(), yard.owner(), fullId(WORKSHOP),
                 "plains", origin, rotation, false).valid(), "The queued footprint prevents a duplicate overlapping project");
 
-        int x = model.bounds().minX() - 2;
-        var first = builder(test, yard, relativeOrigin.offset(x, 0, 0));
-        var second = builder(test, yard, relativeOrigin.offset(x, 0, 2));
         Set<UUID> workers = Set.of(first.getUUID(), second.getUUID());
         var observedSwings = new HashSet<UUID>();
         var paused = new BlueprintConstruction.View[1];
@@ -329,7 +335,7 @@ public final class BlueprintConstructionSmoke {
         }).thenSucceed();
     }
 
-    @GameTest(structure = ARENA, environment = "kingdoms_game_test:overworld_blueprint_working_day", maxTicks = 4_800)
+    @GameTest(structure = ARENA, environment = DAY, maxTicks = 4_800)
     public void buildersClearObstructionsSalvageContentsAndRepairOnlyDamage(GameTestHelper test) {
         Blueprint model = requiredPlan(test, WORKSHOP);
         var plan = BlueprintPlan.compute(model);
@@ -358,15 +364,14 @@ public final class BlueprintConstructionSmoke {
         test.assertTrue(quote.valid() && quote.grading() >= 1, "The real workshop with an obstruction can be confirmed");
         quote.required().forEach((item, quantity) -> addStock(test, yard, item, quantity));
         addStock(test, yard, Items.BREAD, 64);
+        int front = model.bounds().maxZ() + 2;
+        for (int x : new int[]{-2, 2}) builder(test, yard, relative.offset(x, 0, front));
         UUID project = construction.start(yard.session(), yard.ruler(), yard.owner(), fullId(WORKSHOP),
                 "plains", origin, Rotation.NONE, false);
         BlockPos lateObstruction = plan.steps().stream().filter(step -> step.phase() == BlueprintPlan.Phase.FOUNDATION
                         && step.cells().size() == 1 && !step.cells().getFirst().offset().equals(floor.offset()))
                 .findFirst().orElseThrow().cells().getFirst().offset();
         level.setBlockAndUpdate(origin.offset(lateObstruction), Blocks.DIRT.defaultBlockState());
-        int front = model.bounds().maxZ() + 2;
-        for (int x : new int[]{-3, -1, 1, 3}) builder(test, yard, relative.offset(x, 0, front));
-        construction.changeBuilders(yard.session(), yard.ruler(), yard.owner(), project, 2);
         construction.changePriority(yard.session(), yard.ruler(), yard.owner(), project, 2);
         var warehouse = yard.session().warehouse;
         int freeSlots = RealmWarehouse.SLOTS_PER_PAGE * RealmWarehouse.PAGE_COUNT - 1;
@@ -417,7 +422,7 @@ public final class BlueprintConstructionSmoke {
         }).thenSucceed();
     }
 
-    @GameTest(structure = ARENA, environment = "kingdoms_game_test:overworld_blueprint_working_day", maxTicks = 8_000)
+    @GameTest(structure = ARENA, environment = DAY, maxTicks = 8_000)
     public void twoWorkersDigPaidMineAndLeaveATraversableStaircase(GameTestHelper test) {
         Blueprint model = requiredPlan(test, KingdomMine.ID);
         BlockPos localOrigin = new BlockPos(26, 30, 33);
@@ -439,20 +444,27 @@ public final class BlueprintConstructionSmoke {
         test.assertTrue(quote.valid() && quote.grading() > 100 && quote.required().containsKey(Items.STONE_BRICK_STAIRS),
                 "The fixed mine quotes covered excavation and the paid staircase, issue " + quote.reasonKey());
         quote.required().forEach((item, quantity) -> addStock(test, yard, item, quantity));
+        var first = builder(test, yard, localOrigin.offset(-1, 0, 2));
+        var second = builder(test, yard, localOrigin.offset(1, 0, 2));
+        var beforePayment = session.warehouse.blueprintStock(yard.owner());
+        try {
+            construction.start(session, yard.ruler(), yard.owner(), fullId(KingdomMine.ID), "plains",
+                    origin, Rotation.NONE, true);
+            test.fail("A site with no first meal was paid");
+        } catch (IllegalStateException rejected) {
+            test.assertValueEqual(rejected.getMessage(), "kingdomsofmc.blueprint.issue.food", "The launch gives the actual reason");
+        }
+        test.assertTrue(construction.projects(yard.owner()).isEmpty()
+                        && session.warehouse.blueprintStock(yard.owner()).equals(beforePayment),
+                "The failed launch retains all materials and leaves builders free");
+        addStock(test, yard, Items.BREAD, 64);
         UUID id = construction.start(session, yard.ruler(), yard.owner(), fullId(KingdomMine.ID), "plains",
                 origin, Rotation.NONE, true);
         construction.changePriority(session, yard.ruler(), yard.owner(), id, 2);
-        var first = builder(test, yard, localOrigin.offset(-1, 0, 2));
-        var second = builder(test, yard, localOrigin.offset(1, 0, 2));
         int firstY = first.blockPosition().getY();
         boolean[] descended = {false};
         MiningCareerFixture.Cycle[] mining = new MiningCareerFixture.Cycle[1];
         test.startSequence().thenWaitUntil(() -> {
-            var current = view(construction, yard.owner(), id);
-            test.assertTrue(current.status() == BlueprintConstruction.Status.WAITING_MATERIALS
-                            && "kingdomsofmc.blueprint.issue.food".equals(current.reasonKey()) && current.completed() == 0,
-                    "Common stock contains every block, but excavation cannot begin without food");
-        }).thenExecute(() -> addStock(test, yard, Items.BREAD, 64)).thenWaitUntil(() -> {
             var current = view(construction, yard.owner(), id);
             descended[0] |= Math.min(first.blockPosition().getY(), second.blockPosition().getY()) <= firstY - 12;
             test.assertTrue(current.status() == BlueprintConstruction.Status.COMPLETE,
@@ -670,7 +682,7 @@ public final class BlueprintConstructionSmoke {
         return villager;
     }
 
-    @GameTest(structure = ARENA)
+    @GameTest(structure = ARENA, environment = DAY)
     public void basementMayExtendBelowTheTerritory(GameTestHelper test) {
         Blueprint plan = requiredPlan(test, RESIDENCE).rotated(Rotation.CLOCKWISE_180);
         BlockPos origin = test.absolutePos(new BlockPos(26, 12, 33));
@@ -695,6 +707,8 @@ public final class BlueprintConstructionSmoke {
                 fullId(RESIDENCE), "plains", origin, Rotation.CLOCKWISE_180, true);
         test.assertTrue(quote.valid(), "The cellar can extend below a vertical claim: " + quote.reasonKey());
         quote.required().forEach((item, quantity) -> addStock(test, yard, item, quantity));
+        addStock(test, yard, Items.BREAD, 32);
+        builder(test, yard, new BlockPos(11, 12, 42));
         UUID project = yard.session().blueprints.start(yard.session(), copper, yard.owner(),
                 fullId(RESIDENCE), "plains", origin, Rotation.CLOCKWISE_180, true);
         test.assertValueEqual(view(yard.session().blueprints, yard.owner(), project).stock(), quote.required(),

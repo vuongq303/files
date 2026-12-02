@@ -1,5 +1,17 @@
 # Báo cáo kiểm thử
 
+## Fabric 2.23.0 cho Minecraft Java 26.3
+
+**157/157 GameTest đạt** trên Fabric Dedicated Server độc lập, dùng đúng JAR phát hành. [Kết quả GameTest](docs/test-reports/2.23.0/packaged-gametest.xml)
+
+- Xác nhận với 0, 1 và 2 thợ, khi cả nhóm bận, khi thợ chưa thể làm và khi kho thiếu bữa đầu ca. Giao dịch lỗi giữ nguyên kho. Thợ đã huy động được giữ cho công trình sau khi nạp lại dữ liệu.
+- Hai thợ ở xa cùng làm, tạm dừng và hoàn thành từ tiến độ cũ. Một ca khác chặn lối của thợ, kiểm tra nguyên nhân tạm dừng, mở lối và hoàn thành từ vật liệu đã thu.
+- Thử dọn vật cản, đặt khối đúng bản thiết kế, trả vật phẩm thu hồi về kho, hoàn thành và đi qua cầu thang mỏ sâu 20 block. Ca hoạt ảnh kiểm tra nhịp lấy đà và thời điểm chạm khi đặt khối.
+
+Minecraft Client tiếng Việt và Fabric Dedicated Server chạy đúng JAR 2.23.0. Trong Sinh tồn, người chơi dùng Que Chỉ Huy để chọn, thanh toán và xây xưởng làm cung tên. Thợ ở cách 42 block tự đến công trường, tiếp tục từ bước 32/137 sau khi khởi động lại và hoàn thành 137/137 bước. Đối chiếu đúng loại khối tại 134/134 vị trí, thu hồi ba khúc gỗ và giữ nguyên khối kính ngoài công trường. Hai lần xác nhận khi thiếu thợ hoặc thợ bận đều giữ nguyên kho. [Phiên Minecraft và ảnh](docs/test-reports/2.23.0/native-construction.md)
+
+Ca nhà mái phẳng ghi nhận hai thợ đặt khối trong cùng một tick. Khi họ thiếu lối tiếp cận trên mặt bằng thử nâng cao, dự án hiển thị lý do tạm dừng. Sau khi bổ sung lối ngoài phạm vi bản thiết kế, hai thợ tự tiếp tục cùng dự án và hoàn thành 2.601/2.601 bước bằng vật liệu đã thanh toán. Đối chiếu đúng loại khối tại 2.614/2.614 vị trí, gồm cả 483 vị trí dưới mặt đất. Một phần ca thử dùng tick tăng tốc. Phiên này chưa đo FPS hoặc TPS. [Phiên Minecraft và ảnh](docs/test-reports/2.23.0/native-construction.md)
+
 ## Fabric 2.22.0 cho Minecraft Java 26.3
 
 **154/154 GameTest đạt** trên Fabric Dedicated Server độc lập, dùng đúng JAR phát hành. [Kết quả GameTest](docs/test-reports/2.22.0/packaged-gametest.xml)

@@ -63,6 +63,7 @@ final class BlueprintMenu {
         long stockRevision = Long.MIN_VALUE;
         UUID stockOwner;
         BlueprintMaterials materials;
+        ProjectsView displayedProjects;
 
         void reset() {
             blueprint = null;
@@ -79,8 +80,12 @@ final class BlueprintMenu {
             stockRevision = Long.MIN_VALUE;
             stockOwner = null;
             materials = null;
+            displayedProjects = null;
         }
     }
+
+    record ProjectsView(Section section, UUID realm, List<UUID> ids,
+                        List<BlueprintConstruction.ProjectProgress> progress, long stockRevision) {}
 
     static Section section(Session session, ServerPlayer player, ManagementService.View view, UUID owner,
                            Row legacy, List<Action> legacyActions) {
@@ -88,18 +93,20 @@ final class BlueprintMenu {
         var rows = new ArrayList<Row>();
         var actions = new ArrayList<Action>();
         if (selection.projectsOpen) {
-            var projects = owner == null ? List.<BlueprintConstruction.View>of() : session.blueprints.projects(owner);
-            var project = projects.stream().filter(p -> p.id().equals(selection.project)).findFirst().orElse(null);
+            var project = selection.project == null ? null : session.blueprints.project(owner, selection.project);
             if (project != null) {
                 projectRows(session, owner, rows, actions, selection, project, projectRestriction(session, player, owner));
             } else {
                 actions.add(action("blueprint_back", "library", "minecraft:bookshelf", EMPTY, EMPTY));
                 actions.addAll(legacyActions);
                 if (legacy != null) rows.add(legacy);
+                var projects = owner == null ? List.<BlueprintConstruction.View>of() : session.blueprints.projectSummaries(owner);
                 var entries = new ArrayList<Row>();
                 for (var job : projects) {
-                    entries.add(row(job.id().toString(), title(job.blueprint()), state(job.status()),
-                            List.of(progress(job)), List.of(action("blueprint_project", "manage", "minecraft:bricks", EMPTY, EMPTY))));
+                    var issue = projectReason(job);
+                    entries.add(new Row(job.id().toString(), title(job.blueprint()),
+                            issue.getString().isBlank() ? progress(job) : issue, state(job),
+                            List.of(), List.of(action("blueprint_project", "manage", "minecraft:bricks", EMPTY, EMPTY))));
                 }
                 page(entries, rows, actions, selection.page);
             }
@@ -118,6 +125,37 @@ final class BlueprintMenu {
                     "minecraft:oak_planks", EMPTY, EMPTY, List.of(palette(next))));
         }
         return new Section(Page.BUILDINGS, EMPTY, rows, actions);
+    }
+
+    static void observeProjects(Session session, ServerPlayer player, Selection selection, Section section) {
+        if (!selection.projectsOpen || section == null) {
+            selection.displayedProjects = null;
+            return;
+        }
+        UUID realm = constructionRealm(session, player);
+        var ids = section.rows().stream()
+                .filter(row -> row.actions().stream().anyMatch(action -> action.id().equals("blueprint_project"))
+                        || selection.project != null && row.id().equals(selection.project.toString()))
+                .map(row -> UUID.fromString(row.id())).toList();
+        selection.displayedProjects = new ProjectsView(section, realm, ids, shownProgress(session, realm, ids),
+                projectStockRevision(session, selection, realm));
+    }
+
+    static boolean projectsChanged(Session session, ServerPlayer player, Selection selection) {
+        var displayed = selection.displayedProjects;
+        if (displayed == null) return false;
+        UUID realm = constructionRealm(session, player);
+        return !Objects.equals(realm, displayed.realm())
+                || projectStockRevision(session, selection, realm) != displayed.stockRevision()
+                || !shownProgress(session, realm, displayed.ids()).equals(displayed.progress());
+    }
+
+    private static long projectStockRevision(Session session, Selection selection, UUID realm) {
+        return realm == null || selection.project == null ? 0 : session.warehouse.stockRevision(realm);
+    }
+
+    private static List<BlueprintConstruction.ProjectProgress> shownProgress(Session session, UUID realm, List<UUID> ids) {
+        return ids.stream().map(id -> session.blueprints.projectProgress(realm, id)).toList();
     }
 
     private static void designRows(ManagementService.View view, List<Row> rows, List<Action> actions, Component lock) {
@@ -174,15 +212,17 @@ final class BlueprintMenu {
                                     Selection selection, BlueprintConstruction.View project, Component lock) {
         var state = project.status();
         var details = new ArrayList<Component>();
-        details.add(progress(project));
         var blueprint = BlueprintCatalog.get(project.blueprint(), project.province());
         var entrance = blueprint == null ? project.origin() : project.origin()
                 .offset(BlueprintCatalog.frontage(blueprint).entranceOffset().rotate(project.rotation()));
         details.add(text("blueprint.point", entrance.toShortString(), degrees(project.rotation())));
         details.add(text("blueprint.crew", project.builders().size(), project.builderLimit(), project.priority()));
         if (project.phase() != null) details.add(text("blueprint.phase." + project.phase().name().toLowerCase(Locale.ROOT)));
-        if (project.reasonKey() != null && !project.reasonKey().isBlank()) details.add(reason(project.reasonKey()));
-        rows.add(row(project.id().toString(), title(project.blueprint()), state(state), details, List.of()));
+        var issue = projectReason(project);
+        boolean paused = !issue.getString().isBlank();
+        if (paused) details.add(progress(project));
+        rows.add(new Row(project.id().toString(), title(project.blueprint()),
+                paused ? issue : progress(project), state(project), details, List.of()));
         actions.add(action("blueprint_projects", "manage", "minecraft:bricks", EMPTY, EMPTY));
         String status = state.name();
         boolean cancelled = status.equals("CANCELLED");
@@ -243,7 +283,7 @@ final class BlueprintMenu {
                 clear(player, view);
                 var realm = session.actions.realm(player);
                 UUID id = UUID.fromString(request.subject());
-                if (session.blueprints.projects(realm.owner()).stream().noneMatch(job -> job.id().equals(id))) {
+                if (session.blueprints.project(realm.owner(), id) == null) {
                     throw denied("project_missing");
                 }
                 String province = selection.province;
@@ -448,8 +488,27 @@ final class BlueprintMenu {
         return Component.translatable("blueprint.kingdomsofmc." + id.getPath());
     }
 
-    private static Component state(Enum<?> value) {
-        return text("blueprint.state." + value.name().toLowerCase(Locale.ROOT));
+    private static Component state(BlueprintConstruction.View project) {
+        return switch (project.status()) {
+            case ACTIVE -> switch (project.stage()) {
+                case MOBILIZING -> text("blueprint.stage.mobilizing");
+                case TRAVELLING -> text("blueprint.stage.travelling");
+                case CLEARING -> text("blueprint.stage.clearing");
+                case BUILDING -> text("blueprint.state.active");
+            };
+            case WAITING_BUILDERS -> projectReason(project).getString().isBlank()
+                    ? text("blueprint.stage.mobilizing") : text("blueprint.state.paused");
+            case BLOCKED, PAUSED, WAITING_MATERIALS -> text("blueprint.state.paused");
+            default -> text("blueprint.state." + project.status().name().toLowerCase(Locale.ROOT));
+        };
+    }
+
+    private static Component projectReason(BlueprintConstruction.View project) {
+        if (project.status() == BlueprintConstruction.Status.PAUSED
+                && (project.reasonKey() == null || project.reasonKey().isBlank())) {
+            return text("blueprint.reason.manual_pause");
+        }
+        return reason(project.reasonKey());
     }
 
     private static Component progress(BlueprintConstruction.View view) {

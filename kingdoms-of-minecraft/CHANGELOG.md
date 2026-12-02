@@ -1,5 +1,11 @@
 # Nhật ký thay đổi
 
+## 2.23.0 cho Fabric 26.3
+
+- Xác nhận trong Que Chỉ Huy huy động ngay một hoặc hai thợ đang rảnh. Nếu chưa có thợ, mọi thợ đang bận hoặc công trường chưa thể bắt đầu, kho giữ nguyên.
+- Mục Xây dựng cập nhật giai đoạn thực tế, phần trăm hoàn thành và nguyên nhân tạm dừng. Phần thi công tiếp tục dùng tiến độ và nguyên liệu đã dành riêng.
+- Thợ xây thử các vị trí thi công còn tới được khi gặp vật cản. Búa hai mặt phẳng có cán gỗ tối và nhịp chạm đồng bộ với thao tác phá hoặc đặt khối.
+
 ## 2.22.0 cho Fabric 26.3
 
 - Tự phân công thợ xây đang hoạt động trong cùng chiều không gian, kể cả ngoài vùng tìm kiếm 32 block cũ hoặc khi chưa có giường. Thợ xây giữ đường đang đi và thử vị trí đứng khác khi đường bị chặn.

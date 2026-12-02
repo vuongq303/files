@@ -26,13 +26,18 @@ public final class ProfessionWorkSmoke {
             ProfessionActions.playBuildImpact(worker, Action.BUILD_CLEAR);
             test.assertTrue(windUp.equals(ProfessionActions.cue(worker)),
                     "An on-time strike continues the synchronized stroke without restarting it");
-            ProfessionActions.playBuildImpact(worker, Action.BUILD);
+            ProfessionActions.playBuildStroke(worker, Action.BUILD_PLACE, 5);
             var placement = ProfessionActions.cue(worker);
             test.assertTrue(placement.action() == Action.BUILD_PLACE
                             && placement.startedAt() == test.getLevel().getGameTime()
                             && worker.getMainHandItem().isEmpty(),
-                    "Placement starts its short visual stroke without issuing a hammer item");
-            test.runAfterDelay(2 + ProfessionActions.BUILDER_RECOVERY_TICKS, () -> {
+                    "Placement winds up before contact without issuing a hammer item");
+            test.runAfterDelay(5, () -> {
+                ProfessionActions.playBuildImpact(worker, Action.BUILD_PLACE);
+                test.assertTrue(placement.equals(ProfessionActions.cue(worker)),
+                        "The placed block uses the scheduled strike instead of starting a late swing");
+            });
+            test.runAfterDelay(5 + ProfessionActions.BUILDER_RECOVERY_TICKS, () -> {
                 test.assertTrue(ProfessionActions.cue(worker) == null, "The building pose returns to idle after recovery");
                 test.succeed();
             });

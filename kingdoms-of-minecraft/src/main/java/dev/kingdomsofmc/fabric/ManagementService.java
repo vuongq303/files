@@ -5,6 +5,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.kingdomsofmc.fabric.castle.Castles;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Action;
+import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.BlueprintProjects;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Feedback;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Page;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Request;
@@ -355,7 +356,7 @@ final class ManagementService {
             } else {
                 Component message = switch (request.action()) {
                     case "recruit_existing" -> ManagementPayloads.text("recruitment.success_civilian");
-                    case "blueprint_start" -> ManagementPayloads.text("blueprint.action.start");
+                    case "blueprint_start" -> ManagementPayloads.text("blueprint.stage.mobilizing");
                     default -> action.label();
                 };
                 if (!request.action().equals("select_soldier") && !BlueprintMenu.transientAction(request.action())) note(player, message);
@@ -805,16 +806,37 @@ final class ManagementService {
         }
         Snapshot snapshot = new ManagementPages(session, player, view).snapshot(++view.revision, initial);
         var actions = new HashMap<ActionKey, Action>();
-        for (Section section : snapshot.sections()) {
-            section.actions().forEach(action -> actions.put(new ActionKey(action.id(), ""), action));
-            section.rows().forEach(row -> row.actions().forEach(action -> actions.put(new ActionKey(action.id(), row.id()), action)));
-        }
+        snapshot.sections().forEach(section -> actions.putAll(sectionActions(section)));
         view.offered = Map.copyOf(actions);
+        BlueprintMenu.observeProjects(session, player, view.building, snapshot.sections().stream()
+                .filter(section -> section.page() == Page.BUILDINGS).findFirst().orElse(null));
         if (ServerPlayNetworking.canSend(player, Snapshot.TYPE)) {
             ServerPlayNetworking.send(player, snapshot);
             BlueprintMenu.refreshMaterials(session, player, view);
         }
         return snapshot;
+    }
+
+    private static Map<ActionKey, Action> sectionActions(Section section) {
+        var actions = new HashMap<ActionKey, Action>();
+        section.actions().forEach(action -> actions.put(new ActionKey(action.id(), ""), action));
+        section.rows().forEach(row -> row.actions().forEach(action -> actions.put(new ActionKey(action.id(), row.id()), action)));
+        return actions;
+    }
+
+    private void refreshProjects(ServerPlayer player, View view, long time) {
+        if (time % 20 != 0 || view == null || view.closedForWorld || !CommandStick.held(player)
+                || !ServerPlayNetworking.canSend(player, BlueprintProjects.TYPE)
+                || !BlueprintMenu.projectsChanged(session, player, view.building)) return;
+        var previous = view.building.displayedProjects.section();
+        var current = new ManagementPages(session, player, view).buildings();
+        BlueprintMenu.observeProjects(session, player, view.building, current);
+        if (previous.equals(current)) return;
+        var actions = new HashMap<>(view.offered);
+        sectionActions(previous).keySet().forEach(actions::remove);
+        actions.putAll(sectionActions(current));
+        view.offered = Map.copyOf(actions);
+        ServerPlayNetworking.send(player, new BlueprintProjects(view.token, view.revision, current));
     }
 
     private Page contextual(ServerPlayer player, Entity actor) {
@@ -844,6 +866,7 @@ final class ManagementService {
             var view = current(player);
             updateFoundingProgress(player, view, time);
             BlueprintMenu.refreshMaterials(session, player, view);
+            refreshProjects(player, view, time);
             if (!CommandStick.held(player) && !viewBorder(player)) continue;
             if (view != null && view.first != null) {
                 particle(player, view.first.getX() + .5, view.first.getY() + 1.2, view.first.getZ() + .5, YELLOW);

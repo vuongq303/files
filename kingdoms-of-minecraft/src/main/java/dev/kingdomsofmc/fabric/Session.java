@@ -180,7 +180,7 @@ final class Session {
         wanderers.tick(now);
         int phase = Math.floorMod(now, 20);
         refreshBadges(phase);
-        if (Settings.current().work()) blueprints.tick(this, now);
+        blueprints.tick(this, now);
         warehouse.constructionChanged();
         if (Settings.current().army()) army.tick(this, now);
         if (phase != 0) {

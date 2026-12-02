@@ -34,7 +34,7 @@ final class ProfessionWorkPose {
         switch (action) {
             case BUILD -> {
                 float strokePhase = (elapsed % BUILD_STROKE_TICKS) / BUILD_STROKE_TICKS;
-                arm(main, weight, stroke(strokePhase, -0.50F, -1.94F, -0.80F), -side * 0.14F, -side * 0.10F);
+                arm(main, weight, stroke(strokePhase, -0.49F, -2.00F, -0.74F), -side * 0.17F, -side * 0.15F);
                 arm(other, weight, -0.58F, side * 0.22F, -side * 0.12F);
             }
             case BUILD_CLEAR, BUILD_PLACE -> builder(main, other, head, body, weight, side, elapsed, duration,
@@ -90,21 +90,21 @@ final class ProfessionWorkPose {
     private static void builder(ModelPart main, ModelPart other, ModelPart head, ModelPart body, float weight,
                                 float side, float elapsed, float duration, boolean clearing) {
         float impact = duration - ProfessionActions.BUILDER_RECOVERY_TICKS;
-        float backswing = impact * 0.66F;
+        float backswing = impact * (clearing ? 0.62F : 0.54F);
         float raise = ease(0F, backswing, elapsed);
         float strike = ease(backswing, impact, elapsed);
         float recover = ease(impact, duration, elapsed);
         float windup = raise * (1F - strike);
         float followThrough = strike * (1F - recover);
-        float ready = -0.52F;
-        float raised = clearing ? -2.14F : -1.72F;
-        float contact = clearing ? -0.66F : -0.82F;
+        float ready = -0.47F;
+        float raised = clearing ? -2.26F : -1.89F;
+        float contact = clearing ? -0.59F : -0.78F;
         float pitch = ready + (raised - ready) * raise + (contact - raised) * strike + (ready - contact) * recover;
         // The larger head stays outside the shoulder through the wind-up on either hand.
-        arm(main, weight, pitch, -side * (0.13F + 0.14F * windup), -side * (0.10F - 0.06F * followThrough));
-        arm(other, weight, -0.47F - 0.35F * followThrough, side * 0.24F, -side * 0.12F);
-        body.xRot += weight * followThrough * 0.09F;
-        head.xRot += weight * followThrough * 0.07F;
+        arm(main, weight, pitch, -side * (0.15F + 0.16F * windup), -side * (0.14F + 0.04F * windup - 0.06F * followThrough));
+        arm(other, weight, -0.42F - 0.29F * followThrough, side * 0.21F, -side * 0.10F);
+        body.xRot += weight * (followThrough * 0.10F - windup * 0.04F);
+        head.xRot += weight * followThrough * 0.08F;
     }
 
     private static void workstation(ProfessionLook job, ModelPart main, ModelPart other, ModelPart head,

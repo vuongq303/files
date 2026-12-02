@@ -5,8 +5,10 @@ import dev.kingdomsofmc.fabric.CommandStick;
 import dev.kingdomsofmc.fabric.client.blueprint.BlueprintPreview;
 import dev.kingdomsofmc.fabric.management.net.BlueprintVisuals;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.BlueprintMaterials;
+import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.BlueprintProjects;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Feedback;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Material;
+import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Page;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Request;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Snapshot;
 import java.util.List;
@@ -42,6 +44,8 @@ public final class ManagementClient {
                 (payload, context) -> receive(context.client(), payload));
         ClientPlayNetworking.registerGlobalReceiver(BlueprintMaterials.TYPE,
                 (payload, context) -> receive(context.client(), payload));
+        ClientPlayNetworking.registerGlobalReceiver(BlueprintProjects.TYPE,
+                (payload, context) -> receive(context.client(), payload));
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> reset(client));
         ClientTickEvents.END_CLIENT_TICK.register(ManagementClient::checkWorldEscape);
     }
@@ -63,7 +67,7 @@ public final class ManagementClient {
 
     static void dismiss(Snapshot view) {
         dismissed = view.session();
-        if (view.cancelOnEscape() || worldMode || materialsMatch(view)) {
+        if (view.cancelOnEscape() || worldMode || materialsMatch(view) || viewingProjects(view)) {
             send(view, "cancel", "", List.of(), false);
             clearBlueprint(Minecraft.getInstance());
         }
@@ -162,6 +166,24 @@ public final class ManagementClient {
                 || materials.revision() != snapshot.revision() || materials.session().equals(dismissed)) return;
         blueprintMaterials = materials;
         if (client.gui.screen() instanceof ManagementScreen screen) screen.updateBlueprintMaterials();
+    }
+
+    private static void receive(Minecraft client, BlueprintProjects projects) {
+        if (snapshot == null || !projects.session().equals(snapshot.session())
+                || projects.revision() != snapshot.revision() || projects.session().equals(dismissed)
+                || projects.section().page() != Page.BUILDINGS) return;
+        var sections = snapshot.sections().stream()
+                .map(section -> section.page() == Page.BUILDINGS ? projects.section() : section)
+                .toList();
+        snapshot = new Snapshot(snapshot.session(), snapshot.revision(), snapshot.quick(), snapshot.initial(),
+                snapshot.cancelOnEscape(), snapshot.realm(), snapshot.rank(), sections, snapshot.map());
+        if (client.gui.screen() instanceof ManagementScreen screen) screen.updateBlueprintProjects(snapshot);
+    }
+
+    private static boolean viewingProjects(Snapshot view) {
+        return view.sections().stream().filter(section -> section.page() == Page.BUILDINGS).anyMatch(section ->
+                section.actions().stream().noneMatch(action -> action.id().equals("blueprint_palette") || action.id().equals("blueprint_select"))
+                && section.actions().stream().anyMatch(action -> action.id().equals("blueprint_back") || action.id().equals("blueprint_projects")));
     }
 
     static List<Material> blueprintMaterials(Snapshot view) {

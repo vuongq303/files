@@ -412,7 +412,7 @@ final class ManagementPages {
         return new Section(Page.GATES, text("gate.management_hint"), rows, actions);
     }
 
-    private Section buildings() {
+    Section buildings() {
         Component reason = ownerLockText(Permission.BUILD);
         if (!Settings.current().work()) reason = text("panel.work_disabled");
         String active = session.work.buildStatus(player);

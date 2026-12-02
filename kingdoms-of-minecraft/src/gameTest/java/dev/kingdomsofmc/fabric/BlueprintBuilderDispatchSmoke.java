@@ -113,6 +113,71 @@ public final class BlueprintBuilderDispatchSmoke {
         }).thenSucceed();
     }
 
+    @GameTest(structure = ARENA, environment = DAY, maxTicks = 5_600)
+    public void anInitiallyBlockedRouteReportsItsCauseAndResumesThePaidWork(GameTestHelper test) {
+        Blueprint blueprint = BlueprintCatalog.get(Identifier.parse(WORKSHOP), "plains");
+        var level = test.getLevel();
+        var session = KingdomsMod.active(level.getServer());
+        BlockPos origin = test.absolutePos(new BlockPos(42, 12, 33));
+        BlockPos cage = new BlockPos(18, 12, 33);
+        for (int x = 10; x <= 52; x++) {
+            for (int z = 22; z <= 45; z++) {
+                level.setBlock(test.absolutePos(new BlockPos(x, 11, z)), Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
+            }
+        }
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if (dx == 0 && dz == 0) continue;
+                for (int dy = 0; dy <= 1; dy++) {
+                    level.setBlockAndUpdate(test.absolutePos(cage.offset(dx, dy, dz)), Blocks.GLASS.defaultBlockState());
+                }
+            }
+        }
+        ServerPlayer owner = test.makeMockServerPlayerInLevel();
+        UUID realm = owner.getUUID();
+        owner.snapTo(Vec3.atBottomCenterOf(origin.south(8)));
+        session.territories.found(level, realm, "Access" + realm.toString().substring(0, 7), "Builder access",
+                TerritoryBounds.between(level.dimension().identifier(), test.absolutePos(new BlockPos(10, 11, 22)),
+                        test.absolutePos(new BlockPos(52, 30, 45)), false), RealmStyle.DEFAULT);
+        test.runBeforeTestEnd(() -> {
+            session.territories.removeRealm(realm);
+            session.kingdoms.disband(realm);
+            level.getServer().getPlayerList().remove(owner);
+        });
+        Villager worker = builder(test, session, owner, cage);
+        BlockPos obstruction = origin.offset(blueprint.blocks().stream()
+                .filter(cell -> cell.position().getY() == 0 && cell.state().is(Blocks.COBBLESTONE))
+                .findFirst().orElseThrow().position());
+        level.setBlockAndUpdate(obstruction, Blocks.PURPUR_BLOCK.defaultBlockState());
+        var construction = session.blueprints;
+        var quote = construction.quote(session, owner, realm, WORKSHOP, "plains", origin, Rotation.NONE, true);
+        test.assertTrue(quote.valid(), "The workshop survey succeeds while the builder's route is closed");
+        stock(session, realm, quote.required());
+        stock(session, realm, Map.of(Items.BREAD, 64));
+        UUID job = construction.start(session, owner, realm, WORKSHOP, "plains", origin, Rotation.NONE, true);
+        var paid = view(construction, realm, job).stock();
+        test.startSequence().thenWaitUntil(() -> {
+            var current = view(construction, realm, job);
+            test.assertTrue(current.status() == BlueprintConstruction.Status.BLOCKED
+                            && "kingdomsofmc.blueprint.issue.builder_access".equals(current.reasonKey())
+                            && current.completed() == 0,
+                    "An unreachable first obstacle reports a blocked route, actual " + current.status() + " " + current.reasonKey());
+            test.assertValueEqual(current.stock(), paid, "Travel failures preserve all prepaid materials");
+            test.assertValueEqual(current.builders(), List.of(worker.getUUID()), "The project retains its own worker while retrying");
+        }).thenExecute(() -> {
+            level.setBlockAndUpdate(test.absolutePos(cage.east()), Blocks.AIR.defaultBlockState());
+            level.setBlockAndUpdate(test.absolutePos(cage.east().above()), Blocks.AIR.defaultBlockState());
+        }).thenWaitUntil(() -> {
+            var current = view(construction, realm, job);
+            test.assertTrue(current.status() == BlueprintConstruction.Status.COMPLETE && current.completed() == current.total(),
+                    "Opening the route resumes and finishes without a second confirmation, actual "
+                            + current.status() + " " + current.completed() + "/" + current.total());
+            test.assertTrue(current.stock().isEmpty() && level.getBlockState(obstruction).is(Blocks.COBBLESTONE)
+                            && session.warehouse.count(realm, Items.PURPUR_BLOCK) == 1,
+                    "The builder spends escrow once and salvages the original obstruction");
+        }).thenSucceed();
+    }
+
     private static Villager builder(GameTestHelper test, Session session, ServerPlayer owner, BlockPos relative) {
         var worker = test.spawn(EntityTypes.VILLAGER, relative);
         worker.setAge(0);

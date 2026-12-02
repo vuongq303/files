@@ -33,6 +33,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 /** Shared physical stacks, owned by the server and persisted with their Minecraft components. */
@@ -206,9 +207,16 @@ public final class RealmWarehouse extends SavedData {
 
     /** The reserve is the actual paid variants so cancellation can return precisely those items. */
     Map<Item, Integer> reserveBlueprint(UUID owner, Map<Item, Integer> cost) {
+        return reserveBlueprint(owner, cost, paid -> { });
+    }
+
+    /** Initialize the job on the server thread before applying the staged stock changes. */
+    Map<Item, Integer> reserveBlueprint(UUID owner, Map<Item, Integer> cost,
+                                       Consumer<Map<Item, Integer>> initialize) {
         var plan = new Transaction(stocks.get(owner));
         var paid = plan.takeBlueprint(cost);
         if (paid == null) return null;
+        initialize.accept(paid);
         plan.commit(owner);
         return paid;
     }

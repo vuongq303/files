@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'dev.kingdomsofmc'
-version = '2.22.0'
+version = '2.23.0'
 
 base {
     archivesName = 'kingdoms-of-minecraft-fabric-26.3'
@@ -220,6 +220,10 @@ tasks.register('verifyReleaseJar') {
                                        'kingdomsofmc.blueprint.action.start', 'kingdomsofmc.blueprint.action.review',
                                        'kingdomsofmc.blueprint.issue.realm', 'kingdomsofmc.blueprint.issue.payment',
                                        'kingdomsofmc.blueprint.issue.unbreakable', 'kingdomsofmc.blueprint.issue.warehouse_full',
+                                       'kingdomsofmc.blueprint.issue.no_builders', 'kingdomsofmc.blueprint.issue.builders_busy',
+                                       'kingdomsofmc.blueprint.issue.builders_unavailable', 'kingdomsofmc.blueprint.issue.builder_schedule',
+                                       'kingdomsofmc.blueprint.stage.mobilizing', 'kingdomsofmc.blueprint.stage.travelling',
+                                       'kingdomsofmc.blueprint.stage.clearing', 'kingdomsofmc.blueprint.reason.manual_pause',
                                        'kingdomsofmc.blueprint.position', 'kingdomsofmc.blueprint.required_materials',
                                        'kingdomsofmc.blueprint.direction', 'kingdomsofmc.blueprint.site_review',
                                        'kingdomsofmc.blueprint.material.planks', 'kingdomsofmc.blueprint.material.logs',

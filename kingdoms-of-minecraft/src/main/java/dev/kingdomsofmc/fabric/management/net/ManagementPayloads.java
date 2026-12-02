@@ -34,6 +34,7 @@ public final class ManagementPayloads {
         PayloadTypeRegistry.clientboundPlay().registerLarge(Snapshot.TYPE, Snapshot.CODEC, 1_048_576);
         PayloadTypeRegistry.clientboundPlay().register(Feedback.TYPE, Feedback.CODEC);
         PayloadTypeRegistry.clientboundPlay().registerLarge(BlueprintMaterials.TYPE, BlueprintMaterials.CODEC, 262_144);
+        PayloadTypeRegistry.clientboundPlay().registerLarge(BlueprintProjects.TYPE, BlueprintProjects.CODEC, 262_144);
         BlueprintVisuals.register();
         PayloadTypeRegistry.serverboundPlay().register(Request.TYPE, Request.CODEC);
     }
@@ -73,6 +74,27 @@ public final class ManagementPayloads {
             buf.writeIdentifier(item);
             buf.writeVarInt(have);
             buf.writeVarInt(need);
+        }
+    }
+
+    public record BlueprintProjects(UUID session, long revision, Section section) implements CustomPacketPayload {
+        public static final Type<BlueprintProjects> TYPE = payloadType("blueprint_projects_v1");
+        private static final StreamCodec<RegistryFriendlyByteBuf, BlueprintProjects> CODEC =
+                StreamCodec.ofMember(BlueprintProjects::write, BlueprintProjects::read);
+
+        @Override
+        public Type<BlueprintProjects> type() {
+            return TYPE;
+        }
+
+        private static BlueprintProjects read(RegistryFriendlyByteBuf buf) {
+            return new BlueprintProjects(buf.readUUID(), buf.readVarLong(), Section.read(buf));
+        }
+
+        private void write(RegistryFriendlyByteBuf buf) {
+            buf.writeUUID(session);
+            buf.writeVarLong(revision);
+            section.write(buf);
         }
     }
 

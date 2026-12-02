@@ -859,6 +859,11 @@ final class ManagementScreen extends Screen {
         if (!choosingPage && form == null && selected == null && blueprintPlan(section())) buildEntries();
     }
 
+    void updateBlueprintProjects(Snapshot incoming) {
+        if (page == Page.BUILDINGS && form == null && !choosingPage) update(incoming);
+        else view = incoming;
+    }
+
     @Override
     public void tick() {
         if (language != Language.getInstance()) {

@@ -64,20 +64,24 @@ public final class ProfessionActions {
         if (!(worker.level() instanceof ServerLevel level) || impactTicks <= 0) return;
         long now = level.getGameTime();
         Action stroke = action == Action.BUILD ? Action.BUILD_PLACE : action;
-        var cue = new WorkCue(stroke, now, now + impactTicks + BUILDER_RECOVERY_TICKS);
-        var next = new Sequence(cue, java.util.Optional.empty());
-        var attachments = (AttachmentTarget) worker;
-        if (!next.equals(attachments.getAttached(CUE))) attachments.setAttached(CUE, next);
+        publishBuildCue(worker, new WorkCue(stroke, now, now + impactTicks + BUILDER_RECOVERY_TICKS));
     }
 
     public static void playBuildImpact(Villager worker, Action action) {
         if (!(worker.level() instanceof ServerLevel level)) return;
+        long now = level.getGameTime();
         Action stroke = action == Action.BUILD ? Action.BUILD_PLACE : action;
         var previous = cue(worker);
         if (previous != null && previous.action() == stroke
-                && Math.abs(previous.expiresAt() - BUILDER_RECOVERY_TICKS - level.getGameTime()) <= 2) return;
-        // Immediate placements and interrupted wind-ups use a short follow-through.
-        playBuildStroke(worker, stroke, 2);
+                && previous.expiresAt() - BUILDER_RECOVERY_TICKS == now) return;
+        // A delayed tick or an immediate action starts at contact, then follows through.
+        publishBuildCue(worker, new WorkCue(stroke, now - 3, now + BUILDER_RECOVERY_TICKS));
+    }
+
+    private static void publishBuildCue(Villager worker, WorkCue cue) {
+        var next = new Sequence(cue, java.util.Optional.empty());
+        var attachments = (AttachmentTarget) worker;
+        if (!next.equals(attachments.getAttached(CUE))) attachments.setAttached(CUE, next);
     }
 
     public static void harvestAndSow(Villager worker) {
