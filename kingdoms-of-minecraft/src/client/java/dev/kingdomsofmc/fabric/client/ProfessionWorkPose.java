@@ -34,7 +34,7 @@ final class ProfessionWorkPose {
         switch (action) {
             case BUILD -> {
                 float strokePhase = (elapsed % BUILD_STROKE_TICKS) / BUILD_STROKE_TICKS;
-                arm(main, weight, stroke(strokePhase, -0.50F, -1.86F, -0.80F), side * 0.08F, side * 0.14F);
+                arm(main, weight, stroke(strokePhase, -0.50F, -1.94F, -0.80F), -side * 0.14F, -side * 0.10F);
                 arm(other, weight, -0.58F, side * 0.22F, -side * 0.12F);
             }
             case BUILD_CLEAR, BUILD_PLACE -> builder(main, other, head, body, weight, side, elapsed, duration,
@@ -94,12 +94,14 @@ final class ProfessionWorkPose {
         float raise = ease(0F, backswing, elapsed);
         float strike = ease(backswing, impact, elapsed);
         float recover = ease(impact, duration, elapsed);
+        float windup = raise * (1F - strike);
         float followThrough = strike * (1F - recover);
         float ready = -0.52F;
-        float raised = clearing ? -2.25F : -1.78F;
-        float contact = clearing ? -0.53F : -0.82F;
+        float raised = clearing ? -2.14F : -1.72F;
+        float contact = clearing ? -0.66F : -0.82F;
         float pitch = ready + (raised - ready) * raise + (contact - raised) * strike + (ready - contact) * recover;
-        arm(main, weight, pitch, side * (0.08F + 0.09F * raise * (1F - strike)), side * (0.18F - 0.09F * followThrough));
+        // The larger head stays outside the shoulder through the wind-up on either hand.
+        arm(main, weight, pitch, -side * (0.13F + 0.14F * windup), -side * (0.10F - 0.06F * followThrough));
         arm(other, weight, -0.47F - 0.35F * followThrough, side * 0.24F, -side * 0.12F);
         body.xRot += weight * followThrough * 0.09F;
         head.xRot += weight * followThrough * 0.07F;

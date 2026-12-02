@@ -126,6 +126,12 @@ public final class KingdomsMod implements ModInitializer {
         });
         ServerLifecycleEvents.SERVER_STARTING.register(server -> ItemRules.activate());
         ServerLifecycleEvents.SERVER_STARTED.register(this::start);
+        ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((server, resources, succeeded) -> {
+            if (succeeded) server.execute(() -> {
+                var running = active(server);
+                if (running != null) running.warehouse.invalidateBlueprintGroups();
+            });
+        });
         ServerLifecycleEvents.SERVER_STOPPING.register(this::stop);
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> ItemRules.deactivate());
         ServerTickEvents.END_SERVER_TICK.register(server -> {

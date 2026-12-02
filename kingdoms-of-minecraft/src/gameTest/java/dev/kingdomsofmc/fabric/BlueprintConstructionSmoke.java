@@ -92,20 +92,31 @@ public final class BlueprintConstructionSmoke {
         test.assertTrue(details.rows().size() == 1 && details.rows().getFirst().details().isEmpty(),
                 "The unplaced design shows dimensions and materials without capacity or timing statistics");
         var needs = view.building.plan.required();
+        var groupedNeeds = BuildMaterials.totals(needs);
         var materialView = BlueprintMenu.materialSnapshot(session, view, yard.owner());
-        test.assertTrue(materialView.materials().size() == needs.size()
+        test.assertTrue(materialView.materials().size() == groupedNeeds.size()
                         && materialView.materials().stream().allMatch(row -> row.have() == 0),
-                "Every material uses the live empty warehouse, even when the design spans several screen pages");
-        var shortage = needs.entrySet().iterator().next();
-        test.assertTrue(session.warehouse.deposit(yard.owner(), needs.entrySet().stream().map(entry ->
-                new ItemStack(entry.getKey(), entry.getValue() - (entry.getKey() == shortage.getKey() ? 1 : 0)))
+                "Every material group uses the live empty warehouse");
+        Item slabs = BuildMaterials.group(Items.OAK_SLAB);
+        int slabNeed = groupedNeeds.getOrDefault(slabs, 0);
+        test.assertTrue(slabNeed >= 3, "The workshop requires enough slabs to mix two variants");
+        var supplied = new HashMap<>(needs);
+        supplied.keySet().removeIf(item -> BuildMaterials.group(item) == slabs);
+        supplied.put(Items.BIRCH_SLAB, slabNeed / 2);
+        supplied.put(Items.BRICK_SLAB, slabNeed - slabNeed / 2 - 1);
+        test.assertTrue(session.warehouse.deposit(yard.owner(), supplied.entrySet().stream().map(entry ->
+                new ItemStack(entry.getKey(), entry.getValue()))
                 .toList()), "Prepare all but one material unit in the live warehouse");
+        test.assertTrue(session.warehouse.deposit(yard.owner(), new ItemStack(Items.NETHERRACK)),
+                "An unrelated item remains available in the common warehouse");
+        var beforePayment = session.warehouse.blueprintStock(yard.owner());
         var liveMaterials = BlueprintMenu.materialSnapshot(session, view, yard.owner());
         var shortageRow = liveMaterials.materials().stream()
-                .filter(row -> row.item().equals(BuiltInRegistries.ITEM.getKey(shortage.getKey()))).findFirst().orElseThrow();
-        test.assertTrue(shortageRow.have() + 1 == shortageRow.need() && liveMaterials.revision() == materialView.revision()
+                .filter(row -> row.item().equals(BuiltInRegistries.ITEM.getKey(slabs))).findFirst().orElseThrow();
+        test.assertTrue(shortageRow.have() == slabNeed - 1 && shortageRow.need() == slabNeed
+                        && liveMaterials.revision() == materialView.revision()
                         && liveMaterials.session().equals(materialView.session()),
-                "Changing warehouse stock updates the same screen without invalidating its actions");
+                "Both slab variants count toward the same live material group");
         Action pick = details.actions().stream().filter(action -> action.id().equals("blueprint_select")).findFirst().orElseThrow();
         test.assertTrue(pick.fields().isEmpty(), "Site choice does not open a grading form");
         BlueprintMenu.apply(session, ruler, view, request(view, pick.id(), "", List.of(), false));
@@ -138,18 +149,18 @@ public final class BlueprintConstructionSmoke {
                     "A confirmed shortage returns the localized no-payment message");
         }
         test.assertTrue(session.blueprints.projects(yard.owner()).isEmpty()
-                        && session.warehouse.blueprintStock(yard.owner()).entrySet().stream().allMatch(entry ->
-                        entry.getValue() == needs.get(entry.getKey()) - (entry.getKey() == shortage.getKey() ? 1 : 0)),
+                        && session.warehouse.blueprintStock(yard.owner()).equals(beforePayment),
                 "The failed attempt leaves the warehouse and project list unchanged");
-        test.assertTrue(session.warehouse.deposit(yard.owner(), new ItemStack(shortage.getKey())),
-                "Complete the required warehouse payment");
+        test.assertTrue(session.warehouse.deposit(yard.owner(), new ItemStack(Items.DARK_OAK_SLAB)),
+                "Complete the group payment with a third slab variant");
         BlueprintMenu.apply(session, ruler, view, request);
         var project = session.blueprints.projects(yard.owner()).getFirst();
+        supplied.merge(Items.DARK_OAK_SLAB, 1, Integer::sum);
         test.assertTrue(project.origin().equals(origin) && project.blueprint().toString().equals(fullId(WORKSHOP))
                         && project.province().equals(province) && project.rotation() == Rotation.CLOCKWISE_90
-                        && project.stock().equals(needs) && project.completed() == 0
-                        && session.warehouse.blueprintStock(yard.owner()).isEmpty(),
-                "Confirmation queues exactly the selected site and plan with warehouse materials reserved once");
+                        && project.stock().equals(supplied) && project.completed() == 0
+                        && session.warehouse.blueprintStock(yard.owner()).equals(Map.of(Items.NETHERRACK, 1)),
+                "Confirmation queues the selected plan and reserves the contributed material variants once");
         test.succeed();
     }
 
@@ -582,9 +593,11 @@ public final class BlueprintConstructionSmoke {
         }
         test.assertValueEqual(committed, progress.completed(), "Progress counts the native groups actually built");
         test.assertTrue(!spent.isEmpty(), "Real committed groups consume blueprint material");
-        for (var entry : deposited.entrySet()) {
-            test.assertValueEqual(progress.stock().getOrDefault(entry.getKey(), 0),
-                    entry.getValue() - spent.getOrDefault(entry.getKey(), 0), "Every placed group is billed exactly once");
+        var remainingGroups = BuildMaterials.totals(progress.stock());
+        var spentGroups = BuildMaterials.totals(spent);
+        for (var entry : BuildMaterials.totals(deposited).entrySet()) {
+            test.assertValueEqual(remainingGroups.getOrDefault(entry.getKey(), 0),
+                    entry.getValue() - spentGroups.getOrDefault(entry.getKey(), 0), "Every placed group is billed exactly once");
         }
     }
 

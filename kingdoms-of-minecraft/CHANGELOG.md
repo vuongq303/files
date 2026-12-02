@@ -1,5 +1,11 @@
 # Nhật ký thay đổi
 
+## 2.22.0 cho Fabric 26.3
+
+- Tự phân công thợ xây đang hoạt động trong cùng chiều không gian, kể cả ngoài vùng tìm kiếm 32 block cũ hoặc khi chưa có giường. Thợ xây giữ đường đang đi và thử vị trí đứng khác khi đường bị chặn.
+- Bảng nguyên liệu cộng theo nhóm tương đương. Công trình thanh toán bằng các biến thể trong kho và vẫn dựng đúng khối, màu và hướng của bản thiết kế. Kho nhận lại đúng loại nguyên liệu chưa dùng khi hoàn trả.
+- Búa thợ xây có đầu thép vuông lớn, cán gỗ và góc vung phù hợp với hình dáng mới.
+
 ## 2.21.0 cho Fabric 26.3
 
 - Búa thợ xây có đầu kim loại, cán gỗ và động tác riêng khi đập vật cản hoặc đặt khối.

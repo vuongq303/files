@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'dev.kingdomsofmc'
-version = '2.21.0'
+version = '2.22.0'
 
 base {
     archivesName = 'kingdoms-of-minecraft-fabric-26.3'
@@ -164,6 +164,7 @@ tasks.register('verifyReleaseJar') {
                 throw new GradleException('Release JAR has an incomplete Runestone Warden model')
             }
             requireEntry('dev/kingdomsofmc/fabric/BlueprintConstruction.class')
+            requireEntry('dev/kingdomsofmc/fabric/BuildMaterials.class')
             requireEntry('dev/kingdomsofmc/fabric/medieval/world/BlueprintCatalog.class')
             requireEntry('dev/kingdomsofmc/fabric/management/net/ManagementPayloads$BlueprintMaterials.class')
             requireEntry('dev/kingdomsofmc/fabric/client/blueprint/BlueprintPreview.class')
@@ -221,6 +222,9 @@ tasks.register('verifyReleaseJar') {
                                        'kingdomsofmc.blueprint.issue.unbreakable', 'kingdomsofmc.blueprint.issue.warehouse_full',
                                        'kingdomsofmc.blueprint.position', 'kingdomsofmc.blueprint.required_materials',
                                        'kingdomsofmc.blueprint.direction', 'kingdomsofmc.blueprint.site_review',
+                                       'kingdomsofmc.blueprint.material.planks', 'kingdomsofmc.blueprint.material.logs',
+                                       'kingdomsofmc.blueprint.material.stairs', 'kingdomsofmc.blueprint.material.slabs',
+                                       'kingdomsofmc.blueprint.material.glass', 'kingdomsofmc.blueprint.material.beds',
                                        'blueprint.kingdomsofmc.house_terrace']
             ['army', 'construction', 'defense', 'kingdom', 'people', 'resources', 'settings', 'territory'].each {
                 essentialLocaleKeys.add("kingdomsofmc.menu.${it}".toString())

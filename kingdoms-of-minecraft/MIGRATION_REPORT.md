@@ -1,5 +1,9 @@
 # Báo cáo nâng cấp dữ liệu
 
+## Lên 2.22.0
+
+Kho và công trình tiếp tục đọc định dạng đã lưu. Tọa độ, tiến độ, hướng và danh sách vật phẩm dành riêng giữ nguyên. Khi thi công hoặc hoàn trả, chương trình dùng nhóm để tính số lượng nhưng vẫn ghi nhận từng vật phẩm thực tế trong phần dành riêng.
+
 ## Lên 2.21.0
 
 Công trình đã lưu tiếp tục dùng tọa độ gốc, hướng, tiến độ và vật liệu dành riêng. Hướng mặt tiền tự động áp dụng khi chọn vị trí mới. Các mẫu có lối vào lệch khỏi điểm gốc dùng thông tin mặt tiền riêng, giữ nguyên hình khối và bố cục công trình.

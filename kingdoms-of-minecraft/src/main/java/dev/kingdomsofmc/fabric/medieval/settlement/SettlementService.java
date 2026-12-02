@@ -111,6 +111,8 @@ public final class SettlementService implements GolemSupport {
     private final SettlementData data;
     private final CivilianSchedule civilianSchedule;
     private final List<Map<UUID, Villager>> civilianPhases = new ArrayList<>(CIVILIAN_INTERVAL);
+    private final Map<UUID, Set<Villager>> loadedBuilders = new HashMap<>();
+    private final Map<Villager, UUID> builderRealms = new HashMap<>();
     private final Set<GlobalPos> existingWideCities;
     private final Map<UUID, Site> members = new HashMap<>();
     private final Set<Villager> relocatingGateGuards = new HashSet<>();
@@ -172,6 +174,32 @@ public final class SettlementService implements GolemSupport {
 
     public void trackCivilian(Villager villager) {
         civilianPhases.get(civilianPhase(villager.getUUID())).put(villager.getUUID(), villager);
+        refreshBuilder(villager);
+    }
+
+    public Set<Villager> loadedBuilders(UUID realm) {
+        var workers = loadedBuilders.get(realm);
+        return workers == null ? Set.of() : Set.copyOf(workers);
+    }
+
+    private void refreshBuilder(Villager villager) {
+        UUID id = villager.getUUID();
+        UUID owner = villager.isAlive() && !villager.isBaby()
+                && roster.find(id).map(profile -> profile.role() == NpcRoster.Role.BUILDER).orElse(false)
+                ? kingdoms.citizenOwner(id).orElse(null) : null;
+        if (Objects.equals(builderRealms.get(villager), owner)) return;
+        untrackBuilder(villager);
+        if (owner != null) {
+            builderRealms.put(villager, owner);
+            loadedBuilders.computeIfAbsent(owner, ignored -> new HashSet<>()).add(villager);
+        }
+    }
+
+    private void untrackBuilder(Villager villager) {
+        UUID owner = builderRealms.remove(villager);
+        if (owner == null) return;
+        var workers = loadedBuilders.get(owner);
+        if (workers != null && workers.remove(villager) && workers.isEmpty()) loadedBuilders.remove(owner);
     }
 
     private static int civilianPhase(UUID id) {
@@ -228,6 +256,7 @@ public final class SettlementService implements GolemSupport {
             }
             relocatingGateGuards.remove(villager);
             civilianPhases.get(civilianPhase(villager.getUUID())).remove(villager.getUUID(), villager);
+            untrackBuilder(villager);
             civilianSchedule.unload(villager);
         }
         if (entity instanceof Marker marker && settlementMarker(marker)) {
@@ -410,6 +439,7 @@ public final class SettlementService implements GolemSupport {
 
     private void runCivilianPhase(Map<UUID, Villager> residents, long now, boolean nearOnly) {
         for (var villager : residents.values()) {
+            if (!nearOnly) refreshBuilder(villager);
             if (!villager.isAlive() || villager.isNoAi() || !(villager.level() instanceof ServerLevel level)
                     || !level.isPositionEntityTicking(villager.blockPosition())) continue;
             Site site = members.get(villager.getUUID());

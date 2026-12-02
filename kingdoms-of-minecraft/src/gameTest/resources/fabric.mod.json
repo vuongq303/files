@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "kingdoms_game_test",
-  "version": "2.21.0",
+  "version": "2.22.0",
   "name": "Kingdoms of Minecraft GameTests",
   "environment": "*",
   "entrypoints": {
@@ -41,6 +41,7 @@
       "dev.kingdomsofmc.fabric.CampaignSmoke",
       "dev.kingdomsofmc.fabric.AccessManagementSmoke",
       "dev.kingdomsofmc.fabric.BlueprintConstructionSmoke",
+      "dev.kingdomsofmc.fabric.BlueprintBuilderDispatchSmoke",
       "dev.kingdomsofmc.fabric.medieval.world.BlueprintAccountingSmoke",
       "dev.kingdomsofmc.fabric.territory.defense.BorderDefenseSmoke",
       "dev.kingdomsofmc.fabric.medieval.world.CityFootprintSmoke",

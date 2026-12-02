@@ -24,6 +24,7 @@ import net.minecraft.world.Container;
 import net.minecraft.world.RandomizableContainer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.schedule.Activity;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.memory.WalkTarget;
 import net.minecraft.world.entity.npc.villager.Villager;
@@ -115,6 +116,8 @@ public final class BlueprintConstruction {
     private static final int CLEAR_RECOVERY_TICKS = 24;
     private static final int WORK_ACCESS_RETRY_LIMIT = 8;
     private static final int[] WORK_OFFSETS = {0, -2, 2, -4, 4};
+    private static final int[] RETRY_OFFSETS = {0, -1, 1, -2, 2, -3, 3, -4, 4};
+    private static final int ROUTE_ALTERNATIVES = 6;
     private static final double WORK_REACH_SQUARED = 7D * 7D;
     private static final double OVERHEAD_HORIZONTAL_REACH_SQUARED = 6.5D * 6.5D;
     private static final double OVERHEAD_HEIGHT = 24D;
@@ -146,6 +149,7 @@ public final class BlueprintConstruction {
         final BitSet repairs = new BitSet();
         final List<UUID> builders = new ArrayList<>();
         final Map<Item, Integer> stock = new HashMap<>();
+        Map<Item, List<Item>> stockVariants;
         final Map<UUID, ClearingStroke> clearStrokes = new HashMap<>();
         int grading;
         int foodCredit;
@@ -177,6 +181,16 @@ public final class BlueprintConstruction {
 
         boolean running() {
             return status != Status.PAUSED && status != Status.COMPLETE && status != Status.CANCELLED;
+        }
+
+        List<Item> variants(Item group) {
+            if (stockVariants == null) {
+                stockVariants = new HashMap<>();
+                for (Item item : stock.keySet().stream().sorted(BuildMaterials.ITEM_ORDER).toList()) {
+                    stockVariants.computeIfAbsent(BuildMaterials.group(item), ignored -> new ArrayList<>()).add(item);
+                }
+            }
+            return stockVariants.getOrDefault(group, List.of());
         }
     }
 
@@ -214,9 +228,10 @@ public final class BlueprintConstruction {
         if (survey.issue() != null) throw rejected(survey.issue());
         var project = new Project(UUID.randomUUID(), realm, actor.getUUID(), GlobalPos.of(actor.level().dimension(), origin.immutable()),
                 style, model.plan().fingerprint(), survey.cuts());
-        if (!session.warehouse.payBlueprint(realm, model.plan().required())) throw rejected("payment");
+        var reserve = session.warehouse.reserveBlueprint(realm, model.plan().required());
+        if (reserve == null) throw rejected("payment");
         project.prepaid = true;
-        project.stock.putAll(model.plan().required());
+        project.stock.putAll(reserve);
         projects.put(project.id, project);
         schedule.add(project);
         dirty = true;
@@ -225,6 +240,10 @@ public final class BlueprintConstruction {
 
     public List<View> projects(UUID realm) {
         return projects.values().stream().filter(project -> project.realm.equals(realm)).map(this::view).toList();
+    }
+
+    void invalidateBlueprintGroups() {
+        for (Project project : projects.values()) project.stockVariants = null;
     }
 
     BlockPos rallyBarracks(Session session, ServerPlayer player, UUID realm) {
@@ -390,9 +409,7 @@ public final class BlueprintConstruction {
             total = plan.steps().size() + project.cuts.size();
             phase = project.grading < project.cuts.size() && !project.repairing ? Phase.GRADING : phase(project, plan);
         }
-        Map<Item, Integer> missing = remaining(project, plan);
-        missing.replaceAll((item, amount) -> amount - project.stock.getOrDefault(item, 0));
-        missing.values().removeIf(amount -> amount <= 0);
+        Map<Item, Integer> missing = payment(project, remaining(project, plan)).outstanding();
         int completed = project.grading + project.completed.cardinality();
         if (project.repairing) {
             total = project.repairTotal;
@@ -982,13 +999,13 @@ public final class BlueprintConstruction {
             })) dirty = true;
             if (project.builders.size() < project.builderLimit
                     && realmBuilders.getOrDefault(project.realm, Set.of()).size() < MAX_BUILDERS) {
-                var nearby = level.getEntitiesOfClass(Villager.class, AABB.of(BlueprintSite.envelope(
-                        verifiedModel(project).blueprint(), project.site.pos())).inflate(32),
-                        actor -> qualified(session, project, actor) && !builderAssignments.containsKey(actor.getUUID()));
-                nearby.sort(Comparator.comparingDouble((Villager actor) -> actor.distanceToSqr(
-                        project.site.pos().getX(), project.site.pos().getY(), project.site.pos().getZ()))
-                        .thenComparing(Villager::getUUID));
-                for (var actor : nearby) {
+                var candidates = session.settlements.loadedBuilders(project.realm).stream()
+                        .filter(actor -> actor.level() == level && level.isPositionEntityTicking(actor.blockPosition())
+                                && qualified(session, project, actor) && !builderAssignments.containsKey(actor.getUUID()))
+                        .sorted(Comparator.comparingDouble((Villager actor) -> project.site.pos().distToCenterSqr(actor.position()))
+                                .thenComparing(Villager::getUUID))
+                        .limit(project.builderLimit - project.builders.size()).toList();
+                for (var actor : candidates) {
                     if (project.builders.size() >= project.builderLimit) break;
                     if (!assign(project, actor.getUUID())) break;
                     project.builders.add(actor.getUUID());
@@ -999,7 +1016,10 @@ public final class BlueprintConstruction {
         var active = new ArrayList<Villager>();
         for (UUID id : project.builders) {
             if (project.id.equals(builderAssignments.get(id)) && level.getEntity(id) instanceof Villager actor
-                    && qualified(session, project, actor) && !actor.isSleeping() && session.settlements.permitsCivilianWork(actor)) {
+                    && qualified(session, project, actor) && level.isPositionEntityTicking(actor.blockPosition())
+                    && !actor.isSleeping() && !actor.isPassenger() && !actor.isTrading()
+                    && !actor.getBrain().isActive(Activity.HIDE) && !actor.getBrain().isActive(Activity.RAID)
+                    && !actor.getBrain().isActive(Activity.PRE_RAID) && session.settlements.permitsCivilianWork(actor)) {
                 active.add(actor);
             }
         }
@@ -1019,7 +1039,6 @@ public final class BlueprintConstruction {
     private static boolean qualified(Session session, Project project, Villager actor) {
         return actor.isAlive() && !actor.isBaby() && !actor.isNoAi()
                 && session.territories.realmOf(actor).filter(project.realm::equals).isPresent()
-                && session.settlements.hasAssignedHome(actor)
                 && session.roster.find(actor.getUUID()).map(profile -> profile.role() == Role.BUILDER).orElse(false);
     }
 
@@ -1027,9 +1046,11 @@ public final class BlueprintConstruction {
         Villager best = null;
         boolean inReach = false;
         double nearest = Double.POSITIVE_INFINITY;
+        var cell = new AABB(target);
         for (int offset = 0; offset < workers.size(); offset++) {
             Villager candidate = workers.get((offset + seed) % workers.size());
             if (used.contains(candidate)) continue;
+            if (cell.intersects(candidate.getBoundingBox())) return candidate;
             double distance = target.distToCenterSqr(candidate.getX(), candidate.getY(), candidate.getZ());
             boolean ready = reachable(candidate, target, overhead);
             if (ready && !inReach || ready == inReach && distance < nearest) {
@@ -1060,11 +1081,15 @@ public final class BlueprintConstruction {
         Walk previous = walks.get(actor.getUUID());
         var brain = actor.getBrain();
         var navigation = actor.getNavigation();
-        boolean sameApproach = previous != null && reachFrom(work, previous.target().getX() + 0.5D,
+        boolean sameApproach = previous != null && previous.target() != null && reachFrom(work, previous.target().getX() + 0.5D,
                 previous.target().getY(), previous.target().getZ() + 0.5D, actor.getEyeHeight(), overhead);
         if (sameApproach && navigation.isInProgress() && !navigation.isStuck()
                 && brain.getMemory(MemoryModuleType.WALK_TARGET).orElse(null) == previous.order()) return;
         if (previous != null && now < previous.retryAt()) return;
+        boolean retryRoute = sameApproach && !navigation.isInProgress()
+                && (navigation.isStuck() || brain.hasMemoryValue(MemoryModuleType.CANT_REACH_WALK_TARGET_SINCE));
+        var alternatives = retryRoute ? new ArrayList<BlockPos>() : null;
+        int[] offsets = retryRoute ? RETRY_OFFSETS : WORK_OFFSETS;
         BlockPos best = null;
         double nearest = Double.POSITIVE_INFINITY;
         BlockPos.MutableBlockPos candidate = new BlockPos.MutableBlockPos();
@@ -1075,26 +1100,44 @@ public final class BlueprintConstruction {
         int toY = overhead ? Math.max(nearTop, actorY + 2) : nearTop;
         for (int y = fromY; y <= toY; y++) {
             if ((y < workY - 6 || y > nearTop) && Math.abs(y - actorY) > 2) continue;
-            for (int x : WORK_OFFSETS) {
-                for (int z : WORK_OFFSETS) {
+            for (int x : offsets) {
+                for (int z : offsets) {
                     if (x == 0 && z == 0) continue;
                     candidate.set(work.getX() + x, y, work.getZ() + z);
                     if (!reachFrom(work, candidate.getX() + 0.5D, y, candidate.getZ() + 0.5D, actor.getEyeHeight(), overhead)
                             || !level.hasChunkAt(candidate)
                             || !level.isInsideBuildHeight(candidate) || !level.isInsideBuildHeight(candidate.above())) continue;
                     double cost = candidate.distToCenterSqr(actor.getX(), actor.getY(), actor.getZ());
-                    if (sameApproach && candidate.equals(previous.target())
+                    if (sameApproach && !retryRoute && candidate.equals(previous.target())
                             && cost > 2.25D && cost >= previous.startDistance() - 1.0D) continue;
+                    if (retryRoute && candidate.equals(previous.target())) continue;
                     var support = level.getBlockState(candidate.below());
-                    if (cost >= nearest || !level.getBlockState(candidate).isAir() || !level.getBlockState(candidate.above()).isAir()
+                    if ((!retryRoute && cost >= nearest) || !level.getBlockState(candidate).isAir() || !level.getBlockState(candidate.above()).isAir()
                             || !(support.isFaceSturdy(level, candidate.below(), Direction.UP)
                             || support.getBlock() instanceof StairBlock)) continue;
-                    best = candidate.immutable();
-                    nearest = cost;
+                    if (retryRoute) alternatives.add(candidate.immutable());
+                    if (cost < nearest) {
+                        best = candidate.immutable();
+                        nearest = cost;
+                    }
                 }
             }
         }
-        if (best == null) return;
+        if (retryRoute && !alternatives.isEmpty()) {
+            // Probe several nearby standing positions in one retry. The ordinary Brain walk
+            // still owns movement once a usable approach has been chosen.
+            var path = navigation.createPath(alternatives.stream()
+                    .sorted(Comparator.comparingDouble(pos -> pos.distToCenterSqr(actor.position())))
+                    .limit(ROUTE_ALTERNATIVES), 0);
+            if (path != null && (path.canReach() || path.getNodeCount() >= 3)) {
+                best = path.getTarget();
+                nearest = best.distToCenterSqr(actor.position());
+            } else best = null;
+        }
+        if (best == null) {
+            walks.put(actor.getUUID(), new Walk(null, null, 0, now + 30));
+            return;
+        }
         var order = new WalkTarget(best, 0.75F, 0);
         walks.put(actor.getUUID(), new Walk(best, order, nearest, now + 24));
         brain.setMemory(MemoryModuleType.WALK_TARGET, order);
@@ -1132,20 +1175,24 @@ public final class BlueprintConstruction {
     }
 
     private boolean deposit(Project project, ServerPlayer actor, Plan plan) {
-        var required = remaining(project, plan);
+        var outstanding = new HashMap<>(payment(project, remaining(project, plan)).outstanding());
         var inventory = actor.getInventory();
         boolean moved = false;
-        for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
+        for (int slot = 0; slot < inventory.getContainerSize() && !outstanding.isEmpty(); slot++) {
             var stack = inventory.getItem(slot);
-            var item = stack.getItem();
-            int missing = required.getOrDefault(item, 0) - project.stock.getOrDefault(item, 0);
-            if (missing <= 0 || !ItemStack.isSameItemSameComponents(stack, new ItemStack(item))) continue;
+            if (!RealmWarehouse.isBlueprintMaterial(stack)) continue;
+            Item item = stack.getItem();
+            Item group = BuildMaterials.group(item);
+            int missing = outstanding.getOrDefault(group, 0);
+            if (missing <= 0) continue;
             int amount = Math.min(missing, stack.getCount());
             inventory.removeItem(slot, amount);
             project.stock.merge(item, amount, Integer::sum);
+            subtract(outstanding, group, amount);
             moved = true;
         }
         if (moved) {
+            project.stockVariants = null;
             inventory.setChanged();
             project.nextUpdate = 0;
             dirty = true;
@@ -1189,11 +1236,10 @@ public final class BlueprintConstruction {
     }
 
     private static boolean funded(Session session, Project project, Map<Item, Integer> costs) {
-        var missing = sharedCosts(project, costs);
+        var missing = payment(project, costs).outstanding();
         if (project.prepaid && !project.repairing && !missing.isEmpty()) return false;
         int meals = project.foodCredit == 0 ? 1 : 0;
-        return missing.isEmpty() && meals == 0
-                || session.warehouse.canConsume(project.realm, missing, RealmWarehouse::workerFood, meals);
+        return session.warehouse.canWorkBlueprint(project.realm, missing, meals);
     }
 
     private static boolean paid(Session session, Project project, Map<Item, Integer> costs, BooleanSupplier action) {
@@ -1202,28 +1248,51 @@ public final class BlueprintConstruction {
 
     private static boolean paid(Session session, Project project, Map<Item, Integer> costs,
                                 List<ItemStack> outputs, BooleanSupplier action) {
-        var missing = sharedCosts(project, costs);
+        var payment = payment(project, costs);
+        var missing = payment.outstanding();
         if (project.prepaid && !project.repairing && !missing.isEmpty()) return false;
         int meals = project.foodCredit == 0 ? 1 : 0;
         boolean applied = missing.isEmpty() && meals == 0 && outputs.isEmpty() ? action.getAsBoolean()
-                : session.warehouse.work(project.realm, missing, meals, null, 0, null, outputs, action);
+                : session.warehouse.workBlueprint(project.realm, missing, meals, outputs, action);
         if (!applied) return false;
-        costs.forEach((item, quantity) -> {
-            int fromEscrow = Math.min(quantity, project.stock.getOrDefault(item, 0));
-            if (fromEscrow > 0) subtract(project.stock, item, fromEscrow);
-        });
+        payment.fromEscrow().forEach((item, quantity) -> subtract(project.stock, item, quantity));
         project.foodCredit = (project.foodCredit == 0 ? WORK_UNITS_PER_MEAL : project.foodCredit) - 1;
         return true;
     }
 
-    private static Map<Item, Integer> sharedCosts(Project project, Map<Item, Integer> costs) {
-        if (project.stock.isEmpty() || costs.isEmpty()) return costs;
+    private record Payment(Map<Item, Integer> fromEscrow, Map<Item, Integer> outstanding) {
+        private static final Payment EMPTY = new Payment(Map.of(), Map.of());
+    }
+
+    private static Payment payment(Project project, Map<Item, Integer> costs) {
+        if (costs.isEmpty()) return Payment.EMPTY;
+        if (project.stock.isEmpty()) return new Payment(Map.of(), BuildMaterials.totals(costs));
+        var allocated = new HashMap<Item, Integer>();
         var missing = new HashMap<Item, Integer>();
-        costs.forEach((item, quantity) -> {
-            int amount = quantity - project.stock.getOrDefault(item, 0);
-            if (amount > 0) missing.put(item, amount);
-        });
-        return missing;
+        // Allocate matching materials first, then spend other variants in the same group.
+        for (var cost : costs.entrySet()) {
+            Item item = cost.getKey();
+            int matching = Math.min(cost.getValue(), project.stock.getOrDefault(item, 0));
+            if (matching > 0) allocated.put(item, matching);
+            int remaining = cost.getValue() - matching;
+            if (remaining > 0) missing.merge(BuildMaterials.group(item), remaining, Integer::sum);
+        }
+        var groups = missing.entrySet().iterator();
+        while (groups.hasNext()) {
+            var entry = groups.next();
+            int remaining = entry.getValue();
+            for (Item item : project.variants(entry.getKey())) {
+                int available = project.stock.getOrDefault(item, 0) - allocated.getOrDefault(item, 0);
+                int used = Math.min(available, remaining);
+                if (used == 0) continue;
+                allocated.merge(item, used, Integer::sum);
+                remaining -= used;
+                if (remaining == 0) break;
+            }
+            if (remaining == 0) groups.remove();
+            else entry.setValue(remaining);
+        }
+        return new Payment(allocated, missing);
     }
 
     private static Map<Item, Integer> remaining(Project project, Plan plan) {

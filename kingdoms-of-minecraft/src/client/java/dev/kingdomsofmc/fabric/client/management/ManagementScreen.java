@@ -2,6 +2,7 @@ package dev.kingdomsofmc.fabric.client.management;
 
 import static dev.kingdomsofmc.fabric.client.management.ManagementTheme.*;
 
+import dev.kingdomsofmc.fabric.BuildMaterials;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Action;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Feedback;
@@ -22,6 +23,7 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
@@ -525,6 +527,10 @@ final class ManagementScreen extends Screen {
     private String rowIcon(Row row) {
         if (page == Page.RECRUITMENT && !row.actions().isEmpty()) {
             return row.actions().getFirst().icon();
+        }
+        if (page == Page.BUILDINGS && row.actions().isEmpty()) {
+            var material = Identifier.tryParse(row.id());
+            if (material != null && BuiltInRegistries.ITEM.containsKey(material)) return row.id();
         }
         return pageIcon(page);
     }
@@ -1213,7 +1219,8 @@ final class ManagementScreen extends Screen {
         private MaterialLine(int x, int y, int width, Material material) {
             super(x, y, width, 18, Component.empty());
             item = icon(material.item().toString());
-            setMessage(item.getHoverName());
+            String group = BuildMaterials.translationKey(item.getItem());
+            setMessage(group == null ? item.getHoverName() : Component.translatable(group));
             quantity = material.have() + "/" + material.need();
             color = material.have() >= material.need() ? GOOD : ERROR;
             setTooltip(Tooltip.create(getMessage()));

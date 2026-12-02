@@ -79,9 +79,15 @@ public final class RealmWarehouse extends SavedData {
 
     private final Map<UUID, SimpleContainer> stocks = new HashMap<>();
     private final Map<UUID, Long> stockRevisions = new HashMap<>();
+    private final Map<UUID, BlueprintStock> materialViews = new HashMap<>();
+    private final Map<UUID, Boolean> builderMeals = new HashMap<>();
     private long stockRevision;
     private ByteBuffer savedConstruction;
     private BlueprintConstruction construction;
+
+    private record BlueprintStock(Map<Item, Integer> actual, Map<Item, Integer> grouped) {
+        private static final BlueprintStock EMPTY = new BlueprintStock(Map.of(), Map.of());
+    }
 
     RealmWarehouse() {}
 
@@ -109,6 +115,8 @@ public final class RealmWarehouse extends SavedData {
             @Override
             public void setChanged() {
                 stockRevisions.put(id, ++stockRevision);
+                materialViews.remove(id);
+                builderMeals.remove(id);
                 RealmWarehouse.this.setDirty();
             }
         });
@@ -156,6 +164,8 @@ public final class RealmWarehouse extends SavedData {
         if (isEmpty(owner)) {
             stocks.remove(owner);
             stockRevisions.remove(owner);
+            materialViews.remove(owner);
+            builderMeals.remove(owner);
         }
     }
 
@@ -163,35 +173,75 @@ public final class RealmWarehouse extends SavedData {
         return stockRevisions.getOrDefault(owner, 0L);
     }
 
+    void invalidateBlueprintGroups() {
+        materialViews.clear();
+        long revision = ++stockRevision;
+        for (UUID owner : stocks.keySet()) stockRevisions.put(owner, revision);
+        if (construction != null) construction.invalidateBlueprintGroups();
+    }
+
     Map<Item, Integer> blueprintStock(UUID owner) {
+        return materialView(owner).actual();
+    }
+
+    Map<Item, Integer> groupedBlueprintStock(UUID owner) {
+        return materialView(owner).grouped();
+    }
+
+    private BlueprintStock materialView(UUID owner) {
         SimpleContainer stock = stocks.get(owner);
-        if (stock == null) return Map.of();
-        var counts = new HashMap<Item, Integer>();
-        for (ItemStack stack : stock.getItems()) {
-            if (isBlueprintMaterial(stack)) counts.merge(stack.getItem(), stack.getCount(), Integer::sum);
-        }
-        return Map.copyOf(counts);
+        if (stock == null) return BlueprintStock.EMPTY;
+        return materialViews.computeIfAbsent(owner, id -> {
+            var counts = new HashMap<Item, Integer>();
+            for (ItemStack stack : stock.getItems()) {
+                if (isBlueprintMaterial(stack)) counts.merge(stack.getItem(), stack.getCount(), Integer::sum);
+            }
+            return new BlueprintStock(Map.copyOf(counts), BuildMaterials.totals(counts));
+        });
     }
 
     boolean payBlueprint(UUID owner, Map<Item, Integer> cost) {
+        return reserveBlueprint(owner, cost) != null;
+    }
+
+    /** The reserve is the actual paid variants so cancellation can return precisely those items. */
+    Map<Item, Integer> reserveBlueprint(UUID owner, Map<Item, Integer> cost) {
         var plan = new Transaction(stocks.get(owner));
-        var outstanding = new HashMap<>(cost);
-        for (int slot = 0; slot < CAPACITY && !outstanding.isEmpty(); slot++) {
-            ItemStack stack = plan.at(slot);
-            int needed = outstanding.getOrDefault(stack.getItem(), 0);
-            if (needed == 0 || !isBlueprintMaterial(stack)) continue;
-            int taken = Math.min(needed, stack.getCount());
-            plan.set(slot, stack.copyWithCount(stack.getCount() - taken));
-            if (taken == needed) outstanding.remove(stack.getItem());
-            else outstanding.put(stack.getItem(), needed - taken);
+        var paid = plan.takeBlueprint(cost);
+        if (paid == null) return null;
+        plan.commit(owner);
+        return paid;
+    }
+
+    static boolean isBlueprintMaterial(ItemStack stack) {
+        return !stack.isEmpty() && stack.getComponentsPatch().isEmpty();
+    }
+
+    boolean canWorkBlueprint(UUID owner, Map<Item, Integer> cost, int meals) {
+        if (cost.isEmpty()) {
+            return meals == 0 || stocks.containsKey(owner) && builderMeals.computeIfAbsent(owner,
+                    id -> canConsume(id, Map.of(), RealmWarehouse::workerFood, 1));
         }
-        if (!outstanding.isEmpty()) return false;
+        var available = groupedBlueprintStock(owner);
+        for (var entry : cost.entrySet()) {
+            if (available.getOrDefault(entry.getKey(), 0) < entry.getValue()) return false;
+        }
+        // Only the combined food/material case needs to simulate remainder insertion and avoid spending an item twice.
+        return meals == 0 || blueprintWork(owner, cost, meals) != null;
+    }
+
+    boolean workBlueprint(UUID owner, Map<Item, Integer> cost, int meals, List<ItemStack> outputs,
+                          BooleanSupplier action) {
+        var plan = blueprintWork(owner, cost, meals);
+        if (plan == null || !plan.insert(outputs) || !action.getAsBoolean()) return false;
         plan.commit(owner);
         return true;
     }
 
-    private static boolean isBlueprintMaterial(ItemStack stack) {
-        return !stack.isEmpty() && stack.getComponentsPatch().isEmpty();
+    private Transaction blueprintWork(UUID owner, Map<Item, Integer> cost, int meals) {
+        var plan = new Transaction(stocks.get(owner));
+        if (plan.takeBlueprint(cost) == null) return null;
+        return meals == 0 || plan.take(RealmWarehouse::workerFood, meals, true) ? plan : null;
     }
 
     public int count(UUID owner, Item item) {
@@ -279,6 +329,8 @@ public final class RealmWarehouse extends SavedData {
         // Empty the live container before removing it so any open view stops exposing transferred items.
         stocks.remove(loser).clearContent();
         stockRevisions.remove(loser);
+        materialViews.remove(loser);
+        builderMeals.remove(loser);
         setDirty();
         return true;
     }
@@ -311,6 +363,25 @@ public final class RealmWarehouse extends SavedData {
         private void set(int slot, ItemStack stack) {
             changed[slot] = stack;
             dirty = true;
+        }
+
+        Map<Item, Integer> takeBlueprint(Map<Item, Integer> cost) {
+            if (cost.isEmpty()) return Map.of();
+            var outstanding = new HashMap<>(BuildMaterials.totals(cost));
+            var actual = new HashMap<Item, Integer>();
+            for (int slot = 0; slot < CAPACITY && !outstanding.isEmpty(); slot++) {
+                ItemStack stack = at(slot);
+                if (!isBlueprintMaterial(stack)) continue;
+                Item group = BuildMaterials.group(stack.getItem());
+                int needed = outstanding.getOrDefault(group, 0);
+                if (needed <= 0) continue;
+                int taken = Math.min(needed, stack.getCount());
+                set(slot, stack.copyWithCount(stack.getCount() - taken));
+                actual.merge(stack.getItem(), taken, Integer::sum);
+                if (taken == needed) outstanding.remove(group);
+                else outstanding.put(group, needed - taken);
+            }
+            return outstanding.isEmpty() ? actual : null;
         }
 
         boolean take(Predicate<ItemStack> predicate, int remaining, boolean food) {

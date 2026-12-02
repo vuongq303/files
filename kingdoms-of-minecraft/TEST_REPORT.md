@@ -1,5 +1,15 @@
 # Báo cáo kiểm thử
 
+## Fabric 2.22.0 cho Minecraft Java 26.3
+
+**154/154 GameTest đạt** trên Fabric Dedicated Server độc lập, dùng đúng JAR phát hành. [Kết quả GameTest](docs/test-reports/2.22.0/packaged-gametest.xml)
+
+- Cùng một ca thử, JAR 2.21.0 chờ thợ xây với tiến độ 0. Bản 2.22.0 phân công cả hai thợ xây ở xa, tiếp tục sau tạm dừng và hoàn thành công trình. Kiểm tra thêm việc thu hồi vật cản, dữ liệu tiến độ và vật phẩm dành riêng.
+- Kho nhận 100 ván từ ba loại theo tỷ lệ 40/30/30. Ca thử kiểm tra phiến, cầu thang, tấm kính và màu giường, từ chối khoản thiếu mà không đổi kho, rồi hoàn lại đúng các biến thể chưa dùng.
+- Kiểm thử trình chọn bản thiết kế tính đúng tổng nhóm, báo thiếu một phiến và giữ lại vật phẩm thuộc nhóm khác khi thanh toán.
+
+Minecraft Client tiếng Việt và Fabric Dedicated Server chạy trọn quy trình chọn xưởng làm cung tên, thanh toán bằng các biến thể và thi công. Hai thợ xây bắt đầu cách 45–49 block, dọn ba khúc gỗ và hoàn thành 137 bước. Đối chiếu đủ 134 vị trí với loại khối gốc của bản thiết kế. [Phiên Minecraft và ảnh](docs/test-reports/2.22.0/native-construction.md)
+
 ## Fabric 2.21.0 cho Minecraft Java 26.3
 
 **152/152 GameTest đạt** trên Fabric Dedicated Server độc lập, dùng đúng JAR phát hành. [Kết quả GameTest](docs/test-reports/2.21.0/packaged-gametest.xml)

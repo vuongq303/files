@@ -162,10 +162,11 @@ final class BlueprintMenu {
     }
 
     static BlueprintMaterials materialSnapshot(Session session, ManagementService.View view, UUID owner) {
-        Map<Item, Integer> stock = owner == null ? Map.of() : session.warehouse.blueprintStock(owner);
-        var materials = view.building.plan.required().entrySet().stream().map(entry -> new Material(
-                BuiltInRegistries.ITEM.getKey(entry.getKey()), stock.getOrDefault(entry.getKey(), 0),
-                entry.getValue())).toList();
+        Map<Item, Integer> stock = owner == null ? Map.of() : session.warehouse.groupedBlueprintStock(owner);
+        var materials = BuildMaterials.totals(view.building.plan.required()).entrySet().stream()
+                .map(entry -> new Material(BuiltInRegistries.ITEM.getKey(entry.getKey()),
+                        stock.getOrDefault(entry.getKey(), 0), entry.getValue()))
+                .toList();
         return new BlueprintMaterials(view.token, view.revision, materials);
     }
 
@@ -198,13 +199,15 @@ final class BlueprintMenu {
         }
         if (complete) actions.add(action("blueprint_repair", "repair", "minecraft:anvil", lock, CONFIRM));
         if ((cancelled || complete) && !project.stock().isEmpty()) actions.add(action("blueprint_refund", "refund", "minecraft:chest", lock, EMPTY));
+        var escrow = BuildMaterials.totals(project.stock());
+        var shared = session.warehouse.groupedBlueprintStock(owner);
         var items = new LinkedHashMap<Item, Integer>(project.missing());
-        for (var item : project.stock().keySet()) items.putIfAbsent(item, 0);
+        for (var item : escrow.keySet()) items.putIfAbsent(item, 0);
         var materials = new ArrayList<Row>();
         items.forEach((item, missing) -> {
-            int commonStock = session.warehouse.count(owner, item);
+            int commonStock = shared.getOrDefault(item, 0);
             materials.add(material(item, text("blueprint.project_material",
-                    project.stock().getOrDefault(item, 0) + commonStock, Math.max(0, missing - commonStock))));
+                    escrow.getOrDefault(item, 0) + commonStock, Math.max(0, missing - commonStock))));
         });
         page(materials, rows, actions, selection.page);
     }
@@ -431,8 +434,10 @@ final class BlueprintMenu {
     }
 
     private static Row material(Item item, Component details) {
-        String id = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item).toString();
-        return row(id, new ItemStack(item).getHoverName(), details, List.of(), List.of());
+        String id = BuiltInRegistries.ITEM.getKey(item).toString();
+        String group = BuildMaterials.translationKey(item);
+        Component name = group == null ? new ItemStack(item).getHoverName() : Component.translatable(group);
+        return row(id, name, details, List.of(), List.of());
     }
 
     private static Row row(String id, Component name, Component status, List<Component> details, List<Action> actions) {

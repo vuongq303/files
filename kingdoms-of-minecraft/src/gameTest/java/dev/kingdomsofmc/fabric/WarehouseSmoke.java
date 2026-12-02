@@ -152,6 +152,48 @@ public final class WarehouseSmoke {
         test.succeed();
     }
 
+    @GameTest
+    public void blueprintGroupsChargeAtomicallyAndReturnThePhysicalVariants(GameTestHelper test) {
+        var stock = new RealmWarehouse();
+        UUID owner = UUID.randomUUID();
+        var payment = Map.of(
+                Items.ACACIA_PLANKS, 41, Items.DARK_OAK_PLANKS, 59, Items.STONE_BRICK_STAIRS, 4,
+                Items.BED.red(), 2, Items.STAINED_GLASS_PANE.blue(), 4);
+        var available = List.of(
+                new ItemStack(Items.OAK_PLANKS, 40), new ItemStack(Items.SPRUCE_PLANKS, 30),
+                new ItemStack(Items.BIRCH_PLANKS, 30), new ItemStack(Items.OAK_STAIRS, 1),
+                new ItemStack(Items.BIRCH_STAIRS, 1), new ItemStack(Items.COBBLESTONE_STAIRS, 1),
+                new ItemStack(Items.OAK_SLAB, 12), new ItemStack(Items.BED.white()), new ItemStack(Items.BED.black()),
+                new ItemStack(Items.GLASS_PANE, 2), new ItemStack(Items.STAINED_GLASS_PANE.pink(), 2),
+                new ItemStack(Items.IRON_BARS, 4));
+        test.assertTrue(stock.deposit(owner, available), "Create a real mixed material warehouse");
+        var before = stock.blueprintStock(owner);
+        var grouped = stock.groupedBlueprintStock(owner);
+        test.assertValueEqual(grouped.getOrDefault(Items.OAK_PLANKS, 0), 100, "Planks add across three vanilla variants");
+        test.assertValueEqual(grouped.getOrDefault(Items.COBBLESTONE_STAIRS, 0), 3, "Wood and stone stairs share a bill line");
+        test.assertValueEqual(grouped.getOrDefault(Items.STONE_SLAB, 0), 12, "Slabs stay outside the stair and plank groups");
+        test.assertValueEqual(grouped.getOrDefault(Items.GLASS_PANE, 0), 4, "Glass panes never count metal bars");
+        test.assertTrue(stock.reserveBlueprint(owner, payment) == null && stock.blueprintStock(owner).equals(before),
+                "A shortage for any group leaves all real stacks intact");
+        test.assertTrue(stock.deposit(owner, new ItemStack(Items.NETHER_BRICK_STAIRS)),
+                "Supply an eligible stair from another material");
+
+        var expected = new java.util.HashMap<>(stock.blueprintStock(owner));
+        expected.remove(Items.OAK_SLAB);
+        expected.remove(Items.IRON_BARS);
+        var reserve = stock.reserveBlueprint(owner, payment);
+        test.assertTrue(expected.equals(reserve)
+                        && stock.blueprintStock(owner).equals(Map.of(Items.OAK_SLAB, 12, Items.IRON_BARS, 4)),
+                "Payment withdraws exactly 100 mixed planks, four mixed stairs, two beds and four panes");
+        test.assertTrue(stock.deposit(owner, reserve.entrySet().stream()
+                        .map(entry -> new ItemStack(entry.getKey(), entry.getValue())).toList()),
+                "Refund the exact physical reserve");
+        test.assertTrue(stock.blueprintStock(owner).getOrDefault(Items.NETHER_BRICK_STAIRS, 0) == 1
+                        && stock.count(owner, Items.BED.red()) == 0 && stock.count(owner, Items.ACACIA_PLANKS) == 0,
+                "Refund keeps actual species, color and stair material without minting the authored variants");
+        test.succeed();
+    }
+
     private static RealmWarehouse restore(GameTestHelper test, RealmWarehouse stock) {
         var codec = RealmWarehouse.TYPE.codec();
         var context = test.getLevel().registryAccess().createSerializationContext(JsonOps.INSTANCE);

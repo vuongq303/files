@@ -1,9 +1,9 @@
 # Kingdoms of Minecraft
 
-Kingdoms of Minecraft 2.21.0 là mod quản lý vương quốc cho Minecraft Java Edition 26.3 chạy Fabric. Cầm **Que Chỉ Huy** để quản lý lãnh thổ, dân cư, quân đội và kho trong game. Máy chủ kiểm tra quyền quản lý và lưu dữ liệu. JAR chứa cả giao diện, model dân làng và huy hiệu.
+Kingdoms of Minecraft 2.22.0 là mod quản lý vương quốc cho Minecraft Java Edition 26.3 chạy Fabric. Cầm **Que Chỉ Huy** để quản lý lãnh thổ, dân cư, quân đội và kho trong game. Máy chủ kiểm tra quyền quản lý và lưu dữ liệu. JAR chứa cả giao diện, model dân làng và huy hiệu.
 
 - Minecraft Java 26.3 · Java 25 · Fabric Loader từ 0.20.0, khuyến nghị 0.20.1 · Fabric API 0.167.0+26.3
-- Cài cùng bản trên client và Dedicated Server. [JAR 2.21.0](releases/kingdoms-of-minecraft-fabric-26.3-2.21.0.jar) · [Cài đặt, build và quản trị](INSTALL.md)
+- Cài cùng bản trên client và Dedicated Server. [JAR 2.22.0](releases/kingdoms-of-minecraft-fabric-26.3-2.22.0.jar) · [Cài đặt, build và quản trị](INSTALL.md)
 - [Nhật ký thay đổi](CHANGELOG.md) · [Báo cáo build](BUILD_REPORT.md) · [Báo cáo kiểm thử](TEST_REPORT.md) · [Hiệu năng](PERFORMANCE_REPORT.md) · [Báo cáo chuyển đổi dữ liệu](MIGRATION_REPORT.md)
 - [JAR 2.4.0 cho thế giới chưa nâng cấp](releases/kingdoms-of-minecraft-fabric-26.3-2.4.0.jar)
 
@@ -77,10 +77,10 @@ Trong Sinh tồn, mỗi lần nối dùng một dây. Để tháo, chọn một 
 - Mở **Tài nguyên → Mở kho chung** để chuyển vật phẩm giữa kho và túi của người chơi. NPC lấy thức ăn, công cụ và nguyên liệu từ kho chung rồi đưa sản phẩm về.
 - Vương quốc bắt đầu ở cấp 1. Trong **Vương quốc**, dùng điểm EXP để nâng đến cấp 30. Mỏ dùng cấp vương quốc để xác định tài nguyên mở khóa và sản lượng.
 - Rương tự sinh có bảng vật phẩm theo khu. Nhà dân và nhà nghề nghiệp dùng các bảng riêng. Tầng hầm và doanh trại có thêm trang bị phù phép, còn kho hoàng gia có phần thưởng quý nhất. Máy chủ điều chỉnh tỷ lệ, số lượng đồ quý và tỷ lệ phù phép tối đa trong `naturalKingdomLoot`. [Cấu hình máy chủ](INSTALL.md#cấu-hình)
-- Mở **Xây dựng** và chọn bản thiết kế để xem hình, kích thước và danh sách nguyên liệu. Mỗi dòng có biểu tượng, tên vật phẩm theo ngôn ngữ Minecraft và số lượng trong kho trên số lượng cần. Màu xanh nghĩa là đủ, màu đỏ nghĩa là thiếu.
+- Mở **Xây dựng** và chọn bản thiết kế để xem hình, kích thước và danh sách nguyên liệu. Mỗi dòng có biểu tượng đại diện, tên nhóm theo ngôn ngữ Minecraft và tổng số lượng trong kho trên số lượng cần. Có thể trả bằng nhiều biến thể cùng nhóm, chẳng hạn các loại ván gỗ hoặc cầu thang. Công trình dùng đúng khối và màu của bản thiết kế.
 - Đứng phía muốn đặt mặt tiền và dùng Que Chỉ Huy nhấp block dưới lối vào. Bản xem trước chốt hướng lúc nhấp. Xem lại tên, vị trí và hướng rồi xác nhận. Có thể đặt công trình ngoài lãnh thổ nếu vị trí đáp ứng điều kiện kỹ thuật. Máy chủ chỉ thu vật liệu khi kho đủ cho toàn bộ công trình và dành riêng số đã thu cho thợ xây.
 - Thợ xây dùng búa để gỡ những khối cản phần công trình hoặc lối trống trong bản thiết kế. Vật phẩm thu được về kho chung. Nếu kho hết chỗ, thợ xây chờ có chỗ trước khi gỡ khối.
-- Cung cấp thức ăn cho thợ xây trong kho chung. Tối đa hai thợ xây phối hợp một công trình hoặc làm hai công trình riêng. Có thể xem tiến độ, đổi mức ưu tiên, tạm dừng, hủy hoặc sửa chữa trong **Xây dựng**. Rương đặt từ bản thiết kế được để rỗng.
+- Cung cấp thức ăn cho thợ xây trong kho chung. Khi công trình sẵn sàng, thợ xây đang hoạt động của vương quốc tự nhận việc và đi đến địa điểm xây. Tối đa hai thợ xây phối hợp một công trình hoặc làm hai công trình riêng. Có thể xem tiến độ, đổi mức ưu tiên, tạm dừng, hủy hoặc sửa chữa trong **Xây dựng**. Rương đặt từ bản thiết kế được để rỗng.
 - Khi bật sinh làng trung cổ, thành mới rộng mặc định 128 × 128 block. Lâu đài có cổng vòm nhô ra, bốn tháp mái tối và tường răng cưa. Hai tầng nổi và kho báu tầng hầm nối bằng cầu thang. Đội hình mặc định có 80 lính và 8 golem vương quốc, gồm 20 lính nội thành và 20 lính tuần tra trên bốn mặt tường. Thành đã lưu giữ quy mô cũ.
 - Cư dân làm việc ban ngày và về ngủ trên giường được phân vào ban đêm. Khi thiếu giường, mục Dân cư của Que Chỉ Huy hiển thị số cư dân đang được tải cần chỗ ngủ. Dân thường tìm chỗ trú khi có báo động. Các nhiệm vụ dân sự đã giao tiếp tục vào giờ làm việc.
 - Khu dân cư của thành mới có nhà mái bằng viền gỗ đỏ, nhà gỗ mái chữ A và nhà khung gỗ mái đồng xanh. Các lô nằm trong nội thành và lối vào nối với phố chính. Mỗi nhà có hai tầng sinh hoạt, cầu thang trong nhà và tầng hầm riêng với hai rương loot. Các nghề hiện có có công trình và khu làm việc nhận biết được qua hình dáng và vật dụng trưng bày. [Ảnh và báo cáo kiểm thử](TEST_REPORT.md)
@@ -89,4 +89,4 @@ Trong Sinh tồn, mỗi lần nối dùng một dây. Để tháo, chọn một 
 
 ## English overview
 
-Kingdoms of Minecraft 2.21.0 runs on Fabric for Minecraft Java 26.3. Use the Command Stick to recruit eligible villagers inside your territory for 10 emeralds. Right-click an NPC on your Chain Rope with an empty main hand to release that NPC and recover the rope. Install the same mod JAR and Fabric API on both client and server. [Installation and administration](INSTALL.md) · [Test coverage](TEST_REPORT.md)
+Kingdoms of Minecraft 2.22.0 runs on Fabric for Minecraft Java 26.3. Use the Command Stick to recruit eligible villagers inside your territory for 10 emeralds. Right-click an NPC on your Chain Rope with an empty main hand to release that NPC and recover the rope. Install the same mod JAR and Fabric API on both client and server. [Installation and administration](INSTALL.md) · [Test coverage](TEST_REPORT.md)
