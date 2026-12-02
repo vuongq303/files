@@ -23,6 +23,7 @@ import java.util.Objects;
 import java.util.UUID;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -33,6 +34,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 
 import static dev.kingdomsofmc.fabric.management.net.ManagementPayloads.text;
 
@@ -51,6 +53,7 @@ final class BlueprintMenu {
         BlueprintPlan.Plan plan;
         String province;
         BlockPos origin;
+        BlockPos entrance;
         Rotation rotation = Rotation.NONE;
         BlueprintConstruction.Quote quote;
         boolean projectsOpen;
@@ -66,6 +69,7 @@ final class BlueprintMenu {
             plan = null;
             province = null;
             origin = null;
+            entrance = null;
             rotation = Rotation.NONE;
             quote = null;
             projectsOpen = false;
@@ -124,7 +128,7 @@ final class BlueprintMenu {
         var bounds = picked ? quote.blueprint().bounds() : design.bounds();
         var details = new ArrayList<Component>();
         if (picked) {
-            details.add(text("blueprint.position", selection.origin.toShortString()));
+            details.add(text("blueprint.position", selection.entrance.toShortString()));
             details.add(text("blueprint.direction", degrees(selection.rotation)));
             if (!quote.valid()) details.add(reason(quote.reasonKey()));
         }
@@ -134,7 +138,6 @@ final class BlueprintMenu {
         actions.add(action("blueprint_back", "library", "minecraft:bookshelf", EMPTY, EMPTY));
         actions.add(action("blueprint_select", picked ? "reselect" : "select", "minecraft:compass", lock, EMPTY));
         if (picked && view.mode == ManagementService.Mode.BLUEPRINT_SITE) {
-            actions.add(action("blueprint_turn", "rotate", "minecraft:compass", lock, EMPTY));
             actions.add(action("blueprint_show", "show", "minecraft:spyglass", lock, EMPTY));
             actions.add(action("blueprint_start", "review", "minecraft:bricks",
                     quote.valid() ? lock : reason(quote.reasonKey()), CONFIRM));
@@ -171,7 +174,10 @@ final class BlueprintMenu {
         var state = project.status();
         var details = new ArrayList<Component>();
         details.add(progress(project));
-        details.add(text("blueprint.point", project.origin().toShortString(), degrees(project.rotation())));
+        var blueprint = BlueprintCatalog.get(project.blueprint(), project.province());
+        var entrance = blueprint == null ? project.origin() : project.origin()
+                .offset(BlueprintCatalog.frontage(blueprint).entranceOffset().rotate(project.rotation()));
+        details.add(text("blueprint.point", entrance.toShortString(), degrees(project.rotation())));
         details.add(text("blueprint.crew", project.builders().size(), project.builderLimit(), project.priority()));
         if (project.phase() != null) details.add(text("blueprint.phase." + project.phase().name().toLowerCase(Locale.ROOT)));
         if (project.reasonKey() != null && !project.reasonKey().isBlank()) details.add(reason(project.reasonKey()));
@@ -258,23 +264,17 @@ final class BlueprintMenu {
                 requireDesign(selection);
                 clear(player, view);
                 selection.origin = null;
+                selection.entrance = null;
+                selection.rotation = Rotation.NONE;
                 selection.quote = null;
                 view.mode = ManagementService.Mode.BLUEPRINT_SITE;
                 view.closedForWorld = true;
             }
-            case "blueprint_turn", "blueprint_show" -> {
+            case "blueprint_show" -> {
                 UUID realm = requireConstructionRealm(session, player);
                 requireSite(view);
-                if (request.action().equals("blueprint_turn")) {
-                    selection.rotation = switch (selection.rotation) {
-                        case NONE -> Rotation.CLOCKWISE_90;
-                        case CLOCKWISE_90 -> Rotation.CLOCKWISE_180;
-                        case CLOCKWISE_180 -> Rotation.COUNTERCLOCKWISE_90;
-                        case COUNTERCLOCKWISE_90 -> Rotation.NONE;
-                    };
-                }
                 survey(session, player, realm, view);
-                view.closedForWorld = request.action().equals("blueprint_show");
+                view.closedForWorld = true;
             }
             case "blueprint_start" -> {
                 UUID realm = requireConstructionRealm(session, player);
@@ -307,13 +307,16 @@ final class BlueprintMenu {
         if (!changed) throw denied("no_change");
     }
 
-    static boolean pick(Session session, ServerPlayer player, ManagementService.View view, BlockPos origin) {
+    static boolean pick(Session session, ServerPlayer player, ManagementService.View view, BlockPos entrance) {
         var selection = view.building;
-        if (session.time() - selection.surveyedAt < 8) return false;
+        if (!view.closedForWorld || selection.origin != null || session.time() - selection.surveyedAt < 8) return false;
         try {
             UUID realm = requireConstructionRealm(session, player);
             requireDesign(selection);
-            selection.origin = origin.immutable();
+            var frontage = BlueprintCatalog.frontage(selection.blueprint);
+            selection.rotation = facing(frontage.facing(), player.position(), player.getDirection(), entrance);
+            selection.entrance = entrance.immutable();
+            selection.origin = entrance.subtract(frontage.entranceOffset().rotate(selection.rotation));
             survey(session, player, realm, view);
             view.expiry = session.time() + ManagementService.VIEW_TICKS;
             return true;
@@ -321,6 +324,24 @@ final class BlueprintMenu {
             player.sendSystemMessage(reason(failure.getMessage()), true);
             return false;
         }
+    }
+
+    static Rotation facing(Direction frontage, Vec3 player, Direction look, BlockPos entrance) {
+        double x = player.x - (entrance.getX() + 0.5);
+        double z = player.z - (entrance.getZ() + 0.5);
+        double eastWest = Math.abs(x);
+        double northSouth = Math.abs(z);
+        Direction towardsPlayer;
+        if (eastWest <= 0.5 && northSouth <= 0.5) {
+            towardsPlayer = look.getOpposite();
+        } else if (eastWest > northSouth || eastWest == northSouth && look.getAxis() == Direction.Axis.X) {
+            towardsPlayer = x > 0 ? Direction.EAST : Direction.WEST;
+        } else {
+            towardsPlayer = z > 0 ? Direction.SOUTH : Direction.NORTH;
+        }
+        if (towardsPlayer == frontage) return Rotation.NONE;
+        if (towardsPlayer == frontage.getOpposite()) return Rotation.CLOCKWISE_180;
+        return towardsPlayer == frontage.getClockWise() ? Rotation.CLOCKWISE_90 : Rotation.COUNTERCLOCKWISE_90;
     }
 
     private static void survey(Session session, ServerPlayer player, UUID realm, ManagementService.View view) {
@@ -351,7 +372,7 @@ final class BlueprintMenu {
         return switch (id) {
             case "blueprint_inspect", "blueprint_project", "blueprint_projects", "blueprint_palette", "blueprint_select",
                  "blueprint_back", "blueprint_previous",
-                 "blueprint_next", "blueprint_show", "blueprint_turn" -> true;
+                 "blueprint_next", "blueprint_show" -> true;
             default -> false;
         };
     }

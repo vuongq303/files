@@ -1,5 +1,9 @@
 # Báo cáo nâng cấp dữ liệu
 
+## Lên 2.21.0
+
+Công trình đã lưu tiếp tục dùng tọa độ gốc, hướng, tiến độ và vật liệu dành riêng. Hướng mặt tiền tự động áp dụng khi chọn vị trí mới. Các mẫu có lối vào lệch khỏi điểm gốc dùng thông tin mặt tiền riêng, giữ nguyên hình khối và bố cục công trình.
+
 ## Lên 2.20.0
 
 Dữ liệu kho chung và công trình được lưu trong cùng bản ghi SavedData. Thế giới cũ nhập dữ liệu từ `kingdomsofmc/blueprints.dat` khi kho chưa có dữ liệu công trình. Tiến độ, vật liệu đã giữ riêng và công trình đang xây được đọc lại theo định dạng cũ. Quy tắc trả trước áp dụng cho đơn xây mới.

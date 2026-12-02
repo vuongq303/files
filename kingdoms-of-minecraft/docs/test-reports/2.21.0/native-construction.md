@@ -1,0 +1,9 @@
+# Kiểm thử xây dựng trong Minecraft
+
+Minecraft Java Client tiếng Việt và Fabric Dedicated Server độc lập cùng dùng JAR `2.21.0` có SHA-256 `9d0d32ce57788fb4a72f23ceb920b270708cc50dc552630e3742446d1d690f32`. Client dùng Loader 0.20.0, máy chủ dùng Loader 0.20.1. Cả hai chạy JDK 25 và Fabric API `0.167.0+26.3`. Một fixture riêng trên máy chủ chuẩn bị vật liệu, dân làng và các khối kiểm thử trong bản sao vương quốc. Thao tác chọn vị trí, xem trước và xác nhận thực hiện qua Que Chỉ Huy trong Sinh tồn.
+
+- Chọn cửa xưởng làm cung tên tại `(26, -60, -14)` từ phía bắc. Mô hình xem trước xoay 180° để quay cửa về phía người chơi. Di chuyển sang phía nam và quay lại menu giữ nguyên hướng 180°, tọa độ và nút xác nhận. Menu xây dựng hiển thị lựa chọn vị trí mới và xem mô hình. Chạy cùng vị trí trên 2.20.0 thấy nút xoay thủ công và vị trí bị chặn bởi khối cản. [Xem trước](construction-preview.webp) · [Hướng giữ nguyên khi đổi góc nhìn](construction-orientation.webp)
+- Thợ xây bỏ đúng ba khúc gỗ bạch dương cản công trình và trả ba khúc gỗ về kho. Nhật ký lần phá đầu ghi tín hiệu vung búa ở tick 13994 và khối biến thành không khí ở tick 14001. Sau đó thợ xây phát tín hiệu đặt khối và hoàn thành toàn bộ 137 bước. Dự án còn 0 nguyên liệu dành riêng. Khối đã đúng thiết kế và khối kính ngoài phạm vi đều còn nguyên.
+- Kiểm tra trực quan model trên đúng Client bằng cách đặt model búa vào tay thợ xây trong cảnh đối chiếu tĩnh của fixture. Góc nhìn chéo phía trước cho thấy đầu kim loại và cán gỗ tại tay phải. Lượt kiểm thử hoạt ảnh lúc phá và đặt đối chiếu tín hiệu trên máy chủ với thay đổi block trong thế giới. [Búa trong tay thợ xây](builder-hammer.webp)
+
+Một lượt sửa công trình trong cùng phiên tạo tín hiệu vung búa phá ở tick 21660 và tín hiệu đặt ở tick 21676. Ảnh máy khách ghi lại búa trong tay khi thợ xây đang làm việc. Máy khách và máy chủ lưu và thoát với mã 0. [Búa khi thợ xây đang làm việc](builder-hammer-work.webp)

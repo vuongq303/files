@@ -1,5 +1,6 @@
 package dev.kingdomsofmc.fabric.client;
 
+import dev.kingdomsofmc.fabric.villager.ProfessionActions;
 import dev.kingdomsofmc.fabric.villager.ProfessionActions.Action;
 import dev.kingdomsofmc.fabric.villager.VillagerPresentation.ProfessionLook;
 import net.minecraft.client.model.geom.ModelPart;
@@ -33,9 +34,11 @@ final class ProfessionWorkPose {
         switch (action) {
             case BUILD -> {
                 float strokePhase = (elapsed % BUILD_STROKE_TICKS) / BUILD_STROKE_TICKS;
-                arm(main, weight, stroke(strokePhase, -0.65F, -2.15F, -0.92F), side * 0.18F, side * 0.13F);
-                arm(other, weight, -0.72F, side * 0.23F, -side * 0.10F);
+                arm(main, weight, stroke(strokePhase, -0.50F, -1.86F, -0.80F), side * 0.08F, side * 0.14F);
+                arm(other, weight, -0.58F, side * 0.22F, -side * 0.12F);
             }
+            case BUILD_CLEAR, BUILD_PLACE -> builder(main, other, head, body, weight, side, elapsed, duration,
+                    action == Action.BUILD_CLEAR);
             case CHOP -> {
                 float across = stroke(phase, 0.2F, 0.62F, -0.37F);
                 arm(main, weight, stroke(phase, -0.60F, -1.85F, -0.96F), side * across, side * 0.25F);
@@ -82,6 +85,24 @@ final class ProfessionWorkPose {
             }
             case WORK -> workstation(state.workJob, main, other, head, body, weight, phase, side);
         }
+    }
+
+    private static void builder(ModelPart main, ModelPart other, ModelPart head, ModelPart body, float weight,
+                                float side, float elapsed, float duration, boolean clearing) {
+        float impact = duration - ProfessionActions.BUILDER_RECOVERY_TICKS;
+        float backswing = impact * 0.66F;
+        float raise = ease(0F, backswing, elapsed);
+        float strike = ease(backswing, impact, elapsed);
+        float recover = ease(impact, duration, elapsed);
+        float followThrough = strike * (1F - recover);
+        float ready = -0.52F;
+        float raised = clearing ? -2.25F : -1.78F;
+        float contact = clearing ? -0.53F : -0.82F;
+        float pitch = ready + (raised - ready) * raise + (contact - raised) * strike + (ready - contact) * recover;
+        arm(main, weight, pitch, side * (0.08F + 0.09F * raise * (1F - strike)), side * (0.18F - 0.09F * followThrough));
+        arm(other, weight, -0.47F - 0.35F * followThrough, side * 0.24F, -side * 0.12F);
+        body.xRot += weight * followThrough * 0.09F;
+        head.xRot += weight * followThrough * 0.07F;
     }
 
     private static void workstation(ProfessionLook job, ModelPart main, ModelPart other, ModelPart head,

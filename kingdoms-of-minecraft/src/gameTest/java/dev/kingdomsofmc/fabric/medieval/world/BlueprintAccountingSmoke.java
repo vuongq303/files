@@ -85,6 +85,27 @@ public final class BlueprintAccountingSmoke {
         test.succeed();
     }
 
+    @GameTest
+    public void catalogFrontageUsesTheAuthoredEntranceRatherThanLegacyPivot(GameTestHelper test) {
+        for (String name : List.of("undead_castle", "watchtower", "corner_tower")) {
+            var id = Identifier.fromNamespaceAndPath("kingdomsofmc", name);
+            var blueprint = BlueprintCatalog.get(id, "plains");
+            var frontage = BlueprintCatalog.frontage(blueprint);
+            var entrance = frontage.entranceOffset();
+            test.assertTrue(frontage.facing() == Direction.NORTH && entrance.getZ() < 0
+                            && blueprint.clearance().contains(entrance.above())
+                            && blueprint.clearance().contains(entrance.above(2)),
+                    "The selected north-facing entrance is an actual ground-level doorway for " + name);
+        }
+        for (String name : List.of("house_terrace", "fletcher", "castle", "gate", "extraction_mine")) {
+            var blueprint = BlueprintCatalog.get(Identifier.fromNamespaceAndPath("kingdomsofmc", name), "plains");
+            test.assertValueEqual(BlueprintCatalog.frontage(blueprint),
+                    new BlueprintCatalog.Frontage(Direction.SOUTH, BlockPos.ZERO),
+                    "The existing pivot already identifies the south-facing approach for " + name);
+        }
+        test.succeed();
+    }
+
     private static void rejects(GameTestHelper test, Blueprint.Block block, String reason) {
         try {
             BlueprintPlan.compute(model(List.of(block)));

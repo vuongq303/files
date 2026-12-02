@@ -19,8 +19,9 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.InteractionHand;
 import dev.kingdomsofmc.fabric.villager.ProfessionActions;
+import net.minecraft.world.Container;
+import net.minecraft.world.RandomizableContainer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
@@ -30,7 +31,6 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.component.SwingAnimation;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SlabBlock;
@@ -39,8 +39,11 @@ import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.entity.ShelfBlockEntity;
+import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
+import net.minecraft.world.level.gameevent.GameEvent;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.phys.AABB;
 
 import java.io.BufferedInputStream;
@@ -86,10 +89,12 @@ public final class BlueprintConstruction {
     public record Worksite(UUID project, GlobalPos entrance, GlobalPos station) {}
 
     private record Model(Blueprint blueprint, Plan plan, Map<Block, List<BlockPos>> stations,
-                         List<Blueprint.Block> integrity) {}
+                         List<Blueprint.Block> integrity, Map<BlockPos, BlockState> blocks, List<BlockPos> clearance,
+                         Set<BlockPos> clearanceCells) {}
     private record Style(Identifier id, String province, Rotation rotation) {}
     private record Candidate(int index, Villager actor) {}
     private record Change(Cell cell, BlockPos position, BlockState previous) {}
+    private record ClearingStroke(BlockPos target, long impactAt) {}
 
     private static final int FORMAT = 3;
     private static final int MAX_SAVED_PROJECTS = 1_000_000;
@@ -106,6 +111,8 @@ public final class BlueprintConstruction {
     private static final int BLOCKS_PER_TICK = 12;
     private static final int PROJECTS_PER_TICK = 4;
     private static final int PROBE_STEPS_PER_TICK = 96;
+    private static final int CLEAR_WINDUP_TICKS = 7;
+    private static final int CLEAR_RECOVERY_TICKS = 24;
     private static final int WORK_ACCESS_RETRY_LIMIT = 8;
     private static final int[] WORK_OFFSETS = {0, -2, 2, -4, 4};
     private static final double WORK_REACH_SQUARED = 7D * 7D;
@@ -139,6 +146,7 @@ public final class BlueprintConstruction {
         final BitSet repairs = new BitSet();
         final List<UUID> builders = new ArrayList<>();
         final Map<Item, Integer> stock = new HashMap<>();
+        final Map<UUID, ClearingStroke> clearStrokes = new HashMap<>();
         int grading;
         int foodCredit;
         int builderLimit = 2;
@@ -147,6 +155,7 @@ public final class BlueprintConstruction {
         int repairTotal;
         int accessCursor;
         int stalledUpdates;
+        int clearanceCursor;
         boolean prepaid;
         boolean repairing;
         Status status = Status.ACTIVE;
@@ -181,7 +190,8 @@ public final class BlueprintConstruction {
         if (!realmMember(session, actor, realm)) return quote(model, "realm", 0);
         String issue = siteCollision(actor.level(), model.blueprint(), origin);
         if (issue != null) return quote(model, issue, 0);
-        var survey = BlueprintSite.inspect(session, actor, model.blueprint(), origin, rotation, grade);
+        var survey = BlueprintSite.inspect(session, actor, model.blueprint(), origin, rotation,
+                model.blocks(), model.clearanceCells());
         return quote(model, survey.issue(), survey.cuts().size());
     }
 
@@ -199,7 +209,8 @@ public final class BlueprintConstruction {
         String overlap = siteCollision(actor.level(), model.blueprint(), origin);
         if (overlap != null) throw rejected(overlap);
         if (activeCount(realm) >= MAX_REALM_ACTIVE) throw rejected("limit");
-        var survey = BlueprintSite.inspect(session, actor, model.blueprint(), origin, rotation, grade);
+        var survey = BlueprintSite.inspect(session, actor, model.blueprint(), origin, rotation,
+                model.blocks(), model.clearanceCells());
         if (survey.issue() != null) throw rejected(survey.issue());
         var project = new Project(UUID.randomUUID(), realm, actor.getUUID(), GlobalPos.of(actor.level().dimension(), origin.immutable()),
                 style, model.plan().fingerprint(), survey.cuts());
@@ -577,6 +588,9 @@ public final class BlueprintConstruction {
         var plan = model.plan();
         if (project.inspection >= 0) return inspectRepairs(session, level, project, plan);
         if (project.grading >= project.cuts.size() && phase(project, plan) == null) {
+            if (!project.repairing && project.clearanceCursor < model.clearance().size()) {
+                return finishClearance(session, level, project, model, now);
+            }
             project.repairing = false;
             project.status = Status.COMPLETE;
             project.reason = null;
@@ -595,7 +609,7 @@ public final class BlueprintConstruction {
         var workers = builders(session, level, project, now);
         if (workers.isEmpty()) return waitFor(project, Status.WAITING_BUILDERS, "workers");
         if (project.grading < project.cuts.size() && !project.repairing) {
-            return grade(session, level, project, plan, workers, now, budget);
+            return grade(session, level, project, model, workers, now, budget);
         }
         return construct(session, level, project, plan, workers, now, budget);
     }
@@ -635,35 +649,39 @@ public final class BlueprintConstruction {
         return 0;
     }
 
-    private int grade(Session session, ServerLevel level, Project project, Plan plan, List<Villager> workers,
+    private int grade(Session session, ServerLevel level, Project project, Model model, List<Villager> workers,
                       long now, int budget) {
         int placed = 0;
         var used = new ArrayList<Villager>();
         while (project.grading < project.cuts.size() && placed < budget && used.size() < workers.size()) {
             var cut = project.cuts.get(project.grading);
-            String issue = BlueprintSite.placementIssue(session, level, cut.position());
-            if (issue != null) return waitFor(project, Status.BLOCKED, issue) + placed;
-            var current = level.getBlockState(cut.position());
-            if (!current.isAir() && !current.equals(cut.previous())) return waitFor(project, Status.BLOCKED, "occupied") + placed;
-            Villager worker = workerFor(workers, used, cut.position(), project.grading, false);
-            used.add(worker);
-            if (!reachable(worker, cut.position(), false) || occupied(level, cut.position())) {
-                walk(level, worker, cut.position(), now, false, mine(project));
-                if (placed == 0 && mine(project) && project.grading > 0) {
-                    placed += prepareAccess(session, level, project, plan, workers, next(project, 0), budget);
-                }
-                break;
+            BlockPos position = cut.position();
+            BlockPos local = position.subtract(project.site.pos());
+            BlockState expected = model.blocks().get(local);
+            if (expected == null && !model.clearanceCells().contains(local)) {
+                return waitFor(project, Status.BLOCKED, "changed_blueprint") + placed;
             }
-            if (!current.isAir()) {
+            String issue = BlueprintSite.placementIssue(session, level, position);
+            if (issue != null) return waitFor(project, Status.BLOCKED, issue) + placed;
+            var current = level.getBlockState(position);
+            if (BlueprintSite.obstructs(current, expected)) {
+                boolean overhead = !mine(project);
+                Villager worker = workerFor(workers, used, position, project.grading, overhead);
+                used.add(worker);
+                if (!reachable(worker, position, overhead) || occupied(level, position)) {
+                    walk(level, worker, position, now, overhead, mine(project));
+                    if (placed == 0 && project.grading > 0) {
+                        placed += prepareAccess(session, level, project, model.plan(), workers,
+                                next(project, 0), budget);
+                    }
+                    break;
+                }
                 if (!funded(session, project, Map.of())) {
                     release(project, level);
                     return waitFor(project, Status.WAITING_MATERIALS, "food") + placed;
                 }
-                if (!paid(session, project, Map.of(), () ->
-                        level.setBlock(cut.position(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL))) {
-                    return waitFor(project, Status.BLOCKED, "occupied") + placed;
-                }
-                swing(worker);
+                String blocked = clear(session, level, project, worker, position, current, now);
+                if (blocked != null) return clearanceBlocked(project, blocked) + placed;
             }
             project.grading++;
             placed++;
@@ -671,6 +689,46 @@ public final class BlueprintConstruction {
         }
         working(project);
         return placed;
+    }
+
+    private int finishClearance(Session session, ServerLevel level, Project project, Model model, long now) {
+        int end = Math.min(project.clearanceCursor + PROBE_STEPS_PER_TICK, model.clearance().size());
+        while (project.clearanceCursor < end) {
+            BlockPos position = project.site.pos().offset(model.clearance().get(project.clearanceCursor));
+            String issue = BlueprintSite.placementIssue(session, level, position);
+            if (issue != null) return waitFor(project, Status.BLOCKED, issue);
+            BlockState current = level.getBlockState(position);
+            if (current.isAir()) {
+                project.clearanceCursor++;
+                continue;
+            }
+            if (!funded(session, project, Map.of())) {
+                release(project, level);
+                return waitFor(project, Status.WAITING_MATERIALS, "food");
+            }
+            var workers = builders(session, level, project, now);
+            if (workers.isEmpty()) return waitFor(project, Status.WAITING_BUILDERS, "workers");
+            boolean overhead = !mine(project);
+            Villager worker = workerFor(workers, List.of(), position, project.clearanceCursor, overhead);
+            if (!reachable(worker, position, overhead) || occupied(level, position)) {
+                walk(level, worker, position, now, overhead, mine(project));
+                return waitFor(project, Status.BLOCKED, "builder_access");
+            }
+            String blocked = clear(session, level, project, worker, position, current, now);
+            if (blocked != null) return clearanceBlocked(project, blocked);
+            project.clearanceCursor++;
+            working(project);
+            return 1;
+        }
+        return 0;
+    }
+
+    private int clearanceBlocked(Project project, String issue) {
+        if (issue.isEmpty()) {
+            working(project);
+            return 0;
+        }
+        return waitFor(project, Status.BLOCKED, issue);
     }
 
     private int construct(Session session, ServerLevel level, Project project, Plan plan, List<Villager> workers, long now, int budget) {
@@ -702,6 +760,22 @@ public final class BlueprintConstruction {
                 walk(level, worker, at, now, true, mine(project));
                 continue;
             }
+            boolean obstructed = false;
+            for (var cell : unit.cells()) {
+                BlockPos position = project.site.pos().offset(cell.offset());
+                BlockState current = level.getBlockState(position);
+                if (matchesProject(project, current, cell.state()) || !BlueprintSite.obstructs(current, cell.state())) continue;
+                obstructed = true;
+                if (occupied(level, position)) {
+                    issue = "entity";
+                } else {
+                    String obstructionIssue = clear(session, level, project, worker, position, current, now);
+                    if (obstructionIssue == null) placed++;
+                    else if (!obstructionIssue.isEmpty()) issue = obstructionIssue;
+                }
+                break;
+            }
+            if (obstructed) continue;
             if (apply(session, level, project, unit, candidate)) {
                 placed += unit.cells().size();
                 if (placed >= budget) break;
@@ -751,9 +825,50 @@ public final class BlueprintConstruction {
             BlockPos pos = project.site.pos().offset(cell.offset());
             String issue = BlueprintSite.placementIssue(session, level, pos);
             if (issue != null) return issue;
-            var state = level.getBlockState(pos);
-            if (!replaceable(state, cell.state()) && !matchesProject(project, state, cell.state())) return "occupied";
         }
+        return null;
+    }
+
+    private String clear(Session session, ServerLevel level, Project project, Villager worker, BlockPos position,
+                         BlockState current, long now) {
+        if (current.getDestroySpeed(level, position) < 0) return "unbreakable";
+        UUID uuid = worker.getUUID();
+        ClearingStroke stroke = project.clearStrokes.get(uuid);
+        if (stroke == null || now - stroke.impactAt() > CLEAR_RECOVERY_TICKS
+                || stroke.target() != null && !stroke.target().equals(position)) {
+            project.clearStrokes.put(uuid, new ClearingStroke(position, now + CLEAR_WINDUP_TICKS));
+            project.nextUpdate = Math.min(project.nextUpdate, now + CLEAR_WINDUP_TICKS);
+            lookAtWork(worker, position);
+            ProfessionActions.playBuildStroke(worker, ProfessionActions.Action.BUILD_CLEAR, CLEAR_WINDUP_TICKS);
+            return "";
+        }
+        if (now < stroke.impactAt()) return "";
+
+        var blockEntity = level.getBlockEntity(position);
+        if (blockEntity instanceof RandomizableContainer container) container.unpackLootTable(null);
+        var recovered = new ArrayList<ItemStack>();
+        if (level.getGameRules().get(GameRules.BLOCK_DROPS) || blockEntity instanceof ShulkerBoxBlockEntity) {
+            recovered.addAll(Block.getDrops(current, level, position, blockEntity, worker, ItemStack.EMPTY));
+        }
+        if (blockEntity instanceof Container container && !(blockEntity instanceof ShulkerBoxBlockEntity)) {
+            for (int slot = 0; slot < container.getContainerSize(); slot++) {
+                ItemStack item = container.getItem(slot);
+                if (!item.isEmpty()) recovered.add(item.copy());
+            }
+        }
+        // The loot and container stacks have a single destination. Suppress the vanilla second spill and
+        // shape updates that could remove attached blocks outside the authored construction cells.
+        int flags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SKIP_BLOCK_ENTITY_SIDEEFFECTS;
+        if (!paid(session, project, Map.of(), recovered,
+                () -> level.setBlock(position, Blocks.AIR.defaultBlockState(), flags))) {
+            project.nextUpdate = Math.max(project.nextUpdate, now + 40);
+            return "warehouse_full";
+        }
+        project.clearStrokes.put(uuid, new ClearingStroke(null, now));
+        lookAtWork(worker, position);
+        ProfessionActions.playBuildImpact(worker, ProfessionActions.Action.BUILD_CLEAR);
+        current.getBlock().spawnDestroyParticles(level, position, current);
+        level.gameEvent(GameEvent.BLOCK_DESTROY, position, GameEvent.Context.of(worker, current));
         return null;
     }
 
@@ -783,7 +898,10 @@ public final class BlueprintConstruction {
         }
         project.completed.set(candidate.index());
         project.repairs.clear(candidate.index());
-        if (!changed.isEmpty()) swing(candidate.actor());
+        if (!changed.isEmpty()) {
+            lookAtWork(candidate.actor(), changed.getFirst().position());
+            ProfessionActions.playBuildImpact(candidate.actor(), ProfessionActions.Action.BUILD);
+        }
         dirty = true;
         return true;
     }
@@ -826,7 +944,7 @@ public final class BlueprintConstruction {
         }
     }
 
-    private static boolean replaceable(BlockState current, BlockState expected) {
+    static boolean replaceable(BlockState current, BlockState expected) {
         // A paid neighboring source can flow into a later paid source cell while work is in progress.
         return current.isAir() || expected.getBlock() instanceof LiquidBlock && current.is(expected.getBlock())
                 && expected.getFluidState().isSource() && !current.getFluidState().isSource();
@@ -837,7 +955,7 @@ public final class BlueprintConstruction {
                 || matches(current, expected);
     }
 
-    private static boolean matches(BlockState current, BlockState expected) {
+    static boolean matches(BlockState current, BlockState expected) {
         if (current == expected) return true;
         if (!current.is(expected.getBlock())) return false;
         for (var prop : expected.getProperties()) {
@@ -982,9 +1100,9 @@ public final class BlueprintConstruction {
         brain.setMemory(MemoryModuleType.WALK_TARGET, order);
     }
 
-    private static void swing(Villager actor) {
-        ProfessionActions.play(actor, ProfessionActions.Action.BUILD, 20);
-        actor.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT);
+    private static void lookAtWork(Villager worker, BlockPos position) {
+        worker.getLookControl().setLookAt(position.getX() + 0.5, position.getY() + 0.5,
+                position.getZ() + 0.5, 30, 30);
     }
 
     private void release(Project project, ServerLevel level) {
@@ -993,6 +1111,7 @@ public final class BlueprintConstruction {
 
     private void release(Project project, UUID id, ServerLevel level) {
         if (!builderAssignments.remove(id, project.id)) return;
+        project.clearStrokes.remove(id);
         var owned = realmBuilders.get(project.realm);
         if (owned != null && owned.remove(id) && owned.isEmpty()) realmBuilders.remove(project.realm);
         Walk walk = walks.remove(id);
@@ -1078,11 +1197,16 @@ public final class BlueprintConstruction {
     }
 
     private static boolean paid(Session session, Project project, Map<Item, Integer> costs, BooleanSupplier action) {
+        return paid(session, project, costs, List.of(), action);
+    }
+
+    private static boolean paid(Session session, Project project, Map<Item, Integer> costs,
+                                List<ItemStack> outputs, BooleanSupplier action) {
         var missing = sharedCosts(project, costs);
         if (project.prepaid && !project.repairing && !missing.isEmpty()) return false;
         int meals = project.foodCredit == 0 ? 1 : 0;
-        boolean applied = missing.isEmpty() && meals == 0 ? action.getAsBoolean()
-                : session.warehouse.work(project.realm, missing, meals, null, 0, null, List.of(), action);
+        boolean applied = missing.isEmpty() && meals == 0 && outputs.isEmpty() ? action.getAsBoolean()
+                : session.warehouse.work(project.realm, missing, meals, null, 0, null, outputs, action);
         if (!applied) return false;
         costs.forEach((item, quantity) -> {
             int fromEscrow = Math.min(quantity, project.stock.getOrDefault(item, 0));
@@ -1173,10 +1297,16 @@ public final class BlueprintConstruction {
         if (blueprint == null) return null;
         blueprint = blueprint.rotated(style.rotation());
         var stations = new HashMap<Block, List<BlockPos>>();
+        var blocks = new HashMap<BlockPos, BlockState>();
         for (var block : blueprint.blocks()) {
             stations.computeIfAbsent(block.state().getBlock(), ignored -> new ArrayList<>()).add(block.position());
+            blocks.put(block.position(), block.state());
         }
-        Model result = new Model(blueprint, BlueprintPlan.compute(blueprint), stations, integrity(blueprint, style.rotation()));
+        var clearanceCells = new HashSet<>(blueprint.clearance());
+        clearanceCells.removeAll(blocks.keySet());
+        var clearance = clearanceCells.stream().sorted().toList();
+        Model result = new Model(blueprint, BlueprintPlan.compute(blueprint), stations, integrity(blueprint, style.rotation()),
+                Map.copyOf(blocks), clearance, Set.copyOf(clearanceCells));
         if (models.size() >= 24) models.pollFirstEntry();
         models.put(style, result);
         return result;
@@ -1387,16 +1517,14 @@ public final class BlueprintConstruction {
         for (int index = 0; index < cutCount; index++) {
             var pos = BlockPos.of(in.readLong());
             var state = readBlock(in);
-            if (!BlueprintSite.terrain(state, style.id().getPath().equals(KingdomMine.ID))) {
-                throw new IOException("Invalid recorded terrain");
-            }
             cuts.add(new BlueprintSite.Cut(pos, state));
         }
         if (grading > cutCount) throw new IOException("Invalid terrain checkpoint");
         var project = new Project(id, realm, manager, GlobalPos.of(dimension, origin), style, fingerprint, List.copyOf(cuts));
         project.status = status;
         project.reason = switch (reason) {
-            case "", "kingdomsofmc.blueprint.issue.territory", "kingdomsofmc.blueprint.issue.veto",
+            case "", "kingdomsofmc.blueprint.issue.foundation", "kingdomsofmc.blueprint.issue.needs_grading",
+                    "kingdomsofmc.blueprint.issue.territory", "kingdomsofmc.blueprint.issue.veto",
                     "kingdomsofmc.blueprint.issue.mob_griefing" -> null;
             default -> reason;
         };

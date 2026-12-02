@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'dev.kingdomsofmc'
-version = '2.20.0'
+version = '2.21.0'
 
 base {
     archivesName = 'kingdoms-of-minecraft-fabric-26.3'
@@ -218,8 +218,9 @@ tasks.register('verifyReleaseJar') {
                                        'kingdomsofmc.panel.housing_shortage', 'kingdomsofmc.panel.home_missing',
                                        'kingdomsofmc.blueprint.action.start', 'kingdomsofmc.blueprint.action.review',
                                        'kingdomsofmc.blueprint.issue.realm', 'kingdomsofmc.blueprint.issue.payment',
+                                       'kingdomsofmc.blueprint.issue.unbreakable', 'kingdomsofmc.blueprint.issue.warehouse_full',
                                        'kingdomsofmc.blueprint.position', 'kingdomsofmc.blueprint.required_materials',
-                                       'kingdomsofmc.blueprint.direction',
+                                       'kingdomsofmc.blueprint.direction', 'kingdomsofmc.blueprint.site_review',
                                        'blueprint.kingdomsofmc.house_terrace']
             ['army', 'construction', 'defense', 'kingdom', 'people', 'resources', 'settings', 'territory'].each {
                 essentialLocaleKeys.add("kingdomsofmc.menu.${it}".toString())

@@ -10,10 +10,12 @@ import dev.kingdomsofmc.fabric.territory.Rank;
 import dev.kingdomsofmc.fabric.territory.Permission;
 import dev.kingdomsofmc.fabric.territory.RealmStyle;
 import dev.kingdomsofmc.fabric.territory.TerritoryBounds;
+import dev.kingdomsofmc.fabric.villager.ProfessionActions;
 import dev.kingdomsofmc.simulation.NpcRoster.Role;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -25,6 +27,7 @@ import java.util.stream.Collectors;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
@@ -108,20 +111,18 @@ public final class BlueprintConstructionSmoke {
         BlueprintMenu.apply(session, ruler, view, request(view, pick.id(), "", List.of(), false));
         test.assertTrue(view.mode == ManagementService.Mode.BLUEPRINT_SITE && view.closedForWorld,
                 "Choosing the site brings the player straight into world placement");
-        for (Rotation rotation : Rotation.values()) foundation(test, origin, view.building.blueprint.rotated(rotation).bounds());
+        ruler.snapTo(Vec3.atBottomCenterOf(origin.west(8)), -90.0F, 0.0F);
+        foundation(test, origin, view.building.blueprint.rotated(Rotation.CLOCKWISE_90).bounds());
         test.assertTrue(BlueprintMenu.pick(session, ruler, view, origin) && view.building.quote.valid(),
                 "The compass anchor yields a live server-authorized placement");
-        for (Rotation rotation : List.of(Rotation.CLOCKWISE_90, Rotation.CLOCKWISE_180, Rotation.COUNTERCLOCKWISE_90, Rotation.NONE)) {
-            BlueprintMenu.apply(session, ruler, view, request(view, "blueprint_turn", "", List.of(), false));
-            test.assertValueEqual(view.building.rotation, rotation, "The preview cycles through each of the four directions");
-            test.assertValueEqual(view.building.origin, origin, "Rotating the preview keeps the chosen entrance");
-            test.assertTrue(!view.closedForWorld && view.building.quote.valid(),
-                    "Rotation remains on the same confirmation screen with a valid quote");
-        }
-        test.assertTrue(session.blueprints.projects(yard.owner()).isEmpty(), "Picking and rotating do not start a project");
+        test.assertValueEqual(view.building.rotation, Rotation.CLOCKWISE_90, "The preview entrance faces the player west of the site");
+        ruler.snapTo(Vec3.atBottomCenterOf(origin.east(7)), 90.0F, 0.0F);
+        test.assertTrue(session.blueprints.projects(yard.owner()).isEmpty(), "Picking a site does not start a project");
         var review = BlueprintMenu.section(session, ruler, view, yard.owner(), null, List.of());
-        test.assertTrue(review.rows().size() == 1 && review.rows().getFirst().details().size() == 2,
-                "The valid placement review sends only the design name, coordinates and rotation for confirmation");
+        test.assertTrue(review.rows().size() == 1 && review.rows().getFirst().details().size() == 2
+                        && review.actions().stream().noneMatch(action -> action.id().equals("blueprint_turn"))
+                        && view.building.rotation == Rotation.CLOCKWISE_90 && view.building.origin.equals(origin),
+                "Review keeps the selected facing after movement and presents no manual rotation control");
         Action confirm = review.actions().stream().filter(action -> action.id().equals("blueprint_start")).findFirst().orElseThrow();
         test.assertTrue(!confirm.confirmation().equals(Component.empty()) && confirm.fields().isEmpty(),
                 "The final confirmation is the single explicit construction commitment");
@@ -145,7 +146,8 @@ public final class BlueprintConstructionSmoke {
         BlueprintMenu.apply(session, ruler, view, request);
         var project = session.blueprints.projects(yard.owner()).getFirst();
         test.assertTrue(project.origin().equals(origin) && project.blueprint().toString().equals(fullId(WORKSHOP))
-                        && project.province().equals(province) && project.stock().equals(needs) && project.completed() == 0
+                        && project.province().equals(province) && project.rotation() == Rotation.CLOCKWISE_90
+                        && project.stock().equals(needs) && project.completed() == 0
                         && session.warehouse.blueprintStock(yard.owner()).isEmpty(),
                 "Confirmation queues exactly the selected site and plan with warehouse materials reserved once");
         test.succeed();
@@ -188,7 +190,7 @@ public final class BlueprintConstructionSmoke {
     }
 
     @GameTest(structure = ARENA)
-    public void siteQuoteProtectsExistingBlocksAndRequiresGradingConsent(GameTestHelper test) {
+    public void siteQuoteAcceptsObstructionsAndPreservesBlocksUntilWorkStarts(GameTestHelper test) {
         Blueprint plan = requiredPlan(test, WORKSHOP);
         BlockPos origin = test.absolutePos(new BlockPos(26, 12, 33));
         foundation(test, origin, plan.bounds());
@@ -213,29 +215,18 @@ public final class BlueprintConstructionSmoke {
         var barrel = (BarrelBlockEntity) level.getBlockEntity(target);
         test.assertTrue(barrel != null, "The existing barrel has a real block entity");
         barrel.setItem(0, new ItemStack(Items.DIAMOND, 3));
+        BlockPos floor = plan.blocks().stream().filter(block -> block.position().getY() == 0).findFirst().orElseThrow().position();
+        level.setBlockAndUpdate(origin.offset(floor).below(), Blocks.AIR.defaultBlockState());
         var occupied = construction.quote(yard.session(), yard.ruler(), owner, fullId(WORKSHOP), "plains",
-                origin, Rotation.NONE, true);
-        test.assertTrue(!occupied.valid(), "Grading cannot consume a previously placed player container");
-        boolean rejected = false;
-        try {
-            construction.start(yard.session(), yard.ruler(), owner, fullId(WORKSHOP), "plains",
-                    origin, Rotation.NONE, true);
-        } catch (IllegalStateException expected) {
-            rejected = true;
-        }
-        test.assertTrue(rejected && construction.projects(owner).isEmpty(),
-                "Confirmation rechecks the live obstruction and leaves no project");
-        test.assertTrue(level.getBlockEntity(target) == barrel && barrel.getItem(0).getCount() == 3,
-                "A blocked quote preserves the existing container and its exact contents");
-
-        level.setBlockAndUpdate(target, Blocks.DIRT.defaultBlockState());
-        var denied = construction.quote(yard.session(), yard.ruler(), owner, fullId(WORKSHOP), "plains",
                 origin, Rotation.NONE, false);
-        var authorized = construction.quote(yard.session(), yard.ruler(), owner, fullId(WORKSHOP), "plains",
-                origin, Rotation.NONE, true);
-        test.assertTrue(!denied.valid() && authorized.valid() && authorized.grading() == 1,
-                "Replacing one natural dirt block requires explicit grading");
-        test.assertTrue(level.getBlockState(target).is(Blocks.DIRT), "Quoting authorized grading does not alter terrain");
+        test.assertTrue(occupied.valid() && occupied.grading() > 0,
+                "The site can include uneven ground and an existing container: " + occupied.reasonKey());
+        occupied.required().forEach((item, quantity) -> addStock(test, yard, item, quantity));
+        UUID project = construction.start(yard.session(), yard.ruler(), owner, fullId(WORKSHOP),
+                "plains", origin, Rotation.NONE, false);
+        test.assertTrue(level.getBlockEntity(target) == barrel && barrel.getItem(0).getCount() == 3
+                        && view(construction, owner, project).stock().equals(occupied.required()),
+                "Confirmation reserves materials while the existing container waits for a real builder");
         test.succeed();
     }
 
@@ -277,7 +268,10 @@ public final class BlueprintConstructionSmoke {
         addItems(test, player, new ItemStack(Items.DIAMOND, 3));
         test.startSequence().thenWaitUntil(() -> {
             for (Villager worker : List.of(first, second)) {
-                if (worker.isSwinging()) observedSwings.add(worker.getUUID());
+                var cue = ProfessionActions.cue(worker);
+                if (cue != null && cue.action() == ProfessionActions.Action.BUILD_PLACE) {
+                    observedSwings.add(worker.getUUID());
+                }
             }
             var current = view(construction, yard.owner(), project);
             exceededWorkerBudget[0] |= current.completed() - previousProgress[0] > workers.size();
@@ -325,29 +319,60 @@ public final class BlueprintConstructionSmoke {
     }
 
     @GameTest(structure = ARENA, environment = "kingdoms_game_test:overworld_blueprint_working_day", maxTicks = 4_800)
-    public void finishedWorkshopBuildsEmptyContainerAndRepairsOnlyDamage(GameTestHelper test) {
+    public void buildersClearObstructionsSalvageContentsAndRepairOnlyDamage(GameTestHelper test) {
         Blueprint model = requiredPlan(test, WORKSHOP);
+        var plan = BlueprintPlan.compute(model);
         BlockPos relative = new BlockPos(26, 12, 33);
         BlockPos origin = test.absolutePos(relative);
         foundation(test, origin, model.bounds());
         Estate yard = estate(test, origin, origin.offset(-17, -7, -18), origin.offset(17, 21, 18), false);
         var construction = yard.session().blueprints;
+        var chest = plan.steps().stream().filter(step -> step.cells().size() == 1
+                && step.cells().getFirst().state().is(Blocks.CHEST)).findFirst().orElseThrow();
+        BlockPos container = origin.offset(chest.cells().getFirst().offset());
+        var level = test.getLevel();
+        level.setBlockAndUpdate(container, Blocks.BARREL.defaultBlockState());
+        var diamond = new ItemStack(Items.DIAMOND, 3);
+        diamond.set(DataComponents.CUSTOM_NAME, Component.literal("Salvaged diamonds"));
+        ((BarrelBlockEntity) level.getBlockEntity(container)).setItem(0, diamond.copy());
+        BlockPos sentinel = origin.offset(model.bounds().maxX() + 1, 2, model.bounds().maxZ());
+        level.setBlockAndUpdate(sentinel, Blocks.EMERALD_BLOCK.defaultBlockState());
+        var floor = plan.steps().stream().filter(step -> step.phase() == BlueprintPlan.Phase.FOUNDATION
+                        && step.cells().size() == 1)
+                .findFirst().orElseThrow().cells().getFirst();
+        var floorPos = origin.offset(floor.offset());
+        level.setBlockAndUpdate(floorPos, floor.state());
         var quote = construction.quote(yard.session(), yard.ruler(), yard.owner(), fullId(WORKSHOP), "plains",
                 origin, Rotation.NONE, false);
-        test.assertTrue(quote.valid(), "The real workshop can be confirmed: " + quote.reasonKey());
+        test.assertTrue(quote.valid() && quote.grading() >= 1, "The real workshop with an obstruction can be confirmed");
         quote.required().forEach((item, quantity) -> addStock(test, yard, item, quantity));
         addStock(test, yard, Items.BREAD, 64);
         UUID project = construction.start(yard.session(), yard.ruler(), yard.owner(), fullId(WORKSHOP),
                 "plains", origin, Rotation.NONE, false);
-        var chest = quote.plan().steps().stream().filter(step -> step.cells().size() == 1
-                && step.cells().getFirst().state().is(Blocks.CHEST)).findFirst().orElseThrow();
-        BlockPos container = origin.offset(chest.cells().getFirst().offset());
-        var level = test.getLevel();
+        BlockPos lateObstruction = plan.steps().stream().filter(step -> step.phase() == BlueprintPlan.Phase.FOUNDATION
+                        && step.cells().size() == 1 && !step.cells().getFirst().offset().equals(floor.offset()))
+                .findFirst().orElseThrow().cells().getFirst().offset();
+        level.setBlockAndUpdate(origin.offset(lateObstruction), Blocks.DIRT.defaultBlockState());
         int front = model.bounds().maxZ() + 2;
         for (int x : new int[]{-3, -1, 1, 3}) builder(test, yard, relative.offset(x, 0, front));
         construction.changeBuilders(yard.session(), yard.ruler(), yard.owner(), project, 2);
         construction.changePriority(yard.session(), yard.ruler(), yard.owner(), project, 2);
+        var warehouse = yard.session().warehouse;
+        int freeSlots = RealmWarehouse.SLOTS_PER_PAGE * RealmWarehouse.PAGE_COUNT - 1;
+        test.assertTrue(warehouse.deposit(yard.owner(), Collections.nCopies(freeSlots, new ItemStack(Items.NETHERRACK, 64))),
+                "Fill the warehouse beyond the single food slot after paying for the build");
         test.startSequence().thenWaitUntil(() -> {
+            var current = view(construction, yard.owner(), project);
+            test.assertTrue("kingdomsofmc.blueprint.issue.warehouse_full".equals(current.reasonKey()),
+                    "Workers report that the obstruction's drops have nowhere to go, actual issue " + current.reasonKey());
+        }).thenExecute(() -> {
+            var barrel = (BarrelBlockEntity) level.getBlockEntity(container);
+            test.assertTrue(barrel != null && barrel.getItem(0).getCount() == 3
+                            && warehouse.count(yard.owner(), Items.DIAMOND) == 0,
+                    "A full warehouse does not destroy or duplicate the existing container contents");
+            test.assertTrue(warehouse.consume(yard.owner(), Map.of(Items.NETHERRACK, 64 * 4)),
+                    "Make room for the three distinct recovered stacks");
+        }).thenWaitUntil(() -> {
             var current = view(construction, yard.owner(), project);
             test.assertTrue(current.status() == BlueprintConstruction.Status.COMPLETE,
                     "Native builders finish every workshop group (status " + current.status() + ", progress "
@@ -357,6 +382,13 @@ public final class BlueprintConstructionSmoke {
             test.assertValueEqual(finished.completed(), finished.total(), "A complete workshop has no missing placements");
             test.assertValueEqual(finished.builderLimit(), 2, "Only two builders can be scheduled for work");
             test.assertTrue(finished.stock().isEmpty(), "The completed fixture consumed its exact quote");
+            test.assertValueEqual(level.getBlockState(floorPos), floor.state(), "A correctly built block stays in place");
+            test.assertTrue(level.getBlockState(sentinel).is(Blocks.EMERALD_BLOCK), "The work stays inside the authored footprint");
+            test.assertTrue(warehouse.count(yard.owner(), Items.DIAMOND) == 3
+                            && ItemStack.isSameItemSameComponents(diamond, warehouse.peekTool(yard.owner(), stack -> stack.is(Items.DIAMOND)))
+                            && warehouse.count(yard.owner(), Items.BARREL) == 1
+                            && warehouse.count(yard.owner(), Items.DIRT) == 1,
+                    "The original barrel, named contents and later obstacle are deposited once");
             assertEmptyChest(test, container);
             level.setBlockAndUpdate(container, Blocks.AIR.defaultBlockState());
             test.assertTrue(construction.action(yard.session(), yard.ruler(), yard.owner(), project,
@@ -422,8 +454,12 @@ public final class BlueprintConstructionSmoke {
                     "Builders really enter the quarry to finish work below surface reach");
             test.assertTrue(session.warehouse.count(yard.owner(), Items.BREAD) < 64,
                     "Digging and placing blocks spends real common stock food");
+            test.assertTrue(session.warehouse.count(yard.owner(), Items.COBBLESTONE) >= quote.grading(),
+                    "The excavated stone yields ordinary cobblestone in the warehouse");
             for (Item item : quote.required().keySet()) {
-                test.assertValueEqual(session.warehouse.count(yard.owner(), item), 0, "Each quoted material is paid once");
+                if (item != Items.COBBLESTONE) {
+                    test.assertValueEqual(session.warehouse.count(yard.owner(), item), 0, "Each quoted material is paid once");
+                }
             }
             for (int i = 1; i <= KingdomMine.DEPTH; i++) {
                 test.assertTrue(level.getBlockState(origin.offset(0, -i, -i)).getBlock() instanceof StairBlock,

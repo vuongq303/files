@@ -1,5 +1,15 @@
 # Báo cáo kiểm thử
 
+## Fabric 2.21.0 cho Minecraft Java 26.3
+
+**152/152 GameTest đạt** trên Fabric Dedicated Server độc lập, dùng đúng JAR phát hành. [Kết quả GameTest](docs/test-reports/2.21.0/packaged-gametest.xml)
+
+- Chọn vị trí từ một phía, đổi phía đứng rồi xác nhận. Hướng lưu theo lượt chọn ban đầu và menu bỏ thao tác xoay. Tháp canh, tháp góc và lâu đài xác sống được đối chiếu với lối vào trong dữ liệu bản thiết kế.
+- Thợ xây tiếp tục khi bản thiết kế gặp thùng đồ, đất xuất hiện sau xác nhận hoặc tầng hầm có đá. Kiểm tra khối đúng thiết kế và khối ngoài phạm vi, vật phẩm có tên riêng về kho, kho đầy trì hoãn phá khối và kho đủ chỗ cho phép thi công tiếp. Mỏ sâu 20 block có cầu thang đi được và trả đá cuội về kho.
+- Ca hoạt ảnh xác nhận nhịp vung tiếp tục đến thời điểm phá khối, chuyển sang nhịp đặt khối và trở về tư thế nghỉ. Ca thu nguyên liệu xác nhận vật liệu dành riêng chỉ được dùng một lần.
+
+Minecraft Client tiếng Việt kiểm tra bản xem trước quay về phía người chơi và giữ hướng 180° khi người chơi đổi phía. Thợ xây hoàn thành 137 bước, thu hồi ba khúc gỗ, giữ khối đúng thiết kế và khối kính ngoài phạm vi. Báo cáo có ảnh búa trong tay và nhật ký nhịp vung khi thi công. [Phiên Minecraft và ảnh](docs/test-reports/2.21.0/native-construction.md)
+
 ## Fabric 2.20.0 cho Minecraft Java 26.3
 
 **150/150 GameTest đạt** trên Fabric Dedicated Server độc lập, dùng đúng JAR phát hành. [Kết quả GameTest](docs/test-reports/2.20.0/packaged-gametest.xml)

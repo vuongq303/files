@@ -12,6 +12,33 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 
 public final class ProfessionWorkSmoke {
+    @GameTest(maxTicks = 40)
+    public void builderWindUpContinuesThroughTheScheduledImpact(GameTestHelper test) {
+        var worker = test.spawn(EntityTypes.VILLAGER, new BlockPos(0, 1, 0));
+        worker.setNoAi(true);
+        long now = test.getLevel().getGameTime();
+        ProfessionActions.playBuildStroke(worker, Action.BUILD_CLEAR, 9);
+        var windUp = ProfessionActions.cue(worker);
+        test.assertTrue(windUp.action() == Action.BUILD_CLEAR && windUp.startedAt() == now
+                        && windUp.expiresAt() == now + 9 + ProfessionActions.BUILDER_RECOVERY_TICKS,
+                "The builder raises the hammer before the scheduled obstruction strike");
+        test.runAfterDelay(9, () -> {
+            ProfessionActions.playBuildImpact(worker, Action.BUILD_CLEAR);
+            test.assertTrue(windUp.equals(ProfessionActions.cue(worker)),
+                    "An on-time strike continues the synchronized stroke without restarting it");
+            ProfessionActions.playBuildImpact(worker, Action.BUILD);
+            var placement = ProfessionActions.cue(worker);
+            test.assertTrue(placement.action() == Action.BUILD_PLACE
+                            && placement.startedAt() == test.getLevel().getGameTime()
+                            && worker.getMainHandItem().isEmpty(),
+                    "Placement starts its short visual stroke without issuing a hammer item");
+            test.runAfterDelay(2 + ProfessionActions.BUILDER_RECOVERY_TICKS, () -> {
+                test.assertTrue(ProfessionActions.cue(worker) == null, "The building pose returns to idle after recovery");
+                test.succeed();
+            });
+        });
+    }
+
     @GameTest(structure = "kingdoms_game_test:castle_arena", maxTicks = 100)
     public void fisherCastsOverWaterAndCatchesIntoInventory(GameTestHelper test) {
         var level = test.getLevel();

@@ -178,7 +178,8 @@ final class ManagementService {
         if (view.mode == Mode.FOUND && !view.closedForWorld) return false;
         if (!validClick(player, pos)) return true;
         if (view.mode == Mode.BLUEPRINT_SITE) {
-            if (!first && BlueprintMenu.pick(session, player, view, pos.above())) {
+            if (!first && view.closedForWorld
+                    && (view.building.origin != null || BlueprintMenu.pick(session, player, view, pos.above()))) {
                 view.closedForWorld = false;
                 update(player, view, Page.BUILDINGS);
             }

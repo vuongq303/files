@@ -1,5 +1,11 @@
 # Báo cáo build và khởi động
 
+## Fabric 2.21.0 cho Minecraft Java 26.3
+
+`./gradlew --offline clean build --stacktrace` hoàn tất 18 tác vụ trong 54 giây với Temurin 25.0.5.1+2, Gradle Wrapper 9.8.2 và Fabric Loom 1.19.6. Tác vụ `verifyReleaseJar` kiểm tra tài nguyên búa, metadata Fabric và bản dịch.
+
+JAR nặng 2.207.049 byte. SHA-256 là `9d0d32ce57788fb4a72f23ceb920b270708cc50dc552630e3742446d1d690f32`. So với 2.20.0, 342 tài nguyên trò chơi khớp từng byte. Các tài nguyên thay đổi gồm model, texture búa thợ xây và 13 tệp dịch. [JAR 2.21.0](releases/kingdoms-of-minecraft-fabric-26.3-2.21.0.jar) · [Báo cáo kiểm thử](TEST_REPORT.md)
+
 ## Fabric 2.20.0 cho Minecraft Java 26.3
 
 `./gradlew --offline clean build --stacktrace` hoàn tất 18 tác vụ trong 46 giây với Temurin 25.0.5.1+2, Gradle Wrapper 9.8.2 và Fabric Loom 1.19.6. Tác vụ `verifyReleaseJar` kiểm tra lớp quản lý, gói cập nhật nguyên liệu, tài nguyên và khóa dịch của luồng xây dựng.

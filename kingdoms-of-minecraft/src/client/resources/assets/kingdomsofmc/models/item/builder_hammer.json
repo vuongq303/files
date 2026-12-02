@@ -1,6 +1,106 @@
 {
-  "parent": "minecraft:item/handheld",
+  "gui_light": "front",
   "textures": {
-    "layer0": "kingdomsofmc:item/builder_hammer"
-  }
+    "hammer": "kingdomsofmc:item/builder_hammer",
+    "particle": "#hammer"
+  },
+  "display": {
+    "thirdperson_righthand": {
+      "rotation": [0, -90, 0],
+      "translation": [0, 2.85, -0.55],
+      "scale": [0.82, 0.82, 0.82]
+    },
+    "thirdperson_lefthand": {
+      "rotation": [0, 90, 0],
+      "translation": [0, 2.85, -0.55],
+      "scale": [0.82, 0.82, 0.82]
+    },
+    "gui": {
+      "rotation": [18, -26, -28],
+      "translation": [0, 0, 0],
+      "scale": [0.93, 0.93, 0.93]
+    }
+  },
+  "elements": [
+    {
+      "from": [6.9, 1.25, 6.9],
+      "to": [9.1, 12.1, 9.1],
+      "faces": {
+        "north": { "uv": [0, 0, 4, 13], "texture": "#hammer" },
+        "south": { "uv": [1, 0, 5, 13], "texture": "#hammer" },
+        "east":  { "uv": [4, 0, 8, 13], "texture": "#hammer" },
+        "west":  { "uv": [3, 0, 7, 13], "texture": "#hammer" },
+        "up":    { "uv": [1, 13, 5, 16], "texture": "#hammer" }
+      }
+    },
+    {
+      "from": [6.65, 1.05, 6.65],
+      "to": [9.35, 2.25, 9.35],
+      "faces": {
+        "north": { "uv": [0, 12, 6, 14], "texture": "#hammer" },
+        "south": { "uv": [0, 12, 6, 14], "texture": "#hammer" },
+        "east":  { "uv": [1, 11, 7, 13], "texture": "#hammer" },
+        "west":  { "uv": [1, 11, 7, 13], "texture": "#hammer" },
+        "up":    { "uv": [0, 10, 5, 12], "texture": "#hammer" },
+        "down":  { "uv": [1, 13, 6, 16], "texture": "#hammer" }
+      }
+    },
+    {
+      "from": [6.5, 10.4, 6.5],
+      "to": [9.5, 11.45, 9.5],
+      "faces": {
+        "north": { "uv": [9, 7, 16, 9], "texture": "#hammer" },
+        "south": { "uv": [9, 7, 16, 9], "texture": "#hammer" },
+        "east":  { "uv": [9, 7, 16, 9], "texture": "#hammer" },
+        "west":  { "uv": [9, 7, 16, 9], "texture": "#hammer" },
+        "down":  { "uv": [8, 9, 13, 12], "texture": "#hammer" }
+      }
+    },
+    {
+      "from": [4.8, 11.25, 6.45],
+      "to": [9.85, 14.1, 9.55],
+      "faces": {
+        "north": { "uv": [8, 4, 16, 8], "texture": "#hammer" },
+        "south": { "uv": [8, 4, 16, 8], "texture": "#hammer" },
+        "east":  { "uv": [8, 8, 14, 12], "texture": "#hammer" },
+        "west":  { "uv": [8, 8, 14, 12], "texture": "#hammer" },
+        "up":    { "uv": [8, 0, 16, 4], "texture": "#hammer" },
+        "down":  { "uv": [8, 8, 16, 12], "texture": "#hammer" }
+      }
+    },
+    {
+      "from": [3.7, 10.95, 6.05],
+      "to": [4.95, 14.4, 9.95],
+      "faces": {
+        "north": { "uv": [10, 1, 13, 5], "texture": "#hammer" },
+        "south": { "uv": [10, 1, 13, 5], "texture": "#hammer" },
+        "east":  { "uv": [9, 4, 16, 8], "texture": "#hammer" },
+        "west":  { "uv": [8, 12, 16, 16], "texture": "#hammer" },
+        "up":    { "uv": [9, 0, 16, 2], "texture": "#hammer", "rotation": 90 },
+        "down":  { "uv": [8, 8, 16, 10], "texture": "#hammer", "rotation": 90 }
+      }
+    },
+    {
+      "from": [9.75, 11.55, 6.8],
+      "to": [11.3, 13.9, 9.2],
+      "faces": {
+        "north": { "uv": [12, 5, 16, 8], "texture": "#hammer" },
+        "south": { "uv": [12, 5, 16, 8], "texture": "#hammer" },
+        "east":  { "uv": [8, 8, 14, 12], "texture": "#hammer" },
+        "up":    { "uv": [12, 1, 16, 4], "texture": "#hammer" },
+        "down":  { "uv": [8, 8, 13, 12], "texture": "#hammer" }
+      }
+    },
+    {
+      "from": [11.25, 11.68, 7],
+      "to": [12.2, 12.75, 9],
+      "faces": {
+        "north": { "uv": [10, 6, 14, 8], "texture": "#hammer" },
+        "south": { "uv": [10, 6, 14, 8], "texture": "#hammer" },
+        "east":  { "uv": [8, 10, 14, 12], "texture": "#hammer" },
+        "up":    { "uv": [9, 2, 14, 4], "texture": "#hammer" },
+        "down":  { "uv": [9, 9, 14, 12], "texture": "#hammer" }
+      }
+    }
+  ]
 }

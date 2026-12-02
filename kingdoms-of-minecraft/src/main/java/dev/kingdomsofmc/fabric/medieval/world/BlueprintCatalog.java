@@ -8,6 +8,7 @@ import dev.kingdomsofmc.fabric.medieval.world.CityLayout.Job;
 import dev.kingdomsofmc.fabric.medieval.world.MedievalCityPiece.BuildColumns;
 import dev.kingdomsofmc.fabric.medieval.world.MedievalCityPiece.Palette;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
@@ -39,6 +40,8 @@ public final class BlueprintCatalog {
 
     public record Definition(Identifier id, String category, String translationKey) { }
 
+    public record Frontage(Direction facing, BlockPos entranceOffset) { }
+
     private record Design(Definition definition, Generator generator) { }
     private record CacheKey(Identifier id, String province) { }
 
@@ -50,6 +53,17 @@ public final class BlueprintCatalog {
     private BlueprintCatalog() { }
 
     public static List<Definition> definitions() { return DEFINITIONS; }
+
+    public static Frontage frontage(Blueprint blueprint) {
+        // Retain the original pivots in saved projects. These designs have their
+        // principal opening on a different edge from that pivot.
+        return switch (blueprint.id().getPath()) {
+            case "undead_castle", "watchtower" ->
+                    new Frontage(Direction.NORTH, new BlockPos(0, 0, blueprint.bounds().minZ()));
+            case "corner_tower" -> new Frontage(Direction.NORTH, new BlockPos(2, 0, blueprint.bounds().minZ()));
+            default -> new Frontage(Direction.SOUTH, BlockPos.ZERO);
+        };
+    }
 
     public static Blueprint get(Identifier id, String province) {
         Design design = DESIGNS.get(id);

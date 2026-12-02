@@ -1,5 +1,11 @@
 # Nhật ký thay đổi
 
+## 2.21.0 cho Fabric 26.3
+
+- Búa thợ xây có đầu kim loại, cán gỗ và động tác riêng khi đập vật cản hoặc đặt khối.
+- Mặt tiền tự hướng về phía người chơi khi chọn lối vào. Bản xem trước và xác nhận dùng hướng đã chốt.
+- Thợ xây gỡ vật cản trong phần cần thi công, kể cả nền và tầng hầm, rồi đưa vật phẩm rơi vào kho chung. Chi phí đặt khối tiếp tục dùng vật liệu đã dành riêng.
+
 ## 2.20.0 cho Fabric 26.3
 
 - Hiển thị biểu tượng, tên và số lượng còn trong kho trên mức cần của từng nguyên liệu khi chọn bản thiết kế. Dòng đủ vật liệu có màu xanh, dòng thiếu có màu đỏ.

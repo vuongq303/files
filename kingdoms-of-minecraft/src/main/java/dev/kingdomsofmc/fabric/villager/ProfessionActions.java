@@ -12,6 +12,8 @@ import net.minecraft.world.entity.npc.villager.Villager;
 
 /** Transient visual cues published by the server work that actually performed an action. */
 public final class ProfessionActions {
+    public static final int BUILDER_RECOVERY_TICKS = 6;
+
     private static final StreamCodec<io.netty.buffer.ByteBuf, WorkCue> STREAM = StreamCodec.composite(
             ByteBufCodecs.VAR_INT.map(Action::byId, Action::ordinal), WorkCue::action,
             ByteBufCodecs.VAR_LONG, WorkCue::startedAt, ByteBufCodecs.VAR_LONG, WorkCue::expiresAt, WorkCue::new);
@@ -21,7 +23,8 @@ public final class ProfessionActions {
                     AttachmentSyncPredicate.all()));
 
     public enum Action {
-        BUILD, CHOP, PLANT_TREE, MINE, SOW, HARVEST, SMITH, CAST_ROD, REEL_ROD, AIM_BOW, FIRE_BOW, WORK;
+        BUILD, CHOP, PLANT_TREE, MINE, SOW, HARVEST, SMITH, CAST_ROD, REEL_ROD, AIM_BOW, FIRE_BOW, WORK,
+        BUILD_CLEAR, BUILD_PLACE;
 
         private static final Action[] BY_ID = values();
 
@@ -55,6 +58,26 @@ public final class ProfessionActions {
         long start = previous != null && previous.action() == action && now < previous.expiresAt() ? previous.startedAt() : now;
         var next = new Sequence(new WorkCue(action, start, now + ticks), java.util.Optional.empty());
         if (!next.equals(attachments.getAttached(CUE))) attachments.setAttached(CUE, next);
+    }
+
+    public static void playBuildStroke(Villager worker, Action action, int impactTicks) {
+        if (!(worker.level() instanceof ServerLevel level) || impactTicks <= 0) return;
+        long now = level.getGameTime();
+        Action stroke = action == Action.BUILD ? Action.BUILD_PLACE : action;
+        var cue = new WorkCue(stroke, now, now + impactTicks + BUILDER_RECOVERY_TICKS);
+        var next = new Sequence(cue, java.util.Optional.empty());
+        var attachments = (AttachmentTarget) worker;
+        if (!next.equals(attachments.getAttached(CUE))) attachments.setAttached(CUE, next);
+    }
+
+    public static void playBuildImpact(Villager worker, Action action) {
+        if (!(worker.level() instanceof ServerLevel level)) return;
+        Action stroke = action == Action.BUILD ? Action.BUILD_PLACE : action;
+        var previous = cue(worker);
+        if (previous != null && previous.action() == stroke
+                && Math.abs(previous.expiresAt() - BUILDER_RECOVERY_TICKS - level.getGameTime()) <= 2) return;
+        // Immediate placements and interrupted wind-ups use a short follow-through.
+        playBuildStroke(worker, stroke, 2);
     }
 
     public static void harvestAndSow(Villager worker) {

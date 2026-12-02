@@ -83,7 +83,7 @@ final class VillagerAppearance {
 
     static ProfessionLook workLook(VillagerData data, Action action) {
         return switch (action) {
-            case BUILD -> ProfessionLook.BUILDER;
+            case BUILD, BUILD_CLEAR, BUILD_PLACE -> ProfessionLook.BUILDER;
             case CHOP, PLANT_TREE -> data.profession().is(VillagerProfession.FLETCHER)
                     ? ProfessionLook.CARPENTER : ProfessionLook.LUMBERJACK;
             case MINE -> ProfessionLook.MINER;
