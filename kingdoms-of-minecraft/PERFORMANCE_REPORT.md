@@ -1,5 +1,26 @@
 # Báo cáo hiệu năng
 
+## Fabric 2.20.0 so với 2.19.1
+
+Đo thực tế với 80 lính và 80 Zombie trong cùng sân Flat seed 42. Mỗi lượt lấy 400 tick sau 240 tick làm nóng. Hai phe cùng gây sát thương. Trong ca Dedicated, sân thử còn có 12 dân thường và 4 Warden Golem. FPS do Minecraft ghi từ một máy khách localhost dùng OpenGL phần mềm Mesa llvmpipe.
+
+| Kịch bản | JAR | TPS | MSPT trung bình | P95 (ms) | P99 (ms) | FPS trung vị |
+|---|---|---:|---:|---:|---:|---:|
+| Client + Dedicated | `2.19.1` | 20,003 | 9,632 | 14,072 | 18,743 | 12,0 (11–13) |
+| Client + Dedicated | `2.20.0` | 19,998 | 11,378 | 16,142 | 63,334 | 11,0 (8–13) |
+| Dedicated có dân làng và Warden | `2.19.1` | 19,997 | 15,589 | 38,286 | 54,973 | — |
+| Dedicated có dân làng và Warden | `2.20.0` | 20,000 | 13,530 | 29,682 | 70,502 | — |
+
+MSPT trung bình tăng 18,1% trong lượt có máy khách và giảm 13,2% trong lượt Dedicated. CPU máy chủ trong lượt đồ họa 37,2% → 40,8%. RSS máy chủ 1.303,6 → 1.253,0 MiB. CPU và RSS từng lượt có trong số liệu gốc.
+
+Lượt đồ họa ghi 0/201 → 1/201 kỳ giới hạn CPU. Lượt Dedicated ghi 20/201 → 0/201 kỳ giới hạn CPU. Tải nền ảnh hưởng khả năng quy toàn bộ chênh lệch MSPT cho bản mod.
+
+Zombie có 66/27.310 → 46/28.094 lần ngừng đột ngột trên các cặp tick còn giữ đích. Warden ghi 4 → 1 lần. Lính có 0 lần ở cả hai lượt. Dân làng có mặt và không di chuyển trong mẫu nửa đêm. Các số đếm này thay đổi theo vị trí và giao chiến từng lượt.
+
+Bốn mốc thu gom rác toàn bộ khi khu vực đã dỡ, xen ba lượt quay lại đủ 176 UUID, ghi heap 170,32 → 162,66 MiB ở 2.19.1 và 171,96 → 164,64 MiB ở 2.20.0. Các số đo không cho thấy heap tăng dần qua ba chu kỳ. Chưa kiểm tra rò rỉ qua phiên chạy dài.
+
+Mỗi kịch bản có một lượt theo từng JAR. Các số đo không bao gồm tải GPU phần cứng, nhiều máy khách hoặc sản xuất xây dựng và khai thác đang chạy. [Log, CPU, RAM và mẫu chuyển động](docs/test-reports/2.20.0/native-combat.md)
+
 ## Fabric 2.19.0 so với 2.18.0
 
 Hai bản JAR chạy trên Minecraft Java 26.3, Temurin 25 và Fabric API 0.167.0+26.3. Trong từng phép so, sân Flat seed 42 dùng cùng tọa độ, sáu vật cản, 80 lính và 80 Zombie. Cả hai phe gây sát thương. Mỗi lượt đo 400 tick sau 240 tick làm nóng. Máy thử Linux có quota 4 vCPU và dùng Mesa llvmpipe 1.024 × 768 để đo FPS.

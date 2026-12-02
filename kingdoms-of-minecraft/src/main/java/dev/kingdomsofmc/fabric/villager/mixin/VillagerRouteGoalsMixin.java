@@ -10,6 +10,7 @@ import net.minecraft.world.entity.ai.behavior.BehaviorControl;
 import net.minecraft.world.entity.ai.behavior.GiveGiftToHero;
 import net.minecraft.world.entity.ai.behavior.GoToPotentialJobSite;
 import net.minecraft.world.entity.ai.behavior.HarvestFarmland;
+import net.minecraft.world.entity.ai.behavior.MoveToTargetSink;
 import net.minecraft.world.entity.ai.behavior.RunOne;
 import net.minecraft.world.entity.ai.behavior.UseBonemeal;
 import net.minecraft.world.entity.ai.behavior.VillagerGoalPackages;
@@ -25,6 +26,8 @@ import java.util.List;
 /** Keep vanilla POI, path execution, doors, trading and work without starting competing strolls. */
 @Mixin(VillagerGoalPackages.class)
 abstract class VillagerRouteGoalsMixin {
+    @Unique private static final int KINGDOMS_ROUTE_TIMEOUT = 10 * 60 * 20;
+
     @ModifyReturnValue(method = "getCorePackage", at = @At("RETURN"))
     private static ImmutableList<Pair<Integer, ? extends BehaviorControl<? super Villager>>> kingdoms$core(
             ImmutableList<Pair<Integer, ? extends BehaviorControl<? super Villager>>> original) {
@@ -32,6 +35,12 @@ abstract class VillagerRouteGoalsMixin {
         // The schedule owns bed reservations and decides when to approach a job site.
         return kingdoms$without(original, 12, 15, 16).stream()
                 .filter(pair -> !(pair.getSecond() instanceof GoToPotentialJobSite))
+                // Commutes can outlast the vanilla 150–250 tick behavior. Navigation
+                // still stops when it reaches the destination or fails to make progress.
+                .<Pair<Integer, ? extends BehaviorControl<? super Villager>>>map(pair ->
+                        pair.getSecond() instanceof MoveToTargetSink
+                                ? Pair.of(pair.getFirst(), new MoveToTargetSink(KINGDOMS_ROUTE_TIMEOUT, KINGDOMS_ROUTE_TIMEOUT))
+                                : pair)
                 .collect(ImmutableList.toImmutableList());
     }
 

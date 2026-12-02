@@ -4,7 +4,9 @@ import com.mojang.blaze3d.platform.InputConstants;
 import dev.kingdomsofmc.fabric.CommandStick;
 import dev.kingdomsofmc.fabric.client.blueprint.BlueprintPreview;
 import dev.kingdomsofmc.fabric.management.net.BlueprintVisuals;
+import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.BlueprintMaterials;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Feedback;
+import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Material;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Request;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Snapshot;
 import java.util.List;
@@ -18,6 +20,7 @@ import net.minecraft.client.gui.screens.PauseScreen;
 /** Receives management views and emits only explicit UI requests. */
 public final class ManagementClient {
     private static Snapshot snapshot;
+    private static BlueprintMaterials blueprintMaterials;
     private static UUID dismissed;
     private static int sequence;
     private static int lastResponse;
@@ -36,6 +39,8 @@ public final class ManagementClient {
         ClientPlayNetworking.registerGlobalReceiver(Feedback.TYPE,
                 (payload, context) -> receive(context.client(), payload));
         ClientPlayNetworking.registerGlobalReceiver(BlueprintVisuals.TYPE,
+                (payload, context) -> receive(context.client(), payload));
+        ClientPlayNetworking.registerGlobalReceiver(BlueprintMaterials.TYPE,
                 (payload, context) -> receive(context.client(), payload));
         ClientPlayConnectionEvents.DISCONNECT.register((listener, client) -> reset(client));
         ClientTickEvents.END_CLIENT_TICK.register(ManagementClient::checkWorldEscape);
@@ -58,7 +63,7 @@ public final class ManagementClient {
 
     static void dismiss(Snapshot view) {
         dismissed = view.session();
-        if (view.cancelOnEscape() || worldMode) {
+        if (view.cancelOnEscape() || worldMode || materialsMatch(view)) {
             send(view, "cancel", "", List.of(), false);
             clearBlueprint(Minecraft.getInstance());
         }
@@ -73,6 +78,7 @@ public final class ManagementClient {
             return;
         }
         snapshot = view;
+        if (!materialsMatch(view)) blueprintMaterials = null;
         dismissed = null;
         worldMode = false;
         returnToBlueprint = false;
@@ -151,6 +157,22 @@ public final class ManagementClient {
         }
     }
 
+    private static void receive(Minecraft client, BlueprintMaterials materials) {
+        if (snapshot == null || !materials.session().equals(snapshot.session())
+                || materials.revision() != snapshot.revision() || materials.session().equals(dismissed)) return;
+        blueprintMaterials = materials;
+        if (client.gui.screen() instanceof ManagementScreen screen) screen.updateBlueprintMaterials();
+    }
+
+    static List<Material> blueprintMaterials(Snapshot view) {
+        return materialsMatch(view) ? blueprintMaterials.materials() : List.of();
+    }
+
+    private static boolean materialsMatch(Snapshot view) {
+        return blueprintMaterials != null && blueprintMaterials.session().equals(view.session())
+                && blueprintMaterials.revision() == view.revision();
+    }
+
     private static void clearBlueprint(Minecraft client) {
         blueprintWorld = false;
         BlueprintPreview.clear();
@@ -161,6 +183,7 @@ public final class ManagementClient {
         clearBlueprint(client);
         BlueprintPicture.clearCatalog(client);
         snapshot = null;
+        blueprintMaterials = null;
         dismissed = null;
         sequence = 0;
         lastResponse = 0;

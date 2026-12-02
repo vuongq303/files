@@ -134,6 +134,7 @@ public final class ZombieTactics {
         private ApproachGoal(Zombie zombie) {
             this.zombie = zombie;
             this.stagger = Math.floorMod(zombie.getUUID().hashCode(), 13);
+            this.nextDecision = zombie.level().getGameTime() + stagger;
             setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
         }
 
@@ -190,14 +191,11 @@ public final class ZombieTactics {
         private boolean plan(ServerLevel level, List<Zombie> allies, BlockPos preferred) {
             BlockPos stand = walkableNear(level, preferred);
             if (stand == null || crowded(allies, stand)) return false;
-            if (zombie.distanceToSqr(Vec3.atBottomCenterOf(stand)) <= 0.65) {
-                destination = stand;
-                route = null;
-                return true;
-            }
+            // Starting an already finished approach interrupts the active melee goal without moving.
+            if (zombie.distanceToSqr(Vec3.atBottomCenterOf(stand)) <= 1.0) return false;
             if (!takePathBudget(level)) return false;
             Path path = zombie.getNavigation().createPath(stand, 0);
-            if (path == null || !path.canReach()) return false;
+            if (path == null || path.isDone() || !path.canReach()) return false;
             destination = stand;
             route = path;
             return true;
@@ -220,15 +218,14 @@ public final class ZombieTactics {
             lastPosition = zombie.position();
             lastMove = now;
             deadline = now + 110;
-            if (route != null) zombie.getNavigation().moveTo(route, 1.05);
-            else zombie.getNavigation().stop();
+            zombie.getNavigation().moveTo(route, 1.05);
         }
 
         @Override
         public boolean canContinueToUse() {
             if (!(zombie.level() instanceof ServerLevel level) || !operational(zombie, level)
                     || level.getGameTime() >= deadline) return false;
-            return valid(quarry) && !zombie.isWithinMeleeAttackRange(quarry)
+            return zombie.getTarget() == quarry && valid(quarry) && !zombie.isWithinMeleeAttackRange(quarry)
                     && quarryStart.distSqr(quarry.blockPosition()) <= 9
                     && zombie.distanceToSqr(Vec3.atBottomCenterOf(destination)) > 1.0
                     && !zombie.getNavigation().isDone();
@@ -242,7 +239,6 @@ public final class ZombieTactics {
         @Override
         public void tick() {
             long now = zombie.level().getGameTime();
-            if (quarry != null) zombie.getLookControl().setLookAt(quarry);
             if (zombie.position().distanceToSqr(lastPosition) >= 0.16) {
                 lastPosition = zombie.position();
                 lastMove = now;
@@ -253,9 +249,18 @@ public final class ZombieTactics {
 
         @Override
         public void stop() {
-            nextDecision = zombie.level().getGameTime() + 24 + stagger;
+            long now = zombie.level().getGameTime();
+            nextDecision = now + 24 + stagger;
             alternate++;
-            zombie.getNavigation().stop();
+            var navigation = zombie.getNavigation();
+            var current = navigation.getPath();
+            // Let the walker finish a safe approach while vanilla melee waits for its next decision tick.
+            if (current != null && route != null && current.getTarget().equals(route.getTarget())
+                    && (!(zombie.level() instanceof ServerLevel level) || !operational(zombie, level)
+                        || zombie.getTarget() != quarry || !valid(quarry) || now >= deadline
+                        || zombie.isWithinMeleeAttackRange(quarry))) {
+                navigation.stop();
+            }
             quarry = null;
             quarryStart = null;
             destination = null;

@@ -1,5 +1,16 @@
 # Báo cáo kiểm thử
 
+## Fabric 2.20.0 cho Minecraft Java 26.3
+
+**150/150 GameTest đạt** trên Fabric Dedicated Server độc lập, dùng đúng JAR phát hành. [Kết quả GameTest](docs/test-reports/2.20.0/packaged-gametest.xml)
+
+- Thử xác nhận khi kho thiếu, khi một người cấp Đồng đặt bản thiết kế vượt cả ranh giới ngang lẫn chiều sâu, khi có vật cản và khi hủy đơn đã trả nguyên liệu. Ca kiểm thử dùng vật liệu dành riêng để thi công nhiều đợt, lưu tiến độ và số dư cùng kho, rồi kiểm tra hoàn vật liệu chưa dùng đúng một lần.
+- Kho đủ sức chứa toàn bộ nguyên liệu cho mẫu lâu đài trang trí. Kiểm tra lại số lượng ở các trang cuối sau khi lưu và nạp. Bản sao thế giới 2.19.1 giữ mục kho tại ô 213 và nhập đủ bốn công trình vào dữ liệu mới. [Báo cáo nâng cấp](MIGRATION_REPORT.md)
+- Kiểm thử dân làng đi tuyến dài qua thời điểm hết hạn cũ, nối tiếp khi Minecraft chỉ tìm được một đoạn đường và lính hộ tống giữ đường khi đang ở trên không. Các lỗi cũ được tái hiện riêng trên 2.19.1. Kiểm tra thêm Warden chuyển điểm tuần tra và giữ mục tiêu trong lúc đi vòng qua vật cản.
+- Đo trước và sau trong trận 80 lính và 80 Zombie. Lượt Dedicated hỗn hợp có thêm 12 dân làng và 4 Warden. Cả hai kịch bản giữ gần 20 TPS. Phiên đồ họa có MSPT trung bình cao hơn và FPS trung vị thấp hơn. Đợt dỡ và tải lại khu vực ba lần giữ đầy đủ 176 UUID. [Báo cáo hiệu năng](PERFORMANCE_REPORT.md) · [Số đo và phương pháp](docs/test-reports/2.20.0/native-combat.md)
+
+Minecraft Client chạy tiếng Việt hiển thị đầy đủ 14 nguyên liệu của xưởng làm cung tên qua hai trang. Số lượng và màu của đá cuội đổi ngay khi kho được bổ sung trong lúc menu đang mở. Thử hủy, xác nhận khi thiếu một mũi tên, rồi thêm đúng món còn thiếu và đặt công trình xoay 90° ngoài lãnh thổ. [Phiên Minecraft và ảnh giao diện](docs/test-reports/2.20.0/native-blueprint.md)
+
 ## Fabric 2.19.1 cho Minecraft Java 26.3
 
 **144/144 GameTest đạt** trên Fabric Dedicated Server độc lập, dùng đúng JAR phát hành. [Kết quả GameTest](docs/test-reports/2.19.1/packaged-gametest.xml)

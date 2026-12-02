@@ -40,6 +40,7 @@ final class GuardCombat {
     private static final int PATH_RETRY_TICKS = 15;
     private static final double REPLAN_DISTANCE_SQUARED = 4D;
     private static final int SIGHT_GRACE_TICKS = 10;
+    private static final int BLOCKED_APPROACH_GRACE = 22;
     private static final int[][] APPROACH = {{2, 0}, {2, 1}, {0, 2}, {-1, 2},
             {-2, 0}, {-2, -1}, {0, -2}, {1, -2}};
     private static final int[] LANE_HEIGHTS = {0, 1, -1};
@@ -59,6 +60,7 @@ final class GuardCombat {
     private int laneCursor;
     private long lastVisibleAt = Long.MIN_VALUE;
     private long outsideReachSince = -1;
+    private long blockedApproachSince = -1;
     private boolean holding;
     private boolean seekingLane;
     private ItemStack attackingWith = ItemStack.EMPTY;
@@ -94,6 +96,7 @@ final class GuardCombat {
             holding = false;
             seekingLane = false;
             outsideReachSince = -1;
+            blockedApproachSince = -1;
             nextFiringLane = 0;
             laneCursor = 0;
             lastVisibleAt = Long.MIN_VALUE;
@@ -345,7 +348,10 @@ final class GuardCombat {
         double slowdownRange = reach + 2.5D;
         double speed = reach > 0 && distance < slowdownRange * slowdownRange && guard.getSensing().hasLineOfSight(target)
                 ? 0.8 + 0.3 * Math.clamp((Math.sqrt(distance) - reach) / 2.5D, 0, 1) : 1.1;
-        if (active) navigation.setSpeedModifier(speed);
+        if (active) {
+            blockedApproachSince = -1;
+            navigation.setSpeedModifier(speed);
+        }
         if (active && chase.destination().distSqr(destination) < REPLAN_DISTANCE_SQUARED) return true;
         if (now < nextPath) return active || canPursue(target, now);
         nextPath = now + PATH_RETRY_TICKS + Math.floorMod(guard.getUUID().hashCode(), 5);
@@ -364,6 +370,7 @@ final class GuardCombat {
         guard.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
         if (!navigation.moveTo(route, speed) || navigation.isDone()) return pathUnavailable(target, now, false);
         chase = new Chase(navigation, navigation.getPath(), destination, false, area);
+        blockedApproachSince = -1;
         return true;
     }
 
@@ -436,11 +443,14 @@ final class GuardCombat {
     }
 
     private boolean pathUnavailable(LivingEntity target, long now, boolean stillMoving) {
-        if (!stillMoving) {
-            unreachableTarget = target.getUUID();
-            unreachableUntil = now + PATH_RETRY_TICKS;
-        }
-        return stillMoving;
+        if (stillMoving) return true;
+        // A door, moving target or crowded corner can make a single path search fail.
+        // Hold the combat assignment through the retry instead of starting patrol and then switching back.
+        if (blockedApproachSince < 0) blockedApproachSince = now;
+        if (now - blockedApproachSince < BLOCKED_APPROACH_GRACE) return true;
+        unreachableTarget = target.getUUID();
+        unreachableUntil = now + PATH_RETRY_TICKS;
+        return false;
     }
 
     private void clearChase() {
@@ -460,6 +470,7 @@ final class GuardCombat {
             stopMovement(guard);
         }
         holding = true;
+        blockedApproachSince = -1;
     }
 
     static PathNavigation navigation(Villager guard) {
@@ -494,14 +505,22 @@ final class GuardCombat {
 
     static void goTo(Villager guard, Vec3 destination, float speed) {
         var navigation = navigation(guard);
-        BlockPos previous = navigation.getTargetPos();
-        if (navigation.isInProgress() && !navigation.isStuck() && previous != null
-                && previous.distSqr(BlockPos.containing(destination)) < REPLAN_DISTANCE_SQUARED) {
+        BlockPos goal = BlockPos.containing(destination);
+        Path active = navigation.isInProgress() && !navigation.isStuck() ? navigation.getPath() : null;
+        if (active != null && active.getTarget().distSqr(goal) < REPLAN_DISTANCE_SQUARED) {
+            navigation.setSpeedModifier(speed);
+            return;
+        }
+        // moveTo(null, speed) discards the current route. Search first so an unreachable
+        // formation slot cannot stop an already moving guard.
+        Path candidate = navigation.createPath(destination.x, destination.y, destination.z, 1);
+        if (candidate == null || candidate.isDone() || candidate.getNodeCount() == 0) return;
+        if (active != null && candidate.sameAs(active)) {
             navigation.setSpeedModifier(speed);
             return;
         }
         guard.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
-        navigation.moveTo(destination.x, destination.y, destination.z, speed);
+        navigation.moveTo(candidate, speed);
     }
 
     static void stopMovement(Villager guard) {

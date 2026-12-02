@@ -76,8 +76,11 @@ final class GolemRepair {
         }
         if (golem.distanceToSqr(Vec3.atBottomCenterOf(site.station())) > STATION_DISTANCE * STATION_DISTANCE) {
             GolemController.change(watch, GolemController.State.RETREATING, support);
-            if (now >= watch.nextPath) {
+            if (watch.movementReady && now >= watch.nextPath) {
                 watch.nextPath = now + 35;
+                if (navigatingTo(golem, site.station()) && safePath(golem.getNavigation().getPath(), nearby)) {
+                    return;
+                }
                 if (!walkSafely(golem, support.repairPath(golem, site.station()), nearby)) {
                     release(watch);
                     watch.stationRetry = now + RETRY_STATION;
@@ -87,7 +90,7 @@ final class GolemRepair {
             return;
         }
 
-        golem.getNavigation().stop();
+        if (!golem.getNavigation().isDone()) golem.getNavigation().stop();
         if (nearby.stream().anyMatch(entity -> golem.distanceToSqr(entity) < 6 * 6 && golem.hasLineOfSight(entity))) {
             GolemController.change(watch, GolemController.State.WAITING_REPAIR, support);
             protectSelf(watch, support, now);
@@ -136,14 +139,15 @@ final class GolemRepair {
 
     boolean returnToDuty(GolemController.Watch watch, GolemSupport support, long now) {
         IronGolem golem = watch.golem;
-        BlockPos post = support.dutyPosition(golem).orElse(watch.rally);
-        if (post == null || now >= watch.returnUntil
-                || golem.distanceToSqr(Vec3.atBottomCenterOf(post)) <= 3.5 * 3.5) {
-            golem.getNavigation().stop();
+        BlockPos assignedPost = support.dutyPosition(golem).orElse(null);
+        BlockPos post = assignedPost == null ? watch.rally : assignedPost;
+        boolean timedOut = now >= watch.returnUntil;
+        if (post == null || timedOut || golem.distanceToSqr(Vec3.atBottomCenterOf(post)) <= 3.5 * 3.5) {
+            if (assignedPost == null || timedOut) golem.getNavigation().stop();
             watch.rally = null;
             return false;
         }
-        if (now >= watch.nextPath) {
+        if (watch.movementReady && now >= watch.nextPath && !navigatingTo(golem, post)) {
             watch.nextPath = now + 35;
             walkTo(golem, post, 1.0);
         }
@@ -197,7 +201,7 @@ final class GolemRepair {
                                  List<LivingEntity> targets, long now) {
         GolemController.change(watch, GolemController.State.WAITING_REPAIR, support);
         protectSelf(watch, support, now);
-        if (now < watch.nextPath) {
+        if (!watch.movementReady || now < watch.nextPath) {
             return;
         }
         watch.nextPath = now + 60;
@@ -243,20 +247,33 @@ final class GolemRepair {
         if (!loaded((ServerLevel) golem.level(), post)) {
             return false;
         }
+        if (navigatingTo(golem, post) && safePath(golem.getNavigation().getPath(), threats)) {
+            return true;
+        }
         return walkSafely(golem, golem.getNavigation().createPath(post, 1), threats);
     }
 
     private static boolean walkSafely(IronGolem golem, Path path, List<LivingEntity> threats) {
+        return safePath(path, threats) && golem.getNavigation().moveTo(path, 1.2);
+    }
+
+    private static boolean safePath(Path path, List<LivingEntity> threats) {
         if (path == null || !path.canReach()) {
             return false;
         }
-        for (int index = 4; index < path.getNodeCount(); index += 3) {
+        if (threats.isEmpty()) return true;
+        for (int index = Math.max(4, path.getNextNodeIndex()); index < path.getNodeCount(); index += 3) {
             var point = Vec3.atBottomCenterOf(path.getNodePos(index));
             if (threats.stream().filter(threat -> threat.distanceToSqr(point) <= 4 * 4).limit(2).count() >= 2) {
                 return false;
             }
         }
-        return golem.getNavigation().moveTo(path, 1.2);
+        return true;
+    }
+
+    private static boolean navigatingTo(IronGolem golem, BlockPos position) {
+        var navigation = golem.getNavigation();
+        return !navigation.isDone() && position.equals(navigation.getTargetPos());
     }
 
     static boolean loaded(ServerLevel level, BlockPos position) {

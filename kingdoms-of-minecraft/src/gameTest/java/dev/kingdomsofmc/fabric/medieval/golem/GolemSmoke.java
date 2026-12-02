@@ -173,6 +173,79 @@ public final class GolemSmoke {
         }).thenSucceed();
     }
 
+    @GameTest(structure = "kingdoms_game_test:castle_arena", environment = "kingdoms_game_test:overworld_night", maxTicks = 180)
+    public void pursuitRetainsItsTargetAroundCover(GameTestHelper test) {
+        arena(test);
+        var golem = spawnGuard(test, 5, 6);
+        var enemy = spawn(test, EntityTypes.HUSK, 12, 6, true);
+        var other = spawn(test, EntityTypes.HUSK, 12, 12, true);
+        Vec3 start = golem.position();
+        long now = test.getLevel().getGameTime();
+        GolemController.update(golem, GolemController.memory(golem).charge(now + 180).slam(now + 180));
+
+        test.startSequence().thenWaitUntil(() -> test.assertTrue(golem.getTarget() == enemy,
+                "The Warden selects the first visible enemy")).thenExecute(() -> {
+            for (int y = 1; y <= 4; y++) {
+                for (int z = 4; z <= 8; z++) test.setBlock(8, y, z, Blocks.STONE);
+            }
+            test.assertTrue(!golem.hasLineOfSight(enemy), "The wall obscures the current target");
+            other.snapTo(at(test, 4, 11));
+            golem.setTarget(other);
+            test.assertTrue(golem.getTarget() == enemy, "A competing native target request cannot replace a live pursuit");
+        }).thenIdle(12).thenExecute(() -> {
+            test.assertTrue(golem.getTarget() == enemy, "Brief loss of sight leaves the existing pursuit active");
+        }).thenWaitUntil(() -> test.assertTrue(Math.abs(golem.getZ() - start.z) > 1.5,
+                "The Warden follows a path around the new obstacle")).thenExecute(enemy::discard)
+                .thenWaitUntil(() -> test.assertTrue(golem.getTarget() == other,
+                        "An invalidated target releases the pursuit for a new enemy"))
+                .thenExecute(() -> {
+                    other.discard();
+                    golem.discard();
+                }).thenSucceed();
+    }
+
+    @GameTest(structure = "kingdoms_game_test:castle_arena", maxTicks = 130)
+    public void patrolAdvancesWhenItReachesItsWaypoint(GameTestHelper test) {
+        arena(test);
+        var owner = realmOwner(test);
+        var forge = test.absolutePos(new BlockPos(9, 1, 8));
+        owner.snapTo(at(test, 7, 7));
+        TestManagement.claimLegacy(owner);
+        if (forge.getX() >> 4 != owner.blockPosition().getX() >> 4
+                || forge.getZ() >> 4 != owner.blockPosition().getZ() >> 4) {
+            owner.snapTo(Vec3.atBottomCenterOf(forge));
+            TestManagement.claimLegacy(owner);
+            owner.snapTo(at(test, 7, 7));
+        }
+        var smith = spawn(test, EntityTypes.VILLAGER, 7, 8, true);
+        smith.setVillagerData(smith.getVillagerData().withProfession(test.getLevel().registryAccess(), VillagerProfession.TOOLSMITH));
+        smith.setVillagerXp(1);
+        TestManagement.recruit(owner, smith);
+        var golem = spawn(test, EntityTypes.IRON_GOLEM, 10, 6, false);
+        golem.setPlayerCreated(true);
+        test.getLevel().setBlockAndUpdate(forge, Blocks.SMITHING_TABLE.defaultBlockState());
+        TestManagement.linkForge(owner, forge);
+        Vec3 start = golem.position();
+        BlockPos[] first = new BlockPos[1];
+        long[] departure = new long[1];
+        test.runBeforeTestEnd(() -> {
+            smith.discard();
+            golem.discard();
+        });
+
+        test.startSequence().thenWaitUntil(() -> test.assertTrue(
+                GolemController.inspect(golem).startsWith("PATROLLING") && golem.getNavigation().isInProgress(),
+                "The Warden starts its assigned patrol")).thenExecute(() -> {
+            first[0] = golem.getNavigation().getTargetPos();
+            departure[0] = test.getTick();
+        }).thenWaitUntil(() -> test.assertTrue(golem.getNavigation().isInProgress()
+                        && !first[0].equals(golem.getNavigation().getTargetPos()),
+                "The Warden advances to another patrol waypoint")).thenExecute(() -> {
+            test.assertTrue(test.getTick() - departure[0] < 60, "A completed leg does not wait out the old patrol interval");
+            test.assertTrue(golem.distanceToSqr(start) > 0.5, "The Warden physically walked between route decisions");
+        }).thenSucceed();
+    }
+
     @GameTest(structure = "kingdoms_game_test:castle_arena", maxTicks = 700)
     public void forgeRepairConsumesRealIron(GameTestHelper test) {
         arena(test);

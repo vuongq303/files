@@ -1,5 +1,12 @@
 # Nhật ký thay đổi
 
+## 2.20.0 cho Fabric 26.3
+
+- Hiển thị biểu tượng, tên và số lượng còn trong kho trên mức cần của từng nguyên liệu khi chọn bản thiết kế. Dòng đủ vật liệu có màu xanh, dòng thiếu có màu đỏ.
+- Thu đủ nguyên liệu một lần khi xác nhận và dành riêng cho công trình. Bảng xác nhận hiển thị tên, vị trí, hướng và hai nút. Công trình có thể nằm ngoài lãnh thổ nếu vị trí đáp ứng điều kiện kỹ thuật.
+- Kho chung có 360 ô để chứa đủ nguyên liệu trước khi xác nhận các bản thiết kế lớn nhất.
+- Giữ tuyến đang đi khi NPC chưa tìm được tuyến thay thế. Dân làng nối các đoạn đường dài, thợ xây giữ điểm tiếp cận còn dùng được, lính và golem chuyển điểm tuần tra sớm hơn, Zombie chuyển giữa áp sát theo nhóm và đánh cận chiến. Bước chân Warden dùng dữ liệu chuyển động nội suy của Minecraft.
+
 ## 2.19.1 cho Fabric 26.3
 
 - Nhấp phải bằng tay chính trống để tháo Dây Xích của đúng NPC đang tương tác và nhận lại dây trong túi đồ.

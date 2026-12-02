@@ -32,6 +32,7 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
@@ -49,6 +50,7 @@ public final class GolemController {
     private static final int SAMPLE_INTERVAL = 10;
     private static final int MAX_PER_SLOT = 32;
     private static final int MAX_CHARGES = 32;
+    private static final int TARGET_SIGHT_GRACE = 60;
     private static final Identifier GUARD_ATTACK = id("guardian_attack");
     private static final Identifier GUARD_RESISTANCE = id("guardian_knockback");
     private static final Identifier WARDEN_ATTRIBUTES = id("warden_attributes");
@@ -71,14 +73,20 @@ public final class GolemController {
         final IronGolem golem;
         final int slot;
         final Goal controlledMovement;
+        final Goal controlledTargets;
         GolemOptions applied;
         boolean attributesChecked;
+        boolean movementReady;
         State state = State.IDLE;
+        LivingEntity combatTarget;
         GolemSkills.Charge charge;
         GolemSupport.RepairSite repairSite;
         GlobalPos reservation;
         BlockPos fallback;
         BlockPos rally;
+        BlockPos patrolDuty;
+        BlockPos patrolPost;
+        long lastTargetSight;
         long nextPath;
         long nextSmithPath;
         long nextRepair;
@@ -99,7 +107,30 @@ public final class GolemController {
 
                 @Override
                 public boolean canUse() {
-                    return controlsMovement();
+                    return IronChains.isLinked(golem) || WardenGolem.isWarden(golem)
+                            && (retreating() || charge != null || state == State.RETURNING || golem.getTarget() == null);
+                }
+
+                @Override
+                public void start() {
+                    // The previous Vanilla MOVE goal has stopped and can no longer clear a newly assigned path.
+                    movementReady = true;
+                }
+
+                @Override
+                public void stop() {
+                    movementReady = false;
+                    if (!IronChains.isLinked(golem)) golem.getNavigation().stop();
+                }
+            };
+            controlledTargets = new Goal() {
+                {
+                    setFlags(EnumSet.of(Flag.TARGET));
+                }
+
+                @Override
+                public boolean canUse() {
+                    return WardenGolem.isWarden(golem);
                 }
             };
         }
@@ -108,10 +139,6 @@ public final class GolemController {
             return state == State.RETREATING || state == State.WAITING_REPAIR || state == State.REPAIRING;
         }
 
-        private boolean controlsMovement() {
-            return IronChains.isLinked(golem) || retreating() || charge != null || state == State.RETURNING
-                    || state == State.PATROLLING;
-        }
     }
 
     private final Supplier<GolemOptions> options;
@@ -164,7 +191,8 @@ public final class GolemController {
             return false;
         }
         Watch watch = controller.loaded.get(golem.getUUID());
-        return (watch != null && watch.retreating())
+        return (watch != null && (watch.retreating() || watch.combatTarget != null
+                && watch.combatTarget != target && watch.combatTarget.isAlive()))
                 || (!controller.options.get().friendlyFire() && protectedEntity(controller.support(), golem, target));
     }
 
@@ -257,6 +285,7 @@ public final class GolemController {
         loaded.put(golem.getUUID(), watch);
         schedule.get(watch.slot).addLast(watch);
         ((MobGoalsAccess) golem).kingdoms$goals().addGoal(0, watch.controlledMovement);
+        ((MobGoalsAccess) golem).kingdoms$targets().addGoal(0, watch.controlledTargets);
         if (refreshOwnership(watch, options.get(), support()) && memory(golem).retreating()) {
             watch.state = State.RETREATING;
         }
@@ -277,6 +306,9 @@ public final class GolemController {
             charging.remove(golem.getUUID(), watch);
             GolemSkills.stopCharge(watch);
             repairs.release(watch);
+            watch.combatTarget = null;
+            watch.patrolDuty = null;
+            watch.patrolPost = null;
             golem.getNavigation().stop();
             golem.setTarget(null);
             modifier(golem, Attributes.ATTACK_DAMAGE, GUARD_ATTACK, 0, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL, false);
@@ -300,6 +332,7 @@ public final class GolemController {
         charging.remove(watch.golem.getUUID());
         repairs.release(watch);
         ((MobGoalsAccess) watch.golem).kingdoms$goals().removeGoal(watch.controlledMovement);
+        ((MobGoalsAccess) watch.golem).kingdoms$targets().removeGoal(watch.controlledTargets);
     }
 
     private void tick() {
@@ -333,18 +366,21 @@ public final class GolemController {
         LivingEntity currentTarget = golem.getTarget();
         if (currentTarget != null && friendly(golem, currentTarget)) golem.setTarget(null);
         if (!refreshOwnership(watch, settings, support)) return;
-        boolean guardian = settings.enabled() && settings.guardianModeEnabled() && memory(golem).guardianUntil() > now;
+        GolemMemory tactics = memory(golem);
+        boolean guardian = settings.guardianModeEnabled() && tactics.guardianUntil() > now;
         modifier(golem, Attributes.ATTACK_DAMAGE, GUARD_ATTACK, 0.25, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL,
                 guardian);
         modifier(golem, Attributes.KNOCKBACK_RESISTANCE, GUARD_RESISTANCE, 0.25,
                 AttributeModifier.Operation.ADD_VALUE, guardian);
         if (IronChains.isLinked(golem)) {
+            watch.combatTarget = null;
+            watch.patrolPost = null;
             golem.setTarget(null);
             repairs.release(watch);
             return;
         }
         double health = golem.getHealth() / golem.getMaxHealth() * 100;
-        if (health < settings.retreatHealthPercent() || memory(golem).retreating() || watch.retreating()) {
+        if (health < settings.retreatHealthPercent() || tactics.retreating() || watch.retreating()) {
             if (!watch.retreating()) {
                 enterRetreat(watch, support);
             }
@@ -361,41 +397,61 @@ public final class GolemController {
             change(watch, State.GUARDING, support);
         }
 
-        Vec3 duty = support.dutyPosition(golem).map(Vec3::atBottomCenterOf).orElse(null);
+        BlockPos post = support.dutyPosition(golem).orElse(null);
+        Vec3 duty = post == null ? null : Vec3.atBottomCenterOf(post);
         double leash = settings.detectionRange() * settings.detectionRange();
-        List<LivingEntity> nearby = GolemSkills.targets(golem, settings.detectionRange(),
-                target -> hostile(support, golem, target) && (duty == null || target.distanceToSqr(duty) <= leash));
-        LivingEntity primary = nearby.stream().filter(golem::hasLineOfSight)
-                .min(java.util.Comparator.comparingDouble(golem::distanceToSqr)).orElse(null);
+        LivingEntity primary = watch.combatTarget;
+        boolean retained = primary != null && inRange(golem, primary, duty, leash) && hostile(support, golem, primary);
+        boolean visible = retained && golem.hasLineOfSight(primary);
+        if (visible) watch.lastTargetSight = now;
+        if (!retained || now - watch.lastTargetSight > TARGET_SIGHT_GRACE) {
+            watch.combatTarget = null;
+            List<LivingEntity> candidates = GolemSkills.targets(golem, settings.detectionRange(),
+                    target -> (duty == null || target.distanceToSqr(duty) <= leash) && hostile(support, golem, target));
+            LivingEntity attacker = golem.getLastHurtByMob();
+            if (attacker != null && golem.tickCount - golem.getLastHurtByMobTimestamp() <= TARGET_SIGHT_GRACE
+                    && candidates.contains(attacker) && golem.hasLineOfSight(attacker)) {
+                primary = attacker;
+            } else {
+                primary = candidates.stream().filter(golem::hasLineOfSight)
+                        .min(Comparator.comparingDouble(golem::distanceToSqr)).orElse(null);
+            }
+            visible = primary != null;
+            if (visible) watch.lastTargetSight = now;
+            watch.combatTarget = primary;
+        }
+        if (golem.getTarget() != primary) golem.setTarget(primary);
         if (primary == null) {
             if (guardian) {
                 GolemSkills.guardianParticles(golem);
                 change(watch, State.DEFENDING, support);
             } else {
-                guard(watch, support, now);
+                guard(watch, post, support, now);
             }
             return;
         }
-        if (!nearby.contains(golem.getTarget())) {
-            golem.setTarget(primary);
-        }
+        watch.patrolPost = null;
+        boolean guardianReady = settings.guardianModeEnabled() && health < 60 && now >= tactics.guardianReady();
+        boolean slamReady = settings.earthquakeEnabled() && now >= tactics.slamReady();
+        double skillRange = Math.min(settings.detectionRange(), guardianReady ? 12 : 6);
+        List<LivingEntity> meleeThreats = !guardian && (guardianReady || slamReady)
+                ? GolemSkills.targets(golem, skillRange, target -> (duty == null || target.distanceToSqr(duty) <= leash)
+                        && hostile(support, golem, target)) : List.of();
         if (guardian) {
             GolemSkills.guardianTick(golem, support);
             change(watch, State.DEFENDING, support);
-        } else if (settings.guardianModeEnabled() && health < 60
-                && now >= memory(golem).guardianReady() && GolemSkills.guardianNeeded(golem, nearby)) {
+        } else if (guardianReady && GolemSkills.guardianNeeded(golem, meleeThreats)) {
             GolemSkills.startGuardian(golem, support, now);
             modifier(golem, Attributes.ATTACK_DAMAGE, GUARD_ATTACK, 0.25,
                     AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL, true);
             modifier(golem, Attributes.KNOCKBACK_RESISTANCE, GUARD_RESISTANCE, 0.25,
                     AttributeModifier.Operation.ADD_VALUE, true);
             change(watch, State.DEFENDING, support);
-        } else if (settings.earthquakeEnabled() && now >= memory(golem).slamReady()
-                && GolemSkills.canSlam(golem, nearby)) {
+        } else if (slamReady && GolemSkills.canSlam(golem, meleeThreats)) {
             GolemSkills.slam(golem, settings, support, now);
             watch.slamEnds = now + 10;
             change(watch, State.USING_SKILL, support);
-        } else if (settings.ironChargeEnabled() && now >= memory(golem).chargeReady()
+        } else if (visible && settings.ironChargeEnabled() && now >= tactics.chargeReady()
                 && charging.size() < MAX_CHARGES && GolemSkills.startCharge(watch, primary, now)) {
             charging.put(golem.getUUID(), watch);
             change(watch, State.USING_SKILL, support);
@@ -404,12 +460,21 @@ public final class GolemController {
         }
     }
 
-    private void guard(Watch watch, GolemSupport support, long now) {
+    private static boolean inRange(IronGolem golem, LivingEntity target, Vec3 duty, double rangeSquared) {
+        return target.level() == golem.level() && golem.distanceToSqr(target) <= rangeSquared
+                && (duty == null || target.distanceToSqr(duty) <= rangeSquared);
+    }
+
+    private void guard(Watch watch, BlockPos duty, GolemSupport support, long now) {
         var golem = watch.golem;
-        BlockPos duty = support.dutyPosition(golem).orElse(null);
         if (duty == null) {
+            if (watch.patrolPost != null) golem.getNavigation().stop();
+            watch.patrolPost = null;
+            watch.patrolDuty = null;
             change(watch, State.IDLE, support);
         } else if (golem.distanceToSqr(duty.getX() + 0.5, duty.getY(), duty.getZ() + 0.5) > 12 * 12) {
+            watch.patrolPost = null;
+            watch.patrolDuty = null;
             change(watch, State.RETURNING, support);
             watch.returnUntil = now + 200;
             watch.nextPath = now;
@@ -422,6 +487,9 @@ public final class GolemController {
         charging.remove(watch.golem.getUUID());
         GolemSkills.stopCharge(watch);
         update(watch.golem, memory(watch.golem).retreat(true));
+        watch.combatTarget = null;
+        watch.patrolPost = null;
+        watch.patrolDuty = null;
         watch.golem.setTarget(null);
         watch.golem.getNavigation().stop();
         watch.rally = support.dutyPosition(watch.golem).orElse(watch.golem.blockPosition());

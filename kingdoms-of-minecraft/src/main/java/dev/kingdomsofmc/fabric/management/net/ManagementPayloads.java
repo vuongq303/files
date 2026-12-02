@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentSerialization;
@@ -32,8 +33,47 @@ public final class ManagementPayloads {
     public static void registerTypes() {
         PayloadTypeRegistry.clientboundPlay().registerLarge(Snapshot.TYPE, Snapshot.CODEC, 1_048_576);
         PayloadTypeRegistry.clientboundPlay().register(Feedback.TYPE, Feedback.CODEC);
+        PayloadTypeRegistry.clientboundPlay().registerLarge(BlueprintMaterials.TYPE, BlueprintMaterials.CODEC, 262_144);
         BlueprintVisuals.register();
         PayloadTypeRegistry.serverboundPlay().register(Request.TYPE, Request.CODEC);
+    }
+
+    public record BlueprintMaterials(UUID session, long revision, List<Material> materials) implements CustomPacketPayload {
+        public static final Type<BlueprintMaterials> TYPE = payloadType("blueprint_materials_v1");
+        private static final StreamCodec<RegistryFriendlyByteBuf, BlueprintMaterials> CODEC =
+                StreamCodec.ofMember(BlueprintMaterials::write, BlueprintMaterials::read);
+
+        public BlueprintMaterials {
+            materials = List.copyOf(materials);
+        }
+
+        @Override
+        public Type<BlueprintMaterials> type() {
+            return TYPE;
+        }
+
+        private static BlueprintMaterials read(RegistryFriendlyByteBuf buf) {
+            return new BlueprintMaterials(buf.readUUID(), buf.readVarLong(), readList(buf,
+                    BuiltInRegistries.ITEM.size(), Material::read));
+        }
+
+        private void write(RegistryFriendlyByteBuf buf) {
+            buf.writeUUID(session);
+            buf.writeVarLong(revision);
+            writeList(buf, materials, BuiltInRegistries.ITEM.size(), Material::write);
+        }
+    }
+
+    public record Material(Identifier item, int have, int need) {
+        private static Material read(RegistryFriendlyByteBuf buf) {
+            return new Material(buf.readIdentifier(), buf.readVarInt(), buf.readVarInt());
+        }
+
+        private void write(RegistryFriendlyByteBuf buf) {
+            buf.writeIdentifier(item);
+            buf.writeVarInt(have);
+            buf.writeVarInt(need);
+        }
     }
 
     public enum Page {

@@ -21,9 +21,11 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.animal.golem.IronGolem;
 import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.storage.LevelResource;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -69,13 +71,21 @@ final class Session {
         this.server = server;
         army = server.overworld().getDataStorage().computeIfAbsent(ArmyOrders.TYPE);
         progression = server.overworld().getDataStorage().computeIfAbsent(RealmProgression.TYPE);
-        warehouse = server.overworld().getDataStorage().computeIfAbsent(RealmWarehouse.TYPE);
+        Path root = server.getWorldPath(LevelResource.ROOT);
+        var data = server.overworld().getDataStorage();
+        var existingWarehouse = data.get(RealmWarehouse.TYPE);
+        if (existingWarehouse == null) {
+            Path folder = DimensionType.getStorageFolder(server.overworld().dimension(), root).resolve("data");
+            Path file = RealmWarehouse.TYPE.id().withSuffix(".dat").resolveAgainst(folder);
+            if (Files.exists(file)) throw new IOException("Could not load warehouse and construction together from " + file);
+        }
+        warehouse = existingWarehouse == null ? data.computeIfAbsent(RealmWarehouse.TYPE) : existingWarehouse;
         foundingTerrain = server.overworld().getDataStorage().computeIfAbsent(FoundingTerrain.TYPE);
-        storage = server.getWorldPath(LevelResource.ROOT).resolve("kingdomsofmc");
+        storage = root.resolve("kingdomsofmc");
         kingdoms = Kingdoms.load(storage.resolve("realms.dat"));
         roster = NpcRoster.load(storage.resolve("citizens.dat"));
         work = WorldTasks.load(storage.resolve("work.dat"));
-        blueprints = BlueprintConstruction.load(storage.resolve("blueprints.dat"));
+        blueprints = warehouse.loadConstruction(storage.resolve("blueprints.dat"));
         settlements = new SettlementService(server, kingdoms, roster);
         territories = TerritoryService.load(storage.resolve("territory.dat"), kingdoms, roster);
         territories.configure(Settings.current().territoryLimits());
@@ -171,6 +181,7 @@ final class Session {
         int phase = Math.floorMod(now, 20);
         refreshBadges(phase);
         if (Settings.current().work()) blueprints.tick(this, now);
+        warehouse.constructionChanged();
         if (Settings.current().army()) army.tick(this, now);
         if (phase != 0) {
             return;
@@ -204,17 +215,14 @@ final class Session {
         long revision = kingdoms.revision();
         long territoryRevision = territories.revision();
         if (!force && revision == savedRevision && territoryRevision == savedTerritoryRevision && !roster.dirty() && !work.dirty()
-                && !blueprints.dirty()
                 && !pendingSave.isCompletedExceptionally()) {
             return;
         }
         var realmSnapshot = kingdoms.snapshot();
         var rosterSnapshot = roster.takeSnapshot();
         var workSnapshot = work.snapshot();
-        var blueprintSnapshot = force || blueprints.dirty() || pendingSave.isCompletedExceptionally() ? blueprints.snapshot() : null;
         var territorySnapshot = territories.snapshot();
         work.markClean();
-        blueprints.markClean();
         savedRevision = revision;
         savedTerritoryRevision = territoryRevision;
         pendingSave = CompletableFuture.runAsync(() -> {
@@ -223,7 +231,6 @@ final class Session {
                 rosterSnapshot.save(storage.resolve("citizens.dat"));
                 workSnapshot.save(storage.resolve("work.dat"));
                 territorySnapshot.save(storage.resolve("territory.dat"));
-                if (blueprintSnapshot != null) blueprintSnapshot.save(storage.resolve("blueprints.dat"));
             } catch (IOException ex) {
                 throw new java.io.UncheckedIOException(ex);
             }
@@ -236,6 +243,7 @@ final class Session {
 
     void close() {
         flushDeaths();
+        warehouse.constructionChanged();
         save(true);
         try {
             pendingSave.join();

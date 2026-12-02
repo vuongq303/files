@@ -65,6 +65,7 @@ public final class CivilianSchedule {
         int nextChunk;
         boolean needsBed;
         boolean resting;
+        boolean arrivedAtWork;
         long nextAssignment;
         long nextMove;
         long routeStarted;
@@ -76,6 +77,7 @@ public final class CivilianSchedule {
         boolean reachedForecourt;
         boolean homeRoute;
         BlockPos destination;
+        BlockPos workStation;
         BlockPos shelter;
         BlockPos lastBed;
         BlockPos reportedBedLoss;
@@ -229,6 +231,7 @@ public final class CivilianSchedule {
             state.nextAssignment = 0;
             state.reconsiderShelter = 0;
             state.shelter = null;
+            state.workStation = null;
             state.reportedBedLoss = null;
             state.retryBedNotice = 0;
         }
@@ -245,8 +248,10 @@ public final class CivilianSchedule {
         boolean validHome = home != null && validBed(level, home.bed());
         boolean canSleep = night && !alert && !explicit && validHome && now >= state.retryBedroom;
         if (!Boolean.valueOf(canSleep).equals(villager.getAttached(ALLOW_SLEEP))) villager.setAttached(ALLOW_SLEEP, canSleep);
-        boolean nativeWork = !explicit && !night && !alert && station != null;
-        setAtWork(villager, nativeWork && station.closerToCenterThan(villager.position(), 4.0));
+        double workRadius = state.arrivedAtWork && station != null && station.equals(state.workStation) ? 4.0 : 2.0;
+        state.arrivedAtWork = !explicit && !night && !alert && station != null
+                && station.closerToCenterThan(villager.position(), workRadius);
+        setAtWork(villager, state.arrivedAtWork);
         setShortage(state, home == null);
         if (villager.isSleeping()) {
             if (canSleep && villager.getSleepingPos().filter(home.bed()::equals).isPresent()) return;
@@ -267,13 +272,23 @@ public final class CivilianSchedule {
                 brain.setActiveActivityIfPossible(permitsNativeWork(villager) ? Activity.WORK : Activity.IDLE);
             } else if (station != null) {
                 brain.setActiveActivityIfPossible(Activity.WORK);
-                // Native farming may take short steps around the workstation.
-                if (!station.closerToCenterThan(villager.position(), 2.0)) {
-                    var approach = workApproach(level, station, owns, villager.position());
+                // Let native work keep its short paths around the station after the commute.
+                if (!state.arrivedAtWork) {
+                    boolean sameWorkRoute = station.equals(state.workStation) && state.destination != null
+                            && state.destination.distManhattan(station) == 1;
+                    boolean blocked = sameWorkRoute && now - state.routeStarted > ROUTE_TIMEOUT
+                            && !villager.getNavigation().isInProgress()
+                            && brain.hasMemoryValue(MemoryModuleType.CANT_REACH_WALK_TARGET_SINCE);
+                    boolean keepApproach = sameWorkRoute && !blocked
+                            && walkable(level, state.destination) && owns.test(state.destination);
+                    var approach = keepApproach ? state.destination
+                            : workApproach(level, station, owns, villager.position(), blocked ? state.destination : null);
                     if (approach != null) walk(villager, state, approach, now, false);
                     else stopOwnRoute(villager, state);
                 } else stopOwnRoute(villager, state);
+                state.workStation = station;
             } else {
+                state.workStation = null;
                 brain.setActiveActivityIfPossible(Activity.IDLE);
                 var wait = validHome ? bedroomApproach(level, home.bed(), 0) : anchor;
                 if (wait != null && owns.test(wait) && walkable(level, wait)) walk(villager, state, wait, now, false);
@@ -305,7 +320,7 @@ public final class CivilianSchedule {
             brain.setMemory(MemoryModuleType.LAST_SLEPT, now);
             return;
         }
-        if (state.homeRoute && now - state.routeStarted > ROUTE_TIMEOUT
+        if (state.homeRoute && now - state.routeStarted > ROUTE_TIMEOUT && !villager.getNavigation().isInProgress()
                 && brain.hasMemoryValue(MemoryModuleType.CANT_REACH_WALK_TARGET_SINCE)) {
             state.retryBedroom = now + SHELTER_RETRY;
             state.approach++;
@@ -316,18 +331,20 @@ public final class CivilianSchedule {
         walk(villager, state, destination, now, true);
     }
 
-    private static BlockPos workApproach(ServerLevel level, BlockPos station, Predicate<BlockPos> owns, Vec3 from) {
+    private static BlockPos workApproach(ServerLevel level, BlockPos station, Predicate<BlockPos> owns, Vec3 from,
+                                         BlockPos lastFailure) {
         BlockPos closest = null;
         double distance = Double.MAX_VALUE;
         for (Direction side : Direction.Plane.HORIZONTAL) {
             var spot = station.relative(side);
             double candidate = spot.distToCenterSqr(from);
-            if (candidate < distance && owns.test(spot) && walkable(level, spot)) {
+            if (!spot.equals(lastFailure) && candidate < distance && owns.test(spot) && walkable(level, spot)) {
                 closest = spot;
                 distance = candidate;
             }
         }
-        return closest;
+        if (closest != null || lastFailure == null) return closest;
+        return owns.test(lastFailure) && walkable(level, lastFailure) ? lastFailure : null;
     }
 
     void forget(Villager villager) {
@@ -579,7 +596,7 @@ public final class CivilianSchedule {
     private static BlockPos shelter(ServerLevel level, Villager villager, Resident state, CityLayout city,
                                     BlockPos anchor, Predicate<BlockPos> owns, long now) {
         boolean blocked = state.destination != null && state.destination.equals(state.shelter)
-                && now - state.routeStarted > ROUTE_TIMEOUT
+                && now - state.routeStarted > ROUTE_TIMEOUT && !villager.getNavigation().isInProgress()
                 && villager.getBrain().hasMemoryValue(MemoryModuleType.CANT_REACH_WALK_TARGET_SINCE);
         if (!blocked && now < state.reconsiderShelter
                 && (state.shelter == null || owns.test(state.shelter))) return state.shelter;

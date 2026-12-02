@@ -41,14 +41,16 @@ import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.entity.ShelfBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
-import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.phys.AABB;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
@@ -89,7 +91,7 @@ public final class BlueprintConstruction {
     private record Candidate(int index, Villager actor) {}
     private record Change(Cell cell, BlockPos position, BlockState previous) {}
 
-    private static final int FORMAT = 2;
+    private static final int FORMAT = 3;
     private static final int MAX_SAVED_PROJECTS = 1_000_000;
     private static final int MAX_REALM_ACTIVE = 8;
     private static final int MAX_BUILDERS = 2;
@@ -145,6 +147,7 @@ public final class BlueprintConstruction {
         int repairTotal;
         int accessCursor;
         int stalledUpdates;
+        boolean prepaid;
         boolean repairing;
         Status status = Status.ACTIVE;
         String reason;
@@ -168,16 +171,17 @@ public final class BlueprintConstruction {
         }
     }
 
-    private record Walk(BlockPos target, long retryAt) {}
+    private record Walk(BlockPos target, WalkTarget order, double startDistance, long retryAt) {}
 
     public Quote quote(Session session, ServerPlayer actor, UUID realm, String blueprint, String province,
                        BlockPos origin, Rotation rotation, boolean grade) {
         Style style = style(blueprint, province, rotation);
         Model model = model(style);
         if (model == null) return new Quote(null, null, false, key("invalid_blueprint"), 0, Map.of());
+        if (!realmMember(session, actor, realm)) return quote(model, "realm", 0);
         String issue = siteCollision(actor.level(), model.blueprint(), origin);
         if (issue != null) return quote(model, issue, 0);
-        var survey = BlueprintSite.inspect(session, actor, realm, model.blueprint(), origin, rotation, grade);
+        var survey = BlueprintSite.inspect(session, actor, model.blueprint(), origin, rotation, grade);
         return quote(model, survey.issue(), survey.cuts().size());
     }
 
@@ -191,13 +195,17 @@ public final class BlueprintConstruction {
         Style style = style(blueprint, province, rotation);
         Model model = model(style);
         if (model == null) throw rejected("invalid_blueprint");
-        var survey = BlueprintSite.inspect(session, actor, realm, model.blueprint(), origin, rotation, grade);
-        if (survey.issue() != null) throw rejected(survey.issue());
+        if (!realmMember(session, actor, realm)) throw rejected("realm");
         String overlap = siteCollision(actor.level(), model.blueprint(), origin);
         if (overlap != null) throw rejected(overlap);
         if (activeCount(realm) >= MAX_REALM_ACTIVE) throw rejected("limit");
+        var survey = BlueprintSite.inspect(session, actor, model.blueprint(), origin, rotation, grade);
+        if (survey.issue() != null) throw rejected(survey.issue());
         var project = new Project(UUID.randomUUID(), realm, actor.getUUID(), GlobalPos.of(actor.level().dimension(), origin.immutable()),
                 style, model.plan().fingerprint(), survey.cuts());
+        if (!session.warehouse.payBlueprint(realm, model.plan().required())) throw rejected("payment");
+        project.prepaid = true;
+        project.stock.putAll(model.plan().required());
         projects.put(project.id, project);
         schedule.add(project);
         dirty = true;
@@ -412,6 +420,7 @@ public final class BlueprintConstruction {
                 project.reason = null;
                 release(project, session.server.getLevel(project.site.dimension()));
                 if (project.status == Status.COMPLETE) addCompleted(project);
+                if (project.prepaid) refundToWarehouse(session, project);
             }
             case REPAIR -> {
                 if (project.status != Status.COMPLETE || verifiedModel(project) == null) return false;
@@ -429,6 +438,7 @@ public final class BlueprintConstruction {
                 removeCompleted(project);
             }
             case DEPOSIT -> {
+                if (project.prepaid && !project.repairing) return false;
                 if (!project.running() && project.status != Status.PAUSED) return false;
                 Model model = verifiedModel(project);
                 if (model == null) throw rejected("changed_blueprint");
@@ -436,7 +446,7 @@ public final class BlueprintConstruction {
             }
             case REFUND -> {
                 if (project.status != Status.CANCELLED && project.status != Status.COMPLETE) return false;
-                return refund(project, actor);
+                return project.prepaid ? refundToWarehouse(session, project) : refund(project, actor);
             }
         }
         dirty = true;
@@ -566,13 +576,13 @@ public final class BlueprintConstruction {
         if (model == null) return waitFor(project, Status.BLOCKED, "changed_blueprint");
         var plan = model.plan();
         if (project.inspection >= 0) return inspectRepairs(session, level, project, plan);
-        if (!level.getGameRules().get(GameRules.MOB_GRIEFING)) return waitFor(project, Status.BLOCKED, "mob_griefing");
         if (project.grading >= project.cuts.size() && phase(project, plan) == null) {
             project.repairing = false;
             project.status = Status.COMPLETE;
             project.reason = null;
             release(project, level);
             addCompleted(project);
+            if (project.prepaid) refundToWarehouse(session, project);
             dirty = true;
             return 0;
         }
@@ -608,17 +618,13 @@ public final class BlueprintConstruction {
         for (int index = project.inspection; index < end; index++) {
             for (var cell : plan.steps().get(index).cells()) {
                 BlockPos position = project.site.pos().offset(cell.offset());
-                if (!level.hasChunkAt(position)) {
+                String issue = BlueprintSite.placementIssue(session, level, position);
+                if (issue != null) {
                     project.inspection = index;
                     dirty = true;
-                    return waitFor(project, Status.BLOCKED, "unloaded");
+                    return waitFor(project, Status.BLOCKED, issue);
                 }
-                if (!BlueprintSite.permitted(session, level, project.manager, project.realm, position)) {
-                    project.inspection = index;
-                    dirty = true;
-                    return waitFor(project, Status.BLOCKED, "territory");
-                }
-            if (!matchesProject(project, level.getBlockState(position), cell.state())) project.repairs.set(index);
+                if (!matchesProject(project, level.getBlockState(position), cell.state())) project.repairs.set(index);
             }
         }
         project.inspection = end == plan.steps().size() ? -1 : end;
@@ -635,10 +641,8 @@ public final class BlueprintConstruction {
         var used = new ArrayList<Villager>();
         while (project.grading < project.cuts.size() && placed < budget && used.size() < workers.size()) {
             var cut = project.cuts.get(project.grading);
-            if (!level.hasChunkAt(cut.position())) return waitFor(project, Status.BLOCKED, "unloaded") + placed;
-            if (!BlueprintSite.permitted(session, level, project.manager, project.realm, cut.position())) {
-                return waitFor(project, Status.BLOCKED, "territory") + placed;
-            }
+            String issue = BlueprintSite.placementIssue(session, level, cut.position());
+            if (issue != null) return waitFor(project, Status.BLOCKED, issue) + placed;
             var current = level.getBlockState(cut.position());
             if (!current.isAir() && !current.equals(cut.previous())) return waitFor(project, Status.BLOCKED, "occupied") + placed;
             Villager worker = workerFor(workers, used, cut.position(), project.grading, false);
@@ -656,8 +660,7 @@ public final class BlueprintConstruction {
                     return waitFor(project, Status.WAITING_MATERIALS, "food") + placed;
                 }
                 if (!paid(session, project, Map.of(), () ->
-                        SettlementBlockEvents.BEFORE_CHANGE.invoker().allow(level, cut.position(), worker, Blocks.AIR.defaultBlockState())
-                                && level.setBlock(cut.position(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL))) {
+                        level.setBlock(cut.position(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL))) {
                     return waitFor(project, Status.BLOCKED, "occupied") + placed;
                 }
                 swing(worker);
@@ -746,8 +749,8 @@ public final class BlueprintConstruction {
     private static String eligible(Session session, ServerLevel level, Project project, Step unit) {
         for (var cell : unit.cells()) {
             BlockPos pos = project.site.pos().offset(cell.offset());
-            if (!level.hasChunkAt(pos)) return "unloaded";
-            if (!BlueprintSite.permitted(session, level, project.manager, project.realm, pos)) return "territory";
+            String issue = BlueprintSite.placementIssue(session, level, pos);
+            if (issue != null) return issue;
             var state = level.getBlockState(pos);
             if (!replaceable(state, cell.state()) && !matchesProject(project, state, cell.state())) return "occupied";
         }
@@ -760,8 +763,7 @@ public final class BlueprintConstruction {
             var pos = project.site.pos().offset(cell.offset());
             var previous = level.getBlockState(pos);
             if (matchesProject(project, previous, cell.state())) continue;
-            if (!replaceable(previous, cell.state()) || occupied(level, pos)
-                    || !SettlementBlockEvents.BEFORE_CHANGE.invoker().allow(level, pos, candidate.actor(), cell.state())) {
+            if (!replaceable(previous, cell.state()) || occupied(level, pos)) {
                 return false;
             }
             changed.add(new Change(cell, pos, previous));
@@ -938,6 +940,12 @@ public final class BlueprintConstruction {
 
     private void walk(ServerLevel level, Villager actor, BlockPos work, long now, boolean overhead, boolean mine) {
         Walk previous = walks.get(actor.getUUID());
+        var brain = actor.getBrain();
+        var navigation = actor.getNavigation();
+        boolean sameApproach = previous != null && reachFrom(work, previous.target().getX() + 0.5D,
+                previous.target().getY(), previous.target().getZ() + 0.5D, actor.getEyeHeight(), overhead);
+        if (sameApproach && navigation.isInProgress() && !navigation.isStuck()
+                && brain.getMemory(MemoryModuleType.WALK_TARGET).orElse(null) == previous.order()) return;
         if (previous != null && now < previous.retryAt()) return;
         BlockPos best = null;
         double nearest = Double.POSITIVE_INFINITY;
@@ -957,7 +965,8 @@ public final class BlueprintConstruction {
                             || !level.hasChunkAt(candidate)
                             || !level.isInsideBuildHeight(candidate) || !level.isInsideBuildHeight(candidate.above())) continue;
                     double cost = candidate.distToCenterSqr(actor.getX(), actor.getY(), actor.getZ());
-                    if (previous != null && candidate.equals(previous.target()) && cost > 2.25D) continue;
+                    if (sameApproach && candidate.equals(previous.target())
+                            && cost > 2.25D && cost >= previous.startDistance() - 1.0D) continue;
                     var support = level.getBlockState(candidate.below());
                     if (cost >= nearest || !level.getBlockState(candidate).isAir() || !level.getBlockState(candidate.above()).isAir()
                             || !(support.isFaceSturdy(level, candidate.below(), Direction.UP)
@@ -968,8 +977,9 @@ public final class BlueprintConstruction {
             }
         }
         if (best == null) return;
-        walks.put(actor.getUUID(), new Walk(best, now + 24));
-        actor.getBrain().setMemory(MemoryModuleType.WALK_TARGET, new WalkTarget(best, 0.75F, 0));
+        var order = new WalkTarget(best, 0.75F, 0);
+        walks.put(actor.getUUID(), new Walk(best, order, nearest, now + 24));
+        brain.setMemory(MemoryModuleType.WALK_TARGET, order);
     }
 
     private static void swing(Villager actor) {
@@ -987,11 +997,10 @@ public final class BlueprintConstruction {
         if (owned != null && owned.remove(id) && owned.isEmpty()) realmBuilders.remove(project.realm);
         Walk walk = walks.remove(id);
         if (walk == null || level == null || !(level.getEntity(id) instanceof Villager actor)) return;
-        actor.getBrain().getMemory(MemoryModuleType.WALK_TARGET).ifPresent(target -> {
-            if (target.getTarget().currentBlockPosition().equals(walk.target())) {
-                actor.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
-            }
-        });
+        var brain = actor.getBrain();
+        if (brain.getMemory(MemoryModuleType.WALK_TARGET).orElse(null) == walk.order()) {
+            brain.eraseMemory(MemoryModuleType.WALK_TARGET);
+        }
     }
 
     private static Phase phase(Project project, Plan plan) {
@@ -1052,8 +1061,17 @@ public final class BlueprintConstruction {
         return moved;
     }
 
+    private boolean refundToWarehouse(Session session, Project project) {
+        if (project.stock.isEmpty() || !session.warehouse.deposit(project.realm, project.stock.entrySet().stream()
+                .map(entry -> new ItemStack(entry.getKey(), entry.getValue())).toList())) return false;
+        project.stock.clear();
+        dirty = true;
+        return true;
+    }
+
     private static boolean funded(Session session, Project project, Map<Item, Integer> costs) {
         var missing = sharedCosts(project, costs);
+        if (project.prepaid && !project.repairing && !missing.isEmpty()) return false;
         int meals = project.foodCredit == 0 ? 1 : 0;
         return missing.isEmpty() && meals == 0
                 || session.warehouse.canConsume(project.realm, missing, RealmWarehouse::workerFood, meals);
@@ -1061,6 +1079,7 @@ public final class BlueprintConstruction {
 
     private static boolean paid(Session session, Project project, Map<Item, Integer> costs, BooleanSupplier action) {
         var missing = sharedCosts(project, costs);
+        if (project.prepaid && !project.repairing && !missing.isEmpty()) return false;
         int meals = project.foodCredit == 0 ? 1 : 0;
         boolean applied = missing.isEmpty() && meals == 0 ? action.getAsBoolean()
                 : session.warehouse.work(project.realm, missing, meals, null, 0, null, List.of(), action);
@@ -1124,15 +1143,18 @@ public final class BlueprintConstruction {
 
     private Project authorized(Session session, ServerPlayer actor, UUID realm, UUID id) {
         Project project = projects.get(id);
-        if (project == null || !project.realm.equals(realm) || actor.isSpectator() || actor.level().dimension() != project.site.dimension()) {
-            throw rejected("territory");
-        }
-        var territory = session.territories.at(actor.level(), project.site.pos()).orElse(null);
-        if (territory == null || !realm.equals(territory.realmId())
-                || !session.territories.may(actor.getUUID(), territory, Permission.BUILD, project.site.pos())) {
-            throw rejected("territory");
+        if (project == null || !project.realm.equals(realm) || actor.isSpectator() || !actor.isAlive()
+                || !actor.level().dimension().equals(project.site.dimension())
+                || !realmMember(session, actor, realm)
+                || !session.territories.mayRealm(actor.getUUID(), realm, Permission.BUILD)) {
+            throw rejected("realm");
         }
         return project;
+    }
+
+    private static boolean realmMember(Session session, ServerPlayer actor, UUID realm) {
+        return realm != null && session.kingdoms.hasRealm(realm)
+                && session.territories.realmOf(actor.getUUID()).filter(realm::equals).isPresent();
     }
 
     private static Style style(String id, String province, Rotation rotation) {
@@ -1218,6 +1240,7 @@ public final class BlueprintConstruction {
             var copy = new Project(project.id, project.realm, project.manager, project.site, project.style,
                     project.fingerprint, project.cuts);
             copy.stock.putAll(project.stock);
+            copy.prepaid = project.prepaid;
             copy.completed.or(project.completed);
             copy.repairs.or(project.repairs);
             copy.builders.addAll(project.builders);
@@ -1238,8 +1261,24 @@ public final class BlueprintConstruction {
     }
 
     public static BlueprintConstruction load(Path path) throws IOException {
-        var result = new BlueprintConstruction();
         try (var in = new DataInputStream(new BufferedInputStream(Files.newInputStream(path)))) {
+            return load(in);
+        } catch (NoSuchFileException absent) {
+            return new BlueprintConstruction();
+        }
+    }
+
+    static BlueprintConstruction load(ByteBuffer saved) throws IOException {
+        byte[] bytes = new byte[saved.remaining()];
+        saved.duplicate().get(bytes);
+        try (var in = new DataInputStream(new ByteArrayInputStream(bytes))) {
+            return load(in);
+        }
+    }
+
+    private static BlueprintConstruction load(DataInputStream in) throws IOException {
+        var result = new BlueprintConstruction();
+        try {
             int format = in.readInt();
             if (format < 1 || format > FORMAT) throw new IOException("Unsupported construction data version");
             int total = bounded(in.readInt(), 0, MAX_SAVED_PROJECTS);
@@ -1250,12 +1289,18 @@ public final class BlueprintConstruction {
                 if (project.status == Status.COMPLETE) result.addCompleted(project);
             }
             if (in.read() != -1) throw new IOException("Trailing project data");
-        } catch (NoSuchFileException absent) {
-            return result;
         } catch (IllegalArgumentException invalid) {
             throw new IOException("Invalid construction data", invalid);
         }
         return result;
+    }
+
+    ByteBuffer encode() throws IOException {
+        var bytes = new ByteArrayOutputStream();
+        try (var out = new DataOutputStream(bytes)) {
+            write(out);
+        }
+        return ByteBuffer.wrap(bytes.toByteArray());
     }
 
     public void save(Path path) throws IOException {
@@ -1264,9 +1309,7 @@ public final class BlueprintConstruction {
         Path temporary = Files.createTempFile(file.getParent(), "construction-", ".tmp");
         try {
             try (var out = new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(temporary)))) {
-                out.writeInt(FORMAT);
-                out.writeInt(projects.size());
-                for (Project project : projects.values()) writeProject(out, project);
+                write(out);
             }
             try {
                 Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
@@ -1277,6 +1320,12 @@ public final class BlueprintConstruction {
         } finally {
             Files.deleteIfExists(temporary);
         }
+    }
+
+    private void write(DataOutputStream out) throws IOException {
+        out.writeInt(FORMAT);
+        out.writeInt(projects.size());
+        for (Project project : projects.values()) writeProject(out, project);
     }
 
     private static void writeProject(DataOutputStream out, Project project) throws IOException {
@@ -1312,6 +1361,7 @@ public final class BlueprintConstruction {
             out.writeInt(entry.getValue());
         }
         out.writeInt(project.foodCredit);
+        out.writeBoolean(project.prepaid);
     }
 
     private static Project readProject(DataInputStream in, int format) throws IOException {
@@ -1345,7 +1395,11 @@ public final class BlueprintConstruction {
         if (grading > cutCount) throw new IOException("Invalid terrain checkpoint");
         var project = new Project(id, realm, manager, GlobalPos.of(dimension, origin), style, fingerprint, List.copyOf(cuts));
         project.status = status;
-        project.reason = reason.isEmpty() ? null : reason;
+        project.reason = switch (reason) {
+            case "", "kingdomsofmc.blueprint.issue.territory", "kingdomsofmc.blueprint.issue.veto",
+                    "kingdomsofmc.blueprint.issue.mob_griefing" -> null;
+            default -> reason;
+        };
         project.builderLimit = Math.min(MAX_BUILDERS, builderLimit);
         project.priority = priority;
         project.grading = grading;
@@ -1369,6 +1423,7 @@ public final class BlueprintConstruction {
             }
         }
         if (format >= 2) project.foodCredit = bounded(in.readInt(), 0, WORK_UNITS_PER_MEAL - 1);
+        if (format >= 3) project.prepaid = in.readBoolean();
         return project;
     }
 

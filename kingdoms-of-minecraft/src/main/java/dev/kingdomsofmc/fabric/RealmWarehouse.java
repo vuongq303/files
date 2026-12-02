@@ -8,6 +8,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.ExtraCodecs;
 import net.minecraft.util.RandomSource;
 import net.minecraft.util.datafix.DataFixTypes;
 import net.minecraft.world.ItemStackWithSlot;
@@ -20,12 +21,16 @@ import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.saveddata.SavedDataType;
 
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
@@ -33,13 +38,21 @@ import java.util.function.Predicate;
 /** Shared physical stacks, owned by the server and persisted with their Minecraft components. */
 public final class RealmWarehouse extends SavedData {
     static final int SLOTS_PER_PAGE = 45;
-    static final int PAGE_COUNT = 5;
+    static final int PAGE_COUNT = 8;
     private static final int CAPACITY = SLOTS_PER_PAGE * PAGE_COUNT;
+
+    // Older warehouses used Minecraft's unsigned slot byte, stored as a signed NBT byte.
+    private static final Codec<Integer> SLOT_INDEX = Codec.INT.xmap(
+            saved -> saved >= Byte.MIN_VALUE && saved < 0 ? saved & 0xFF : saved, slot -> slot);
+    private static final Codec<ItemStackWithSlot> STORED_SLOT = RecordCodecBuilder.create(instance -> instance.group(
+            ExtraCodecs.optionalAlwaysPresentFieldOf(SLOT_INDEX, "Slot", 0).forGetter(ItemStackWithSlot::slot),
+            ItemStack.MAP_CODEC.forGetter(ItemStackWithSlot::stack)
+    ).apply(instance, ItemStackWithSlot::new));
 
     private record StoredRealm(UUID owner, List<ItemStackWithSlot> slots) {
         static final Codec<StoredRealm> CODEC = RecordCodecBuilder.<StoredRealm>create(instance -> instance.group(
                 UUIDUtil.CODEC.fieldOf("realm").forGetter(StoredRealm::owner),
-                ItemStackWithSlot.CODEC.listOf(0, CAPACITY).fieldOf("slots").forGetter(StoredRealm::slots)
+                STORED_SLOT.listOf(0, CAPACITY).fieldOf("slots").forGetter(StoredRealm::slots)
         ).apply(instance, StoredRealm::new)).validate(saved -> {
             var occupied = new HashSet<Integer>();
             for (var slot : saved.slots()) {
@@ -52,33 +65,65 @@ public final class RealmWarehouse extends SavedData {
         });
     }
 
+    private record StoredData(List<StoredRealm> stocks, Optional<ByteBuffer> construction) {
+        static final Codec<StoredData> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                StoredRealm.CODEC.listOf().fieldOf("stocks").forGetter(StoredData::stocks),
+                Codec.BYTE_BUFFER.optionalFieldOf("construction").forGetter(StoredData::construction)
+        ).apply(instance, StoredData::new));
+    }
+
     public static final SavedDataType<RealmWarehouse> TYPE = new SavedDataType<>(
             Identifier.fromNamespaceAndPath("kingdomsofmc", "warehouse"), RealmWarehouse::new,
-            StoredRealm.CODEC.listOf().fieldOf("stocks").xmap(RealmWarehouse::new, RealmWarehouse::snapshot).codec(),
+            StoredData.CODEC.xmap(RealmWarehouse::new, RealmWarehouse::snapshot),
             DataFixTypes.SAVED_DATA_COMMAND_STORAGE);
 
     private final Map<UUID, SimpleContainer> stocks = new HashMap<>();
+    private final Map<UUID, Long> stockRevisions = new HashMap<>();
+    private long stockRevision;
+    private ByteBuffer savedConstruction;
+    private BlueprintConstruction construction;
 
     RealmWarehouse() {}
 
-    private RealmWarehouse(List<StoredRealm> saved) {
-        for (var realm : saved) {
+    private RealmWarehouse(StoredData saved) {
+        savedConstruction = saved.construction().orElse(null);
+        for (var realm : saved.stocks()) {
             var stock = stock(realm.owner());
             for (var entry : realm.slots()) stock.getItems().set(entry.slot(), entry.stack());
         }
+    }
+
+    BlueprintConstruction loadConstruction(Path legacy) throws IOException {
+        construction = savedConstruction == null ? BlueprintConstruction.load(legacy)
+                : BlueprintConstruction.load(savedConstruction);
+        if (savedConstruction == null) setDirty();
+        return construction;
+    }
+
+    void constructionChanged() {
+        if (construction != null && construction.dirty()) setDirty();
     }
 
     private SimpleContainer stock(UUID owner) {
         return stocks.computeIfAbsent(owner, id -> new SimpleContainer(CAPACITY) {
             @Override
             public void setChanged() {
+                stockRevisions.put(id, ++stockRevision);
                 RealmWarehouse.this.setDirty();
             }
         });
     }
 
-    private List<StoredRealm> snapshot() {
-        return stocks.entrySet().stream().filter(entry -> !entry.getValue().isEmpty())
+    private StoredData snapshot() {
+        if (construction != null && (savedConstruction == null || construction.dirty())) {
+            try {
+                savedConstruction = construction.encode();
+                construction.markClean();
+            } catch (IOException error) {
+                throw new java.io.UncheckedIOException("Could not encode construction with its paid stock", error);
+            }
+        }
+        var saved = stocks.entrySet().stream().filter(entry -> !entry.getValue().isEmpty())
                 .sorted(Map.Entry.comparingByKey()).map(entry -> {
                     var slots = new ArrayList<ItemStackWithSlot>();
                     for (int i = 0; i < CAPACITY; i++) {
@@ -87,6 +132,7 @@ public final class RealmWarehouse extends SavedData {
                     }
                     return new StoredRealm(entry.getKey(), slots);
                 }).toList();
+        return new StoredData(saved, Optional.ofNullable(savedConstruction).map(ByteBuffer::duplicate));
     }
 
     public void open(ServerPlayer player, UUID owner, Predicate<ServerPlayer> authorized) {
@@ -107,7 +153,45 @@ public final class RealmWarehouse extends SavedData {
     }
 
     void discardEmpty(UUID owner) {
-        if (isEmpty(owner)) stocks.remove(owner);
+        if (isEmpty(owner)) {
+            stocks.remove(owner);
+            stockRevisions.remove(owner);
+        }
+    }
+
+    long stockRevision(UUID owner) {
+        return stockRevisions.getOrDefault(owner, 0L);
+    }
+
+    Map<Item, Integer> blueprintStock(UUID owner) {
+        SimpleContainer stock = stocks.get(owner);
+        if (stock == null) return Map.of();
+        var counts = new HashMap<Item, Integer>();
+        for (ItemStack stack : stock.getItems()) {
+            if (isBlueprintMaterial(stack)) counts.merge(stack.getItem(), stack.getCount(), Integer::sum);
+        }
+        return Map.copyOf(counts);
+    }
+
+    boolean payBlueprint(UUID owner, Map<Item, Integer> cost) {
+        var plan = new Transaction(stocks.get(owner));
+        var outstanding = new HashMap<>(cost);
+        for (int slot = 0; slot < CAPACITY && !outstanding.isEmpty(); slot++) {
+            ItemStack stack = plan.at(slot);
+            int needed = outstanding.getOrDefault(stack.getItem(), 0);
+            if (needed == 0 || !isBlueprintMaterial(stack)) continue;
+            int taken = Math.min(needed, stack.getCount());
+            plan.set(slot, stack.copyWithCount(stack.getCount() - taken));
+            if (taken == needed) outstanding.remove(stack.getItem());
+            else outstanding.put(stack.getItem(), needed - taken);
+        }
+        if (!outstanding.isEmpty()) return false;
+        plan.commit(owner);
+        return true;
+    }
+
+    private static boolean isBlueprintMaterial(ItemStack stack) {
+        return !stack.isEmpty() && stack.getComponentsPatch().isEmpty();
     }
 
     public int count(UUID owner, Item item) {
@@ -194,6 +278,7 @@ public final class RealmWarehouse extends SavedData {
         if (!deposit(winner, stocks.get(loser).getItems())) return false;
         // Empty the live container before removing it so any open view stops exposing transferred items.
         stocks.remove(loser).clearContent();
+        stockRevisions.remove(loser);
         setDirty();
         return true;
     }

@@ -552,7 +552,7 @@ final class ManagementPages {
                     careerLock(villager, null), Component.empty()));
         } else if (career == Career.BUILDER) {
             actions.add(localizedAction("resident_construction", "page.buildings", "bricks",
-                    lockText(Permission.BUILD), Component.empty()));
+                    Component.empty(), Component.empty()));
         }
         if (session.settlements.lackingHome(villager)) {
             details.add(text("panel.home_missing"));

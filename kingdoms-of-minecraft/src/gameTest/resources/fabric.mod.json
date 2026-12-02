@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "kingdoms_game_test",
-  "version": "2.19.1",
+  "version": "2.20.0",
   "name": "Kingdoms of Minecraft GameTests",
   "environment": "*",
   "entrypoints": {
@@ -13,7 +13,9 @@
       "dev.kingdomsofmc.fabric.GuardEquipmentSmoke",
       "dev.kingdomsofmc.fabric.MilitaryImpactSmoke",
       "dev.kingdomsofmc.fabric.GeneratedPatrolSmoke",
+      "dev.kingdomsofmc.fabric.military.GuardNavigationSmoke",
       "dev.kingdomsofmc.fabric.medieval.settlement.CivilianScheduleSmoke",
+      "dev.kingdomsofmc.fabric.CivilianTravelSmoke",
       "dev.kingdomsofmc.fabric.CompactUpdateSmoke",
       "dev.kingdomsofmc.gametest.MedievalSettlementSmoke",
       "dev.kingdomsofmc.fabric.medieval.golem.GolemSmoke",

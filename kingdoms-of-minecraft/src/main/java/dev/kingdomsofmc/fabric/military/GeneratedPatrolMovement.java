@@ -12,6 +12,7 @@ import net.minecraft.world.phys.Vec3;
 /** Runtime cursor and bounded path recovery for one generated soldier. */
 final class GeneratedPatrolMovement {
     private static final double ARRIVAL_RADIUS_SQUARED = 2.25;
+    private static final double WAYPOINT_UPDATE_RADIUS_SQUARED = 9.0;
     private static final int STEP_RETRY = 12;
     private static final int NO_PROGRESS = 50;
     private static final int PARTIAL_JOIN_DISTANCE = 12;
@@ -52,6 +53,11 @@ final class GeneratedPatrolMovement {
 
     BlockPos anchor() { return anchor; }
     boolean wall() { return route.wall(); }
+
+    boolean approachingWaypoint(Villager guard) {
+        return destination != null && guard.distanceToSqr(destination.getX() + 0.5D, destination.getY(),
+                destination.getZ() + 0.5D) <= WAYPOINT_UPDATE_RADIUS_SQUARED;
+    }
 
     boolean onDeck(BlockPos position) {
         if (position.getY() != deckY) return false;
@@ -142,7 +148,11 @@ final class GeneratedPatrolMovement {
             climb(level, guard, now, speed);
             return;
         }
-        if (walk(level, guard, index, now, speed)) return;
+        if (walk(level, guard, index, now, speed)) {
+            // Joining a circuit while already at its nearest waypoint should start the next leg immediately.
+            if (destination == null) walk(level, guard, index, now, speed);
+            return;
+        }
         int alternate = wrap(index + direction);
         if (guard.blockPosition().distManhattan(route.points().get(alternate).atY(guard.blockPosition().getY())) <= SHORT_HOP
                 && walk(level, guard, alternate, now, speed)) return;
@@ -169,7 +179,6 @@ final class GeneratedPatrolMovement {
             anchor = goal;
             previousIndex = waypoint;
             index = wrap(waypoint + direction);
-            nextAttempt = now + 3 + Math.floorMod(guard.getUUID().hashCode(), 5);
             return true;
         }
         return beginPath(level, guard, goal, waypoint, now, speed, route.wall(),

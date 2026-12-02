@@ -588,6 +588,13 @@ public final class VillageDefense {
                         }
                         if (!duty.nearPlayers) interval = 35 + phase;
                     }
+                    if (interval == UPDATE_INTERVAL && !duty.combat.engaged() && !duty.linked
+                            && duty.escortCommander == null && duty.generated != null
+                            && duty.generated.approachingWaypoint(villager)) {
+                        // Resolve the handoff before the short final path segment runs out.
+                        // Navigation still advances every entity tick; only the last few blocks need a prompt decision.
+                        interval = 2;
+                    }
                     first.due = clock + interval;
                     if (first.actor != null) pending.add(first);
                 } else {

@@ -6,6 +6,7 @@ import dev.kingdomsofmc.fabric.management.net.ManagementPayloads;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Action;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Feedback;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.MapPoint;
+import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Material;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Page;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Row;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Section;
@@ -18,12 +19,15 @@ import java.util.function.IntConsumer;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.locale.Language;
+import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.world.item.ItemStack;
 
 /** Non-pausing view of the current server-authorized management session. */
 final class ManagementScreen extends Screen {
@@ -93,6 +97,11 @@ final class ManagementScreen extends Screen {
         right = width - margin;
         top = Math.max(8, (height - 422) / 2);
         bottom = height - top;
+        singleContextAction = false;
+        if (confirmingBlueprint()) {
+            buildBlueprintConfirmation();
+            return;
+        }
         Row singleActionRow = singleActionRow();
         singleContextAction = singleActionRow != null;
         if (singleContextAction) {
@@ -406,6 +415,10 @@ final class ManagementScreen extends Screen {
                     buttonsY + index / columns * 21, buttonWidth, 19, false);
         }
         int materialsY = buttonsY + ((section.actions().size() + columns - 1) / columns) * 21 + 4;
+        if (section.actions().stream().anyMatch(action -> action.id().equals("blueprint_start"))) {
+            listPages = 1;
+            return;
+        }
         label(ManagementPayloads.text("blueprint.required_materials"), contentX, materialsY, contentWidth, GOLD, 1);
         listTop = materialsY + 14;
         listBottom = bottom - 55;
@@ -422,20 +435,17 @@ final class ManagementScreen extends Screen {
                 .anyMatch(action -> action.id().equals("blueprint_select"));
     }
 
-    private void buildBlueprintMaterials(Section section) {
-        List<Row> materials = section.rows().subList(1, section.rows().size());
-        int rowHeight = 14;
+    private void buildBlueprintMaterials() {
+        List<Material> materials = ManagementClient.blueprintMaterials(view);
+        int rowHeight = 18;
         int count = Math.max(1, (listBottom - listTop) / rowHeight);
         listPages = pageCount(materials.size(), count);
         listPage = limitPage(listPage, materials.size(), count);
         int from = listPage * count;
         int to = Math.min(materials.size(), from + count);
         for (int index = from; index < to; index++) {
-            Row material = materials.get(index);
             int y = listTop + (index - from) * rowHeight;
-            listWidgets.add(addRenderableWidget(new PassiveLabel(contentX + 2, y, contentWidth - 42,
-                    material.title().getString(), TEXT)));
-            listWidgets.add(addRenderableWidget(new PassiveLabel(right - 42, y, 33, material.status().getString(), TEXT)));
+            listWidgets.add(addRenderableWidget(new MaterialLine(contentX + 2, y, contentWidth - 4, materials.get(index))));
         }
         if (listPages > 1) listWidgets.addAll(pager(contentX, bottom - 40, contentWidth, listPage, listPages,
                 next -> { listPage = next; buildEntries(); }));
@@ -446,7 +456,7 @@ final class ManagementScreen extends Screen {
         listWidgets.clear();
         Section section = section();
         if (blueprintPlan(section)) {
-            buildBlueprintMaterials(section);
+            buildBlueprintMaterials();
             return;
         }
         boolean catalog = blueprintCatalog(section);
@@ -715,6 +725,40 @@ final class ManagementScreen extends Screen {
                 true, false, "", () -> submitForm(true));
     }
 
+    private boolean confirmingBlueprint() {
+        return form != null && form.action.id().equals("blueprint_start");
+    }
+
+    private void buildBlueprintConfirmation() {
+        int panelWidth = Math.min(width - 16, 320);
+        left = (width - panelWidth) / 2;
+        right = left + panelWidth;
+        contentX = left + 15;
+        contentWidth = panelWidth - 30;
+        var design = section().rows().getFirst();
+        var title = wrap(design.title(), contentWidth);
+        var details = design.details().stream().limit(2).flatMap(detail -> wrap(detail, contentWidth).stream()).toList();
+        int panelHeight = 77 + title.size() * 12 + details.size() * 12;
+        top = Math.max(8, (height - panelHeight) / 2);
+        bottom = top + panelHeight;
+        int y = top + 13;
+        for (var line : title) {
+            labels.add(new Label(line, contentX, y, GOLD));
+            y += 12;
+        }
+        y += 9;
+        for (var line : details) {
+            labels.add(new Label(line, contentX, y, TEXT));
+            y += 12;
+        }
+        int buttonY = bottom - 47;
+        int buttonWidth = (contentWidth - 8) / 2;
+        control(contentX, buttonY, buttonWidth, 20, CommonComponents.GUI_CANCEL.getString(),
+                "", "", false, false, "", this::backForm);
+        control(right - 15 - buttonWidth, buttonY, buttonWidth, 20, tr("confirm"), "", form.action.icon(),
+                true, false, "", () -> submitForm(true));
+    }
+
     private Control actionButton(Action action, String subject, int x, int y, int width, int height,
                                  boolean radialButton) {
         String reason = action.lockReason().getString();
@@ -736,9 +780,8 @@ final class ManagementScreen extends Screen {
             search = "";
             filter = Filter.ALL;
         }
-        if (action.id().equals("blueprint_start") && action.fields().isEmpty()) {
-            send(action.id(), subject, List.of(), true);
-        } else if (action.confirmation().getString().isBlank() && action.fields().stream().allMatch(field -> field.choices().size() == 1)) {
+        if (action.id().equals("blueprint_start")) feedback = Component.empty();
+        if (action.confirmation().getString().isBlank() && action.fields().stream().allMatch(field -> field.choices().size() == 1)) {
             send(action.id(), subject, action.fields().stream().map(field -> field.choices().getFirst().id()).toList(),
                     false);
         } else {
@@ -806,6 +849,10 @@ final class ManagementScreen extends Screen {
         rebuildWidgets();
     }
 
+    void updateBlueprintMaterials() {
+        if (!choosingPage && form == null && selected == null && blueprintPlan(section())) buildEntries();
+    }
+
     @Override
     public void tick() {
         if (language != Language.getInstance()) {
@@ -828,6 +875,12 @@ final class ManagementScreen extends Screen {
         }
         graphics.fill(left, top, right, bottom, INK);
         graphics.outline(left, top, right - left, bottom - top, LINE);
+        if (confirmingBlueprint()) {
+            for (Label label : labels) graphics.text(font, label.text(), label.x(), label.y(), label.color(), false);
+            extractFeedback(graphics, mouseX, mouseY);
+            super.extractRenderState(graphics, mouseX, mouseY, delta);
+            return;
+        }
         graphics.fill(left + 1, top + 1, right - 1, top + 40, PANEL);
         graphics.horizontalLine(left + 1, right - 2, top + 40, GOLD);
         Page heading = radial && form == null ? Page.QUICK : page;
@@ -889,7 +942,9 @@ final class ManagementScreen extends Screen {
 
     @Override
     public void onClose() {
-        if (view.cancelOnEscape()) {
+        if (confirmingBlueprint()) {
+            backForm();
+        } else if (view.cancelOnEscape()) {
             leave();
         } else if (form != null) {
             backForm();
@@ -1147,6 +1202,36 @@ final class ManagementScreen extends Screen {
                         ? field.initial() : choices.getFirst().id();
             }).toList());
             reviewing = action.fields().isEmpty();
+        }
+    }
+
+    private final class MaterialLine extends AbstractWidget {
+        private final ItemStack item;
+        private final String quantity;
+        private final int color;
+
+        private MaterialLine(int x, int y, int width, Material material) {
+            super(x, y, width, 18, Component.empty());
+            item = icon(material.item().toString());
+            setMessage(item.getHoverName());
+            quantity = material.have() + "/" + material.need();
+            color = material.have() >= material.need() ? GOOD : ERROR;
+            setTooltip(Tooltip.create(getMessage()));
+        }
+
+        @Override
+        protected void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+            int textY = getY() + 5;
+            int countX = getX() + getWidth() - font.width(quantity);
+            icon(graphics, item, getX(), getY() + 1, 1);
+            graphics.text(font, fit(font, getMessage().getString(), countX - getX() - 28), getX() + 20,
+                    textY, color, false);
+            graphics.text(font, quantity, countX, textY, color, false);
+        }
+
+        @Override
+        protected void updateWidgetNarration(net.minecraft.client.gui.narration.NarrationElementOutput output) {
+            defaultButtonNarrationText(output);
         }
     }
 

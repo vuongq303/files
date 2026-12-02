@@ -27,6 +27,7 @@ final class RunestoneWardenModel {
     private static final int SCALE = 6;
     private static final float ATTACK_SECONDS = 0.95F;
     private static final float SKILL_SECONDS = 2.0F;
+    private static final float WALK_POSITION_PER_SECOND = 16.0F;
 
     private final List<Bone> roots;
     private final Clip idle;
@@ -106,7 +107,7 @@ final class RunestoneWardenModel {
         stack.popPose();
     }
 
-    record Motion(float age, float speed, float deathTime, WardenGolem.Animation animation,
+    record Motion(float age, float walkPosition, float speed, float deathTime, WardenGolem.Animation animation,
                   float actionSeconds, float pitch, float yaw, float recoil) {}
 
     private final class Frame {
@@ -138,7 +139,7 @@ final class RunestoneWardenModel {
             float time = motion.age() / 20.0F;
             movement = smooth(motion.speed() / 0.32F);
             idleTime = idle.time(time);
-            walkTime = walk.time(time);
+            walkTime = walk.time(motion.walkPosition() / WALK_POSITION_PER_SECOND);
             if (motion.deathTime() > 0) {
                 action = death;
                 actionTime = death.time(motion.deathTime() / 20.0F);

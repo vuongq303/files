@@ -1,5 +1,15 @@
 # Báo cáo nâng cấp dữ liệu
 
+## Lên 2.20.0
+
+Dữ liệu kho chung và công trình được lưu trong cùng bản ghi SavedData. Thế giới cũ nhập dữ liệu từ `kingdomsofmc/blueprints.dat` khi kho chưa có dữ liệu công trình. Tiến độ, vật liệu đã giữ riêng và công trình đang xây được đọc lại theo định dạng cũ. Quy tắc trả trước áp dụng cho đơn xây mới.
+
+Kho có tám trang, tổng cộng 360 ô, để chứa đủ nguyên liệu cho mẫu lâu đài trang trí cần tới 346 ô. Chỉ số ô mới dùng số nguyên. Chỉ số ô cũ được chuyển từ định dạng byte và vật phẩm giữ nguyên ô.
+
+Khi hủy đơn đã trả trước, số vật liệu chưa dùng trở lại kho chung. Nếu kho đầy, phần chưa trả vẫn được lưu trong công trình để có thể nhận lại sau khi dọn chỗ.
+
+Kiểm thử JAR phát hành trên bản sao dữ liệu 2.19.1 giữ đúng 63 bánh mì tại ô 213 và nhập đủ bốn công trình. Tệp `blueprints.dat` cũ khớp từng byte sau khi máy chủ lưu và dừng bình thường.
+
 ## Lên 2.19.1
 
 Liên kết Dây Xích đã lưu tiếp tục đọc UUID người giữ và dữ liệu vật phẩm hoàn trả. Máy chủ chuyển sang kiểm tra lãnh thổ của dân làng khi chiêu mộ. Dữ liệu đăng ký doanh trại cũ và dấu nguồn Village được bỏ qua. [Hướng dẫn chiêu mộ](README.md#dân-cư-nghề-và-quân-đội)

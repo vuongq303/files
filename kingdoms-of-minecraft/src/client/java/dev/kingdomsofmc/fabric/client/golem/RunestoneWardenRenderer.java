@@ -67,8 +67,9 @@ public final class RunestoneWardenRenderer extends IronGolemRenderer {
             boolean visible = isBodyVisible(state);
             boolean ghost = !visible && !state.isInvisibleToPlayer;
             if (visible || ghost || state.outlineColor != 0) {
-                var motion = new RunestoneWardenModel.Motion(state.ageInTicks, state.walkAnimationSpeed, state.deathTime,
-                        state.animation, state.actionSeconds, state.xRot, state.yRot, state.recoil);
+                var motion = new RunestoneWardenModel.Motion(state.ageInTicks, state.walkAnimationPos,
+                        state.walkAnimationSpeed, state.deathTime, state.animation, state.actionSeconds,
+                        state.xRot, state.yRot, state.recoil);
                 int overlay = getOverlayCoords(state, getWhiteOverlayProgress(state));
                 stack.pushPose();
                 stack.scale(state.scale, state.scale, state.scale);

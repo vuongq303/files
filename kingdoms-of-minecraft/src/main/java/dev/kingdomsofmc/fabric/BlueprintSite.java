@@ -2,11 +2,11 @@ package dev.kingdomsofmc.fabric;
 
 import dev.kingdomsofmc.fabric.medieval.world.Blueprint;
 import dev.kingdomsofmc.fabric.medieval.world.KingdomMine;
-import dev.kingdomsofmc.fabric.territory.Permission;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Rotation;
@@ -21,7 +21,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 
 final class BlueprintSite {
     private static final Set<Block> TERRAIN = Set.of(Blocks.GRASS_BLOCK, Blocks.DIRT, Blocks.COARSE_DIRT,
@@ -45,7 +44,7 @@ final class BlueprintSite {
                 origin.getZ() + bounds.maxZ());
     }
 
-    static Survey inspect(Session session, ServerPlayer player, UUID realm, Blueprint model, BlockPos origin,
+    static Survey inspect(Session session, ServerPlayer player, Blueprint model, BlockPos origin,
                           Rotation rotation, boolean grade) {
         ServerLevel level = player.level();
         boolean mine = model.id().getPath().equals(KingdomMine.ID);
@@ -59,23 +58,13 @@ final class BlueprintSite {
         }
 
         var point = new BlockPos.MutableBlockPos();
+        if (!withinWorld(level, point.set(bounds.minX(), bounds.minY(), bounds.minZ()))
+                || !withinWorld(level, point.set(bounds.maxX(), bounds.maxY(), bounds.maxZ()))) {
+            return issue("outside_world");
+        }
         for (int z = bounds.minZ() >> 4; z <= bounds.maxZ() >> 4; z++) {
             for (int x = bounds.minX() >> 4; x <= bounds.maxX() >> 4; x++) {
                 if (!level.hasChunk(x, z)) return issue("unloaded");
-            }
-        }
-        for (int z = bounds.minZ(); z <= bounds.maxZ(); z++) {
-            for (int x = bounds.minX(); x <= bounds.maxX(); x++) {
-                var bottom = point.set(x, bounds.minY(), z);
-                var territory = session.territories.at(level, bottom).orElse(null);
-                if (territory == null || territory.legacy() || !realm.equals(territory.realmId())
-                        || !territory.bounds().contains(new BlockPos(x, bounds.maxY(), z))
-                        || !session.territories.may(player.getUUID(), territory, Permission.BUILD, bottom)) {
-                    return issue("territory");
-                }
-                if (!player.mayInteract(level, point) || !level.getWorldBorder().isWithinBounds(point)) {
-                    return issue("outside_world");
-                }
             }
         }
 
@@ -92,9 +81,7 @@ final class BlueprintSite {
         var cuts = new ArrayList<Cut>();
         for (BlockPos local : changed) {
             BlockPos pos = origin.offset(local);
-            if (!permitted(session, level, player.getUUID(), realm, pos) || !player.mayInteract(level, pos)) {
-                return issue("territory");
-            }
+            if (session.gates.managed(level, pos)) return issue("occupied");
             BlockState state = level.getBlockState(pos);
             if (state.isAir()) continue;
             if (!terrain(state, mine) || !mine && pos.getY() >= origin.getY() && !SURFACE_GRADING.contains(state.getBlock())
@@ -129,14 +116,15 @@ final class BlueprintSite {
         return new Survey(null, List.copyOf(cuts));
     }
 
-    static boolean permitted(Session session, ServerLevel level, UUID actor, UUID realm, BlockPos pos) {
-        if (!level.isInsideBuildHeight(pos) || !level.hasChunkAt(pos)
-                || !level.getWorldBorder().isWithinBounds(pos) || session.gates.managed(level, pos)) return false;
-        var territory = session.territories.at(level, pos).orElse(null);
-        if (territory == null || territory.legacy() || !realm.equals(territory.realmId())
-                || !session.territories.may(actor, territory, Permission.BUILD, pos)) return false;
-        var online = session.server.getPlayerList().getPlayer(actor);
-        return online == null || online.mayInteract(level, pos);
+    static String placementIssue(Session session, ServerLevel level, BlockPos pos) {
+        if (!withinWorld(level, pos)) return "outside_world";
+        if (!level.hasChunkAt(pos)) return "unloaded";
+        return session.gates.managed(level, pos) ? "occupied" : null;
+    }
+
+    private static boolean withinWorld(ServerLevel level, BlockPos pos) {
+        return Level.isInSpawnableBounds(pos) && level.isInsideBuildHeight(pos)
+                && level.getWorldBorder().isWithinBounds(pos);
     }
 
     static boolean terrain(BlockState state, boolean mine) {

@@ -2,8 +2,10 @@ package dev.kingdomsofmc.fabric;
 
 import dev.kingdomsofmc.fabric.management.net.BlueprintVisuals;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Action;
+import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.BlueprintMaterials;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Choice;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Field;
+import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Material;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Page;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Request;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Row;
@@ -17,9 +19,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -53,6 +57,9 @@ final class BlueprintMenu {
         UUID project;
         int page;
         long surveyedAt = Long.MIN_VALUE / 2;
+        long stockRevision = Long.MIN_VALUE;
+        UUID stockOwner;
+        BlueprintMaterials materials;
 
         void reset() {
             blueprint = null;
@@ -65,6 +72,9 @@ final class BlueprintMenu {
             project = null;
             page = 0;
             surveyedAt = Long.MIN_VALUE / 2;
+            stockRevision = Long.MIN_VALUE;
+            stockOwner = null;
+            materials = null;
         }
     }
 
@@ -73,12 +83,11 @@ final class BlueprintMenu {
         var selection = view.building;
         var rows = new ArrayList<Row>();
         var actions = new ArrayList<Action>();
-        Component lock = restriction(session, player, owner);
         if (selection.projectsOpen) {
             var projects = owner == null ? List.<BlueprintConstruction.View>of() : session.blueprints.projects(owner);
             var project = projects.stream().filter(p -> p.id().equals(selection.project)).findFirst().orElse(null);
             if (project != null) {
-                projectRows(session, owner, rows, actions, selection, project, lock);
+                projectRows(session, owner, rows, actions, selection, project, projectRestriction(session, player, owner));
             } else {
                 actions.add(action("blueprint_back", "library", "minecraft:bookshelf", EMPTY, EMPTY));
                 actions.addAll(legacyActions);
@@ -91,7 +100,7 @@ final class BlueprintMenu {
                 page(entries, rows, actions, selection.page);
             }
         } else if (selection.blueprint != null) {
-            designRows(view, rows, actions, lock);
+            designRows(view, rows, actions, constructionRestriction(owner));
         } else {
             String province = selection.province == null ? localProvince(player) : selection.province;
             var selectedPalette = palette(province);
@@ -115,9 +124,9 @@ final class BlueprintMenu {
         var bounds = picked ? quote.blueprint().bounds() : design.bounds();
         var details = new ArrayList<Component>();
         if (picked) {
+            details.add(text("blueprint.position", selection.origin.toShortString()));
             details.add(text("blueprint.direction", degrees(selection.rotation)));
-            details.add(quote.valid() ? text("blueprint.valid") : reason(quote.reasonKey()));
-            if (quote.grading() > 0) details.add(text("blueprint.cut", quote.grading()));
+            if (!quote.valid()) details.add(reason(quote.reasonKey()));
         }
         rows.add(row(design.id().toString(), title(design.id()),
                 text("blueprint.size", bounds.getXSpan(), bounds.getZSpan(), bounds.getYSpan()),
@@ -127,13 +136,34 @@ final class BlueprintMenu {
         if (picked && view.mode == ManagementService.Mode.BLUEPRINT_SITE) {
             actions.add(action("blueprint_turn", "rotate", "minecraft:compass", lock, EMPTY));
             actions.add(action("blueprint_show", "show", "minecraft:spyglass", lock, EMPTY));
-            actions.add(action("blueprint_start", "start", "minecraft:bricks",
+            actions.add(action("blueprint_start", "review", "minecraft:bricks",
                     quote.valid() ? lock : reason(quote.reasonKey()), CONFIRM));
         }
-        var materials = new ArrayList<Row>();
-        (picked ? quote.required() : selection.plan.required()).forEach((item, need) ->
-                materials.add(material(item, Component.literal(Integer.toString(need)))));
-        page(materials, rows, actions, selection.page);
+    }
+
+    static void refreshMaterials(Session session, ServerPlayer player, ManagementService.View view) {
+        if (view == null || view.closedForWorld || !CommandStick.held(player)) return;
+        var selection = view.building;
+        if (selection.plan == null || selection.origin != null
+                || !ServerPlayNetworking.canSend(player, BlueprintMaterials.TYPE)) return;
+        UUID owner = constructionRealm(session, player);
+        long stockRevision = owner == null ? 0 : session.warehouse.stockRevision(owner);
+        var before = selection.materials;
+        if (before != null && before.revision() == view.revision && selection.stockRevision == stockRevision
+                && Objects.equals(selection.stockOwner, owner)) return;
+        var current = materialSnapshot(session, view, owner);
+        selection.stockOwner = owner;
+        selection.stockRevision = stockRevision;
+        selection.materials = current;
+        if (!current.equals(before)) ServerPlayNetworking.send(player, current);
+    }
+
+    static BlueprintMaterials materialSnapshot(Session session, ManagementService.View view, UUID owner) {
+        Map<Item, Integer> stock = owner == null ? Map.of() : session.warehouse.blueprintStock(owner);
+        var materials = view.building.plan.required().entrySet().stream().map(entry -> new Material(
+                BuiltInRegistries.ITEM.getKey(entry.getKey()), stock.getOrDefault(entry.getKey(), 0),
+                entry.getValue())).toList();
+        return new BlueprintMaterials(view.token, view.revision, materials);
     }
 
     private static void projectRows(Session session, UUID owner, List<Row> rows, List<Action> actions,
@@ -220,11 +250,11 @@ final class BlueprintMenu {
     }
 
     private static void work(Session session, ServerPlayer player, ManagementService.View view, Request request) {
-        var realm = session.actions.require(player, Permission.BUILD).owner();
         if (!Settings.current().work()) throw new IllegalStateException("kingdomsofmc.panel.work_disabled");
         var selection = view.building;
         switch (request.action()) {
             case "blueprint_select" -> {
+                requireConstructionRealm(session, player);
                 requireDesign(selection);
                 clear(player, view);
                 selection.origin = null;
@@ -233,6 +263,7 @@ final class BlueprintMenu {
                 view.closedForWorld = true;
             }
             case "blueprint_turn", "blueprint_show" -> {
+                UUID realm = requireConstructionRealm(session, player);
                 requireSite(view);
                 if (request.action().equals("blueprint_turn")) {
                     selection.rotation = switch (selection.rotation) {
@@ -246,10 +277,11 @@ final class BlueprintMenu {
                 view.closedForWorld = request.action().equals("blueprint_show");
             }
             case "blueprint_start" -> {
+                UUID realm = requireConstructionRealm(session, player);
                 requireSite(view);
                 String province = selection.province;
                 UUID project = session.blueprints.start(session, player, realm, selection.blueprint.id().toString(),
-                        province, selection.origin, selection.rotation, selection.quote.grading() > 0);
+                        province, selection.origin, selection.rotation, true);
                 clear(player, view);
                 selection.reset();
                 selection.province = province;
@@ -257,7 +289,8 @@ final class BlueprintMenu {
                 selection.project = project;
                 view.mode = ManagementService.Mode.NONE;
             }
-            default -> changeProject(session, player, realm, selection.project, request.action());
+            default -> changeProject(session, player, session.actions.require(player, Permission.BUILD).owner(),
+                    selection.project, request.action());
         }
     }
 
@@ -278,7 +311,7 @@ final class BlueprintMenu {
         var selection = view.building;
         if (session.time() - selection.surveyedAt < 8) return false;
         try {
-            UUID realm = session.actions.require(player, Permission.BUILD).owner();
+            UUID realm = requireConstructionRealm(session, player);
             requireDesign(selection);
             selection.origin = origin.immutable();
             survey(session, player, realm, view);
@@ -345,7 +378,23 @@ final class BlueprintMenu {
         return text("blueprint.reason." + key);
     }
 
-    private static Component restriction(Session session, ServerPlayer player, UUID owner) {
+    private static UUID constructionRealm(Session session, ServerPlayer player) {
+        return session.territories.realmOf(player.getUUID()).filter(owner -> session.kingdoms.realm(owner).isPresent())
+                .orElse(null);
+    }
+
+    private static UUID requireConstructionRealm(Session session, ServerPlayer player) {
+        UUID owner = constructionRealm(session, player);
+        if (owner == null) throw new IllegalStateException("kingdomsofmc.blueprint.issue.realm");
+        return owner;
+    }
+
+    private static Component constructionRestriction(UUID owner) {
+        if (!Settings.current().work()) return text("panel.work_disabled");
+        return owner == null ? text("blueprint.issue.realm") : EMPTY;
+    }
+
+    private static Component projectRestriction(Session session, ServerPlayer player, UUID owner) {
         if (!Settings.current().work()) return text("panel.work_disabled");
         if (owner == null || !session.territories.mayRealm(player.getUUID(), owner, Permission.BUILD)) {
             return text("blueprint.no_access");

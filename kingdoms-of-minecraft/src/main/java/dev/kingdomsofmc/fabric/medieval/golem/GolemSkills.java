@@ -206,16 +206,26 @@ final class GolemSkills {
     }
 
     static void patrol(GolemController.Watch watch, BlockPos duty, GolemSupport support, long now) {
-        watch.golem.setTarget(null);
-        if (now < watch.nextPath) {
+        IronGolem golem = watch.golem;
+        if (!watch.movementReady) return;
+        if (!duty.equals(watch.patrolDuty)) {
+            watch.patrolDuty = duty;
+            watch.patrolPost = null;
+            watch.nextPath = now;
+        }
+        if (now < watch.nextPath || watch.patrolPost != null && !golem.getNavigation().isDone()
+                && golem.distanceToSqr(Vec3.atBottomCenterOf(watch.patrolPost)) > 1.21) {
             return;
         }
-        watch.nextPath = now + 60;
-        int[] offset = PATROL[watch.patrolPoint++ % PATROL.length];
+        int[] offset = PATROL[watch.patrolPoint];
+        watch.patrolPoint = (watch.patrolPoint + 1) % PATROL.length;
         BlockPos post = duty.offset(offset[0], 0, offset[1]);
-        if (GolemRepair.walkTo(watch.golem, post, 0.8)) {
+        if (GolemRepair.walkTo(golem, post, 0.8)) {
+            watch.patrolPost = post;
             GolemController.change(watch, GolemController.State.PATROLLING, support);
         } else {
+            watch.patrolPost = null;
+            watch.nextPath = now + 20;
             GolemController.change(watch, GolemController.State.GUARDING, support);
         }
     }

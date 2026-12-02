@@ -2,6 +2,8 @@ package dev.kingdomsofmc.fabric;
 
 import com.mojang.authlib.GameProfile;
 import com.mojang.serialization.JsonOps;
+import dev.kingdomsofmc.fabric.medieval.world.BlueprintCatalog;
+import dev.kingdomsofmc.fabric.medieval.world.BlueprintPlan;
 import io.netty.channel.embedded.EmbeddedChannel;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.component.DataComponents;
@@ -10,6 +12,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.util.RandomSource;
@@ -19,6 +22,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantments;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -125,6 +129,26 @@ public final class WarehouseSmoke {
                         && stock.absorb(winner, loser) && stock.isEmpty(loser)
                         && stock.count(winner, Items.AMETHYST_SHARD) == 8,
                 "All pages reload and conquest moves rather than copies stacks, even when attempted again");
+        test.succeed();
+    }
+
+    @GameTest
+    public void warehouseCanSaveAndPayForAnOrnateCastle(GameTestHelper test) {
+        var blueprint = BlueprintCatalog.get(Identifier.fromNamespaceAndPath("kingdomsofmc", "castle_ornate"), "plains");
+        var bill = BlueprintPlan.compute(blueprint).required();
+        var materials = new ArrayList<ItemStack>();
+        bill.forEach((item, count) -> {
+            var fullStack = new ItemStack(item);
+            for (int left = count; left > 0; left -= fullStack.getMaxStackSize()) {
+                materials.add(fullStack.copyWithCount(Math.min(left, fullStack.getMaxStackSize())));
+            }
+        });
+        var stock = new RealmWarehouse();
+        var owner = UUID.randomUUID();
+        test.assertTrue(stock.deposit(owner, materials), "The warehouse can hold all castle materials at once");
+        stock = restore(test, stock);
+        test.assertTrue(stock.payBlueprint(owner, bill) && stock.isEmpty(owner),
+                "Paid materials remain accessible in every warehouse page after loading");
         test.succeed();
     }
 

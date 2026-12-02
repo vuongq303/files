@@ -352,8 +352,11 @@ final class ManagementService {
                 };
                 send(player, new Feedback(view.token, request.sequence(), true, prompt, true, view.mode != Mode.NONE));
             } else {
-                Component message = request.action().equals("recruit_existing")
-                        ? ManagementPayloads.text("recruitment.success_civilian") : action.label();
+                Component message = switch (request.action()) {
+                    case "recruit_existing" -> ManagementPayloads.text("recruitment.success_civilian");
+                    case "blueprint_start" -> ManagementPayloads.text("blueprint.action.start");
+                    default -> action.label();
+                };
                 if (!request.action().equals("select_soldier") && !BlueprintMenu.transientAction(request.action())) note(player, message);
                 send(player, new Feedback(view.token, request.sequence(), true, message));
                 update(player, view, next);
@@ -806,7 +809,10 @@ final class ManagementService {
             section.rows().forEach(row -> row.actions().forEach(action -> actions.put(new ActionKey(action.id(), row.id()), action)));
         }
         view.offered = Map.copyOf(actions);
-        if (ServerPlayNetworking.canSend(player, Snapshot.TYPE)) ServerPlayNetworking.send(player, snapshot);
+        if (ServerPlayNetworking.canSend(player, Snapshot.TYPE)) {
+            ServerPlayNetworking.send(player, snapshot);
+            BlueprintMenu.refreshMaterials(session, player, view);
+        }
         return snapshot;
     }
 
@@ -836,6 +842,7 @@ final class ManagementService {
         for (ServerPlayer player : session.server.getPlayerList().getPlayers()) {
             var view = current(player);
             updateFoundingProgress(player, view, time);
+            BlueprintMenu.refreshMaterials(session, player, view);
             if (!CommandStick.held(player) && !viewBorder(player)) continue;
             if (view != null && view.first != null) {
                 particle(player, view.first.getX() + .5, view.first.getY() + 1.2, view.first.getZ() + .5, YELLOW);

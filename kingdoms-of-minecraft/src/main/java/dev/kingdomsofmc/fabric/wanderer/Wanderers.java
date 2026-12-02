@@ -91,6 +91,7 @@ public final class Wanderers {
         List<BlockPos> mineRoute = List.of();
         int mineStep = -1;
         boolean returning;
+        boolean crossingMine;
         GlobalPos stock;
     }
 
@@ -352,7 +353,8 @@ public final class Wanderers {
             UUID id = orders.removeFirst();
             orders.addLast(id);
             Villager villager = loaded.get(id);
-            if (villager.isAlive()) updateOrder(villager, now);
+            if (villager.isAlive() && villager.level() instanceof ServerLevel level
+                    && level.isPositionEntityTicking(villager.blockPosition())) updateOrder(villager, now);
             if (orders.isEmpty()) break;
         }
     }
@@ -710,6 +712,7 @@ public final class Wanderers {
                 if (career == Career.MINER) {
                     clock.mineRoute = clock.site == null || projects == null ? List.of() : projects.mineRoute(clock.site);
                     clock.mineStep = -1;
+                    clock.crossingMine = false;
                 }
             }
             if (clock.site != null) {
@@ -721,7 +724,12 @@ public final class Wanderers {
                 return;
             }
         }
-        if (clock.site == null || now < clock.nextPath) return;
+        if (clock.site == null) return;
+        if (now < clock.nextPath) {
+            // Handoff between known waypoints before movement ends, without scanning the worksite again.
+            if (mineWaypointReached(worker, clock)) walkMine(worker, clock, clock.returning);
+            return;
+        }
         clock.nextPath = now + (level.hasNearbyAlivePlayer(worker.getX(), worker.getY(), worker.getZ(), 96) ? 18 : 46);
         var projects = KingdomsMod.blueprints(level.getServer());
         if (projects == null || !projects.worksiteActive(level, clock.site)) {
@@ -788,6 +796,7 @@ public final class Wanderers {
             if (cycle.site != null) {
                 cycle.mineRoute = KingdomsMod.blueprints(level.getServer()).mineRoute(cycle.site);
                 cycle.mineStep = -1;
+                cycle.crossingMine = false;
             }
         }
         if (cycle.site == null || cycle.mineRoute.isEmpty()) return false;
@@ -797,7 +806,7 @@ public final class Wanderers {
         if (!belowSurface && !exitingMine(worker)) return false;
         if (!exitingMine(worker)) attachments(worker).setAttached(EXITING_MINE, true);
         ProfessionActions.stop(worker);
-        if (now < cycle.nextPath) return true;
+        if (now < cycle.nextPath && !mineWaypointReached(worker, cycle)) return true;
         cycle.nextPath = now + 12;
         if (walkMine(worker, cycle, true)) return true;
         cycle.entered = false;
@@ -821,16 +830,27 @@ public final class Wanderers {
         }
         int last = returning ? 0 : route.size() - 1;
         BlockPos waypoint = route.get(cycle.mineStep);
-        if (waypoint.distManhattan(worker.blockPosition()) <= 1 || waypoint.closerToCenterThan(worker.position(), 1.55)) {
+        if (reachedMineWaypoint(worker, waypoint)) {
             if (cycle.mineStep == last) {
+                cycle.crossingMine = false;
                 if (returning) cycle.entered = false;
                 return false;
             }
             cycle.mineStep += returning ? -1 : 1;
             waypoint = route.get(cycle.mineStep);
         }
+        cycle.crossingMine = true;
         walk(worker, new WalkTarget(waypoint, 0.68F, 1));
         return true;
+    }
+
+    private static boolean mineWaypointReached(Villager worker, CareerCycle cycle) {
+        return cycle.crossingMine && reachedMineWaypoint(worker, cycle.mineRoute.get(cycle.mineStep));
+    }
+
+    private static boolean reachedMineWaypoint(Villager worker, BlockPos waypoint) {
+        return waypoint.distManhattan(worker.blockPosition()) <= 1
+                || waypoint.closerToCenterThan(worker.position(), 1.8);
     }
 
     private static void clearMineExit(Villager worker) {
@@ -838,6 +858,8 @@ public final class Wanderers {
     }
 
     private void stopCareerTravel(Villager worker) {
+        var cycle = careers.get(worker.getUUID());
+        if (cycle != null) cycle.crossingMine = false;
         if (atActiveCareerSite(worker)) attachments(worker).removeAttached(CAREER_AT_SITE);
         stopWalking(worker);
         ProfessionActions.stop(worker);
@@ -886,7 +908,9 @@ public final class Wanderers {
     private void walk(Villager villager, WalkTarget target) {
         var previous = walking.get(villager.getUUID());
         if (previous != null && previous.getTarget().currentBlockPosition().equals(target.getTarget().currentBlockPosition())
-                && villager.getBrain().getMemory(MemoryModuleType.WALK_TARGET).filter(previous::equals).isPresent()) return;
+                && previous.getSpeedModifier() == target.getSpeedModifier()
+                && previous.getCloseEnoughDist() == target.getCloseEnoughDist()
+                && villager.getBrain().getMemory(MemoryModuleType.WALK_TARGET).orElse(null) == previous) return;
         walking.put(villager.getUUID(), target);
         villager.getBrain().setMemory(MemoryModuleType.WALK_TARGET, target);
     }
