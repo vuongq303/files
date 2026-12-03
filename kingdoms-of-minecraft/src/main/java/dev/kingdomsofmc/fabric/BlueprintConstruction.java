@@ -1,5 +1,6 @@
 package dev.kingdomsofmc.fabric;
 
+import com.mojang.logging.LogUtils;
 import dev.kingdomsofmc.fabric.medieval.world.Blueprint;
 import dev.kingdomsofmc.fabric.medieval.world.BlueprintCatalog;
 import dev.kingdomsofmc.fabric.medieval.world.BlueprintPlan;
@@ -37,6 +38,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.entity.EntityTypeTest;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -55,6 +57,7 @@ import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import org.slf4j.Logger;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
@@ -83,9 +86,11 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 
 /** Server-thread project ledger and physical work for player-selected structure blueprints. */
 public final class BlueprintConstruction {
+    private static final Logger LOGGER = LogUtils.getLogger();
     public enum Status { ACTIVE, PAUSED, WAITING_MATERIALS, WAITING_BUILDERS, BLOCKED, REPAIRING, COMPLETE, CANCELLED }
     public enum Action { PAUSE, RESUME, CANCEL, REPAIR, DEPOSIT, REFUND }
     public enum WorkStage { MOBILIZING, TRAVELLING, CLEARING, BUILDING }
@@ -115,7 +120,7 @@ public final class BlueprintConstruction {
     private record Approach(BlockPos stand, net.minecraft.world.level.pathfinder.Path path) {}
     private enum PlacementResult { WAITING, PLACED, BLOCKED }
 
-    private static final int FORMAT = 5;
+    private static final int FORMAT = 6;
     private static final int MAX_SAVED_PROJECTS = 1_000_000;
     private static final int MAX_REALM_ACTIVE = 8;
     private static final int MAX_BUILDERS = Wanderers.MAX_BUILDERS_PER_REALM;
@@ -159,6 +164,7 @@ public final class BlueprintConstruction {
     private final Set<Project> scaffoldProjects = new LinkedHashSet<>();
     private final Map<UUID, UUID> builderAssignments = new HashMap<>();
     private final Map<UUID, UUID> evacuatingBuilders = new HashMap<>();
+    private final Map<UUID, Project> recoveringWorkers = new HashMap<>();
     private final Map<UUID, Set<UUID>> realmBuilders = new HashMap<>();
     private final Map<UUID, Walk> walks = new HashMap<>();
     private final LinkedHashMap<Style, Model> models = new LinkedHashMap<>(32, 0.75F, true);
@@ -186,9 +192,16 @@ public final class BlueprintConstruction {
         final LinkedHashMap<BlockPos, Long> busyTiles = new LinkedHashMap<>();
         final LinkedHashMap<BlockPos, Long> delayedAccess = new LinkedHashMap<>();
         final Set<BlockPos> scaffolds = new LinkedHashSet<>();
+        final Set<BlockPos> rescueBlocks = new LinkedHashSet<>();
         final Map<UUID, Long> descending = new HashMap<>();
         final BuilderScaffoldAccess access = new BuilderScaffoldAccess();
         final BuilderScaffoldCleanup cleanup = new BuilderScaffoldCleanup();
+        final BuilderGapAccess gap = new BuilderGapAccess();
+        final BuilderRescue rescue = new BuilderRescue();
+        UUID rescueWorker;
+        BlockPos rescueExit;
+        BlockPos lastFooting;
+        long nextRescueAttempt;
         BlockPos accessTarget;
         WorkAim scaffoldWork;
         BlockPos lastScaffoldTarget;
@@ -305,6 +318,7 @@ public final class BlueprintConstruction {
                 release(project, level);
                 schedule.remove(project);
                 projects.remove(project.id, project);
+                scaffoldProjects.remove(project);
             }
         }
         dirty = true;
@@ -319,8 +333,10 @@ public final class BlueprintConstruction {
                 .map(profile -> profile.role() == Role.BUILDER).orElse(false)).toList();
         if (builders.isEmpty()) throw rejected("no_builders");
         int vacancies = Math.min(PROJECT_BUILDERS, MAX_BUILDERS - realmBuilders.getOrDefault(project.realm, Set.of()).size());
-        if (vacancies <= 0 || builders.stream().allMatch(builderAssignments::containsKey)) throw rejected("builders_busy");
-        var crew = builders.stream().filter(id -> !builderAssignments.containsKey(id) && !evacuatingBuilders.containsKey(id))
+        if (vacancies <= 0 || builders.stream().allMatch(id -> builderAssignments.containsKey(id)
+                || recoveringWorkers.containsKey(id))) throw rejected("builders_busy");
+        var crew = builders.stream().filter(id -> !builderAssignments.containsKey(id) && !evacuatingBuilders.containsKey(id)
+                        && !recoveringWorkers.containsKey(id))
                 .map(level::getEntity)
                 .filter(Villager.class::isInstance).map(Villager.class::cast)
                 .filter(worker -> qualified(session, project, worker) && canMobilizeBuilder(session, level, worker))
@@ -628,6 +644,7 @@ public final class BlueprintConstruction {
     }
 
     public boolean hasAssignment(Villager villager, Session session) {
+        if (recovering(villager)) return true;
         Project descent = projects.get(evacuatingBuilders.get(villager.getUUID()));
         if (descent != null && descent.site.dimension().equals(villager.level().dimension())
                 && (descent.cleanup.controls(villager) || BuilderScaffoldCleanup.dependsOnScaffold(villager, descent.scaffolds))) {
@@ -635,13 +652,27 @@ public final class BlueprintConstruction {
         }
         Project project = projects.get(builderAssignments.get(villager.getUUID()));
         if (project == null || !project.running() || !project.site.dimension().equals(villager.level().dimension())) return false;
-        if (project.access.controlling(villager) || project.cleanup.controls(villager)) return true;
+        if (project.access.controlling(villager) || project.cleanup.controls(villager) || project.gap.controls(villager)) return true;
         return switch (project.status) {
             case ACTIVE, REPAIRING -> true;
             case BLOCKED -> key("builder_access").equals(project.reason) || key("placement").equals(project.reason)
                     || key("entity").equals(project.reason);
             default -> false;
         };
+    }
+
+    boolean recovering(Villager worker) {
+        Project project = recoveringWorkers.get(worker.getUUID());
+        return project != null && project.site.dimension().equals(worker.level().dimension());
+    }
+
+    boolean rescueMiner(ServerLevel level, Villager worker, Worksite site, BlockPos safe) {
+        if (recovering(worker)) return true;
+        if (site == null || safe == null) return false;
+        Project project = projects.get(site.project());
+        if (project == null || project.status != Status.COMPLETE || !mine(project)
+                || !project.site.dimension().equals(level.dimension())) return false;
+        return beginRescue(project, worker, safe);
     }
 
     private int activeCount(UUID realm) {
@@ -679,11 +710,27 @@ public final class BlueprintConstruction {
     }
 
     private void tickScaffolds(Session session, long now, boolean enabled) {
+        var reservations = new HashMap<ResourceKey<Level>, Set<BlockPos>>();
+        var indexedScaffolds = new HashMap<ResourceKey<Level>, Set<BlockPos>>();
+        for (Project project : scaffoldProjects) {
+            if (!project.scaffolds.isEmpty()) {
+                indexedScaffolds.computeIfAbsent(project.site.dimension(), ignored -> new HashSet<>()).addAll(project.scaffolds);
+            }
+            Set<BlockPos> held = project.access.protectedPositions(now);
+            Set<BlockPos> crossing = project.gap.protectedPositions();
+            Set<BlockPos> escaping = project.rescue.protectedPositions();
+            if (held.isEmpty() && crossing.isEmpty() && escaping.isEmpty()) continue;
+            var reserved = reservations.computeIfAbsent(project.site.dimension(), ignored -> new HashSet<>());
+            reserved.addAll(held);
+            reserved.addAll(crossing);
+            reserved.addAll(escaping);
+        }
         var entries = scaffoldProjects.iterator();
         while (entries.hasNext()) {
             Project project = entries.next();
             ServerLevel level = session.server.getLevel(project.site.dimension());
             if (level == null) continue;
+            Set<BlockPos> available = indexedScaffolds.getOrDefault(project.site.dimension(), Set.of());
             var workers = java.util.stream.Stream.concat(project.builders.stream(), project.evacuating.stream())
                     .filter(id -> project.id.equals(builderAssignments.getOrDefault(id, project.id)))
                     .map(level::getEntity).filter(Villager.class::isInstance)
@@ -691,8 +738,10 @@ public final class BlueprintConstruction {
             project.descending.entrySet().removeIf(entry -> {
                 if (!(level.getEntity(entry.getKey()) instanceof Villager worker)) return true;
                 if (project.cleanup.controls(worker)) return false;
-                return !BuilderScaffoldCleanup.dependsOnScaffold(worker, project.scaffolds)
-                        || now - entry.getValue() >= ACCESS_STALL_TICKS;
+                if (!BuilderScaffoldCleanup.dependsOnScaffold(worker, available)) return true;
+                if (now - entry.getValue() < ACCESS_STALL_TICKS) return false;
+                project.access.standAndWork(worker, available);
+                return true;
             });
             boolean finalCleanup = project.clearingScaffolds || project.status == Status.CANCELLED
                     || project.status == Status.COMPLETE;
@@ -701,10 +750,25 @@ public final class BlueprintConstruction {
             List<Villager> ready = operating ? workers.stream().filter(worker -> qualified(session, project, worker)
                     && !project.evacuating.contains(worker.getUUID())
                     && !project.descending.containsKey(worker.getUUID()) && canMobilizeBuilder(session, level, worker)).toList() : List.of();
-            var departing = workers.stream().filter(worker -> !ready.contains(worker)).toList();
-            project.access.tickMotion(level, ready, project.scaffolds);
-            if (project.cleanup.tick(level, project.scaffolds, workers, ready.isEmpty() ? null : project.accessTarget,
-                    finalCleanup ? Set.of() : project.access.protectedPositions(now), now, finalCleanup, departing) > 0) dirty = true;
+            if (!project.gap.protectedPositions().isEmpty() && ready.stream().noneMatch(project.gap::controls)) project.gap.stop();
+            for (Villager worker : ready) {
+                if (!recovering(worker)) watchFooting(level, project, worker);
+                if (!project.gap.controls(worker) || recovering(worker)) continue;
+                Model model = verifiedModel(project);
+                if (model != null && !project.gap.tick(level, worker, project.scaffolds, available,
+                        pos -> supportPosition(session, level, project, model, pos), now, () -> dirty = true)) {
+                    project.nextUpdate = now;
+                }
+            }
+            Set<BlockPos> protectedScaffolds = reservations.getOrDefault(project.site.dimension(), Set.of());
+            tickRescue(session, level, project, now, protectedScaffolds);
+            var cleanupWorkers = workers.stream().filter(worker -> !recovering(worker) && !project.gap.controls(worker)).toList();
+            var departing = cleanupWorkers.stream().filter(worker -> !ready.contains(worker)).toList();
+            var walking = ready.stream().filter(worker -> !recovering(worker) && !project.gap.controls(worker)).toList();
+            project.access.tickMotion(level, walking, project.scaffolds, available);
+            if ((!project.scaffolds.isEmpty() || !project.descending.isEmpty())
+                    && project.cleanup.tick(level, project.scaffolds, available, cleanupWorkers,
+                    ready.isEmpty() ? null : project.accessTarget, protectedScaffolds, now, finalCleanup, departing) > 0) dirty = true;
             if (project.evacuating.removeIf(id -> {
                 Entity actor = level.getEntity(id);
                 if (!project.scaffolds.isEmpty() && (actor instanceof Villager worker
@@ -713,8 +777,108 @@ public final class BlueprintConstruction {
                 evacuatingBuilders.remove(id, project.id);
                 return true;
             })) dirty = true;
-            if (project.scaffolds.isEmpty() && project.access.activeWorker() == null) entries.remove();
+            if (project.scaffolds.isEmpty() && project.access.activeWorker() == null && project.rescueWorker == null
+                    && project.rescueBlocks.isEmpty() && project.descending.isEmpty()
+                    && (!project.running() || project.builders.isEmpty())) entries.remove();
         }
+    }
+
+    private void watchFooting(ServerLevel level, Project project, Villager worker) {
+        BlockPos feet = worker.blockPosition();
+        BlockPos previous = project.lastFooting;
+        // Ordinary checked paths and stair steps retain their current anchor until the actor lands again.
+        if (previous != null && project.accessTarget != null && !worker.isInWater()
+                && !project.cleanup.controls(worker)
+                && previous.getY() - worker.getY() >= 3D
+                && feet.distManhattan(previous) <= 64 && !supportedByClimb(level, feet)) {
+            beginRescue(project, worker, previous);
+        } else if (worker.onGround() && !project.cleanup.controls(worker)
+                && (supportedByClimb(level, feet) || level.getBlockState(feet.below()).isFaceSturdy(level, feet.below(), Direction.UP))) {
+            project.lastFooting = feet.immutable();
+        }
+    }
+
+    private static boolean supportedByClimb(ServerLevel level, BlockPos feet) {
+        var state = level.getBlockState(feet);
+        return BuilderScaffolding.isScaffold(state) || state.is(net.minecraft.tags.BlockTags.CLIMBABLE);
+    }
+
+    private boolean beginRescue(Project project, Villager worker, BlockPos safe) {
+        if (project.rescueWorker != null || recoveringWorkers.containsKey(worker.getUUID())) return false;
+        project.rescueWorker = worker.getUUID();
+        project.rescueExit = safe.immutable();
+        project.nextRescueAttempt = 0;
+        recoveringWorkers.put(project.rescueWorker, project);
+        scaffoldProjects.add(project);
+        stopWork(project, worker.getUUID(), (ServerLevel) worker.level());
+        project.gap.stop();
+        worker.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
+        worker.getNavigation().stop();
+        LOGGER.warn("Worker {} entering pit recovery project={} position={} velocity={} safe={}",
+                project.rescueWorker, project.id, worker.position(), worker.getDeltaMovement(), project.rescueExit);
+        dirty = true;
+        return true;
+    }
+
+    private void tickRescue(Session session, ServerLevel level, Project project, long now, Set<BlockPos> protectedScaffolds) {
+        UUID id = project.rescueWorker;
+        if (id != null && level.getEntity(id) instanceof Villager worker) {
+            if (!worker.isAlive() || worker.isRemoved() || worker.isNoAi()) {
+                finishRescue(project, worker, now);
+            } else if (level.isPositionEntityTicking(worker.blockPosition())) {
+                BlockPos feet = worker.blockPosition();
+                if (!project.rescue.controls(worker) && worker.onGround() && !supportedByClimb(level, feet)
+                        && (worker.getY() >= project.rescueExit.getY() - 0.5D || atRescueExit(worker, project.rescue.exit()))) {
+                    if (project.builders.contains(id)) project.lastFooting = feet.immutable();
+                    finishRescue(project, worker, now);
+                } else if (project.rescue.controls(worker) || now >= project.nextRescueAttempt) {
+                    Model model = verifiedModel(project);
+                    if (model != null) {
+                        Predicate<BlockPos> allowed = position -> rescuePosition(session, level, project, model, position);
+                        if (project.rescue.controls(worker)) {
+                            project.rescue.tickMotion(level, worker, project.rescueBlocks, allowed, now, () -> dirty = true);
+                        } else {
+                            Set<BlockPos> reservedColumns = peerReservedColumns(level, project);
+                            if (!project.rescue.tryReach(level, worker, project.rescueExit, project.rescueBlocks,
+                                    pos -> !reservedColumns.contains(pos.atY(0)), allowed, now, () -> dirty = true)) {
+                                project.nextRescueAttempt = now + 42 + Math.floorMod(id.hashCode(), 11);
+                            }
+                        }
+                    }
+                }
+            }
+        } else if (id != null) {
+            project.rescue.stop();
+            if (now % 20 == 0 && (session.roster.find(id).isEmpty() || workerInOtherDimension(session, level, id))) {
+                finishRescue(project, null, now);
+            }
+        }
+        if (project.rescueWorker == null && !project.rescueBlocks.isEmpty()
+                && project.rescue.cleanup(level, project.rescueBlocks, now, protectedScaffolds) > 0) dirty = true;
+    }
+
+    private static boolean atRescueExit(Villager worker, BlockPos exit) {
+        BlockPos feet = worker.blockPosition();
+        return exit != null && feet.getX() == exit.getX() && feet.getZ() == exit.getZ()
+                && worker.getY() >= exit.getY() - 0.6D;
+    }
+
+    private static boolean workerInOtherDimension(Session session, ServerLevel current, UUID worker) {
+        for (ServerLevel level : session.server.getAllLevels()) {
+            if (level != current && level.getEntity(worker) != null) return true;
+        }
+        return false;
+    }
+
+    private void finishRescue(Project project, Villager worker, long now) {
+        if (worker != null) project.rescue.stop(worker);
+        else project.rescue.stop();
+        recoveringWorkers.remove(project.rescueWorker, project);
+        project.rescueWorker = null;
+        project.rescueExit = null;
+        project.nextRescueAttempt = 0;
+        project.nextUpdate = now;
+        dirty = true;
     }
 
     private void addCompleted(Project project) {
@@ -774,13 +938,24 @@ public final class BlueprintConstruction {
         if (level == null || !level.hasChunkAt(project.site.pos())) return suspend(project, level, Status.BLOCKED, "unloaded");
         Model model = verifiedModel(project);
         if (model == null) return suspend(project, level, Status.BLOCKED, "changed_blueprint");
+        if (project.rescueWorker != null && project.builders.contains(project.rescueWorker)
+                && !relieveRecoveringBuilder(session, level, project, now)) {
+            if (project.rescue.active()) working(project, WorkStage.TRAVELLING);
+            else waitFor(project, Status.BLOCKED, "builder_access");
+            return 0;
+        }
         var plan = model.plan();
         if (project.inspection >= 0) return inspectRepairs(session, level, project, plan);
         if (project.grading >= project.cuts.size() && phase(project, plan) == null) {
             if (!project.repairing && project.clearanceCursor < model.clearance().size()) {
                 return finishClearance(session, level, project, model, now);
             }
-            if (!project.scaffolds.isEmpty()) {
+            if (!project.clearingScaffolds) {
+                for (UUID id : project.builders) {
+                    if (level.getEntity(id) instanceof Villager worker && usesScaffold(level, worker)) beginDescent(project, worker, now);
+                }
+            }
+            if (!project.scaffolds.isEmpty() || !project.rescueBlocks.isEmpty() || !project.descending.isEmpty()) {
                 if (!project.clearingScaffolds) {
                     project.clearingScaffolds = true;
                     for (UUID id : project.builders) stopWork(project, id, level);
@@ -806,6 +981,10 @@ public final class BlueprintConstruction {
                 && !canResumeConstruction(session, project, plan)) return 0;
         var workers = builders(session, level, project, now);
         if (workers.isEmpty()) return waitingForBuilders(project, level);
+        if (workers.stream().anyMatch(project.gap::controls)) {
+            working(project, WorkStage.TRAVELLING);
+            return 0;
+        }
         advanceScaffold(level, project, model, workers, now);
         for (Villager worker : workers) {
             var stroke = project.clearStrokes.get(worker.getUUID());
@@ -820,6 +999,25 @@ public final class BlueprintConstruction {
             return grade(session, level, project, model, workers, now, budget);
         }
         return construct(session, level, project, plan, workers, now, budget);
+    }
+
+    private boolean relieveRecoveringBuilder(Session session, ServerLevel level, Project project, long now) {
+        if (now < project.nextBuilders) return false;
+        project.nextBuilders = now + 40 + Math.floorMod(project.id.hashCode(), 7);
+        var alternate = session.settlements.loadedBuilders(project.realm).stream()
+                .filter(worker -> qualified(session, project, worker) && canMobilizeBuilder(session, level, worker)
+                        && !builderAssignments.containsKey(worker.getUUID()) && !recoveringWorkers.containsKey(worker.getUUID())
+                        && !evacuatingBuilders.containsKey(worker.getUUID()))
+                .min(Comparator.comparingDouble((Villager worker) -> project.site.pos().distToCenterSqr(worker.position()))
+                        .thenComparing(Villager::getUUID)).orElse(null);
+        if (alternate == null || !assign(project, alternate.getUUID())) return false;
+        release(project, project.rescueWorker, level);
+        project.builders.set(0, alternate.getUUID());
+        project.accessSince = -1;
+        project.lastPhysicalWork = -1;
+        project.nextScaffoldSurvey = now;
+        dirty = true;
+        return true;
     }
 
     private int waitingForBuilders(Project project, ServerLevel level) {
@@ -953,7 +1151,8 @@ public final class BlueprintConstruction {
         if (project.grading == project.cuts.size()) {
             // Start the next phase from live footing. Old climb orders can pin the second
             // worker to the previous ceiling while the next stair needs ground navigation.
-            for (Villager worker : workers) project.access.standAndWork(worker);
+            Set<BlockPos> shared = sharedScaffolds(level, project, false);
+            for (Villager worker : workers) project.access.standAndWork(worker, project.scaffolds, shared);
             project.scaffoldWork = null;
             project.lastScaffoldTarget = null;
             project.nextScaffoldSurvey = 0;
@@ -1264,14 +1463,15 @@ public final class BlueprintConstruction {
             BlockPos pos = project.site.pos().offset(cell.offset());
             String issue = BlueprintSite.placementIssue(session, level, pos);
             if (issue != null) return issue;
-            if (BuilderScaffolding.isScaffold(level.getBlockState(pos))) return "occupied";
+            var present = level.getBlockState(pos);
+            if (BuilderScaffolding.isScaffold(present) || BuilderRescue.isTemporary(present)) return "occupied";
         }
         return null;
     }
 
     private String clear(Session session, ServerLevel level, Project project, Villager worker, BlockPos position,
                          BlockState current, long now) {
-        if (BuilderScaffolding.isScaffold(current)) return "occupied";
+        if (BuilderScaffolding.isScaffold(current) || BuilderRescue.isTemporary(current)) return "occupied";
         if (current.getDestroySpeed(level, position) < 0) return "unbreakable";
         UUID uuid = worker.getUUID();
         ClearingStroke stroke = project.clearStrokes.get(uuid);
@@ -1502,7 +1702,8 @@ public final class BlueprintConstruction {
                 var candidates = session.settlements.loadedBuilders(project.realm).stream()
                         .filter(actor -> qualified(session, project, actor) && canMobilizeBuilder(session, level, actor)
                                 && !builderAssignments.containsKey(actor.getUUID())
-                                && !evacuatingBuilders.containsKey(actor.getUUID()))
+                                && !evacuatingBuilders.containsKey(actor.getUUID())
+                                && !recoveringWorkers.containsKey(actor.getUUID()))
                         .sorted(Comparator.comparingDouble((Villager actor) -> project.site.pos().distToCenterSqr(actor.position()))
                                 .thenComparing(Villager::getUUID))
                         .limit(PROJECT_BUILDERS - project.builders.size()).toList();
@@ -1529,12 +1730,17 @@ public final class BlueprintConstruction {
 
     private boolean assign(Project project, UUID id) {
         UUID existing = builderAssignments.get(id);
-        if (existing != null) return project.id.equals(existing);
-        if (evacuatingBuilders.containsKey(id)) return false;
+        if (existing != null) {
+            if (!project.id.equals(existing)) return false;
+            scaffoldProjects.add(project);
+            return true;
+        }
+        if (evacuatingBuilders.containsKey(id) || recoveringWorkers.getOrDefault(id, project) != project) return false;
         Set<UUID> owned = realmBuilders.computeIfAbsent(project.realm, ignored -> new HashSet<>());
         if (owned.size() >= MAX_BUILDERS) return false;
         owned.add(id);
         builderAssignments.put(id, project.id);
+        scaffoldProjects.add(project);
         return true;
     }
 
@@ -1674,7 +1880,7 @@ public final class BlueprintConstruction {
             BlockPos work = approaches.getFirst().position();
             for (Villager worker : workers) {
                 UUID id = worker.getUUID();
-                if (used.contains(worker) || !usesScaffold(level, project, worker)
+                if (used.contains(worker) || !usesScaffold(level, worker)
                         || project.descending.containsKey(id)) continue;
                 int rise = work.getY() - worker.blockPosition().getY();
                 boolean lateral = rise <= 1 && now >= project.nextLateralEgress
@@ -1692,7 +1898,11 @@ public final class BlueprintConstruction {
         if ((ordinaryAccessDelayed || localStall) && now >= project.nextScaffoldSurvey) {
             Model model = verifiedModel(project);
             if (model != null) {
-                attemptScaffold(level, project, model, workers, used, approaches, now, ordinaryAccessDelayed, localStall);
+                if (!attemptGap(level, project, model, workers, used, approaches, now)) {
+                    if (!ordinaryAccessDelayed || !recoverBelowSite(level, project, model, workers, used, now)) {
+                        attemptScaffold(level, project, model, workers, used, approaches, now, ordinaryAccessDelayed, localStall);
+                    }
+                }
             }
         }
         if (now - project.accessSince >= ACCESS_STALL_TICKS) {
@@ -1700,6 +1910,43 @@ public final class BlueprintConstruction {
         }
         working(project, WorkStage.TRAVELLING);
         return 0;
+    }
+
+    private boolean recoverBelowSite(ServerLevel level, Project project, Model model, List<Villager> workers,
+                                     List<Villager> used, long now) {
+        int deepestFloor = project.site.pos().getY() + model.blueprint().bounds().minY();
+        for (Villager worker : workers) {
+            if (used.contains(worker) || !worker.onGround() || project.cleanup.controls(worker)
+                    || project.descending.containsKey(worker.getUUID()) || worker.getY() > deepestFloor - 5
+                    || lateralDistanceSquared(worker, project.site.pos()) > 24D * 24D
+                    || walkingToPendingWork(project, model, level, worker, now)) continue;
+            // Also recover workers saved on the floor of a pit with the previous mod version,
+            // when no last safe footing was recorded. Normal basement levels are not a pit.
+            var rimHeight = Math.min(deepestFloor + 2, project.accessTarget.getY());
+            if (beginRescue(project, worker, worker.blockPosition().atY(rimHeight))) return true;
+        }
+        return false;
+    }
+
+    private boolean attemptGap(ServerLevel level, Project project, Model model, List<Villager> workers,
+                               List<Villager> used, List<WorkAim> approaches, long now) {
+        var session = KingdomsMod.active(level.getServer());
+        if (session == null) return false;
+        for (Villager worker : workers) {
+            if (used.contains(worker) || recovering(worker) || project.cleanup.controls(worker)
+                    || project.descending.containsKey(worker.getUUID()) || project.clearStrokes.containsKey(worker.getUUID())
+                    || project.placeStrokes.containsKey(worker.getUUID()) || walkingToPendingWork(project, model, level, worker, now)) continue;
+            BlockPos selected = project.gap.start(level, worker, approaches.stream().map(WorkAim::position).toList(),
+                    project.scaffolds, sharedScaffolds(level, project, true),
+                    pos -> supportPosition(session, level, project, model, pos), now);
+            if (selected == null) continue;
+            project.accessTarget = selected;
+            project.accessSince = now;
+            project.nextScaffoldSurvey = now + SCAFFOLD_SURVEY_TICKS;
+            stopTravel(worker, walks.remove(worker.getUUID()));
+            return true;
+        }
+        return false;
     }
 
     private void attemptScaffold(ServerLevel level, Project project, Model model, List<Villager> workers,
@@ -1723,7 +1970,9 @@ public final class BlueprintConstruction {
         project.nextScaffoldSurvey = now + SCAFFOLD_SURVEY_TICKS;
         var available = crew.stream().filter(worker -> routeFailed || nearbyScaffoldWork(project, worker, work)).toList();
         boolean elevated = localStall && work.getY() >= project.site.pos().getY() + 4;
-        if (!project.access.tryReach(level, available, work, project.scaffolds,
+        Set<BlockPos> shared = sharedScaffolds(level, project, false);
+        Set<BlockPos> reservedColumns = peerReservedColumns(level, project);
+        if (!project.access.tryReach(level, available, work, project.scaffolds, shared, pos -> !reservedColumns.contains(pos.atY(0)),
                 position -> temporaryPosition(level, project, model, position), now, elevated, aim.clearing(), () -> dirty = true)) {
             deferAccess(project, work, now);
             for (Villager worker : available) {
@@ -1750,6 +1999,7 @@ public final class BlueprintConstruction {
             return;
         }
         if (project.access.activeWorker() != null && project.access.tryReach(level, workers, aim.position(), project.scaffolds,
+                sharedScaffolds(level, project, false), position -> true,
                 position -> temporaryPosition(level, project, model, position), now, true, aim.clearing(), () -> dirty = true)) {
             project.accessTarget = aim.position();
             project.nextUpdate = project.access.nextImpact(now, project.nextUpdate);
@@ -1758,7 +2008,7 @@ public final class BlueprintConstruction {
         project.scaffoldWork = null;
         deferAccess(project, aim.position(), now);
         for (Villager worker : workers) {
-            if (BuilderScaffoldCleanup.dependsOnScaffold(worker, project.scaffolds)) beginDescent(project, worker, now);
+            if (usesScaffold(level, worker)) beginDescent(project, worker, now);
         }
     }
 
@@ -1766,7 +2016,9 @@ public final class BlueprintConstruction {
         project.descending.putIfAbsent(worker.getUUID(), now);
         project.access.releaseForDescent(worker);
         stopTravel(worker, walks.remove(worker.getUUID()));
-        if (BuilderScaffoldAccess.suspendedOnScaffold(worker, project.scaffolds)) worker.setDeltaMovement(Vec3.ZERO);
+        var level = (ServerLevel) worker.level();
+        var available = com.google.common.collect.Sets.union(project.scaffolds, sharedScaffolds(level, project, false));
+        BuilderScaffoldAccess.waitOnScaffold(worker, available);
     }
 
     private static boolean accessDelayed(Project project, BlockPos position, long now) {
@@ -1793,14 +2045,35 @@ public final class BlueprintConstruction {
         return x * x + z * z;
     }
 
-    private static boolean usesScaffold(ServerLevel level, Project project, Villager worker) {
+    private static boolean usesScaffold(ServerLevel level, Villager worker) {
         BlockPos feet = worker.blockPosition();
-        return ownedScaffold(level, project, feet) || ownedScaffold(level, project, feet.below());
+        return BuilderScaffolding.isScaffold(level.getBlockState(feet))
+                || BuilderScaffolding.isScaffold(level.getBlockState(feet.below()));
     }
 
-    private static boolean ownedScaffold(ServerLevel level, Project project, BlockPos position) {
-        return project.scaffolds.contains(position) && level.hasChunkAt(position)
-                && BuilderScaffolding.isScaffold(level.getBlockState(position));
+    private Set<BlockPos> sharedScaffolds(ServerLevel level, Project project, boolean freeOnly) {
+        if (scaffoldProjects.size() <= 1) return Set.of();
+        Set<BlockPos> shared = new HashSet<>();
+        Set<BlockPos> reserved = freeOnly ? peerReservedColumns(level, project) : Set.of();
+        for (Project other : scaffoldProjects) {
+            if (other == project || !other.site.dimension().equals(project.site.dimension())) continue;
+            for (BlockPos pos : other.scaffolds) {
+                if (!freeOnly || !reserved.contains(pos.atY(0))) shared.add(pos);
+            }
+        }
+        return shared;
+    }
+
+    private Set<BlockPos> peerReservedColumns(ServerLevel level, Project project) {
+        if (scaffoldProjects.size() <= 1) return Set.of();
+        Set<BlockPos> reserved = new HashSet<>();
+        for (Project other : scaffoldProjects) {
+            if (other == project || !other.site.dimension().equals(project.site.dimension())) continue;
+            for (BlockPos pos : other.access.protectedPositions(level.getGameTime())) reserved.add(pos.atY(0));
+            for (BlockPos pos : other.gap.protectedPositions()) reserved.add(pos.atY(0));
+            for (BlockPos pos : other.rescue.protectedPositions()) reserved.add(pos.atY(0));
+        }
+        return reserved;
     }
 
     private boolean temporaryPosition(ServerLevel level, Project project, Model model, BlockPos position) {
@@ -1809,15 +2082,34 @@ public final class BlueprintConstruction {
         int margin = 3;
         if (offset.getX() < bounds.minX() - margin || offset.getX() > bounds.maxX() + margin
                 || offset.getZ() < bounds.minZ() - margin || offset.getZ() > bounds.maxZ() + margin
-                || offset.getY() > bounds.maxY() + margin || model.blocks().containsKey(offset)
+                || offset.getY() > bounds.maxY() + margin) return false;
+        return freeTemporaryPosition(level, project, model, position);
+    }
+
+    private boolean freeTemporaryPosition(ServerLevel level, Project project, Model model, BlockPos position) {
+        if (model.blocks().containsKey(position.subtract(project.site.pos()))
                 || !level.getWorldBorder().isWithinBounds(position)) return false;
         for (Project other : scaffoldProjects) {
             if (other != project && other.site.dimension().equals(project.site.dimension())
-                    && (other.scaffolds.contains(position) || other.access.protectedPositions(level.getGameTime()).contains(position))) {
+                    && (other.scaffolds.contains(position) || other.rescueBlocks.contains(position)
+                    || other.access.protectedPositions(level.getGameTime()).contains(position)
+                    || other.gap.protectedPositions().contains(position) || other.rescue.protectedPositions().contains(position))) {
                 return false;
             }
         }
         return true;
+    }
+
+    private boolean supportPosition(Session session, ServerLevel level, Project project, Model model, BlockPos position) {
+        return BlueprintSite.placementIssue(session, level, position) == null
+                && temporaryPosition(level, project, model, position);
+    }
+
+    private boolean rescuePosition(Session session, ServerLevel level, Project project, Model model, BlockPos position) {
+        BlockPos exit = project.rescueExit;
+        return Math.abs(exit.getX() - position.getX()) <= 9 && Math.abs(exit.getZ() - position.getZ()) <= 9
+                && BlueprintSite.placementIssue(session, level, position) == null
+                && freeTemporaryPosition(level, project, model, position);
     }
 
     private boolean moveIdleWorkers(Project project, ServerLevel level, List<Villager> workers, List<Villager> used,
@@ -1868,7 +2160,7 @@ public final class BlueprintConstruction {
             walks.put(id, new Walk(work, null, null, now + 30 + stagger, now, position, now, -1, attempts));
             return moved;
         }
-        if (usesScaffold(level, project, actor) && !canWalkOffScaffold(actor, approach.path())) {
+        if (usesScaffold(level, actor) && !canWalkOffScaffold(actor, approach.path())) {
             beginDescent(project, actor, now);
             return moved;
         }
@@ -1988,7 +2280,8 @@ public final class BlueprintConstruction {
         BlockPos floor = stand.below();
         if (!level.hasChunkAt(floor)) return false;
         BlockState state = level.getBlockState(floor);
-        return !BuilderScaffolding.isScaffold(state) && state.isFaceSturdy(level, floor, Direction.UP);
+        return !BuilderScaffolding.isScaffold(state) && !BuilderRescue.isTemporary(state)
+                && state.isFaceSturdy(level, floor, Direction.UP);
     }
 
     private static boolean workingStance(ServerLevel level, Villager actor, BlockPos stand, WorkAim aim) {
@@ -2015,7 +2308,9 @@ public final class BlueprintConstruction {
         project.accessTarget = position;
         if (worker.getUUID().equals(project.access.activeWorker())) project.scaffoldWork = null;
         stopTravel(worker, walks.remove(worker.getUUID()));
-        project.access.standAndWork(worker);
+        var level = (ServerLevel) worker.level();
+        project.access.standAndWork(worker, project.scaffolds, usesScaffold(level, worker)
+                ? sharedScaffolds(level, project, false) : Set.of());
         BuilderFocus.lookAt(worker, position);
     }
 
@@ -2037,6 +2332,7 @@ public final class BlueprintConstruction {
         stopWork(project, id, level);
         project.access.forget(id);
         project.descending.remove(id);
+        project.lastFooting = null;
         builderAssignments.remove(id);
         var owned = realmBuilders.get(project.realm);
         if (owned != null && owned.remove(id) && owned.isEmpty()) realmBuilders.remove(project.realm);
@@ -2052,6 +2348,7 @@ public final class BlueprintConstruction {
             return;
         }
         if (id.equals(project.access.activeWorker())) project.scaffoldWork = null;
+        if (project.gap.controls(actor)) project.gap.stop();
         project.access.releaseForDescent(actor);
         BuilderFocus.clear(actor);
         ProfessionActions.stop(actor);
@@ -2340,6 +2637,10 @@ public final class BlueprintConstruction {
             copy.builders.addAll(project.builders);
             copy.evacuating.addAll(project.evacuating);
             copy.scaffolds.addAll(project.scaffolds);
+            copy.rescueBlocks.addAll(project.rescueBlocks);
+            copy.rescueWorker = project.rescueWorker;
+            copy.rescueExit = project.rescueExit;
+            copy.lastFooting = project.lastFooting;
             copy.accessTarget = project.accessTarget;
             copy.clearingScaffolds = project.clearingScaffolds;
             copy.status = project.status;
@@ -2382,7 +2683,12 @@ public final class BlueprintConstruction {
             for (int i = 0; i < total; i++) {
                 Project project = readProject(in, format);
                 if (result.projects.putIfAbsent(project.id, project) != null) throw new IOException("Duplicate project");
-                if (!project.scaffolds.isEmpty()) result.scaffoldProjects.add(project);
+                if (!project.scaffolds.isEmpty() || !project.rescueBlocks.isEmpty() || project.rescueWorker != null) {
+                    result.scaffoldProjects.add(project);
+                }
+                if (project.rescueWorker != null && result.recoveringWorkers.putIfAbsent(project.rescueWorker, project) != null) {
+                    throw new IOException("Duplicate worker rescue");
+                }
                 if (project.running()) {
                     result.schedule.add(project);
                     if (project.status != Status.WAITING_MATERIALS) {
@@ -2485,6 +2791,15 @@ public final class BlueprintConstruction {
         if (project.accessTarget != null) out.writeLong(project.accessTarget.asLong());
         out.writeInt(project.evacuating.size());
         for (UUID worker : project.evacuating) writeUuid(out, worker);
+        out.writeInt(project.rescueBlocks.size());
+        for (BlockPos position : project.rescueBlocks) out.writeLong(position.asLong());
+        out.writeBoolean(project.rescueWorker != null);
+        if (project.rescueWorker != null) {
+            writeUuid(out, project.rescueWorker);
+            out.writeLong(project.rescueExit.asLong());
+        }
+        out.writeBoolean(project.lastFooting != null);
+        if (project.lastFooting != null) out.writeLong(project.lastFooting.asLong());
     }
 
     private static Project readProject(DataInputStream in, int format) throws IOException {
@@ -2560,6 +2875,17 @@ public final class BlueprintConstruction {
                 UUID worker = readUuid(in);
                 if (project.builders.contains(worker) || !project.evacuating.add(worker)) throw new IOException("Duplicate builder");
             }
+        }
+        if (format >= 6) {
+            int blocks = bounded(in.readInt(), 0, BuilderRescue.MAX_BLOCKS);
+            for (int i = 0; i < blocks; i++) {
+                if (!project.rescueBlocks.add(BlockPos.of(in.readLong()))) throw new IOException("Duplicate rescue coordinate");
+            }
+            if (in.readBoolean()) {
+                project.rescueWorker = readUuid(in);
+                project.rescueExit = BlockPos.of(in.readLong());
+            }
+            if (in.readBoolean()) project.lastFooting = BlockPos.of(in.readLong());
         }
         if (project.scaffolds.isEmpty()) project.evacuating.clear();
         return project;

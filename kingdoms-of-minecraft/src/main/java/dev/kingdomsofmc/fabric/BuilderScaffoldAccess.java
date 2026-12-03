@@ -1,7 +1,9 @@
 package dev.kingdomsofmc.fabric;
 
+import com.google.common.collect.Sets;
 import dev.kingdomsofmc.fabric.medieval.world.BuilderScaffolding;
 import dev.kingdomsofmc.fabric.villager.BuilderFocus;
+import dev.kingdomsofmc.fabric.villager.BuilderMotion;
 import dev.kingdomsofmc.fabric.villager.ProfessionActions;
 import dev.kingdomsofmc.fabric.villager.ProfessionActions.Action;
 import net.minecraft.core.BlockPos;
@@ -9,12 +11,14 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.memory.WalkTarget;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.entity.EntityTypeTest;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
@@ -55,6 +59,7 @@ final class BuilderScaffoldAccess {
         double feet() { return top().getY() + footOffset; }
     }
     private record Climb(BlockPos goal, double feet) { }
+    private record WorkHold(Vec3 position, BlockPos support) { }
     private record Stroke(BlockPos pos, long impactAt) { }
     private record BridgeNode(BlockPos pos, BridgeNode parent, int length) { }
     private record Transfer(BlockPos base, BlockPos landing) { }
@@ -89,7 +94,7 @@ final class BuilderScaffoldAccess {
         }
     }
 
-    private final Map<UUID, Vec3> workHolds = new HashMap<>();
+    private final Map<UUID, WorkHold> workHolds = new HashMap<>();
     private final LinkedHashMap<BlockPos, Long> rejectedBases = new LinkedHashMap<>();
     private Lease lease;
     private long nextSurvey;
@@ -106,10 +111,19 @@ final class BuilderScaffoldAccess {
 
     boolean tryReach(ServerLevel level, List<Villager> workers, BlockPos work, Set<BlockPos> owned,
                      Predicate<BlockPos> permitted, long now, boolean elevated, boolean needsSight, Runnable markDirty) {
+        return tryReach(level, workers, work, owned, Set.of(), pos -> true, permitted, now, elevated, needsSight, markDirty);
+    }
+
+    boolean tryReach(ServerLevel level, List<Villager> workers, BlockPos work, Set<BlockPos> owned,
+                     Set<BlockPos> shared, Predicate<BlockPos> freeColumn, Predicate<BlockPos> permitted,
+                     long now, boolean elevated, boolean needsSight, Runnable markDirty) {
+        Set<BlockPos> accessible = available(owned, shared);
         if (lease != null && !workers.contains(lease.worker)) releaseTarget();
-        if (lease == null && !survey(level, workers, work, owned, permitted, now, elevated, needsSight)) return false;
+        if (lease == null && !survey(level, workers, work, accessible, permitted, freeColumn, now, elevated, needsSight)) {
+            return false;
+        }
         Lease task = lease;
-        if (!valid(level, task, owned, now)) {
+        if (!valid(level, task, accessible, now)) {
             retry(task, now);
             return false;
         }
@@ -119,31 +133,32 @@ final class BuilderScaffoldAccess {
             releaseTarget();
             return false;
         }
-        while (task.installed < route.blocks().size() && ownedAt(level, owned, route.blocks().get(task.installed))) {
+        while (task.installed < route.blocks().size() && ownedAt(level, accessible, route.blocks().get(task.installed))) {
             task.installed++;
             task.lastProgress = now;
         }
         if (task.installed == route.blocks().size()) {
             if (atWorkPosition(task)) {
                 changeStage(task, Stage.READY, now);
-                hold(worker);
+                hold(level, worker, accessible);
                 return true;
             }
-            return moveTo(level, task, route.top(), route.feet(), owned, now);
+            return moveTo(level, task, route.top(), route.feet(), accessible, now);
         }
         BlockPos next = route.blocks().get(task.installed);
-        if (owned.size() >= MAX_BLOCKS || !canAdd(level, next, owned, permitted) || !hasSupport(level, next, owned)) {
+        if (owned.size() >= MAX_BLOCKS || !canAdd(level, next, accessible, permitted, freeColumn)
+                || !hasSupport(level, next, accessible)) {
             retry(task, now);
             return false;
         }
         if (!BlueprintConstruction.canWorkAt(worker, next) || occupied(level, next)) {
             cancelStroke(task);
             BuilderFocus.clear(worker);
-            return moveForInstall(level, task, owned, now);
+            return moveForInstall(level, task, accessible, now);
         }
         task.climb = null;
         changeStage(task, Stage.RAISING, now);
-        hold(worker);
+        hold(level, worker, accessible);
         stopApproach(task);
         BuilderFocus.lookAt(worker, next);
         if (task.stroke == null || !task.stroke.pos().equals(next)) {
@@ -166,8 +181,13 @@ final class BuilderScaffoldAccess {
         return true;
     }
 
+    private static Set<BlockPos> available(Set<BlockPos> owned, Set<BlockPos> shared) {
+        return shared.isEmpty() ? owned : Sets.union(owned, shared);
+    }
+
     private boolean survey(ServerLevel level, List<Villager> workers, BlockPos work, Set<BlockPos> owned,
-                           Predicate<BlockPos> permitted, long now, boolean elevated, boolean needsSight) {
+                           Predicate<BlockPos> permitted, Predicate<BlockPos> freeColumn, long now,
+                           boolean elevated, boolean needsSight) {
         if (now < nextSurvey || workers.isEmpty()) return false;
         rejectedBases.values().removeIf(retryAt -> retryAt <= now);
         nextSurvey = now + SURVEY_TICKS;
@@ -177,7 +197,9 @@ final class BuilderScaffoldAccess {
                         || elevated && work.getY() >= worker.getBlockY() - 2 || onPlatform(worker) || noFloor)
                 .sorted(Comparator.comparingDouble(worker -> work.distToCenterSqr(worker.position()))).toList();
         for (Villager worker : candidates) {
-            Route route = findRoute(level, worker, work, owned, permitted, rejectedBases.keySet(), needsSight);
+            var columns = new HashMap<BlockPos, Boolean>();
+            Predicate<BlockPos> free = pos -> columns.computeIfAbsent(pos.atY(0), freeColumn::test);
+            Route route = findRoute(level, worker, work, owned, permitted, free, rejectedBases.keySet(), needsSight);
             if (route != null) {
                 lease = new Lease(worker, route, work, needsSight, now);
                 workHolds.remove(worker.getUUID());
@@ -218,14 +240,24 @@ final class BuilderScaffoldAccess {
     }
 
     private static Route findRoute(ServerLevel level, Villager worker, BlockPos work, Set<BlockPos> owned,
-                                   Predicate<BlockPos> permitted, Set<BlockPos> excluded, boolean needsSight) {
+                                   Predicate<BlockPos> permitted, Predicate<BlockPos> freeColumn,
+                                   Set<BlockPos> excluded, boolean needsSight) {
+        BlockPos rung = currentRung(level, worker, owned);
+        if (rung != null && !excluded.contains(rung.atY(0)) && freeColumn.test(rung) && hasSupport(level, rung, owned)) {
+            // The continuous deck under the worker is already reachable, unlike a distant
+            // tower that requires handing the worker back to ground navigation.
+            int footOffset = worker.getY() - rung.getY() >= .85D ? 1 : 0;
+            var extension = bridge(level, worker, rung, work, footOffset, owned, permitted, freeColumn, needsSight);
+            if (extension != null) return route(new Tower(rung, rung, List.of(rung), null), extension, footOffset, null);
+        }
         var bases = new ArrayList<BlockPos>();
         int actorY = worker.blockPosition().getY();
         for (int dx = -5; dx <= 5; dx++) {
             for (int dz = -5; dz <= 5; dz++) {
                 for (int y = actorY - 2; y <= actorY + 1; y++) {
                     BlockPos base = new BlockPos(work.getX() + dx, y, work.getZ() + dz);
-                    if (!excluded.contains(base.atY(0)) && canAdd(level, base, owned, permitted) && hasSupport(level, base, owned)) {
+                    if (!excluded.contains(base.atY(0)) && canAdd(level, base, owned, permitted, freeColumn)
+                            && hasSupport(level, base, owned)) {
                         bases.add(base);
                     }
                 }
@@ -240,7 +272,7 @@ final class BuilderScaffoldAccess {
             for (BlockPos base : bases) {
                 BlockPos top = new BlockPos(base.getX(), platform, base.getZ());
                 if (!standCanReach(level, worker, top, platform + 1D, work, needsSight)) continue;
-                Tower tower = tower(level, worker, base, platform, owned, permitted, entries);
+                Tower tower = tower(level, worker, base, platform, owned, permitted, freeColumn, entries);
                 if (tower != null) return route(tower, List.of(), 1, null);
             }
         }
@@ -250,18 +282,20 @@ final class BuilderScaffoldAccess {
             int footOffset = offset == -3 ? 1 : 0;
             int attempts = 0;
             for (BlockPos base : bases) {
-                Tower tower = tower(level, worker, base, deck, owned, permitted, entries);
+                Tower tower = tower(level, worker, base, deck, owned, permitted, freeColumn, entries);
                 if (tower == null) continue;
                 if (++attempts > 8) break;
-                var bridge = bridge(level, worker, tower.blocks().getLast(), work, footOffset, owned, permitted, needsSight);
+                var bridge = bridge(level, worker, tower.blocks().getLast(), work, footOffset, owned,
+                        permitted, freeColumn, needsSight);
                 if (bridge != null) return route(tower, bridge, footOffset, null);
             }
         }
-        return findLandingRoute(level, worker, work, owned, permitted, bases, entries);
+        return findLandingRoute(level, worker, work, owned, permitted, freeColumn, bases, entries);
     }
 
     private static Route findLandingRoute(ServerLevel level, Villager worker, BlockPos work, Set<BlockPos> owned,
-                                          Predicate<BlockPos> permitted, List<BlockPos> bases, EntrySurvey entries) {
+                                          Predicate<BlockPos> permitted, Predicate<BlockPos> freeColumn,
+                                          List<BlockPos> bases, EntrySurvey entries) {
         var transfers = new ArrayList<Transfer>();
         double initialDistance = horizontalDistance(worker.position(), work);
         int lowest = worker.blockPosition().getY() + 1;
@@ -272,7 +306,7 @@ final class BuilderScaffoldAccess {
                 if (!comfortable(level, worker, Vec3.atBottomCenterOf(top))) continue;
                 for (Direction side : Direction.Plane.HORIZONTAL) {
                     BlockPos landing = top.relative(side);
-                    if (horizontalDistance(Vec3.atBottomCenterOf(landing), work) + 1D < initialDistance
+                    if (freeColumn.test(landing) && horizontalDistance(Vec3.atBottomCenterOf(landing), work) + 1D < initialDistance
                             && landingAvailable(level, worker, landing)) transfers.add(new Transfer(base, landing));
                 }
             }
@@ -280,7 +314,8 @@ final class BuilderScaffoldAccess {
         transfers.sort(Comparator.<Transfer>comparingDouble(next -> next.landing().distSqr(work))
                 .thenComparingDouble(next -> next.base().distToCenterSqr(worker.position())));
         for (var transfer : transfers.stream().limit(16).toList()) {
-            Tower tower = tower(level, worker, transfer.base(), transfer.landing().getY() - 1, owned, permitted, entries);
+            Tower tower = tower(level, worker, transfer.base(), transfer.landing().getY() - 1,
+                    owned, permitted, freeColumn, entries);
             if (tower != null) return route(tower, List.of(), 1, transfer.landing());
         }
         return null;
@@ -288,6 +323,7 @@ final class BuilderScaffoldAccess {
 
     private static boolean landingAvailable(ServerLevel level, Villager worker, BlockPos landing) {
         return level.hasChunkAt(landing) && level.isInsideBuildHeight(landing.above())
+                && !BuilderRescue.isTemporary(level.getBlockState(landing.below()))
                 && floor(level, landing.below()) && comfortable(level, worker, Vec3.atBottomCenterOf(landing));
     }
 
@@ -296,15 +332,15 @@ final class BuilderScaffoldAccess {
     }
 
     private static Tower tower(ServerLevel level, Villager worker, BlockPos base, int top, Set<BlockPos> owned,
-                               Predicate<BlockPos> permitted, EntrySurvey entries) {
+                               Predicate<BlockPos> permitted, Predicate<BlockPos> freeColumn, EntrySurvey entries) {
         if (top < base.getY() || top - base.getY() >= MAX_RISE) return null;
         var blocks = new ArrayList<BlockPos>();
         for (int y = base.getY(); y <= top; y++) {
             BlockPos segment = new BlockPos(base.getX(), y, base.getZ());
-            if (!canAdd(level, segment, owned, permitted)) return null;
+            if (!canAdd(level, segment, owned, permitted, freeColumn)) return null;
             blocks.add(segment);
         }
-        Entry entry = entries.entry(level, worker, base, owned);
+        Entry entry = entries.entry(level, worker, base, owned, freeColumn);
         return entry == null ? null : new Tower(base, entry.position(), List.copyOf(blocks), entry.path());
     }
 
@@ -314,17 +350,18 @@ final class BuilderScaffoldAccess {
         private final Map<BlockPos, Entry> entries = new HashMap<>();
         private int remainingPaths = ENTRY_PATH_LIMIT;
 
-        Entry entry(ServerLevel level, Villager worker, BlockPos base, Set<BlockPos> owned) {
-            if (!entries.containsKey(base)) entries.put(base, findEntry(level, worker, base, owned));
+        Entry entry(ServerLevel level, Villager worker, BlockPos base, Set<BlockPos> owned, Predicate<BlockPos> freeColumn) {
+            if (!entries.containsKey(base)) entries.put(base, findEntry(level, worker, base, owned, freeColumn));
             return entries.get(base);
         }
 
-        private Entry findEntry(ServerLevel level, Villager worker, BlockPos base, Set<BlockPos> owned) {
+        private Entry findEntry(ServerLevel level, Villager worker, BlockPos base, Set<BlockPos> owned,
+                                Predicate<BlockPos> freeColumn) {
             var starts = new ArrayList<BlockPos>();
             if (sameColumn(worker.blockPosition(), base) && onPlatform(worker)) starts.add(base);
             for (Direction direction : Direction.Plane.HORIZONTAL) {
                 BlockPos side = base.relative(direction);
-                if (level.hasChunkAt(side) && (floor(level, side.below()) || ownedAt(level, owned, side)
+                if (freeColumn.test(side) && level.hasChunkAt(side) && (floor(level, side.below()) || ownedAt(level, owned, side)
                         || ownedAt(level, owned, side.below())) && comfortable(level, worker, Vec3.atBottomCenterOf(side))) {
                     starts.add(side);
                 }
@@ -342,7 +379,8 @@ final class BuilderScaffoldAccess {
     }
 
     private static List<BlockPos> bridge(ServerLevel level, Villager worker, BlockPos start, BlockPos work, int footOffset,
-                                         Set<BlockPos> owned, Predicate<BlockPos> permitted, boolean needsSight) {
+                                         Set<BlockPos> owned, Predicate<BlockPos> permitted,
+                                         Predicate<BlockPos> freeColumn, boolean needsSight) {
         var seen = new java.util.HashSet<BlockPos>();
         var pending = new ArrayDeque<BridgeNode>();
         pending.addLast(new BridgeNode(start, null, 0));
@@ -357,7 +395,7 @@ final class BuilderScaffoldAccess {
             if (node.length() >= BRIDGE_LENGTH || seen.size() >= BRIDGE_SEARCH_LIMIT) continue;
             for (Direction direction : Direction.Plane.HORIZONTAL) {
                 BlockPos next = node.pos().relative(direction);
-                if (seen.add(next) && canAdd(level, next, owned, permitted)
+                if (seen.add(next) && canAdd(level, next, owned, permitted, freeColumn)
                         && comfortable(level, worker, Vec3.atBottomCenterOf(next.above(footOffset)))) {
                     pending.addLast(new BridgeNode(next, node, node.length() + 1));
                 }
@@ -369,7 +407,10 @@ final class BuilderScaffoldAccess {
     private static Route route(Tower tower, List<BlockPos> bridge, int footOffset, BlockPos landing) {
         var blocks = new ArrayList<>(tower.blocks());
         blocks.addAll(bridge);
-        return new Route(tower, List.copyOf(bridge), List.copyOf(blocks), Set.copyOf(blocks), footOffset, landing);
+        var reserved = new java.util.HashSet<>(blocks);
+        reserved.add(tower.entry());
+        if (landing != null) reserved.add(landing);
+        return new Route(tower, List.copyOf(bridge), List.copyOf(blocks), Set.copyOf(reserved), footOffset, landing);
     }
 
     private static boolean ownedAt(ServerLevel level, Set<BlockPos> owned, BlockPos position) {
@@ -377,9 +418,10 @@ final class BuilderScaffoldAccess {
                 && BuilderScaffolding.isScaffold(level.getBlockState(position));
     }
 
-    private static boolean canAdd(ServerLevel level, BlockPos pos, Set<BlockPos> owned, Predicate<BlockPos> permitted) {
-        if (!level.isInsideBuildHeight(pos) || !level.hasChunkAt(pos) || !permitted.test(pos)) return false;
-        return ownedAt(level, owned, pos) || level.getBlockState(pos).isAir();
+    private static boolean canAdd(ServerLevel level, BlockPos pos, Set<BlockPos> owned, Predicate<BlockPos> permitted,
+                                  Predicate<BlockPos> freeColumn) {
+        if (!level.isInsideBuildHeight(pos) || !level.hasChunkAt(pos) || !freeColumn.test(pos)) return false;
+        return ownedAt(level, owned, pos) || permitted.test(pos) && level.getBlockState(pos).isAir();
     }
 
     private static boolean hasSupport(ServerLevel level, BlockPos pos, Set<BlockPos> owned) {
@@ -489,6 +531,7 @@ final class BuilderScaffoldAccess {
         var brain = worker.getBrain();
         var tower = task.route.tower();
         changeStage(task, Stage.APPROACHING, now);
+        BuilderMotion.release(worker);
         trackDistance(task, Vec3.atBottomCenterOf(tower.entry()), now);
         Path route = navigation.getPath();
         if (route != null && navigation.isInProgress() && !navigation.isStuck()
@@ -525,17 +568,23 @@ final class BuilderScaffoldAccess {
     }
 
     void tickMotion(ServerLevel level, List<Villager> workers, Set<BlockPos> owned) {
+        tickMotion(level, workers, owned, Set.of());
+    }
+
+    void tickMotion(ServerLevel level, List<Villager> workers, Set<BlockPos> owned, Set<BlockPos> shared) {
+        Set<BlockPos> accessible = available(owned, shared);
         Lease task = lease;
         long now = level.getGameTime();
         if (task != null && !workers.contains(task.worker)) releaseTarget();
-        else if (task != null && !valid(level, task, owned, now)) retry(task, now);
-        else if (task != null && task.climb != null) tickClimb(level, task, owned, now);
+        else if (task != null && !valid(level, task, accessible, now)) retry(task, now);
+        else if (task != null && task.climb != null) tickClimb(level, task, accessible, now);
+        workHolds.keySet().removeIf(id -> workers.stream().noneMatch(worker -> worker.getUUID().equals(id)));
         for (Villager worker : workers) {
-            Vec3 hold = workHolds.get(worker.getUUID());
+            WorkHold hold = workHolds.get(worker.getUUID());
             if (hold == null) continue;
-            if ((withinScaffold(worker) || onPlatform(worker)) && worker.position().distanceToSqr(hold) < 1D) {
-                nudge(worker, hold, false);
-            } else workHolds.remove(worker.getUUID());
+            if (ownedAt(level, accessible, hold.support()) && worker.position().distanceToSqr(hold.position()) < 1D) {
+                BuilderMotion.move(worker, hold.position(), hold.support(), "holding scaffold");
+            } else allowOrdinaryWalk(worker);
         }
     }
 
@@ -548,7 +597,7 @@ final class BuilderScaffoldAccess {
         if (task.installed == route.blocks().size() && atWorkPosition(task)) {
             task.climb = null;
             changeStage(task, Stage.READY, now);
-            hold(worker);
+            hold(level, worker, owned);
             return;
         }
         BlockPos landing = route.landing();
@@ -560,7 +609,7 @@ final class BuilderScaffoldAccess {
             boolean supported = worker.onGround() || onPlatform(worker);
             if (supported && Math.abs(worker.getY() - climb.feet()) < .12D
                     && horizontalDistance(worker, route.top()) < .85D && landingAvailable(level, worker, landing)) {
-                move(task, landing, climb.feet(), now);
+                move(level, task, landing, climb.feet(), route.top(), owned, now);
                 return;
             }
         }
@@ -569,21 +618,23 @@ final class BuilderScaffoldAccess {
             if (closeToEntry(worker, base) && (worker.onGround() || withinScaffold(worker))) {
                 stopApproach(task);
                 changeStage(task, Stage.CLIMBING, now);
-                move(task, base, base.getY(), now);
+                move(level, task, base, base.getY(), base, owned, now);
             }
             return;
         }
         if (sameColumn(climb.goal(), base) || worker.getY() < topFeet - .16D) {
             if (inTower) {
                 double height = Math.min(climb.feet(), topFeet);
-                move(task, base, height, now);
+                move(level, task, base, height, base, owned, now);
             }
             return;
         }
         BlockPos rail = nextRailStep(task, base);
         if (ownedAt(level, owned, rail)) {
-            if (onPlatform(worker) || withinScaffold(worker)) move(task, rail, climb.feet(), now);
-            else if (worker.onGround() && horizontalDistance(worker, rail) < .85D) move(task, rail, worker.getY(), now);
+            if (onPlatform(worker) || withinScaffold(worker)) move(level, task, rail, climb.feet(), rail, owned, now);
+            else if (worker.onGround() && horizontalDistance(worker, rail) < .85D) {
+                move(level, task, rail, worker.getY(), rail, owned, now);
+            }
         }
     }
 
@@ -599,10 +650,23 @@ final class BuilderScaffoldAccess {
         return current;
     }
 
-    private static void move(Lease task, BlockPos aim, double feet, long now) {
+    private static void move(ServerLevel level, Lease task, BlockPos aim, double feet, BlockPos anchor,
+                             Set<BlockPos> owned, long now) {
         var goal = new Vec3(aim.getX() + .5D, feet, aim.getZ() + .5D);
         trackDistance(task, goal, now);
-        nudge(task.worker, goal, true);
+        BlockPos currentRung = currentRung(level, task.worker, owned);
+        if (currentRung != null || ownedAt(level, owned, anchor)) {
+            Vec3 current = task.worker.position();
+            Vec3 step = BuilderMotion.boundedStep(goal.subtract(current));
+            AABB body = task.worker.getBoundingBox();
+            Vec3 next = current.add(step);
+            boolean occupied = step.lengthSqr() > 1.0E-6D && level.hasEntities(EntityTypeTest.forClass(LivingEntity.class),
+                    body.move(step), other -> other != task.worker && other.isAlive() && !other.isSpectator()
+                            && (!other.getBoundingBox().intersects(body)
+                            || other.position().distanceToSqr(next) < other.position().distanceToSqr(current)));
+            BuilderMotion.move(task.worker, occupied ? current : goal, currentRung != null ? currentRung : anchor,
+                    occupied ? "waiting on an occupied scaffold rung" : "climbing scaffold");
+        }
     }
 
     private static void trackDistance(Lease task, Vec3 goal, long now) {
@@ -616,13 +680,11 @@ final class BuilderScaffoldAccess {
         }
     }
 
-    private static void nudge(Villager worker, Vec3 position, boolean climbing) {
-        double dx = position.x - worker.getX();
-        double dz = position.z - worker.getZ();
-        double dy = position.y - worker.getY();
-        worker.setShiftKeyDown(climbing && dy < -.12D && withinScaffold(worker));
-        worker.setDeltaMovement(Mth.clamp(dx, -.14D, .14D), Mth.clamp(dy, -.11D, .25D), Mth.clamp(dz, -.14D, .14D));
-        if (withinScaffold(worker)) worker.resetFallDistance();
+    private static BlockPos currentRung(ServerLevel level, Villager worker, Set<BlockPos> owned) {
+        BlockPos feet = worker.blockPosition();
+        if (ownedAt(level, owned, feet)) return feet;
+        BlockPos below = feet.below();
+        return ownedAt(level, owned, below) ? below : null;
     }
 
     private static double horizontalDistance(Villager worker, BlockPos pos) {
@@ -678,13 +740,17 @@ final class BuilderScaffoldAccess {
                 : BlueprintConstruction.inWorkRange(task.worker, task.destination));
     }
 
-    void standAndWork(Villager worker) {
+    void standAndWork(Villager worker, Set<BlockPos> owned) {
+        standAndWork(worker, owned, Set.of());
+    }
+
+    void standAndWork(Villager worker, Set<BlockPos> owned, Set<BlockPos> shared) {
         if (controlling(worker)) releaseTarget();
-        hold(worker);
+        if (worker.level() instanceof ServerLevel level) hold(level, worker, available(owned, shared));
     }
 
     void allowOrdinaryWalk(Villager worker) {
-        workHolds.remove(worker.getUUID());
+        if (workHolds.remove(worker.getUUID()) != null) BuilderMotion.release(worker);
     }
 
     void releaseForDescent(Villager worker) {
@@ -699,20 +765,41 @@ final class BuilderScaffoldAccess {
         cancelStroke(old);
         stopApproach(old);
         workHolds.remove(old.worker.getUUID());
-        old.worker.setShiftKeyDown(false);
+        if (old.worker.level() instanceof ServerLevel level && suspendedOnScaffold(old.worker, old.route.reserved())) {
+            // A work route can expire while its real rung is still attached beside the worker.
+            // Keep that contact until another route or a checked descent takes ownership.
+            hold(level, old.worker, old.route.reserved());
+        } else {
+            BuilderMotion.release(old.worker);
+        }
         BuilderFocus.clear(old.worker);
     }
 
-    private void hold(Villager worker) {
-        worker.setShiftKeyDown(false);
-        if (withinScaffold(worker) || onPlatform(worker)) {
-            worker.setDeltaMovement(Vec3.ZERO);
-            workHolds.put(worker.getUUID(), worker.position());
+    static void waitOnScaffold(Villager worker, Set<BlockPos> available) {
+        if (!suspendedOnScaffold(worker, available)) return;
+        worker.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
+        if (worker.getNavigation().isInProgress()) worker.getNavigation().stop();
+        BuilderMotion.move(worker, worker.position(), worker.blockPosition(), "waiting on scaffold");
+    }
+
+    private void hold(ServerLevel level, Villager worker, Set<BlockPos> owned) {
+        BlockPos rung = currentRung(level, worker, owned);
+        if (rung != null) {
+            WorkHold hold = workHolds.get(worker.getUUID());
+            if (hold == null || !rung.equals(hold.support())) {
+                hold = new WorkHold(worker.position(), rung);
+                workHolds.put(worker.getUUID(), hold);
+            }
+            BuilderMotion.move(worker, hold.position(), hold.support(), "holding scaffold");
         }
     }
 
     Set<BlockPos> protectedPositions(long now) {
-        return lease == null ? Set.of() : lease.route.reserved();
+        Set<BlockPos> route = lease == null ? Set.of() : lease.route.reserved();
+        if (workHolds.isEmpty()) return route;
+        var reserved = new java.util.HashSet<>(route);
+        for (WorkHold hold : workHolds.values()) reserved.add(hold.support());
+        return reserved;
     }
 
     long nextImpact(long now, long fallback) {

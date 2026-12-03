@@ -5,16 +5,19 @@ import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Request;
 import dev.kingdomsofmc.fabric.medieval.world.Blueprint;
 import dev.kingdomsofmc.fabric.medieval.world.BlueprintCatalog;
 import dev.kingdomsofmc.fabric.medieval.world.BlueprintPlan;
+import dev.kingdomsofmc.fabric.medieval.world.BuilderScaffolding;
 import dev.kingdomsofmc.fabric.medieval.world.KingdomMine;
 import dev.kingdomsofmc.fabric.territory.Rank;
 import dev.kingdomsofmc.fabric.territory.Permission;
 import dev.kingdomsofmc.fabric.territory.RealmStyle;
 import dev.kingdomsofmc.fabric.territory.TerritoryBounds;
 import dev.kingdomsofmc.fabric.villager.ProfessionActions;
+import dev.kingdomsofmc.fabric.wanderer.Wanderers;
 import dev.kingdomsofmc.simulation.NpcRoster.Role;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -31,10 +34,14 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.RandomizableContainer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.Item;
@@ -45,12 +52,15 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.level.block.piston.PistonStructureResolver;
 import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.phys.Vec3;
 
 public final class BlueprintConstructionSmoke {
@@ -247,6 +257,248 @@ public final class BlueprintConstructionSmoke {
         test.succeed();
     }
 
+    @GameTest(structure = ARENA, environment = DAY, maxTicks = 12_000)
+    public void builderCrossesExistingVoidOnATemporaryBridge(GameTestHelper test) {
+        Blueprint model = requiredPlan(test, WORKSHOP);
+        BlockPos localOrigin = new BlockPos(29, 12, 35);
+        BlockPos origin = test.absolutePos(localOrigin);
+        var level = test.getLevel();
+        for (int x = -8; x <= 8; x++) {
+            for (int z = -13; z <= 6; z++) {
+                boolean perimeter = Math.abs(x) == 8 || z == -13 || z == 6;
+                boolean gap = !perimeter && (z == 0 || z == 1);
+                for (int y = -7; y <= 8; y++) {
+                    var state = y == -7 || perimeter && y <= 5 || y == -1 && !gap
+                            ? Blocks.STONE.defaultBlockState() : Blocks.AIR.defaultBlockState();
+                    level.setBlock(origin.offset(x, y, z), state, Block.UPDATE_CLIENTS);
+                }
+            }
+        }
+        var yard = estate(test, origin, origin.offset(-10, -9, -15), origin.offset(10, 12, 8), false);
+        var construction = yard.session().blueprints;
+        var quote = construction.quote(yard.session(), yard.ruler(), yard.owner(), fullId(WORKSHOP), "plains",
+                origin, Rotation.NONE, true);
+        test.assertTrue(quote.valid() && quote.grading() == 0,
+                "The open chasm is not an obstacle to quote as mined");
+        test.assertTrue(!quote.required().containsKey(Items.SCAFFOLDING), "Temporary access is outside the paid plan");
+        quote.required().forEach((item, quantity) -> addStock(test, yard, item, quantity));
+        addStock(test, yard, Items.BREAD, 64);
+        var worker = registerBuilder(test, yard, localOrigin.south(3));
+        worker.snapTo(Vec3.atBottomCenterOf(origin.south(3)));
+        UUID id = construction.start(yard.session(), yard.ruler(), yard.owner(), fullId(WORKSHOP), "plains",
+                origin, Rotation.NONE, true);
+        var observed = new HashSet<BlockPos>();
+        var crossed = new boolean[1];
+        var previous = new Vec3[]{worker.position()};
+        var largestStep = new double[1];
+        test.onEachTick(() -> {
+            var position = worker.position();
+            largestStep[0] = Math.max(largestStep[0], position.distanceTo(previous[0]));
+            previous[0] = position;
+            for (int x = -7; x <= 7; x++) {
+                for (int z = 0; z <= 1; z++) {
+                    BlockPos deck = origin.offset(x, -1, z);
+                    if (BuilderScaffolding.isScaffold(level.getBlockState(deck))) observed.add(deck);
+                }
+            }
+            BlockPos feet = worker.blockPosition();
+            crossed[0] |= observed.contains(feet.below()) && BuilderScaffolding.isScaffold(level.getBlockState(feet.below()));
+        });
+        test.startSequence().thenWaitUntil(() -> {
+            test.assertTrue(crossed[0] && observed.size() >= 2,
+                    "The worker physically crosses a real temporary bridge, at " + worker.blockPosition()
+                            + ", bridge cells " + observed.size());
+        }).thenWaitUntil(() -> {
+            var job = view(construction, yard.owner(), id);
+            test.assertTrue(job.status() == BlueprintConstruction.Status.COMPLETE,
+                    "The paid worker crosses the chasm and finishes the workshop: " + job.completed() + "/" + job.total()
+                            + " " + job.status() + " " + job.reasonKey() + ", position " + worker.blockPosition());
+            test.assertTrue(job.stock().isEmpty(), "The workshop pays its original material bill once");
+            test.assertTrue(largestStep[0] < 1.1D && worker.getHealth() == worker.getMaxHealth(),
+                    "Crossing uses ordinary motion without a fall or teleport");
+            for (int x = -7; x <= 7; x++) {
+                for (int z = 0; z <= 1; z++) {
+                    for (int y = -6; y <= -1; y++) {
+                        test.assertTrue(level.getBlockState(origin.offset(x, y, z)).isAir(),
+                                "Completion removes the bridge without filling the natural void");
+                    }
+                }
+            }
+            for (var cell : model.blocks()) {
+                test.assertTrue(BlueprintConstruction.matches(level.getBlockState(origin.offset(cell.position())), cell.state()),
+                        "The bridge never replaces an authored blueprint block at " + cell.position());
+            }
+        }).thenSucceed();
+    }
+
+    @GameTest(structure = ARENA, environment = DAY, maxTicks = 12_000)
+    public void builderClimbsOutOfAPitAndResumesThePaidJobAfterUnload(GameTestHelper test) {
+        var pit = paidPit(test);
+        var yard = pit.yard();
+        var origin = pit.origin();
+        var bottom = pit.bottom();
+        var worker = pit.trapped();
+        var id = pit.project();
+        var construction = yard.session().blueprints;
+        var level = test.getLevel();
+        var current = new Villager[]{worker};
+        var ladder = new HashSet<BlockPos>();
+        var climbed = new boolean[1];
+        var reachedRim = new boolean[1];
+        var checkpoint = new CompoundTag[1];
+        var committed = new BlueprintConstruction.View[1];
+        var savedY = new double[1];
+        test.onEachTick(() -> {
+            if (current[0].isRemoved()) return;
+            var feet = current[0].blockPosition();
+            for (int x = -1; x <= 1; x++) {
+                for (int z = 0; z <= 2; z++) {
+                    for (int y = -6; y < 0; y++) {
+                        BlockPos cell = origin.offset(x, y, z);
+                        if (level.getBlockState(cell).getBlock() instanceof LadderBlock) ladder.add(cell);
+                    }
+                }
+            }
+            climbed[0] |= current[0].onClimbable() && level.getBlockState(feet).getBlock() instanceof LadderBlock
+                    && current[0].getY() >= bottom.getY() + 2;
+            reachedRim[0] |= current[0].onGround() && current[0].getY() >= origin.getY();
+        });
+        test.startSequence().thenWaitUntil(() -> test.assertTrue(climbed[0],
+                "The assigned builder climbs actual ladder cells before any reload: at " + worker.position()
+                        + ", ladder cells " + ladder.size() + ", " + view(construction, yard.owner(), id).reasonKey()))
+                .thenExecute(() -> {
+                    committed[0] = view(construction, yard.owner(), id);
+                    savedY[0] = worker.getY();
+                    var output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, level.registryAccess());
+                    worker.saveWithoutId(output);
+                    checkpoint[0] = output.buildResult();
+                    worker.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+                    test.assertTrue(level.getEntity(worker.getUUID()) == null, "The original actor unloads during the climb");
+                }).thenExecuteAfter(40, () -> {
+                    try {
+                        var persisted = BlueprintConstruction.load(construction.encode());
+                        var restored = view(persisted, yard.owner(), id);
+                        test.assertValueEqual(restored.builders(), List.of(worker.getUUID()), "The assigned builder survives disk reload");
+                        test.assertValueEqual(restored.completed(), committed[0].completed(), "The paid progress survives disk reload");
+                        test.assertValueEqual(restored.stock(), committed[0].stock(), "Escrow stays attached to the original project");
+                    } catch (IOException failure) {
+                        throw new IllegalStateException("Could not round trip the interrupted paid project", failure);
+                    }
+                    test.assertTrue(ladder.stream().anyMatch(cell -> level.getBlockState(cell).getBlock() instanceof LadderBlock),
+                            "Physical ladder cells survive while the worker's entity is unloaded");
+                    var reloaded = EntityTypes.VILLAGER.create(level, EntitySpawnReason.LOAD);
+                    if (reloaded == null) throw test.assertionException("Could not reload the builder");
+                    reloaded.load(TagValueInput.create(ProblemReporter.DISCARDING, level.registryAccess(), checkpoint[0]));
+                    test.assertTrue(level.addFreshEntity(reloaded), "The same saved worker returns without a duplicate");
+                    test.assertTrue(reloaded.getUUID().equals(worker.getUUID()) && Math.abs(reloaded.getY() - savedY[0]) < .01D,
+                            "The worker resumes from the saved position inside the pit");
+                    current[0] = reloaded;
+                    test.runBeforeTestEnd(reloaded::discard);
+                }).thenWaitUntil(() -> {
+                    test.assertTrue(reachedRim[0], "The reloaded builder reaches the permanent rim under its own motion at "
+                            + current[0].position());
+                }).thenWaitUntil(() -> {
+                    var job = view(construction, yard.owner(), id);
+                    test.assertTrue(job.status() == BlueprintConstruction.Status.COMPLETE && job.stock().isEmpty(),
+                            "The builder finishes the same paid workshop after the rescue: " + job.completed() + "/" + job.total()
+                                    + " " + job.status() + " " + job.reasonKey());
+                    test.assertTrue(ladder.stream().noneMatch(cell -> level.getBlockState(cell).getBlock() instanceof LadderBlock),
+                            "Completion reclaims the temporary ladders");
+                    test.assertTrue(current[0].getHealth() == current[0].getMaxHealth()
+                                    && level.getBlockState(bottom).isAir(),
+                            "Rescue preserves the builder and leaves the pit floor open");
+                    for (var cell : pit.design().blocks()) {
+                        test.assertTrue(BlueprintConstruction.matches(level.getBlockState(origin.offset(cell.position())), cell.state()),
+                                "The rescued builder completes the authored design at " + cell.position());
+                    }
+                }).thenSucceed();
+    }
+
+    @GameTest(structure = ARENA, environment = DAY, maxTicks = 3_600)
+    public void idleBuilderContinuesTheFundedProjectWhileTheOriginalClimbsToSafety(GameTestHelper test) {
+        var pit = paidPit(test);
+        var yard = pit.yard();
+        var construction = yard.session().blueprints;
+        var original = pit.trapped();
+        var id = pit.project();
+        var before = view(construction, yard.owner(), id);
+        test.assertValueEqual(before.builders(), List.of(original.getUUID()), "The trapped builder started the funded project");
+        var substitute = registerBuilder(test, yard, pit.localOrigin().offset(3, 0, -2));
+        substitute.snapTo(Vec3.atBottomCenterOf(pit.origin().offset(3, 0, -2)));
+        var authored = pit.design().blocks().stream().map(cell -> pit.origin().offset(cell.position()))
+                .collect(Collectors.toSet());
+        var handedOff = new boolean[1];
+        var climbed = new boolean[1];
+        var builtDuringRescue = new boolean[1];
+        var lastStock = new HashMap<>(before.stock());
+        test.onEachTick(() -> {
+            var current = view(construction, yard.owner(), id);
+            test.assertTrue(current.builders().size() <= 1, "One NPC at a time can place paid building blocks");
+            handedOff[0] |= current.builders().equals(List.of(substitute.getUUID()));
+            BlockPos feet = original.blockPosition();
+            climbed[0] |= original.onClimbable() && test.getLevel().getBlockState(feet).getBlock() instanceof LadderBlock
+                    && original.getY() > pit.bottom().getY() + .5D;
+            var originalCue = ProfessionActions.cue(original);
+            var substituteCue = ProfessionActions.cue(substitute);
+            if (handedOff[0] && original.getY() < pit.origin().getY()) {
+                test.assertTrue(originalCue == null || !authored.contains(originalCue.target()),
+                        "The first builder works only on the rescue while its paid task is handed off");
+                builtDuringRescue[0] |= current.completed() > before.completed() && substituteCue != null
+                        && substituteCue.action() == ProfessionActions.Action.BUILD_PLACE
+                        && authored.contains(substituteCue.target());
+            }
+            current.stock().forEach((item, count) -> test.assertTrue(count <= lastStock.getOrDefault(item, 0),
+                    "A handoff does not purchase a second material reserve"));
+            lastStock.clear();
+            lastStock.putAll(current.stock());
+        });
+        test.startSequence().thenWaitUntil(() -> {
+            var job = view(construction, yard.owner(), id);
+            test.assertTrue(handedOff[0] && builtDuringRescue[0] && climbed[0],
+                    "The idle builder adds real blueprint blocks while the original physically climbs: crew "
+                            + job.builders() + ", progress " + job.completed() + ", climbed " + climbed[0]);
+            test.assertTrue(original.onGround() && original.getY() >= pit.origin().getY(),
+                    "The original builder exits safely while its replacement keeps the project");
+        }).thenExecute(() -> {
+            test.assertTrue(original.getHealth() == original.getMaxHealth() && substitute.getHealth() == substitute.getMaxHealth(),
+                    "Both builders survive the handoff and preserve normal movement");
+            construction.action(yard.session(), yard.ruler(), yard.owner(), id, BlueprintConstruction.Action.CANCEL);
+        }).thenSucceed();
+    }
+
+    private record PaidPit(Estate yard, Blueprint design, BlockPos localOrigin, BlockPos origin, BlockPos bottom,
+                           Villager trapped, UUID project) {}
+
+    private static PaidPit paidPit(GameTestHelper test) {
+        Blueprint design = requiredPlan(test, WORKSHOP);
+        BlockPos localOrigin = new BlockPos(29, 12, 35);
+        BlockPos origin = test.absolutePos(localOrigin);
+        BlockPos bottom = origin.south().below(6);
+        var level = test.getLevel();
+        for (int x = -7; x <= 7; x++) {
+            for (int z = -12; z <= 6; z++) {
+                boolean pit = Math.abs(x) <= 1 && z >= 0 && z <= 2;
+                for (int y = -7; y <= 6; y++) {
+                    var state = y < 0 && (!pit || y == -7)
+                            ? Blocks.STONE.defaultBlockState() : Blocks.AIR.defaultBlockState();
+                    level.setBlock(origin.offset(x, y, z), state, Block.UPDATE_CLIENTS);
+                }
+            }
+        }
+        var yard = estate(test, origin, origin.offset(-10, -9, -15), origin.offset(10, 12, 8), false);
+        var construction = yard.session().blueprints;
+        var quote = construction.quote(yard.session(), yard.ruler(), yard.owner(), fullId(WORKSHOP), "plains",
+                origin, Rotation.NONE, true);
+        test.assertTrue(quote.valid() && quote.grading() == 0, "The terrain beside the paid plan contains an open pit");
+        quote.required().forEach((item, quantity) -> addStock(test, yard, item, quantity));
+        addStock(test, yard, Items.BREAD, 64);
+        var trapped = registerBuilder(test, yard, localOrigin.south().below(6));
+        trapped.snapTo(Vec3.atBottomCenterOf(bottom));
+        UUID project = construction.start(yard.session(), yard.ruler(), yard.owner(), fullId(WORKSHOP), "plains",
+                origin, Rotation.NONE, true);
+        return new PaidPit(yard, design, localOrigin, origin, bottom, trapped, project);
+    }
+
     @GameTest(structure = ARENA, environment = DAY, maxTicks = 560)
     public void nativeBuilderConsumesExactStockAndResumesAfterPause(GameTestHelper test) {
         Rotation rotation = Rotation.CLOCKWISE_90;
@@ -424,6 +676,161 @@ public final class BlueprintConstructionSmoke {
                     "The repair consumes one replacement and restores the completed status");
             assertEmptyChest(test, container);
         }).thenSucceed();
+    }
+
+    @GameTest(structure = ARENA, environment = DAY, maxTicks = 1_200)
+    public void paidMineSkipsCutCellsThatOpenIntoExistingCaveAir(GameTestHelper test) {
+        Blueprint model = requiredPlan(test, KingdomMine.ID);
+        BlockPos localOrigin = new BlockPos(27, 28, 36);
+        BlockPos origin = test.absolutePos(localOrigin);
+        var level = test.getLevel();
+        for (var block : model.blocks()) {
+            level.setBlock(origin.offset(block.position()), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+        }
+        for (var air : model.clearance()) {
+            level.setBlock(origin.offset(air), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+        }
+        for (int x = -3; x <= 3; x++) {
+            for (int z = 0; z <= 4; z++) {
+                level.setBlock(origin.offset(x, -1, z), Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
+            }
+        }
+        var existed = new BlockPos(-1, 0, -1);
+        var opened = new BlockPos(0, 0, -1);
+        var mined = new BlockPos(1, 0, -1);
+        var cavity = origin.offset(1, -3, -1);
+        level.setBlockAndUpdate(cavity, Blocks.CAVE_AIR.defaultBlockState());
+        for (var cut : List.of(existed, opened, mined)) {
+            test.assertTrue(model.clearance().contains(cut), "This is an authored mine excavation cell");
+            level.setBlockAndUpdate(origin.offset(cut), Blocks.STONE.defaultBlockState());
+        }
+        var yard = estate(test, origin, origin.offset(-14, -23, -31), origin.offset(14, 8, 12), false);
+        var session = yard.session();
+        var construction = session.blueprints;
+        var solid = construction.quote(session, yard.ruler(), yard.owner(), fullId(KingdomMine.ID), "plains",
+                origin, Rotation.NONE, true);
+        level.setBlockAndUpdate(origin.offset(existed), Blocks.CAVE_AIR.defaultBlockState());
+        var quote = construction.quote(session, yard.ruler(), yard.owner(), fullId(KingdomMine.ID), "plains",
+                origin, Rotation.NONE, true);
+        test.assertTrue(solid.valid() && quote.valid(), "The same mine can be quoted with either existing stone or an open cave");
+        test.assertValueEqual(quote.grading(), solid.grading() - 1, "Pre-existing cave air does not enter the cut ledger");
+        test.assertValueEqual(quote.required(), solid.required(), "Cave air does not invent filler material");
+        quote.required().forEach((item, quantity) -> addStock(test, yard, item, quantity));
+        addStock(test, yard, Items.BREAD, 32);
+        var worker = registerBuilder(test, yard, localOrigin.south());
+        worker.snapTo(Vec3.atBottomCenterOf(origin.south()));
+        UUID id = construction.start(session, yard.ruler(), yard.owner(), fullId(KingdomMine.ID), "plains",
+                origin, Rotation.NONE, true);
+        level.setBlockAndUpdate(origin.offset(opened), Blocks.CAVE_AIR.defaultBlockState());
+        test.startSequence().thenWaitUntil(() -> {
+            var current = view(construction, yard.owner(), id);
+            test.assertTrue(current.completed() >= quote.grading() && level.getBlockState(origin.offset(mined)).isAir(),
+                    "A cut that opens after payment is skipped and a real adjacent cut is completed: " + current.completed());
+        }).thenExecute(() -> {
+            test.assertValueEqual(session.warehouse.count(yard.owner(), Items.COBBLESTONE), 1,
+                    "Only real excavation drops cobblestone");
+            test.assertTrue(level.getBlockState(origin.offset(existed)).isAir()
+                            && level.getBlockState(origin.offset(opened)).isAir()
+                            && level.getBlockState(cavity).isAir(),
+                    "The mine leaves the already open cave and unrelated deeper cavity intact");
+            construction.action(session, yard.ruler(), yard.owner(), id, BlueprintConstruction.Action.CANCEL);
+        }).thenSucceed();
+    }
+
+    @GameTest(structure = ARENA, environment = DAY, maxTicks = 4_000)
+    public void minerClimbsFromAnUnexpectedFallAndResumesPaidWork(GameTestHelper test) {
+        var level = test.getLevel();
+        var model = requiredPlan(test, KingdomMine.ID);
+        var relative = new BlockPos(26, 30, 33);
+        var origin = test.absolutePos(relative);
+        var entrance = origin.offset(KingdomMine.ENTRANCE);
+        var drop = entrance.south(2);
+        int flags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+        for (BlockPos cell : model.clearance()) {
+            level.setBlock(origin.offset(cell), Blocks.AIR.defaultBlockState(), flags);
+        }
+        for (var cell : model.blocks()) {
+            level.setBlock(origin.offset(cell.position()), cell.state(), flags);
+        }
+        for (int x = -2; x <= 2; x++) for (int z = 0; z <= 5; z++) {
+            for (int y = -5; y < 0; y++) {
+                BlockPos cell = entrance.offset(x, y, z);
+                boolean shaft = x >= -1 && x <= 0 && z >= 1 && z <= 3 && y > -5 && y < -1;
+                if (shaft || z > 0 || level.getBlockState(cell).isAir()) {
+                    level.setBlock(cell, shaft ? Blocks.AIR.defaultBlockState() : Blocks.STONE.defaultBlockState(), flags);
+                }
+            }
+            if (z > 0) {
+                level.setBlock(entrance.offset(x, 0, z), Blocks.AIR.defaultBlockState(), flags);
+                level.setBlock(entrance.offset(x, 1, z), Blocks.AIR.defaultBlockState(), flags);
+            }
+        }
+        var yard = estate(test, origin, origin.offset(-14, -26, -31), origin.offset(14, 8, 12), false);
+        var session = yard.session();
+        var construction = session.blueprints;
+        var builder = registerBuilder(test, yard, relative.offset(2, 1, 4));
+        var quote = construction.quote(session, yard.ruler(), yard.owner(), fullId(KingdomMine.ID), "plains",
+                origin, Rotation.NONE, true);
+        test.assertTrue(quote.valid(), "The prepared mine uses the normal project admission");
+        quote.required().forEach((item, count) -> addStock(test, yard, item, count));
+        addStock(test, yard, Items.BREAD, 16);
+        UUID project = construction.start(session, yard.ruler(), yard.owner(), fullId(KingdomMine.ID), "plains",
+                origin, Rotation.NONE, true);
+        var cage = new ArrayList<BlockPos>();
+        for (Direction direction : Direction.Plane.HORIZONTAL) {
+            cage.add(drop.relative(direction));
+            cage.add(drop.relative(direction).above());
+        }
+        var pit = new BoundingBox(entrance.getX() - 1, entrance.getY() - 4, entrance.getZ() + 1,
+                entrance.getX(), entrance.getY(), entrance.getZ() + 3);
+        var mining = new MiningCareerFixture.Cycle[1];
+        var ladders = new HashSet<BlockPos>();
+        var previous = new Vec3[1];
+        var fallen = new boolean[1];
+        var rescuing = new boolean[1];
+        var climbed = new boolean[1];
+        test.onEachTick(() -> {
+            if (previous[0] == null) return;
+            Villager miner = mining[0].worker();
+            Vec3 current = miner.position();
+            test.assertTrue(current.distanceToSqr(previous[0]) < 2.25D,
+                    "The living miner falls and climbs under native motion without teleporting");
+            previous[0] = current;
+            fallen[0] |= current.y < drop.getY() - 3.0D;
+            rescuing[0] |= construction.recovering(miner);
+            for (BlockPos pos : BlockPos.betweenClosed(pit.minX(), pit.minY(), pit.minZ(), pit.maxX(), pit.maxY(), pit.maxZ())) {
+                if (BuilderRescue.isTemporary(level.getBlockState(pos)) && BuilderRescue.isLadder(level.getBlockState(pos))) {
+                    ladders.add(pos.immutable());
+                }
+            }
+            climbed[0] |= fallen[0] && current.y > drop.getY() - 2.0D && !miner.onGround()
+                    && BuilderRescue.isLadder(level.getBlockState(miner.blockPosition()));
+        });
+        test.startSequence().thenWaitUntil(() -> test.assertValueEqual(view(construction, yard.owner(), project).status(),
+                BlueprintConstruction.Status.COMPLETE, "The admitted ledger recognizes the prepared mine")).thenExecute(() -> {
+            var worksite = construction.worksite(level, yard.owner(), builder, Set.of(KingdomMine.ID), Set.of());
+            test.assertTrue(worksite != null, "The prepared mine provides an actual worksite");
+            mining[0] = MiningCareerFixture.begin(test, session, yard.ruler(), yard.owner(), worksite);
+            yard.ruler().snapTo(Vec3.atBottomCenterOf(entrance.offset(2, 0, 4)));
+            cage.forEach(pos -> level.setBlock(pos, Blocks.STONE.defaultBlockState(), flags));
+        }).thenWaitUntil(() -> test.assertTrue(Wanderers.atActiveCareerSite(mining[0].worker())
+                        && mining[0].worker().onGround() && mining[0].worker().blockPosition().equals(drop),
+                "The working miner establishes safe footing above the adjacent pit")).thenExecuteAfter(4, () -> {
+            previous[0] = mining[0].worker().position();
+            for (int x = -1; x <= 0; x++) for (int z = 1; z <= 3; z++) {
+                level.setBlock(entrance.offset(x, -1, z), Blocks.AIR.defaultBlockState(), flags);
+            }
+            cage.forEach(pos -> level.setBlock(pos, Blocks.AIR.defaultBlockState(), flags));
+        }).thenWaitUntil(() -> {
+            Villager miner = mining[0].worker();
+            test.assertTrue(fallen[0] && rescuing[0] && climbed[0] && !ladders.isEmpty(),
+                    "The career NPC falls below the route and climbs a physical rescue ladder");
+            test.assertTrue(miner.isAlive() && !construction.recovering(miner),
+                    "The same worker reaches permanent ground and releases rescue ownership");
+            previous[0] = null;
+        }).thenWaitUntil(() -> mining[0].assertUnderground(test)).thenWaitUntil(() -> mining[0].assertDeposited(test))
+                .thenWaitUntil(() -> test.assertTrue(ladders.stream().noneMatch(pos -> BuilderRescue.isTemporary(level.getBlockState(pos))),
+                        "The completed mine reclaims temporary materials after the miner leaves the pit")).thenSucceed();
     }
 
     @GameTest(structure = ARENA, environment = DAY, maxTicks = 28_000)
@@ -661,13 +1068,7 @@ public final class BlueprintConstructionSmoke {
     }
 
     private static Villager builder(GameTestHelper test, Estate yard, BlockPos relative) {
-        var villager = test.spawn(EntityTypes.VILLAGER, relative);
-        villager.setAge(0);
-        yard.session().kingdoms.recruit(yard.owner(), villager.getUUID());
-        yard.session().roster.register(villager.getUUID(), null, true);
-        yard.session().roster.assign(villager.getUUID(), Role.BUILDER);
-        yard.session().territories.appoint(yard.owner(), yard.owner(), villager.getUUID(), Rank.COPPER);
-        yard.session().loadBadge(villager);
+        var villager = registerBuilder(test, yard, relative);
         var level = test.getLevel();
         BlockPos head = test.absolutePos(relative.offset(0, 0, 5));
         BlockPos foot = head.south();
@@ -681,6 +1082,17 @@ public final class BlueprintConstructionSmoke {
         yard.ruler().snapTo(Vec3.atBottomCenterOf(head.east()));
         yard.session().settlements.designateHome(yard.ruler(), villager, head);
         yard.ruler().snapTo(previous);
+        return villager;
+    }
+
+    private static Villager registerBuilder(GameTestHelper test, Estate yard, BlockPos relative) {
+        var villager = test.spawn(EntityTypes.VILLAGER, relative);
+        villager.setAge(0);
+        yard.session().kingdoms.recruit(yard.owner(), villager.getUUID());
+        yard.session().roster.register(villager.getUUID(), null, true);
+        yard.session().roster.assign(villager.getUUID(), Role.BUILDER);
+        yard.session().territories.appoint(yard.owner(), yard.owner(), villager.getUUID(), Rank.COPPER);
+        yard.session().loadBadge(villager);
         test.runBeforeTestEnd(villager::discard);
         return villager;
     }

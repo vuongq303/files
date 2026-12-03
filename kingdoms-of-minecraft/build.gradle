@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'dev.kingdomsofmc'
-version = '2.26.0'
+version = '2.27.0'
 
 base {
     archivesName = 'kingdoms-of-minecraft-fabric-26.3'
@@ -166,9 +166,14 @@ tasks.register('verifyReleaseJar') {
             requireEntry('dev/kingdomsofmc/fabric/BlueprintConstruction.class')
             requireEntry('dev/kingdomsofmc/fabric/BuilderScaffoldAccess.class')
             requireEntry('dev/kingdomsofmc/fabric/BuilderScaffoldCleanup.class')
+            requireEntry('dev/kingdomsofmc/fabric/BuilderGapAccess.class')
+            requireEntry('dev/kingdomsofmc/fabric/BuilderRescue.class')
+            requireEntry('assets/kingdomsofmc/blockstates/builder_rescue_ladder.json')
+            requireEntry('assets/kingdomsofmc/blockstates/builder_rescue_support.json')
             requireEntry('assets/kingdomsofmc/blockstates/builder_scaffolding.json')
-            if (!readJson('data/minecraft/tags/block/climbable.json').values.contains('kingdomsofmc:builder_scaffolding')) {
-                throw new GradleException('Release JAR is missing the temporary construction scaffold tag')
+            if (!readJson('data/minecraft/tags/block/climbable.json').values.containsAll([
+                    'kingdomsofmc:builder_scaffolding', 'kingdomsofmc:builder_rescue_ladder'])) {
+                throw new GradleException('Release JAR is missing temporary access climbable tags')
             }
             requireEntry('dev/kingdomsofmc/fabric/BuildMaterials.class')
             requireEntry('dev/kingdomsofmc/fabric/medieval/world/BlueprintCatalog.class')

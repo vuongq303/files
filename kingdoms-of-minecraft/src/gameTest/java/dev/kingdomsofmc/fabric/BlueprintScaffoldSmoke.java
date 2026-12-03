@@ -13,6 +13,8 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.ai.memory.WalkTarget;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -99,11 +101,14 @@ public final class BlueprintScaffoldSmoke {
         var witnessed = new HashSet<BlockPos>();
         var climbed = new boolean[1];
         test.onEachTick(() -> {
+            var crew = construction.project(realm, job).builders();
+            test.assertTrue(crew.size() <= 1, "Only one worker can build the watchtower at a time");
             for (var actor : List.of(first, second)) {
                 var cue = ProfessionActions.cue(actor);
-                if (cue != null && cue.prop() == Items.SCAFFOLDING && cue.target() != null
+                if (cue != null && cue.action() == ProfessionActions.Action.BUILD_PLACE
+                        && cue.prop() == Items.SCAFFOLDING && cue.target() != null
                         && BuilderScaffolding.isScaffold(level.getBlockState(cue.target()))) {
-                    test.assertTrue(assigned.contains(actor.getUUID()), "Only the assigned worker builds this scaffold");
+                    test.assertTrue(crew.contains(actor.getUUID()), "Only the currently assigned worker builds this scaffold");
                     witnessed.add(cue.target());
                     test.assertTrue(actor.getMainHandItem().isEmpty() && actor.getOffhandItem().isEmpty(),
                             "An access segment is shown as a prop without issuing an item");
@@ -220,6 +225,171 @@ public final class BlueprintScaffoldSmoke {
                             && owned.stream().anyMatch(pos -> shaftAt(pos, secondShaft)),
                     "The second shaft is used without replacing the obstruction in the first");
             test.assertTrue(placements[0] <= 14, "Recovery does not repeatedly rebuild access, placed " + placements[0]);
+        }).thenSucceed();
+    }
+
+    @GameTest(structure = ARENA, environment = DAY, maxTicks = 2_200)
+    public void rescueUsesItsOwnLadderBackingAndRecoversFromABrokenRung(GameTestHelper test) {
+        var level = test.getLevel();
+        BlockPos base = test.absolutePos(new BlockPos(27, 12, 33));
+        for (int x = -4; x <= 4; x++) {
+            for (int z = -4; z <= 4; z++) {
+                level.setBlock(base.offset(x, -1, z), Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
+                for (int y = 0; y <= 8; y++) {
+                    level.setBlock(base.offset(x, y, z), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+                }
+            }
+        }
+        BlockPos rim = base.east().above(5);
+        for (int x = 0; x <= 3; x++) {
+            for (int z = -2; z <= 2; z++) {
+                level.setBlockAndUpdate(rim.offset(x, -1, z), Blocks.STONE.defaultBlockState());
+            }
+        }
+        var worker = EntityTypes.VILLAGER.create(level, EntitySpawnReason.COMMAND);
+        if (worker == null) throw test.assertionException("Could not create the builder at the bottom");
+        worker.snapTo(Vec3.atBottomCenterOf(base));
+        worker.setAge(0);
+        test.assertTrue(level.addFreshEntity(worker), "The builder starts on the actual pit floor");
+        var owned = new HashSet<BlockPos>();
+        var rescue = new BuilderRescue();
+        var work = rim.east();
+        java.util.function.Predicate<BlockPos> permitted = pos -> Math.abs(pos.getX() - base.getX()) <= 2
+                && Math.abs(pos.getZ() - base.getZ()) <= 2 && pos.getY() >= base.getY()
+                && pos.getY() < rim.getY();
+        var sawBacking = new boolean[1];
+        var climbed = new boolean[1];
+        var broken = new BlockPos[1];
+        var landed = new boolean[1];
+        var conflictingOrders = new int[1];
+        var previous = new Vec3[]{worker.position()};
+        var largestStep = new double[1];
+        var largestFrom = new Vec3[1];
+        var largestTo = new Vec3[1];
+        var firstInjury = new Vec3[1];
+        test.runBeforeTestEnd(() -> {
+            worker.discard();
+            for (var pos : owned) {
+                if (BuilderRescue.isTemporary(level.getBlockState(pos))) {
+                    level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
+                }
+            }
+        });
+        test.onEachTick(() -> {
+            Vec3 position = worker.position();
+            double step = previous[0].distanceTo(position);
+            if (!landed[0] && step > largestStep[0]) {
+                largestStep[0] = step;
+                largestFrom[0] = previous[0];
+                largestTo[0] = position;
+            }
+            if (!landed[0] && firstInjury[0] == null && worker.getHealth() < worker.getMaxHealth()) firstInjury[0] = position;
+            previous[0] = position;
+            sawBacking[0] |= owned.stream().anyMatch(pos -> BuilderRescue.isTemporary(level.getBlockState(pos))
+                    && !BuilderRescue.isLadder(level.getBlockState(pos)));
+            BlockPos feet = worker.blockPosition();
+            climbed[0] |= worker.onClimbable() && feet.getY() >= base.getY() + 1
+                    && BuilderRescue.isLadder(level.getBlockState(feet));
+            if (broken[0] == null && climbed[0] && !landed[0]) {
+                var next = owned.stream().filter(pos -> shaftAt(pos, feet.above())
+                                && BuilderRescue.isLadder(level.getBlockState(pos)))
+                        .max(java.util.Comparator.comparingInt(BlockPos::getY)).orElse(null);
+                if (next != null) {
+                    test.assertTrue(level.destroyBlock(next, false), "The fixture breaks a real rung ahead of the climber");
+                    broken[0] = next;
+                }
+            }
+            long now = level.getGameTime();
+            if (rescue.controls(worker)) {
+                if (worker.onClimbable()) {
+                    var competing = base.west(3);
+                    worker.getBrain().setMemory(MemoryModuleType.WALK_TARGET, new WalkTarget(competing, .75F, 0));
+                    worker.getMoveControl().setWantedPosition(competing.getX() + .5D, competing.getY(),
+                            competing.getZ() + .5D, .75D);
+                    conflictingOrders[0]++;
+                }
+                rescue.tickMotion(level, worker, owned, permitted, now, () -> {});
+            } else {
+                if (!landed[0] && worker.onGround() && feet.getY() == rim.getY()
+                        && feet.getX() >= rim.getX() && feet.getX() <= rim.getX() + 3
+                        && Math.abs(feet.getZ() - rim.getZ()) <= 2) {
+                    landed[0] = true;
+                    worker.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
+                    worker.getNavigation().stop();
+                }
+                if (landed[0]) rescue.cleanup(level, owned, now);
+                else rescue.tryReach(level, worker, work, owned, permitted, now, () -> {});
+            }
+        });
+        test.startSequence().thenWaitUntil(() -> {
+            test.assertTrue(landed[0] && owned.isEmpty(),
+                    "The builder reaches the permanent rim and tidies the rescue blocks: at " + worker.position()
+                            + ", installed " + owned.size() + ", broken " + broken[0]);
+            test.assertTrue(sawBacking[0] && climbed[0] && broken[0] != null,
+                    "The builder installs backing and physically climbs a ladder with a deliberately broken rung");
+            test.assertTrue(conflictingOrders[0] > 3, "Competing ordinary movement orders were present during the climb");
+            test.assertTrue(largestStep[0] < 1.1D && firstInjury[0] == null && worker.getHealth() == worker.getMaxHealth(),
+                    "The ladder rescue preserves health and uses bounded motion: largest step " + largestStep[0]
+                            + " from " + largestFrom[0] + " to " + largestTo[0]
+                            + ", health " + worker.getHealth() + ", injury " + firstInjury[0]);
+            test.assertTrue(level.getBlockState(rim.below()).is(Blocks.STONE), "The permanent landing stays intact");
+        }).thenSucceed();
+    }
+
+    @GameTest(structure = ARENA, environment = DAY, maxTicks = 1_200)
+    public void borrowedScaffoldWaitsForItsColumnAndTransfersNoOwnership(GameTestHelper test) {
+        var level = test.getLevel();
+        BlockPos ground = test.absolutePos(new BlockPos(28, 12, 33));
+        BlockPos base = ground.above();
+        BlockPos work = ground.south().above(8);
+        for (int x = -3; x <= 3; x++) {
+            for (int z = -3; z <= 3; z++) {
+                level.setBlock(ground.offset(x, 0, z), Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
+                for (int y = 1; y <= 10; y++) {
+                    level.setBlock(ground.offset(x, y, z), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+                }
+            }
+        }
+        var foreign = new HashSet<BlockPos>();
+        for (int y = 0; y <= 4; y++) {
+            BlockPos segment = base.above(y);
+            level.setBlockAndUpdate(segment, BuilderScaffolding.state());
+            foreign.add(segment);
+        }
+        var worker = EntityTypes.VILLAGER.create(level, EntitySpawnReason.COMMAND);
+        if (worker == null) throw test.assertionException("Could not create the builder borrowing a scaffold");
+        worker.snapTo(Vec3.atBottomCenterOf(base.north()));
+        worker.setAge(0);
+        test.assertTrue(level.addFreshEntity(worker), "The second site's builder starts beside the scaffold");
+        var access = new BuilderScaffoldAccess();
+        var owned = new HashSet<BlockPos>();
+        var released = new boolean[1];
+        var leasedBeforeRelease = new boolean[1];
+        var placed = new int[1];
+        var workers = List.of(worker);
+        test.runBeforeTestEnd(() -> {
+            worker.discard();
+            for (var pos : foreign) level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
+        });
+        test.onEachTick(() -> {
+            access.tickMotion(level, workers, owned, foreign);
+            if (!BlueprintConstruction.canWorkAt(worker, work)) {
+                access.tryReach(level, workers, work, owned, foreign,
+                        pos -> released[0] || pos.getX() != base.getX() || pos.getZ() != base.getZ(),
+                        pos -> false, level.getGameTime(), false, true, () -> placed[0]++);
+            }
+            leasedBeforeRelease[0] |= !released[0] && access.controlling(worker);
+        });
+        test.startSequence().thenExecuteAfter(60, () -> {
+            test.assertTrue(!leasedBeforeRelease[0] && worker.getY() <= base.getY() + .1D,
+                    "A scaffold cannot be leased from a project that still reserves its column");
+            released[0] = true;
+        }).thenWaitUntil(() -> {
+            test.assertTrue(BlueprintConstruction.canWorkAt(worker, work) && BuilderScaffoldAccess.onPlatform(worker),
+                    "The waiting builder climbs the newly available existing scaffold at " + worker.position());
+            test.assertTrue(owned.isEmpty() && placed[0] == 0 && foreign.size() == 5
+                            && foreign.stream().allMatch(pos -> BuilderScaffolding.isScaffold(level.getBlockState(pos))),
+                    "Borrowing preserves the first site's blocks and ownership without new placements");
         }).thenSucceed();
     }
 

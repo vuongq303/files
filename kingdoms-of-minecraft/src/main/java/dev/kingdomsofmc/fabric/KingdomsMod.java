@@ -72,6 +72,12 @@ public final class KingdomsMod implements ModInitializer {
         return running == null ? null : running.wanderers;
     }
 
+    public static boolean rescueMiner(ServerLevel level, Villager miner, BlueprintConstruction.Worksite site,
+                                      BlockPos safe, long now) {
+        var running = active(level.getServer());
+        return running != null && running.blueprints.rescueMiner(level, miner, site, safe);
+    }
+
     public static boolean managesCivilianShelter(Villager villager) {
         if (!(villager.level() instanceof ServerLevel level)) return false;
         var running = active(level.getServer());
@@ -89,6 +95,7 @@ public final class KingdomsMod implements ModInitializer {
         NaturalKingdomLoot.register();
         KingdomMine.register();
         BuilderScaffolding.register();
+        BuilderRescue.register();
         ManagementPayloads.registerTypes();
         ManagementService.initialize();
         FoundingTerrain.initialize();

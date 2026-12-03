@@ -1,5 +1,21 @@
 # Báo cáo kiểm thử
 
+## Fabric 2.27.0 cho Minecraft Java 26.3
+
+Bản 2.26.0 ghi vận tốc leo ở cuối tick máy chủ. Ở tick sau, Navigation, Brain và MoveControl có thể thay chuyển động trước khi Minecraft xử lý va chạm và trọng lực. Thợ cũng có thể chọn lối vào ở một cột giàn xa dù đang đứng trên sàn giàn có thể nối tiếp. Bản cập nhật giữ một bộ điều khiển cho mỗi chặng leo, kiểm tra khối đỡ thực tế ngay khi di chuyển và ưu tiên nối lối từ sàn hiện tại. [Ca đối chứng vượt khe trên 2.26.0](docs/test-reports/2.27.0/baseline-gap.xml)
+
+**7/7 ca GameTest địa hình đạt trên JAR bàn giao.** Thợ dựng cầu tạm qua khe và xây đủ 134/134 bước. Ca hố và dỡ tải giữ UUID, tiến độ, vật liệu và thang rồi hoàn thành công trình. Khi có thợ rảnh, người đó đặt các khối công trình trong lúc thợ chính leo, với một người thi công và một khoản vật liệu dành riêng. GameTest cũng kiểm tra hầm có ô đã thông, thợ mỏ tiếp tục khai thác, dựng điểm tựa khi thiếu vách, sửa thang gãy trước lệnh AI cạnh tranh và dùng chung cột giàn. [Kết quả bảy ca](docs/test-reports/2.27.0/terrain-gametest.xml)
+
+Ca hố sâu 36 block xác nhận thợ tự dựng đủ 36 bậc thang và 36 khối tựa, lên nền cứng với đầy máu rồi dọn 72 khối tạm sau khi tuyến dùng chung được nhả. Trong ca vận hành mỏ đã hoàn thành, thợ mỏ rơi khỏi tuyến, leo lại và tiếp tục khai thác, vận chuyển quặng vào kho. [Kết quả hố sâu](docs/test-reports/2.27.0/deep-rescue-gametest.xml) · [Kết quả kiểm thử mở rộng](docs/test-reports/2.27.0/packaged-gametest.xml)
+
+Máy chủ Fabric độc lập kiểm tra bản lưu đang leo, tháo một bậc thang trong lượt mở lại và theo dõi các bước thi công sau khi thợ thoát hố. Client chạy chính JAR bàn giao đến màn hình chính tiếng Việt và thoát bình thường. Lượt Client dừng tại màn hình chính và chưa đo FPS trong thế giới. [Nhật ký kiểm thử máy chủ](docs/test-reports/2.27.0/native-construction.md) · [Ảnh màn hình chính Client](docs/test-reports/2.27.0/client-title.png)
+
+**26/29 ca GameTest mở rộng đạt.** Các ca đạt gồm thi công khi có 50 sinh vật, leo giàn tới mái lâu đài và lối đi trên tường, cùng hai thợ hoàn thành hai công trình riêng. Ba ca hết thời hạn gồm tìm lối qua cột giàn thay thế sau khi cột đầu bị phá, xây toàn bộ mỏ trong đá đặc (607/831 bước) và xây toàn bộ tháp canh (425/2.365 bước). [Kết quả mở rộng](docs/test-reports/2.27.0/packaged-gametest.xml)
+
+Hai lượt riêng của ca đổi cột giàn cho kết quả khác nhau trên cùng JAR. Một lượt hết 3.502 tick sau khi thợ đã đặt bốn đốt ở cột mới. Lượt có ghi dấu vết đi hết cột mới, đạt tầm thi công và giữ đủ máu. [Lượt hết thời hạn](docs/test-reports/2.27.0/replacement-shaft-timeout.xml) · [Lượt có ghi dấu vết](docs/test-reports/2.27.0/replacement-shaft-traced.xml)
+
+Trong cửa sổ đo 500 tick với cùng một thợ và cùng bản lưu tháp, cả 2.26.0 và 2.27.0 giữ khoảng 20 TPS. MSPT trung bình tăng từ 2,314 lên 3,034 ms. Phép thử trên một công trường chưa đại diện cho tải ở nhiều vương quốc. [Số liệu máy chủ](docs/test-reports/2.27.0/native-construction.md#đo-tps-mspt-và-tiến-độ-trên-cùng-bản-lưu)
+
 ## Fabric 2.26.0 cho Minecraft Java 26.3
 
 Trên JAR 2.25.0, thợ vẫn bám cột giàn cũ ở Y 20,25 khi hết 3.502 tick sau kịch bản phá một đoạn giàn giữa lượt leo. Một ca khác cho thấy tọa độ giàn đã lưu ở chunk chưa tải chặn việc dỡ một cụm độc lập ở chunk đang hoạt động. [Đối chiếu giàn bị phá](docs/test-reports/2.26.0/baseline-broken-scaffold.xml) · [Đối chiếu dỡ giàn](docs/test-reports/2.26.0/baseline-cleanup.xml)

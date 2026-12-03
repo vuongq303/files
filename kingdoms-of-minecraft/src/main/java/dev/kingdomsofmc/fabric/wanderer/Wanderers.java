@@ -94,8 +94,12 @@ public final class Wanderers {
         boolean entered;
         List<BlockPos> mineRoute = List.of();
         int mineStep = -1;
+        BlockPos mineFooting;
+        double mineFootingY;
+        long nextMineRescue;
         boolean returning;
         boolean crossingMine;
+        boolean recoveringMine;
         GlobalPos stock;
     }
 
@@ -354,6 +358,7 @@ public final class Wanderers {
         walking.remove(villager.getUUID());
         careers.remove(villager.getUUID());
         orders.remove(villager.getUUID());
+        clearMineExit(villager);
     }
 
     public void discoverLoaded() {
@@ -696,12 +701,14 @@ public final class Wanderers {
             onUnload(villager);
             return;
         }
+        var level = (ServerLevel) villager.level();
+        if (career == Career.MINER && recoverMine(villager, level, owner, order == null, now)) return;
         boolean follows = order != null && order.follower().isPresent();
         if (villager.isNoAi() || IronChains.isLinked(villager) || !follows && !access.withinWorkHours(villager)
                 || villager.isSleeping() || villager.isPassenger()
                 || !follows && (villager.getTarget() != null || villager.getBrain().isActive(Activity.PANIC))) {
-            if (career == Career.MINER && villager.level() instanceof ServerLevel level
-                    && !villager.isNoAi() && !IronChains.isLinked(villager) && !villager.isSleeping() && !villager.isPassenger()
+            if (career == Career.MINER && !villager.isNoAi() && !IronChains.isLinked(villager)
+                    && !villager.isSleeping() && !villager.isPassenger()
                     && Math.floorMod(level.getDefaultClockTime(), 24_000L) >= 12_000L
                     && leaveMineToSleep(villager, level, owner, now)) return;
             clearMineExit(villager);
@@ -711,7 +718,6 @@ public final class Wanderers {
             return;
         }
         clearMineExit(villager);
-        var level = (ServerLevel) villager.level();
         if (order == null) {
             if (schedulesCareer(villager)) {
                 if (job != null) clearProfession(villager);
@@ -744,6 +750,74 @@ public final class Wanderers {
         }
     }
 
+    private boolean recoverMine(Villager worker, ServerLevel level, UUID owner, boolean working, long now) {
+        var cycle = careers.get(worker.getUUID());
+        if (KingdomsMod.rescueMiner(level, worker, null, null, now)) {
+            pauseMineTravel(worker, careers.computeIfAbsent(worker.getUUID(), ignored -> new CareerCycle()));
+            return true;
+        }
+        if (cycle == null) return false;
+        if (cycle.recoveringMine) {
+            cycle.recoveringMine = false;
+            cycle.mineStep = -1;
+            cycle.crossingMine = false;
+            cycle.nextPath = now;
+            cycle.mineFooting = null;
+        }
+        if (!working || worker.isNoAi() || worker.isSleeping() || worker.isPassenger() || IronChains.isLinked(worker)
+                || cycle.site == null || cycle.mineRoute.isEmpty()
+                || !cycle.site.entrance().dimension().equals(level.dimension())) return false;
+
+        BlockPos feet = worker.blockPosition();
+        int routeY = mineRouteHeight(cycle, feet);
+        if (routeY == Integer.MIN_VALUE) return false;
+        double belowRoute = routeY - worker.getY();
+        if (belowRoute < 2.75D) {
+            if (worker.onGround() && belowRoute >= -2.0D) {
+                cycle.mineFooting = BlockPos.containing(worker.getX(), worker.getY() + 0.5D, worker.getZ());
+                cycle.mineFootingY = worker.getY();
+            }
+            return false;
+        }
+        boolean belowFooting = cycle.mineFooting != null && cycle.mineFootingY - worker.getY() >= 3.0D;
+        if (now < cycle.nextMineRescue || !belowFooting && worker.fallDistance < 3.0D
+                || !access.workerEligible(owner, worker)) return false;
+
+        cycle.nextMineRescue = now + 20 + Math.floorMod(worker.getUUID().hashCode(), 7);
+        var footing = cycle.mineFooting;
+        if (!belowFooting || !level.hasChunkAt(footing)) {
+            footing = cycle.mineRoute.stream().filter(pos -> pos.getY() - worker.getY() >= 3.0D)
+                    .filter(level::hasChunkAt).min(Comparator.comparingDouble(pos -> pos.distToCenterSqr(worker.position())))
+                    .orElse(null);
+        }
+        if (footing == null || !KingdomsMod.rescueMiner(level, worker, cycle.site, footing, now)) return false;
+        pauseMineTravel(worker, cycle);
+        return true;
+    }
+
+    private void pauseMineTravel(Villager worker, CareerCycle cycle) {
+        if (!cycle.recoveringMine) {
+            cycle.recoveringMine = true;
+            stopWalking(worker);
+            ProfessionActions.stop(worker);
+        }
+        if (!exitingMine(worker)) attachments(worker).setAttached(EXITING_MINE, true);
+    }
+
+    private static int mineRouteHeight(CareerCycle cycle, BlockPos feet) {
+        var entrance = cycle.mineRoute.getFirst();
+        var station = cycle.mineRoute.getLast();
+        int alongX = Integer.signum(station.getX() - entrance.getX());
+        int alongZ = Integer.signum(station.getZ() - entrance.getZ());
+        int x = feet.getX() - entrance.getX();
+        int z = feet.getZ() - entrance.getZ();
+        int along = x * alongX + z * alongZ;
+        int length = Math.abs(entrance.getX() - station.getX()) + Math.abs(entrance.getZ() - station.getZ());
+        if (along < -2 || along > length + 2 || Math.abs(x * alongZ - z * alongX) > 4) return Integer.MIN_VALUE;
+        // Mine stairs lose one block per step and end in a level chamber.
+        return Math.max(station.getY(), entrance.getY() - Math.max(0, along));
+    }
+
     private void workCareer(Villager worker, ServerLevel level, UUID owner, Career career, long now) {
         if (!access.workerEligible(owner, worker)) {
             stopCareerTravel(worker);
@@ -760,6 +834,7 @@ public final class Wanderers {
                 if (career == Career.MINER) {
                     clock.mineRoute = clock.site == null || projects == null ? List.of() : projects.mineRoute(clock.site);
                     clock.mineStep = -1;
+                    clock.mineFooting = null;
                     clock.crossingMine = false;
                 }
             }
@@ -844,6 +919,7 @@ public final class Wanderers {
             if (cycle.site != null) {
                 cycle.mineRoute = KingdomsMod.blueprints(level.getServer()).mineRoute(cycle.site);
                 cycle.mineStep = -1;
+                cycle.mineFooting = null;
                 cycle.crossingMine = false;
             }
         }

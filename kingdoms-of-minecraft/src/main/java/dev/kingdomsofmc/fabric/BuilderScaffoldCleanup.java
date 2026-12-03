@@ -2,6 +2,7 @@ package dev.kingdomsofmc.fabric;
 
 import dev.kingdomsofmc.fabric.medieval.world.BuilderScaffolding;
 import dev.kingdomsofmc.fabric.villager.BuilderFocus;
+import dev.kingdomsofmc.fabric.villager.BuilderMotion;
 import dev.kingdomsofmc.fabric.villager.ProfessionActions;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -79,22 +80,25 @@ final class BuilderScaffoldCleanup {
 
     int tick(ServerLevel level, Set<BlockPos> owned, List<Villager> workers, BlockPos target, Set<BlockPos> activeRoute,
              long now, boolean finalCleanup, List<Villager> departing) {
+        return tick(level, owned, owned, workers, target, activeRoute, now, finalCleanup, departing);
+    }
+
+    int tick(ServerLevel level, Set<BlockPos> owned, Set<BlockPos> available, List<Villager> workers,
+             BlockPos target, Set<BlockPos> activeRoute, long now, boolean finalCleanup, List<Villager> departing) {
         List<Villager> evacuating = finalCleanup ? workers : departing;
         for (Villager worker : workers) {
-            if (!owned.isEmpty() && evacuating.contains(worker)) {
-                if (!descending(worker) && BuilderScaffoldAccess.suspendedOnScaffold(worker, owned)) {
-                    worker.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
-                    if (worker.getNavigation().isInProgress()) worker.getNavigation().stop();
-                    worker.setDeltaMovement(Vec3.ZERO);
-                }
-                leave(level, owned, worker, now);
+            if (!available.isEmpty() && evacuating.contains(worker)) {
+                if (!descending(worker)) BuilderScaffoldAccess.waitOnScaffold(worker, available);
+                leave(level, available, worker, now);
             } else stopDeparture(worker);
         }
         departures.keySet().removeIf(id -> evacuating.stream().noneMatch(worker -> id.equals(worker.getUUID())));
         retries.keySet().removeIf(id -> evacuating.stream().noneMatch(worker -> id.equals(worker.getUUID())));
         if (owned.isEmpty()) {
-            departures.clear();
-            retries.clear();
+            if (!available.isEmpty() && now >= nextProbe && !evacuating.isEmpty()) {
+                nextProbe = now + PROBE_INTERVAL;
+                directOccupantsToGround(level, available, evacuating, now);
+            }
             coolSince.clear();
             pending = null;
             return 0;
@@ -112,6 +116,10 @@ final class BuilderScaffoldCleanup {
             // be reclaimed without observing or force-loading an unrelated chunk.
             if (component.stream().anyMatch(pos -> !level.isPositionEntityTicking(pos))) continue;
             if (!evacuating.isEmpty()) directOccupantsToGround(level, component, evacuating, now);
+            if (component.stream().anyMatch(activeRoute::contains)) {
+                if (pending != null && component.contains(pending.target())) pending = null;
+                continue;
+            }
             if (!finalCleanup && keepForWork(component, activeRoute, target, now)) continue;
             if (hasOccupants(level, component)) {
                 if (pending != null && component.contains(pending.target())) pending = null;
@@ -275,8 +283,9 @@ final class BuilderScaffoldCleanup {
         if (!level.isPositionEntityTicking(stand) || !level.isInsideBuildHeight(stand.above())
                 || !level.getFluidState(stand).isEmpty()) return false;
         BlockPos below = stand.below();
-        if (BuilderScaffolding.isScaffold(level.getBlockState(stand)) || BuilderScaffolding.isScaffold(level.getBlockState(below))
-                || !level.getBlockState(below).isFaceSturdy(level, below, Direction.UP)) return false;
+        var floor = level.getBlockState(below);
+        if (BuilderScaffolding.isScaffold(level.getBlockState(stand)) || BuilderScaffolding.isScaffold(floor)
+                || BuilderRescue.isTemporary(floor) || !floor.isFaceSturdy(level, below, Direction.UP)) return false;
         return terrainClear(level, worker, Vec3.atBottomCenterOf(stand));
     }
 
@@ -351,8 +360,13 @@ final class BuilderScaffoldCleanup {
                 vertical ? Mth.clamp(delta.y, -MOVEMENT, MOVEMENT) : worker.getDeltaMovement().y,
                 Mth.clamp(delta.z, -MOVEMENT, MOVEMENT));
         boolean blocked = blocksWorker(level, worker, here.add(movement));
-        worker.setShiftKeyDown(!blocked && vertical && delta.y < 0);
-        if (!blocked) worker.setDeltaMovement(movement);
+        BlockPos anchor = worker.blockPosition();
+        if (!scaffoldAt(level, owned, anchor)) anchor = anchor.below();
+        if (scaffoldAt(level, owned, anchor)) {
+            BuilderMotion.move(worker, blocked ? here : goal, anchor, "leaving scaffold");
+        } else if (!blocked) {
+            worker.setDeltaMovement(movement);
+        }
     }
 
     private static boolean scaffoldAt(ServerLevel level, Set<BlockPos> owned, BlockPos pos) {
@@ -369,7 +383,10 @@ final class BuilderScaffoldCleanup {
     }
 
     private void stopDeparture(Villager worker) {
-        if (departures.remove(worker.getUUID()) != null) worker.setShiftKeyDown(false);
+        if (departures.remove(worker.getUUID()) != null) {
+            worker.setShiftKeyDown(false);
+            BuilderMotion.release(worker);
+        }
     }
 
     private int removeTop(ServerLevel level, Set<BlockPos> owned, Set<BlockPos> component, List<Villager> workers,

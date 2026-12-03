@@ -1,5 +1,9 @@
 # Báo cáo nâng cấp dữ liệu
 
+## Fabric 2.27.0
+
+Định dạng công trình phiên bản 6 đọc dữ liệu phiên bản 1–5. Dữ liệu mới ghi tọa độ khối cứu hộ tạm, UUID của thợ đang tự cứu và mốc thoát an toàn. Sau khi máy chủ mở lại thế giới, thợ tìm đường từ vị trí thực tế và các khối hỗ trợ đã tồn tại. Tiến độ bản thiết kế, phân công và vật liệu đã thanh toán tiếp tục dùng dữ liệu đã lưu. Dùng bản sao lưu trước khi nâng cấp nếu cần mở thế giới bằng phiên bản trước.
+
 ## Fabric 2.26.0
 
 Tệp công trình phiên bản 5 đọc được các bản lưu từ phiên bản 1 đến 4. Với công trình cũ có nhiều thợ đã phân công, máy chủ giữ một thợ theo thứ tự trong bản lưu. Những thợ còn đứng trên giàn được chuyển sang nhiệm vụ xuống giàn trước khi nhận công trình khác. Tọa độ giàn, tiến độ và vật liệu đã thanh toán tiếp tục được lưu. Để mở lại bằng 2.25.0, dùng bản sao thế giới được lưu trước khi chạy 2.26.0.

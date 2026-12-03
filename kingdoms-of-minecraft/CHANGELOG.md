@@ -1,5 +1,12 @@
 # Nhật ký thay đổi
 
+## 2.27.0 cho Fabric 26.3
+
+- Thợ xây nối lối đi từng đoạn qua khoảng trống khi tiếp cận công trường hoặc đào mỏ. Các phần đã thông được giữ trống. Kho chỉ thanh toán vật liệu của bản thiết kế.
+- Thợ xây và thợ mỏ giữ nhiệm vụ khi bị rơi. Họ tìm điểm thoát, dựng thang và điểm tựa khi cần, leo bằng va chạm Minecraft và tiếp tục công việc từ tiến độ đã có.
+- Nếu thợ chính đang tự cứu và có thợ rảnh, công trình bàn giao phần còn lại cho thợ rảnh. Mỗi công trình vẫn có một người thi công tại một thời điểm.
+- Điều khiển leo dùng một mục tiêu độ cao riêng suốt từng đoạn. Máy chủ kiểm tra thang và giàn thực tế, thử tuyến khác khi đường hỏng, ghi nguyên nhân tụt bất thường và chỉ thu dọn các khối tạm khi đã an toàn.
+
 ## 2.26.0 cho Fabric 26.3
 
 - Mỗi công trình nhận một thợ xây qua Que Chỉ Huy. Tối đa hai thợ của vương quốc có thể làm hai công trình riêng cùng lúc.
