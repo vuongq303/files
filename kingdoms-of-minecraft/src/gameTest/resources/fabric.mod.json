@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "kingdoms_game_test",
-  "version": "2.23.0",
+  "version": "2.24.0",
   "name": "Kingdoms of Minecraft GameTests",
   "environment": "*",
   "entrypoints": {
@@ -20,6 +20,8 @@
       "dev.kingdomsofmc.gametest.MedievalSettlementSmoke",
       "dev.kingdomsofmc.fabric.medieval.golem.GolemSmoke",
       "dev.kingdomsofmc.fabric.wanderer.WandererSmoke",
+      "dev.kingdomsofmc.fabric.villager.BuilderFocusSmoke",
+      "dev.kingdomsofmc.fabric.medieval.world.BuilderScaffoldingBlockSmoke",
       "dev.kingdomsofmc.fabric.villager.ProfessionWorkSmoke",
       "dev.kingdomsofmc.fabric.recruitment.RecruitmentSmoke",
       "dev.kingdomsofmc.fabric.DirectRecruitmentSmoke",
@@ -42,6 +44,8 @@
       "dev.kingdomsofmc.fabric.AccessManagementSmoke",
       "dev.kingdomsofmc.fabric.BlueprintConstructionSmoke",
       "dev.kingdomsofmc.fabric.BlueprintBuilderDispatchSmoke",
+      "dev.kingdomsofmc.fabric.BlueprintScaffoldSmoke",
+      "dev.kingdomsofmc.fabric.BuilderScaffoldCleanupSmoke",
       "dev.kingdomsofmc.fabric.BlueprintMobilizationSmoke",
       "dev.kingdomsofmc.fabric.medieval.world.BlueprintAccountingSmoke",
       "dev.kingdomsofmc.fabric.territory.defense.BorderDefenseSmoke",

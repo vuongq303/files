@@ -7,6 +7,8 @@ import dev.kingdomsofmc.core.Kingdoms;
 import dev.kingdomsofmc.core.Kingdoms.Land;
 import dev.kingdomsofmc.core.Kingdoms.Realm;
 import dev.kingdomsofmc.core.Kingdoms.Resource;
+import dev.kingdomsofmc.fabric.medieval.world.BlueprintPlan;
+import dev.kingdomsofmc.fabric.villager.BuilderFocus;
 import dev.kingdomsofmc.fabric.villager.ProfessionActions;
 import dev.kingdomsofmc.fabric.villager.ProfessionActions.Action;
 import dev.kingdomsofmc.simulation.NpcRoster;
@@ -18,6 +20,7 @@ import dev.kingdomsofmc.fabric.wanderer.Wanderers;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.npc.villager.Villager;
@@ -53,7 +56,6 @@ public final class WorldTasks {
     private static final int FIELD_RADIUS = 4;
     private static final double OWNER_RANGE_SQUARED = 32 * 32;
     private static final double FARM_REACH_SQUARED = 2.5 * 2.5;
-    private static final double BUILD_REACH_SQUARED = 7 * 7;
     private static final double WALK_SPEED = 0.65;
 
     private final Map<UUID, Site> fields = new HashMap<>();
@@ -232,7 +234,7 @@ public final class WorldTasks {
             return;
         }
         AABB targetArea = new AABB(target);
-        if (distanceSquared(worker, target) > BUILD_REACH_SQUARED || worker.getBoundingBox().intersects(targetArea)) {
+        if (!BlueprintConstruction.canWorkAt(worker, target)) {
             walkToBuildEdge(player, level, worker, site.origin(), target);
             return;
         }
@@ -240,6 +242,9 @@ public final class WorldTasks {
             || !permitsWork(level, target, worker, expected) || !expected.canSurvive(level, target)) {
             return;
         }
+        worker.getNavigation().stop();
+        BuilderFocus.lookAt(worker, target);
+        if (!BuilderFocus.facing(worker, target)) return;
         try {
             kingdoms.spend(realm.owner(), cost, 1);
         } catch (IllegalArgumentException | IllegalStateException unavailable) {
@@ -249,9 +254,10 @@ public final class WorldTasks {
             kingdoms.add(realm.owner(), cost, 1);
             return;
         }
-        worker.getNavigation().stop();
-        ProfessionActions.play(worker, Action.BUILD, 20);
-        worker.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT);
+        ProfessionActions.playBuildImpact(worker, Action.BUILD_PLACE, target, BlueprintPlan.placementItem(expected));
+        var sound = expected.getSoundType();
+        level.playSound(null, target, sound.getPlaceSound(), SoundSource.BLOCKS,
+                (sound.getVolume() + 1F) / 2F, sound.getPitch() * 0.8F);
         advanceProject(realm.owner(), project);
     }
 
@@ -315,24 +321,19 @@ public final class WorldTasks {
     }
 
     private static void walkToBuildEdge(ServerPlayer player, ServerLevel level, Villager worker, BlockPos origin, BlockPos target) {
-        int x = target.getX();
-        int y = origin.getY();
-        int z = target.getZ();
-        List<BlockPos> candidates = List.of(
-            new BlockPos(origin.getX() - 1, y, z), new BlockPos(origin.getX() + Blueprint.WIDTH, y, z),
-            new BlockPos(x, y, origin.getZ() - 1), new BlockPos(x, y, origin.getZ() + Blueprint.WIDTH)
-        );
+        BlockPos min = new BlockPos(target.getX() - 2, Math.max(origin.getY(), target.getY() - 2), target.getZ() - 2);
         BlockPos nearest = null;
         double nearestDistance = Double.MAX_VALUE;
-        for (BlockPos candidate : candidates) {
+        for (BlockPos candidate : BlockPos.betweenClosed(min, target.offset(2, 1, 2))) {
             double distance = distanceSquared(worker, candidate);
             if (distance < nearestDistance
-                && target.distToCenterSqr(candidate.getX() + 0.5, candidate.getY(), candidate.getZ() + 0.5) <= BUILD_REACH_SQUARED
+                && !candidate.equals(target) && !candidate.above().equals(target)
+                && target.distToCenterSqr(candidate.getX() + 0.5, candidate.getY() + worker.getEyeHeight(), candidate.getZ() + 0.5) <= 9
                 && accessible(player, level, candidate)
                 && level.getBlockState(candidate).isAir()
                 && level.getBlockState(candidate.above()).isAir()
                 && level.getBlockState(candidate.below()).isFaceSturdy(level, candidate.below(), Direction.UP)) {
-                nearest = candidate;
+                nearest = candidate.immutable();
                 nearestDistance = distance;
             }
         }

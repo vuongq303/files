@@ -2,6 +2,7 @@ package dev.kingdomsofmc.fabric;
 
 import dev.kingdomsofmc.fabric.medieval.world.Blueprint;
 import dev.kingdomsofmc.fabric.medieval.world.BlueprintCatalog;
+import dev.kingdomsofmc.fabric.medieval.world.BlueprintPlan;
 import dev.kingdomsofmc.fabric.territory.Rank;
 import dev.kingdomsofmc.fabric.territory.RealmStyle;
 import dev.kingdomsofmc.fabric.territory.TerritoryBounds;
@@ -22,6 +23,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -33,7 +35,7 @@ public final class BlueprintBuilderDispatchSmoke {
     private static final String DAY = "kingdoms_game_test:overworld_blueprint_working_day";
     private static final String WORKSHOP = "kingdomsofmc:fletcher";
 
-    @GameTest(structure = ARENA, environment = DAY, maxTicks = 5_600)
+    @GameTest(structure = ARENA, environment = DAY, maxTicks = 12_000)
     public void distantBuildersCompleteTheirPaidJobWithoutAnAssignedBed(GameTestHelper test) {
         Blueprint blueprint = BlueprintCatalog.get(Identifier.parse(WORKSHOP), "plains");
         var level = test.getLevel();
@@ -76,14 +78,45 @@ public final class BlueprintBuilderDispatchSmoke {
         UUID job = construction.start(session, owner, realm, WORKSHOP, "plains", origin, Rotation.NONE, true);
         Set<UUID> expectedBuilders = Set.of(first.getUUID(), second.getUUID());
         Set<UUID> placed = new HashSet<>();
+        var lastStrokes = new HashMap<UUID, Long>();
+        var lastEyes = new HashMap<UUID, Vec3>();
+        var blueprintCells = new HashMap<BlockPos, Item>();
+        for (var step : BlueprintPlan.compute(blueprint).steps()) {
+            for (var cell : step.cells()) {
+                blueprintCells.put(origin.offset(cell.offset()), BlueprintPlan.placementItem(cell.state()));
+            }
+        }
         var cleared = new boolean[1];
         var progressBeforePause = new int[1];
-        test.startSequence().thenWaitUntil(() -> {
+        test.onEachTick(() -> {
             for (var worker : List.of(first, second)) {
+                Vec3 eye = worker.getEyePosition();
+                Vec3 previousEye = lastEyes.put(worker.getUUID(), eye);
                 var cue = ProfessionActions.cue(worker);
-                if (cue != null && cue.action() == ProfessionActions.Action.BUILD_PLACE) placed.add(worker.getUUID());
-                if (cue != null && cue.action() == ProfessionActions.Action.BUILD_CLEAR) cleared[0] = true;
+                if (cue == null || (cue.action() != ProfessionActions.Action.BUILD_PLACE
+                        && cue.action() != ProfessionActions.Action.BUILD_CLEAR)) continue;
+                if (Long.valueOf(cue.startedAt()).equals(lastStrokes.put(worker.getUUID(), cue.startedAt()))) continue;
+                BlockPos target = cue.workSite().orElseThrow();
+                Vec3 center = Vec3.atCenterOf(target);
+                // Test callbacks straddle the server's end-of-tick work and the following entity tick.
+                test.assertTrue(eye.distanceTo(center) <= 3.001
+                                || previousEye != null && previousEye.distanceTo(center) <= 3.001,
+                        "The worker is within three blocks on the tick around a new stroke");
+                test.assertTrue(worker.getMainHandItem().isEmpty() && worker.getOffhandItem().isEmpty(),
+                        "A role prop is never part of the worker's actual held equipment");
+                if (cue.action() == ProfessionActions.Action.BUILD_PLACE) {
+                    Item authored = blueprintCells.get(target);
+                    if (authored != null) placed.add(worker.getUUID());
+                    test.assertValueEqual(cue.prop(), authored == null ? Items.SCAFFOLDING : authored,
+                            "A placement stroke displays either the authored item or temporary scaffold");
+                } else if (target.equals(obstruction)) {
+                    cleared[0] = true;
+                    test.assertValueEqual(cue.prop(), Items.IRON_PICKAXE,
+                            "A stone obstruction displays a pickaxe while clearing");
+                }
             }
+        });
+        test.startSequence().thenWaitUntil(() -> {
             var view = view(construction, realm, job);
             test.assertTrue(view.status() != BlueprintConstruction.Status.COMPLETE && placed.containsAll(expectedBuilders)
                             && expectedBuilders.equals(new HashSet<>(view.builders())) && cleared[0],
@@ -113,7 +146,7 @@ public final class BlueprintBuilderDispatchSmoke {
         }).thenSucceed();
     }
 
-    @GameTest(structure = ARENA, environment = DAY, maxTicks = 5_600)
+    @GameTest(structure = ARENA, environment = DAY, maxTicks = 12_000)
     public void anInitiallyBlockedRouteReportsItsCauseAndResumesThePaidWork(GameTestHelper test) {
         Blueprint blueprint = BlueprintCatalog.get(Identifier.parse(WORKSHOP), "plains");
         var level = test.getLevel();

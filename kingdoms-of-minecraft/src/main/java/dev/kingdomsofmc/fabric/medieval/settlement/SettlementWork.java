@@ -1,11 +1,13 @@
 package dev.kingdomsofmc.fabric.medieval.settlement;
 
 import dev.kingdomsofmc.core.Kingdoms;
+import dev.kingdomsofmc.fabric.BlueprintConstruction;
 import dev.kingdomsofmc.fabric.KingdomsMod;
 import dev.kingdomsofmc.fabric.SettlementBlockEvents;
 import dev.kingdomsofmc.fabric.medieval.KingdomOptions;
 import dev.kingdomsofmc.fabric.medieval.world.CityLayout;
 import dev.kingdomsofmc.fabric.medieval.world.CityLayout.District;
+import dev.kingdomsofmc.fabric.villager.BuilderFocus;
 import dev.kingdomsofmc.fabric.villager.ProfessionActions;
 import dev.kingdomsofmc.fabric.villager.ProfessionActions.Action;
 import dev.kingdomsofmc.fabric.villager.VillagerPresentation;
@@ -22,7 +24,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.InteractionHand;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.memory.WalkTarget;
@@ -34,7 +36,6 @@ import net.minecraft.world.entity.npc.villager.VillagerProfession;
 import net.minecraft.world.entity.npc.villager.VillagerType;
 import net.minecraft.world.entity.schedule.Activity;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.component.SwingAnimation;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -293,14 +294,22 @@ final class SettlementWork {
             if (!SettlementService.loaded(level, gap) || !level.getBlockState(gap).isAir()) continue;
             BlockState support = level.getBlockState(gap.below());
             if (!support.equals(masonry) || !SettlementService.clear(level, gap.north(), 2)) continue;
-            if (!SettlementService.close(worker, gap, 2)) {
+            if (!BlueprintConstruction.canWorkAt(worker, gap)) {
+                BuilderFocus.clear(worker);
                 walk(worker, gap.north());
-            } else if (workStep && level.getEntities(null, new AABB(gap)).isEmpty()
+                return true;
+            }
+            worker.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
+            worker.getNavigation().stop();
+            BuilderFocus.lookAt(worker, gap);
+            if (workStep && BuilderFocus.facing(worker, gap) && level.getEntities(null, new AABB(gap)).isEmpty()
                     && SettlementBlockEvents.BEFORE_CHANGE.invoker().allow(level, gap, worker, support)) {
                 if (stock.work(owner, Map.of(masonry.getBlock().asItem(), 1), 1, null, 0, worker.getRandom(),
                         java.util.List.of(), () -> level.setBlockAndUpdate(gap, support))) {
-                    ProfessionActions.play(worker, Action.BUILD, 20);
-                    worker.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT);
+                    ProfessionActions.playBuildImpact(worker, Action.BUILD_PLACE, gap, support.getBlock().asItem());
+                    var sound = support.getSoundType();
+                    level.playSound(null, gap, sound.getPlaceSound(), SoundSource.BLOCKS,
+                            (sound.getVolume() + 1F) / 2F, sound.getPitch() * 0.8F);
                 }
             }
             return true;

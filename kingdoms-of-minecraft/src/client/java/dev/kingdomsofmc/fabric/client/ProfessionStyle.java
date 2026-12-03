@@ -1,6 +1,7 @@
 package dev.kingdomsofmc.fabric.client;
 
 import dev.kingdomsofmc.fabric.villager.ProfessionActions.Action;
+import dev.kingdomsofmc.fabric.villager.ProfessionActions.WorkCue;
 import dev.kingdomsofmc.fabric.villager.VillagerPresentation.ProfessionLook;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.Identifier;
@@ -9,6 +10,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 import java.util.EnumMap;
+import java.util.IdentityHashMap;
 import java.util.Map;
 
 /** Outfit and hand prop instances are cached locally and never placed in an entity inventory. */
@@ -16,10 +18,15 @@ record ProfessionStyle(Identifier texture, ItemStack tool) {
     private static final ItemStack DRAWING_BOW = modeled(Items.BOW, "villager_hunter_bow_drawing");
     private static final ItemStack DRAWN_BOW = modeled(Items.BOW, "villager_hunter_bow_drawn");
     private static final ItemStack CAST_ROD = modeled(Items.FISHING_ROD, "villager_fishing_rod_cast");
+    private static final Map<Item, ItemStack> CONSTRUCTION_PROPS = new IdentityHashMap<>();
     private static final Map<ProfessionLook, ProfessionStyle> STYLES = createStyles();
 
     static ProfessionStyle forJob(ProfessionLook job) {
         return STYLES.get(job);
+    }
+
+    static ItemStack constructionProp(WorkCue cue) {
+        return cue.prop() == Items.AIR ? ItemStack.EMPTY : CONSTRUCTION_PROPS.computeIfAbsent(cue.prop(), ItemStack::new);
     }
 
     ItemStack tool(Action action, float elapsed) {
@@ -40,8 +47,7 @@ record ProfessionStyle(Identifier texture, ItemStack tool) {
             Identifier texture = job == ProfessionLook.CIVILIAN || job.military() ? null
                     : id("textures/entity/villager/profession/" + job.getSerializedName() + ".png");
             ItemStack tool = switch (job) {
-                case CIVILIAN -> ItemStack.EMPTY;
-                case BUILDER -> modeled(Items.IRON_HOE, "builder_hammer");
+                case CIVILIAN, BUILDER -> ItemStack.EMPTY;
                 case SMITH, ARMORER, TOOLSMITH, WEAPONSMITH -> modeled(Items.IRON_HOE, "forge_hammer");
                 case MINER -> new ItemStack(Items.IRON_PICKAXE);
                 case LUMBERJACK -> new ItemStack(Items.IRON_AXE);

@@ -749,6 +749,7 @@
   "blueprint.kingdomsofmc.carpenter": "木工房",
   "blueprint.kingdomsofmc.extraction_mine": "採掘坑",
   "kingdomsofmc.blueprint.issue.food": "王国の倉庫に食料を入れると工事を再開できます。",
+  "block.kingdomsofmc.builder_scaffolding": "仮設の竹の足場",
   "block.kingdomsofmc.mine_sample": "鉱石の見本",
   "blueprint.kingdomsofmc.miner": "鉱夫の家",
   "blueprint.kingdomsofmc.builder": "建築作業場",

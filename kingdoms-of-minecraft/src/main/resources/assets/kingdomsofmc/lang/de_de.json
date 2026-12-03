@@ -749,6 +749,7 @@
   "blueprint.kingdomsofmc.carpenter": "Tischlerei",
   "blueprint.kingdomsofmc.extraction_mine": "Fördermine",
   "kingdomsofmc.blueprint.issue.food": "Dem Baustofflager fehlen Lebensmittel für die Bauarbeiter.",
+  "block.kingdomsofmc.builder_scaffolding": "Temporäres Bambusgerüst",
   "block.kingdomsofmc.mine_sample": "Erzprobe",
   "blueprint.kingdomsofmc.miner": "Bergarbeiterhaus",
   "blueprint.kingdomsofmc.builder": "Bauhof",

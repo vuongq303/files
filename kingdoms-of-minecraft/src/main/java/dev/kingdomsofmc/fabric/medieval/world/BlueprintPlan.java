@@ -202,18 +202,18 @@ public final class BlueprintPlan {
             if (state.getValue(LiquidBlock.LEVEL) != 0) {
                 throw new IllegalArgumentException("A blueprint fluid needs a source block at " + cell.offset());
             }
-            add(costs, state.is(Blocks.WATER) ? Items.WATER_BUCKET : Items.LAVA_BUCKET, 1);
+            add(costs, placementItem(state), 1);
             return;
         }
         if (state.is(Blocks.WATER_CAULDRON) || state.is(Blocks.LAVA_CAULDRON) || state.is(Blocks.POWDER_SNOW_CAULDRON)) {
-            add(costs, Items.CAULDRON, 1);
+            add(costs, placementItem(state), 1);
             var bucket = state.is(Blocks.WATER_CAULDRON) ? Items.WATER_BUCKET
                     : state.is(Blocks.LAVA_CAULDRON) ? Items.LAVA_BUCKET : Items.POWDER_SNOW_BUCKET;
             add(costs, bucket, 1);
             return;
         }
         if (block instanceof FlowerPotBlock pot) {
-            add(costs, Items.FLOWER_POT, 1);
+            add(costs, placementItem(state), 1);
             if (pot.getPotted() != Blocks.AIR) add(costs, pot.getPotted().asItem(), 1);
             return;
         }
@@ -227,8 +227,14 @@ public final class BlueprintPlan {
         }
     }
 
-    private static Item placementItem(BlockState state) {
+    public static Item placementItem(BlockState state) {
         Block block = state.getBlock();
+        if (state.is(Blocks.WATER)) return Items.WATER_BUCKET;
+        if (state.is(Blocks.LAVA)) return Items.LAVA_BUCKET;
+        if (state.is(Blocks.WATER_CAULDRON) || state.is(Blocks.LAVA_CAULDRON) || state.is(Blocks.POWDER_SNOW_CAULDRON)) {
+            return Items.CAULDRON;
+        }
+        if (block instanceof FlowerPotBlock) return Items.FLOWER_POT;
         if (state.is(Blocks.FARMLAND) || state.is(Blocks.DIRT_PATH)) return Items.DIRT;
         if (state.is(Blocks.WHEAT)) return Items.WHEAT_SEEDS;
         if (state.is(Blocks.BEETROOTS)) return Items.BEETROOT_SEEDS;

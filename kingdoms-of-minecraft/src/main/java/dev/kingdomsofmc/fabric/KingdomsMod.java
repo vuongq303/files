@@ -8,6 +8,7 @@ import dev.kingdomsofmc.fabric.territory.TerritoryService;
 import dev.kingdomsofmc.fabric.territory.gate.GateService;
 import dev.kingdomsofmc.fabric.territory.gate.GateKit;
 import dev.kingdomsofmc.fabric.territory.defense.BorderDefense;
+import dev.kingdomsofmc.fabric.medieval.world.BuilderScaffolding;
 import dev.kingdomsofmc.fabric.medieval.world.KingdomMine;
 import dev.kingdomsofmc.fabric.recruitment.RecruitmentService;
 import dev.kingdomsofmc.fabric.territory.protection.TerritoryProtection;
@@ -87,6 +88,7 @@ public final class KingdomsMod implements ModInitializer {
         Settings.load(FabricLoader.getInstance().getConfigDir().resolve("kingdomsofmc.json"));
         NaturalKingdomLoot.register();
         KingdomMine.register();
+        BuilderScaffolding.register();
         ManagementPayloads.registerTypes();
         ManagementService.initialize();
         FoundingTerrain.initialize();

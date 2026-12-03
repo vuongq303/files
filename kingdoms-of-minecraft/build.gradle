@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'dev.kingdomsofmc'
-version = '2.23.0'
+version = '2.24.0'
 
 base {
     archivesName = 'kingdoms-of-minecraft-fabric-26.3'
@@ -164,20 +164,25 @@ tasks.register('verifyReleaseJar') {
                 throw new GradleException('Release JAR has an incomplete Runestone Warden model')
             }
             requireEntry('dev/kingdomsofmc/fabric/BlueprintConstruction.class')
+            requireEntry('dev/kingdomsofmc/fabric/BuilderScaffoldAccess.class')
+            requireEntry('dev/kingdomsofmc/fabric/BuilderScaffoldCleanup.class')
+            requireEntry('assets/kingdomsofmc/blockstates/builder_scaffolding.json')
+            if (!readJson('data/minecraft/tags/block/climbable.json').values.contains('kingdomsofmc:builder_scaffolding')) {
+                throw new GradleException('Release JAR is missing the temporary construction scaffold tag')
+            }
             requireEntry('dev/kingdomsofmc/fabric/BuildMaterials.class')
             requireEntry('dev/kingdomsofmc/fabric/medieval/world/BlueprintCatalog.class')
             requireEntry('dev/kingdomsofmc/fabric/management/net/ManagementPayloads$BlueprintMaterials.class')
             requireEntry('dev/kingdomsofmc/fabric/client/blueprint/BlueprintPreview.class')
+            requireEntry('dev/kingdomsofmc/fabric/villager/BuilderFocus.class')
             requireEntry('dev/kingdomsofmc/fabric/villager/ProfessionActions.class')
             requireEntry('dev/kingdomsofmc/fabric/client/ProfessionWorkPose.class')
             ['villager_fishing_rod_cast', 'villager_hunter_bow_drawing', 'villager_hunter_bow_drawn'].each { prop ->
                 requireEntry("assets/kingdomsofmc/items/${prop}.json")
             }
-            ['builder_hammer', 'forge_hammer'].each { prop ->
-                requireEntry("assets/kingdomsofmc/items/${prop}.json")
-                requireEntry("assets/kingdomsofmc/models/item/${prop}.json")
-                requireEntry("assets/kingdomsofmc/textures/item/${prop}.png")
-            }
+            requireEntry('assets/kingdomsofmc/items/forge_hammer.json')
+            requireEntry('assets/kingdomsofmc/models/item/forge_hammer.json')
+            requireEntry('assets/kingdomsofmc/textures/item/forge_hammer.png')
             ['builder', 'miner', 'lumberjack', 'smith', 'carpenter', 'hunter', 'rancher', 'trader', 'cook',
              'porter', 'storekeeper', 'healer'].each { profession ->
                 requireEntry("assets/kingdomsofmc/textures/entity/villager/profession/${profession}.png")

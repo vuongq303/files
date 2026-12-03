@@ -335,7 +335,7 @@ public final class BlueprintConstructionSmoke {
         }).thenSucceed();
     }
 
-    @GameTest(structure = ARENA, environment = DAY, maxTicks = 4_800)
+    @GameTest(structure = ARENA, environment = DAY, maxTicks = 12_000)
     public void buildersClearObstructionsSalvageContentsAndRepairOnlyDamage(GameTestHelper test) {
         Blueprint model = requiredPlan(test, WORKSHOP);
         var plan = BlueprintPlan.compute(model);
@@ -422,7 +422,7 @@ public final class BlueprintConstructionSmoke {
         }).thenSucceed();
     }
 
-    @GameTest(structure = ARENA, environment = DAY, maxTicks = 8_000)
+    @GameTest(structure = ARENA, environment = DAY, maxTicks = 28_000)
     public void twoWorkersDigPaidMineAndLeaveATraversableStaircase(GameTestHelper test) {
         Blueprint model = requiredPlan(test, KingdomMine.ID);
         BlockPos localOrigin = new BlockPos(26, 30, 33);

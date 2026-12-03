@@ -749,6 +749,7 @@
   "blueprint.kingdomsofmc.carpenter": "木工坊",
   "blueprint.kingdomsofmc.extraction_mine": "采掘矿井",
   "kingdomsofmc.blueprint.issue.food": "在王国仓库中存入食物即可恢复施工。",
+  "block.kingdomsofmc.builder_scaffolding": "临时竹脚手架",
   "block.kingdomsofmc.mine_sample": "矿石样品",
   "blueprint.kingdomsofmc.miner": "矿工小屋",
   "blueprint.kingdomsofmc.builder": "建造工坊",

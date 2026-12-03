@@ -1,5 +1,23 @@
 # Báo cáo kiểm thử
 
+## Fabric 2.24.0 cho Minecraft Java 26.3
+
+Fabric Client và Dedicated Server trong chế độ Sinh tồn ghi nhận thợ cầm kéo, cúp, xẻng, rìu và đúng khối bản thiết kế khi đặt. Các cú vung khớp tick thay đổi khối. Khoảng cách lớn nhất ghi được từ mắt đến tâm khối là 3,00 block. Người chơi đứng gần vẫn quan sát được thợ giữ hướng nhìn vào mục tiêu. [Phiên Minecraft và ảnh](docs/test-reports/2.24.0/native-construction.md)
+
+JAR bàn giao mở lại xưởng đang dở ở bước 133/138 với 12 khối giàn giáo đã lưu. Thợ leo xuống, đặt nốt nội thất và đèn, dỡ toàn bộ giàn giáo tạm rồi hoàn thành 138/138 bước. Đối chiếu đúng loại khối ở 134/134 vị trí. Kiểm tra sau khi hoàn thành đếm được 0 khối giàn giáo tạm và 0 vật phẩm giàn giáo rơi ra. [Phiên Minecraft và ảnh](docs/test-reports/2.24.0/native-construction.md)
+
+**163/166 GameTest đạt** trên Fabric Dedicated Server độc lập với đúng JAR bàn giao. Các ca đạt gồm tiếp cận vị trí cao lấy từ bản thiết kế lâu đài, tường thành và nhà nhiều tầng, phá giàn giáo mà không rơi vật phẩm, bảo toàn giàn giáo Vanilla và chờ thực thể khác rời giàn trước khi dỡ. [Kết quả GameTest](docs/test-reports/2.24.0/packaged-gametest.xml)
+
+Ba ca tiếp cận vị trí cao của lâu đài, tường thành và nhà nhiều tầng cũng đạt khi chạy riêng trên cùng JAR. [Kết quả lượt chạy riêng](docs/test-reports/2.24.0/high-work-gametest.xml)
+
+| Ca chưa đạt trong bộ thử đầy đủ | Kết quả cuối |
+|---|---|
+| Xưởng sau khi mở lối đi cho thợ | Tiếp tục đến 129/135 bước và báo thiếu lối tiếp cận. |
+| Mỏ sâu 20 block | Dọn đủ 541 khối và tiến đến 709/831 bước. Tại hạn thử, công trình ở trạng thái chờ thợ. |
+| Toàn bộ tháp canh | Tiến đến 1.713/2.365 bước bằng các lối đi và giàn giáo thực tế. Tại hạn thử, công trình ở trạng thái chờ thợ. |
+
+Lượt Sinh tồn riêng đã dựng giàn, leo qua sàn cao và tiến tới 416/2.365 bước của tháp canh. JAR bàn giao mở lại đúng tiến độ và giữ hai khối giàn đã lưu. Lượt chạy thêm 7.000 tick dừng ở cùng mốc với trạng thái chờ thợ. [Chi tiết ca tháp canh](docs/test-reports/2.24.0/native-construction.md)
+
 ## Fabric 2.23.0 cho Minecraft Java 26.3
 
 **157/157 GameTest đạt** trên Fabric Dedicated Server độc lập, dùng đúng JAR phát hành. [Kết quả GameTest](docs/test-reports/2.23.0/packaged-gametest.xml)

@@ -3,6 +3,7 @@ package dev.kingdomsofmc.fabric.client;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.kingdomsofmc.fabric.villager.ProfessionActions;
 import dev.kingdomsofmc.fabric.villager.ProfessionActions.Action;
+import dev.kingdomsofmc.fabric.villager.ProfessionActions.WorkCue;
 import dev.kingdomsofmc.fabric.villager.VillagerPresentation;
 import dev.kingdomsofmc.fabric.villager.VillagerPresentation.Outfit;
 import dev.kingdomsofmc.fabric.villager.VillagerPresentation.ProfessionLook;
@@ -86,7 +87,9 @@ final class KingdomVillagerRenderer
                     }
                 }
             }
-            if (job != null) {
+            if (state.workAction != null && state.workAction.construction()) {
+                renderConstructionProp(villager, state, cue);
+            } else if (job != null) {
                 renderProfessionTool(villager, state, job);
             }
         }
@@ -99,7 +102,7 @@ final class KingdomVillagerRenderer
         state.poseGeneration = ++motion.pose.generation;
         state.armPoseSampled = false;
         state.armBlendOrigin = null;
-        if (military && !sleeping) {
+        if ((military || job == ProfessionLook.BUILDER) && !sleeping) {
             if (motion.arms == null) {
                 motion.arms = new KingdomVillagerModel.ArmMotion();
             }
@@ -109,6 +112,14 @@ final class KingdomVillagerRenderer
         state.armMotion = motion.arms;
         state.unhappy = villager.getUnhappyCounter() > 0;
         state.standingHeight = villager.getDimensions(Pose.STANDING).height();
+    }
+
+    private void renderConstructionProp(Villager villager, State state, WorkCue cue) {
+        ItemStack prop = ProfessionStyle.constructionProp(cue);
+        if (!prop.isEmpty()) {
+            itemModels.updateForLiving(state.rightHandItemState, prop, ItemDisplayContext.THIRD_PERSON_RIGHT_HAND, villager);
+            state.rightArmPose = ArmPose.ITEM;
+        }
     }
 
     private void renderProfessionTool(Villager villager, State state, ProfessionLook job) {

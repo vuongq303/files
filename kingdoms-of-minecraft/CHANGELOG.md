@@ -1,5 +1,11 @@
 # Nhật ký thay đổi
 
+## 2.24.0 cho Fabric 26.3
+
+- Thợ xây tìm chỗ đứng gần khối, kiểm tra đường nhìn và hướng mặt về vị trí thi công. Khi đổi khối, thợ đổi hướng và tìm chỗ đứng phù hợp.
+- Tay phải hiển thị khối sắp đặt hoặc cúp, xẻng, rìu và kéo theo vật cản. Động tác vung tay và âm thanh phát cùng thao tác thực tế.
+- Thợ tự dựng và leo giàn giáo tre tạm khi cần tiếp cận vị trí cao. Giàn giáo thuộc công trình và được lưu cùng tiến độ. Kho chỉ thanh toán vật liệu có trong bản thiết kế.
+
 ## 2.23.0 cho Fabric 26.3
 
 - Xác nhận trong Que Chỉ Huy huy động ngay một hoặc hai thợ đang rảnh. Nếu chưa có thợ, mọi thợ đang bận hoặc công trường chưa thể bắt đầu, kho giữ nguyên.

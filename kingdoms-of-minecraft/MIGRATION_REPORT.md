@@ -1,5 +1,9 @@
 # Báo cáo nâng cấp dữ liệu
 
+## Fabric 2.24.0
+
+Tệp công trình phiên bản 4 lưu tọa độ giàn giáo tạm, mục tiêu tiếp cận và trạng thái tháo dỡ cùng tiến độ thi công. Bộ đọc tiếp tục nhận phiên bản 1 đến 3. Khi mở lại thế giới, thợ tìm đường từ vị trí hiện tại trên các khối giàn còn tồn tại và dùng khoản vật liệu đã dành riêng cho công trình.
+
 ## Lên 2.23.0
 
 Công trình giữ tọa độ, hướng, các bước đã đặt và vật liệu còn dành riêng. Khi mở lại thế giới, máy chủ khôi phục phân công của công trình đang chạy trước khi nhận dự án mới. Giai đoạn hiển thị được xác định lại theo thợ xây và công việc có thể thực hiện.
