@@ -74,6 +74,7 @@ public final class CivilianSchedule {
         long retryBedNotice;
         int shelterCursor;
         int approach;
+        int triedWorkSides;
         boolean reachedForecourt;
         boolean homeRoute;
         BlockPos destination;
@@ -272,6 +273,7 @@ public final class CivilianSchedule {
                 brain.setActiveActivityIfPossible(permitsNativeWork(villager) ? Activity.WORK : Activity.IDLE);
             } else if (station != null) {
                 brain.setActiveActivityIfPossible(Activity.WORK);
+                if (!station.equals(state.workStation) || state.arrivedAtWork) state.triedWorkSides = 0;
                 // Let native work keep its short paths around the station after the commute.
                 if (!state.arrivedAtWork) {
                     boolean sameWorkRoute = station.equals(state.workStation) && state.destination != null
@@ -281,8 +283,18 @@ public final class CivilianSchedule {
                             && brain.hasMemoryValue(MemoryModuleType.CANT_REACH_WALK_TARGET_SINCE);
                     boolean keepApproach = sameWorkRoute && !blocked
                             && walkable(level, state.destination) && owns.test(state.destination);
+                    if (blocked) {
+                        for (Direction side : Direction.Plane.HORIZONTAL) {
+                            if (station.relative(side).equals(state.destination)) state.triedWorkSides |= 1 << side.get2DDataValue();
+                        }
+                    }
                     var approach = keepApproach ? state.destination
-                            : workApproach(level, station, owns, villager.position(), blocked ? state.destination : null);
+                            : workApproach(level, station, owns, villager.position(), state.triedWorkSides);
+                    if (approach == null && state.triedWorkSides != 0) {
+                        state.triedWorkSides = 0;
+                        state.routeStarted = now;
+                        approach = workApproach(level, station, owns, villager.position(), 0);
+                    }
                     if (approach != null) walk(villager, state, approach, now, false);
                     else stopOwnRoute(villager, state);
                 } else stopOwnRoute(villager, state);
@@ -332,19 +344,19 @@ public final class CivilianSchedule {
     }
 
     private static BlockPos workApproach(ServerLevel level, BlockPos station, Predicate<BlockPos> owns, Vec3 from,
-                                         BlockPos lastFailure) {
+                                         int triedSides) {
         BlockPos closest = null;
         double distance = Double.MAX_VALUE;
         for (Direction side : Direction.Plane.HORIZONTAL) {
+            if ((triedSides & (1 << side.get2DDataValue())) != 0) continue;
             var spot = station.relative(side);
             double candidate = spot.distToCenterSqr(from);
-            if (!spot.equals(lastFailure) && candidate < distance && owns.test(spot) && walkable(level, spot)) {
+            if (candidate < distance && owns.test(spot) && walkable(level, spot)) {
                 closest = spot;
                 distance = candidate;
             }
         }
-        if (closest != null || lastFailure == null) return closest;
-        return owns.test(lastFailure) && walkable(level, lastFailure) ? lastFailure : null;
+        return closest;
     }
 
     void forget(Villager villager) {
@@ -601,7 +613,8 @@ public final class CivilianSchedule {
         if (!blocked && now < state.reconsiderShelter
                 && (state.shelter == null || owns.test(state.shelter))) return state.shelter;
         var rejected = blocked ? state.shelter : null;
-        state.reconsiderShelter = now + SHELTER_RETRY;
+        state.reconsiderShelter = now + SHELTER_RETRY + Math.floorMod(villager.getUUID().hashCode(), 13);
+        if (!blocked && state.shelter != null && safeShelter(level, state.shelter, null, owns)) return state.shelter;
         state.shelter = findShelter(level, villager, state, city, anchor, rejected, owns);
         return state.shelter;
     }

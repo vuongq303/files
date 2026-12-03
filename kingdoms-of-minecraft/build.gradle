@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'dev.kingdomsofmc'
-version = '2.24.0'
+version = '2.25.0'
 
 base {
     archivesName = 'kingdoms-of-minecraft-fabric-26.3'

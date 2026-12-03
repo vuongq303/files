@@ -89,6 +89,8 @@ public final class SettlementService implements GolemSupport {
     private static final long AGGRESSION_WINDOW = 100;
     private static final int WAR_PROVOCATIONS = 3;
     private static final int CIVILIAN_INTERVAL = 40;
+    private static final int HOSTILE_MEMORY_RANGE = 15;
+    private static final long BELL_SHELTER_TICKS = 300;
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final Set<String> PROVINCES = Set.of("plains", "desert", "taiga", "snow", "savanna", "swamp", "jungle");
     private static final List<Duty> WORKERS = List.of(
@@ -463,10 +465,8 @@ public final class SettlementService implements GolemSupport {
                 continue;
             }
             if (nearOnly && !level.hasNearbyAlivePlayer(villager.getX(), villager.getY(), villager.getZ(), 96)) continue;
-            var brain = villager.getBrain();
-            boolean alert = brain.hasMemoryValue(MemoryModuleType.NEAREST_HOSTILE)
-                    || brain.isActive(Activity.HIDE) || brain.isActive(Activity.RAID) || brain.isActive(Activity.PRE_RAID)
-                    || owner != null && danger(villager, level, site, owner);
+            clearExpiredThreat(villager, level);
+            boolean alert = shouldShelter(villager, level, site, owner);
             boolean explicit = IronChains.isLinked(villager) || manualFollow.test(villager) || Wanderers.exitingMine(villager);
             BlockPos anchor = owner == null ? civilianSchedule.independentAnchor(level, villager)
                     : civilianAnchor(villager, level, site, owner);
@@ -531,6 +531,31 @@ public final class SettlementService implements GolemSupport {
                 .filter(territory -> territory.realmId().equals(owner) && territory.status() == TerritoryStatus.SIEGE).isPresent();
     }
 
+    private boolean shouldShelter(Villager villager, ServerLevel level, Site site, UUID owner) {
+        var brain = villager.getBrain();
+        var hostile = brain.getMemory(MemoryModuleType.NEAREST_HOSTILE).orElse(null);
+        boolean recentHit = brain.hasMemoryValue(MemoryModuleType.HURT_BY) && villager.getLastDamageSource() != null;
+        boolean bell = brain.isActive(Activity.HIDE) && brain.getMemory(MemoryModuleType.HEARD_BELL_TIME)
+                .filter(heardAt -> level.getGameTime() - heardAt <= BELL_SHELTER_TICKS).isPresent();
+        return recentHit || activeHostile(villager, level, hostile) || bell || brain.isActive(Activity.RAID)
+                || brain.isActive(Activity.PRE_RAID) || owner != null && danger(villager, level, site, owner);
+    }
+
+    private static void clearExpiredThreat(Villager villager, ServerLevel level) {
+        var brain = villager.getBrain();
+        var hostile = brain.getMemory(MemoryModuleType.NEAREST_HOSTILE).orElse(null);
+        if (hostile != null && !activeHostile(villager, level, hostile)) brain.eraseMemory(MemoryModuleType.NEAREST_HOSTILE);
+        if (brain.hasMemoryValue(MemoryModuleType.HURT_BY) && villager.getLastDamageSource() == null) {
+            brain.eraseMemory(MemoryModuleType.HURT_BY);
+        }
+    }
+
+    private static boolean activeHostile(Villager villager, ServerLevel level, LivingEntity hostile) {
+        // Keep the vanilla sensor's own mob-specific detection; its largest range is 15 blocks.
+        return hostile != null && hostile.isAlive() && hostile.level() == level
+                && villager.distanceToSqr(hostile) <= HOSTILE_MEMORY_RANGE * HOSTILE_MEMORY_RANGE;
+    }
+
     private boolean ownsHome(ServerLevel level, Site site, UUID owner, BlockPos pos) {
         if (territories != null && territories.owns(level, pos, owner)) return true;
         if (site != null && !site.dimension.equals(level.dimension().identifier())) return false;
@@ -559,8 +584,7 @@ public final class SettlementService implements GolemSupport {
         if (IronChains.isLinked(villager) || manualFollow.test(villager)) return false;
         UUID owner = civilianOwner(villager);
         if (owner == null) return true; // Military training and travel keep their existing rules.
-        return !CivilianSchedule.isNight(level) && !villager.getBrain().hasMemoryValue(MemoryModuleType.NEAREST_HOSTILE)
-                && !danger(villager, level, members.get(villager.getUUID()), owner);
+        return !CivilianSchedule.isNight(level) && !shouldShelter(villager, level, members.get(villager.getUUID()), owner);
     }
 
     public int housingShortage(UUID owner) {

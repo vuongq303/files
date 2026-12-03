@@ -18,6 +18,7 @@ import dev.kingdomsofmc.fabric.territory.RealmStyle;
 import dev.kingdomsofmc.fabric.territory.TerritoryBounds;
 import dev.kingdomsofmc.fabric.territory.TerritoryStatus;
 import dev.kingdomsofmc.fabric.wanderer.Wanderers;
+import dev.kingdomsofmc.simulation.NpcRoster.Role;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.BlockPos;
@@ -170,6 +171,9 @@ final class ManagementService {
     }
 
     void interact(ServerPlayer player, Entity target, boolean quick) {
+        if (target instanceof Villager villager
+                && (session.roster.find(villager.getUUID()).filter(profile -> profile.role() == Role.BUILDER).isPresent()
+                || session.actions.career(villager) == Wanderers.Career.BUILDER)) return;
         open(player, target, quick && !(target instanceof Villager));
     }
 
@@ -472,7 +476,6 @@ final class ManagementService {
                 view.choosingCareer = false;
                 yield Page.CONTEXT;
             }
-            case "resident_construction" -> Page.BUILDINGS;
             case "release" -> {
                 session.actions.release(player, villager(player, request.subject(), false));
                 yield Page.POPULATION;

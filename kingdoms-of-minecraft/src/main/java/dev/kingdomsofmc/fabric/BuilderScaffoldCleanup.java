@@ -150,8 +150,9 @@ final class BuilderScaffoldCleanup {
     private static boolean dependsOn(Entity actor, Set<BlockPos> component) {
         AABB body = actor.getBoundingBox();
         double support = actor.onGround() ? 1.05 : 2.4;
-        BlockPos min = BlockPos.containing(body.minX - 0.01, body.minY - support, body.minZ - 0.01);
-        BlockPos max = BlockPos.containing(body.maxX + 0.01, body.minY + 0.05, body.maxZ + 0.01);
+        // An actor flush with the side of a scaffold can already be on permanent ground.
+        BlockPos min = BlockPos.containing(body.minX, body.minY - support, body.minZ);
+        BlockPos max = BlockPos.containing(Math.nextDown(body.maxX), body.minY + 0.05, Math.nextDown(body.maxZ));
         for (BlockPos pos : BlockPos.betweenClosed(min, max)) {
             if (component.contains(pos) && body.minY <= pos.getY() + support) return true;
         }

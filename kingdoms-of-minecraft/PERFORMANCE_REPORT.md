@@ -1,5 +1,9 @@
 # Báo cáo hiệu năng
 
+## Fabric 2.25.0 so với 2.24.0
+
+Phép đo trên Dedicated Server dùng các sân thử 50, 100 và 200 sinh vật. Báo cáo ghi TPS, MSPT, thời gian xử lý AI, lượt gọi tìm đường, bộ nhớ và số bước thi công trong từng cửa sổ 400 tick. [Phép đo và số liệu gốc](docs/test-reports/2.25.0/crowd-performance.md)
+
 ## Fabric 2.20.0 so với 2.19.1
 
 Đo thực tế với 80 lính và 80 Zombie trong cùng sân Flat seed 42. Mỗi lượt lấy 400 tick sau 240 tick làm nóng. Hai phe cùng gây sát thương. Trong ca Dedicated, sân thử còn có 12 dân thường và 4 Warden Golem. FPS do Minecraft ghi từ một máy khách localhost dùng OpenGL phần mềm Mesa llvmpipe.

@@ -1,5 +1,31 @@
 # Báo cáo kiểm thử
 
+## Fabric 2.25.0 cho Minecraft Java 26.3
+
+Trên 2.24.0, hai UUID thợ biến mất khỏi danh sách phân công sau 340 tick dỡ tải giữa chừng. Ca này dùng công trình đã thanh toán qua hệ thống xây dựng thực tế. [Kết quả đối chiếu 2.24.0](docs/test-reports/2.25.0/baseline-builder-gametest.xml)
+
+Trên Fabric Dedicated Server với JAR bàn giao, xưởng giữ đúng thợ, 133/138 bước và phần vật liệu còn lại sau khi mở lại thế giới và chờ 520 tick với chunk của thợ chưa tải. Khi chunk được tải, cùng thợ tự quay lại, hoàn thành 138/138 bước, đặt đúng loại khối ở 134/134 vị trí và dỡ hết 12 khối giàn tạm. Kho chung giữ nguyên trong lượt thử. [Diễn biến theo tick](docs/test-reports/2.25.0/dedicated-recovery.md)
+
+Hai ca dỡ giàn chạy riêng đều đạt trên JAR bàn giao. Thợ xuống đất trước khi giàn bị tháo. Người khác còn đứng trên giàn tiếp tục được bảo vệ, và giàn do người chơi đặt vẫn tồn tại. [Kết quả GameTest](docs/test-reports/2.25.0/scaffold-safety-gametest.xml)
+
+Trong ca riêng có 50 con heo và 32 ô bị chiếm bởi thực thể, 2.24.0 đứng ở 0/134 bước tại tick 11.000. Bản bàn giao giữ cả hai thợ, thi công ở các ô còn trống rồi quay lại đặt đủ 134/134 bước sau khi dời vật cản. Lượt riêng vẫn chờ hoàn tất dỡ giàn khi hết thời hạn. Ba ca phân công còn lại đều đạt, gồm giữ đủ hai UUID qua 340 tick dỡ tải. [Đối chiếu 2.24.0](docs/test-reports/2.25.0/baseline-crowd-gametest.xml) · [Kiểm thử JAR bàn giao](docs/test-reports/2.25.0/builder-gametest.xml)
+
+Lượt tháp canh dài mở bản sao thế giới từ 416/2.365 bước. JAR bàn giao đạt 435 sau 4.200 tick và 443 sau tổng cộng 22.700 tick, có thi công trở lại sau bình minh. Bản 2.24.0 đạt 418 bước ở mốc 4.200 tick. Lượt dài xác nhận tiến độ, UUID, khối đã đặt và vật liệu đã trả tiền. Tháp vẫn đang thi công lúc dừng và đôi lúc thợ phải thử lại lối tiếp cận. [Lượt thử Dedicated Server](docs/test-reports/2.25.0/dedicated-recovery.md)
+
+**166/171 GameTest đạt** khi chạy cùng JAR bàn giao trên máy chủ Fabric độc lập. Các ca về giữ nhiệm vụ dân làng, đi tiếp khi đường được mở và gỡ mục xây dựng khỏi thao tác với thợ đều đạt. [Kết quả đầy đủ](docs/test-reports/2.25.0/packaged-gametest.xml)
+
+| Ca chưa đạt trong bộ thử đầy đủ | Kết quả cuối |
+| --- | --- |
+| Toàn bộ mỏ sâu | Dừng ở 541/831 bước. Một lượt chẩn đoán riêng trên bản thử trước bản bàn giao còn tái hiện một ô trần ngoài tầm thao tác từ sàn mỏ. |
+| Xưởng có 50 sinh vật | Dừng ở 128/134 bước và báo thiếu lối tiếp cận. Lượt riêng đạt 134/134 bước và còn bốn khối giàn tạm. |
+| Toàn bộ tháp canh | Dừng ở 700/2.365 bước và báo thiếu lối tiếp cận. |
+| Giàn giáo trên mái nhà có sân hiên | Ca thử hết thời hạn sau khi ghi nhận một khối giàn. |
+| Xác nhận chỉ điều động thợ rảnh | Thế giới dùng chung chạm giới hạn 64 vương quốc khi tạo vương quốc cho ca thử. |
+
+Hai ca về mái sân hiên và xác nhận huy động thợ đều đạt khi chạy lại riêng trên đúng JAR bàn giao. [Mái sân hiên](docs/test-reports/2.25.0/focused-terrace-gametest.xml) · [Huy động thợ](docs/test-reports/2.25.0/focused-mobilization-gametest.xml)
+
+Phép đo tải tuần tự với 50, 100 và 200 sinh vật giữ khoảng 20 TPS trên cả hai bản. MSPT lần lượt đổi từ 3,729 xuống 3,604, từ 5,102 xuống 4,951 và từ 8,193 xuống 8,108. Lượt gọi tìm đường giảm từ 19 xuống 10, từ 229 xuống 200 và từ 192 xuống 175. Sau 400 tick, tiến độ giữ 16 bước ở ca 50 và giảm từ 28 xuống 25, từ 24 xuống 19 ở hai ca đông hơn. Báo cáo ghi cả thời gian AI và bộ nhớ. Các cửa sổ đo chưa đủ để đánh giá rò rỉ bộ nhớ qua nhiều giờ hoặc độ mượt trên máy khách đồ họa. [Số liệu và phương pháp](docs/test-reports/2.25.0/crowd-performance.md)
+
 ## Fabric 2.24.0 cho Minecraft Java 26.3
 
 Fabric Client và Dedicated Server trong chế độ Sinh tồn ghi nhận thợ cầm kéo, cúp, xẻng, rìu và đúng khối bản thiết kế khi đặt. Các cú vung khớp tick thay đổi khối. Khoảng cách lớn nhất ghi được từ mắt đến tâm khối là 3,00 block. Người chơi đứng gần vẫn quan sát được thợ giữ hướng nhìn vào mục tiêu. [Phiên Minecraft và ảnh](docs/test-reports/2.24.0/native-construction.md)

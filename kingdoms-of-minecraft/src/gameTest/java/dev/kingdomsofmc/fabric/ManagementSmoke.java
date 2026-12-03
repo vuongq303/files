@@ -14,6 +14,7 @@ import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Choice;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Field;
 import dev.kingdomsofmc.fabric.management.net.ManagementPayloads.Request;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
@@ -66,6 +67,66 @@ public final class ManagementSmoke {
         test.assertTrue(!ManagementService.accepted(permit,
                 new Request(view.token, 1, 2, "permit", "", List.of("walk"), false)), "Confirmation is required");
         test.getLevel().getServer().getPlayerList().remove(player);
+        test.succeed();
+    }
+
+    @GameTest(structure = "kingdoms_game_test:castle_arena")
+    public void builderContextCannotEnterConstruction(GameTestHelper test) {
+        var level = test.getLevel();
+        var session = KingdomsMod.active(level.getServer());
+        var management = new ManagementService(session);
+        var ruler = test.makeMockServerPlayerInLevel();
+        var owner = ruler.getUUID();
+        var builder = test.spawn(EntityTypes.VILLAGER, new BlockPos(4, 2, 4));
+        var resident = test.spawn(EntityTypes.VILLAGER, new BlockPos(5, 2, 4));
+        ruler.snapTo(test.absoluteVec(new Vec3(3.5, 2, 4.5)));
+        ruler.setGameMode(GameType.SURVIVAL);
+        ruler.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(CommandStick.ITEM));
+        session.territories.found(level, owner, "Builder" + owner.toString().substring(0, 7), "Workshop",
+                TerritoryBounds.between(level.dimension().identifier(), test.absolutePos(new BlockPos(2, 1, 2)),
+                        test.absolutePos(new BlockPos(12, 2, 12)), false), RealmStyle.DEFAULT);
+        test.runBeforeTestEnd(() -> {
+            session.roster.remove(builder.getUUID());
+            session.roster.remove(resident.getUUID());
+            builder.discard();
+            resident.discard();
+            if (session.kingdoms.hasRealm(owner)) TestManagement.dissolve(ruler);
+            level.getServer().getPlayerList().remove(ruler);
+        });
+        TestManagement.recruit(ruler, builder);
+        TestManagement.recruit(ruler, resident);
+        session.roster.assign(builder.getUUID(), Role.BUILDER);
+        session.territories.appoint(owner, owner, builder.getUUID(), Rank.COPPER);
+        session.territories.appoint(owner, owner, resident.getUUID(), Rank.COPPER);
+
+        var direct = management.openView(ruler, builder, false);
+        management.update(ruler, direct, Page.CONTEXT);
+        String removedShortcut = "resident_construction";
+        test.assertTrue(direct.offered.keySet().stream().noneMatch(key -> key.action().equals(removedShortcut)
+                        || key.action().startsWith("blueprint_")),
+                "A resident view never offers construction through the builder");
+
+        // Simulate a compatible client sending the old shortcut from an earlier offered view.
+        var obsolete = new Action(removedShortcut, "Construction", "bricks", "", "", List.of());
+        String subject = builder.getUUID().toString();
+        direct.offered = Map.of(new ManagementService.ActionKey(removedShortcut, subject), obsolete);
+        long revision = direct.revision;
+        management.request(ruler, new Request(direct.token, revision, 1, removedShortcut, subject, List.of(), false));
+        test.assertTrue(direct.revision == revision && session.blueprints.projects(owner).isEmpty(),
+                "An obsolete construction action cannot open the library or start a job");
+
+        var other = management.openView(ruler, resident, false);
+        management.update(ruler, other, Page.CONTEXT);
+        test.assertTrue(other.offered.containsKey(new ManagementService.ActionKey("choose_resident_profession",
+                resident.getUUID().toString())), "The unassigned resident still offers career selection");
+
+        var general = management.openView(ruler, null, false);
+        var overview = management.update(ruler, general, management.overviewPage(ruler, general));
+        test.assertTrue(overview.sections().stream().anyMatch(section -> section.page() == Page.BUILDINGS)
+                        && general.offered.containsKey(new ManagementService.ActionKey("blueprint_projects", "")),
+                "General Command Stick management still offers the construction library and projects");
+        test.assertTrue(general.offered.containsKey(new ManagementService.ActionKey("release", subject)),
+                "Population management still includes the builder as a resident");
         test.succeed();
     }
 

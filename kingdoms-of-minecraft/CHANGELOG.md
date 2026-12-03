@@ -1,5 +1,12 @@
 # Nhật ký thay đổi
 
+## 2.25.0 cho Fabric 26.3
+
+- Công trình giữ phân công và tiến độ khi khu vực tạm dỡ tải. Thợ thử vị trí hợp lệ khác khi bị cản và quay lại phần còn dở.
+- Giàn giáo tạm có thể được dỡ khi thợ đã đứng trên nền cố định bên cạnh. Thợ hoặc người chơi còn đứng trên giàn vẫn được bảo vệ khi dỡ.
+- Dân làng giữ đường đi còn dùng được và làm tiếp nhiệm vụ chính sau khi nghỉ, ngủ hoặc tìm chỗ trú. Việc thử lại đường được giãn theo từng NPC. Khi bị chen đường, dân làng có thể nhường sang lối bên cạnh nếu mặt đất và khoảng trống an toàn.
+- Giao và quản lý việc xây từ mục **Xây dựng** của Que Chỉ Huy. Đã bỏ lối tắt xây dựng khi tương tác trực tiếp với thợ.
+
 ## 2.24.0 cho Fabric 26.3
 
 - Thợ xây tìm chỗ đứng gần khối, kiểm tra đường nhìn và hướng mặt về vị trí thi công. Khi đổi khối, thợ đổi hướng và tìm chỗ đứng phù hợp.

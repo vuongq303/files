@@ -9,7 +9,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.memory.WalkTarget;
 import net.minecraft.world.entity.npc.villager.Villager;
@@ -336,11 +335,12 @@ final class BuilderScaffoldAccess {
     }
 
     private static boolean occupied(ServerLevel level, BlockPos pos) {
-        return !level.getEntitiesOfClass(LivingEntity.class, new AABB(pos), actor -> !actor.isSpectator()).isEmpty();
+        return BlueprintConstruction.occupied(level, new AABB(pos), null);
     }
 
     private static boolean comfortable(ServerLevel level, Villager worker, Vec3 feet) {
-        return level.noCollision(worker, worker.getBoundingBox().move(feet.subtract(worker.position())));
+        AABB body = worker.getBoundingBox().move(feet.subtract(worker.position()));
+        return level.noBlockCollision(worker, body) && level.noBorderCollision(worker, body);
     }
 
     private static boolean standCanReach(ServerLevel level, Villager worker, BlockPos scaffold, double y, BlockPos work) {
@@ -543,6 +543,20 @@ final class BuilderScaffoldAccess {
 
     long nextImpact(long now, long fallback) {
         return stroke == null ? fallback : Math.min(fallback, Math.max(now + 1, stroke.impactAt()));
+    }
+
+    void forget(UUID worker) {
+        climbs.remove(worker);
+        Approach approach = approaches.get(worker);
+        if (approach != null) stopApproach(approach.worker());
+        if (stroke != null && stroke.worker().getUUID().equals(worker)) {
+            ProfessionActions.stop(stroke.worker());
+            stroke = null;
+        }
+        if (worker.equals(leader)) {
+            leader = null;
+            lastLeaderPosition = null;
+        }
     }
 
     void stop() {

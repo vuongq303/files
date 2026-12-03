@@ -550,9 +550,6 @@ final class ManagementPages {
         if (career == null) {
             actions.add(localizedAction("choose_resident_profession", "profession.choose", "iron_hoe",
                     careerLock(villager, null), Component.empty()));
-        } else if (career == Career.BUILDER) {
-            actions.add(localizedAction("resident_construction", "page.buildings", "bricks",
-                    Component.empty(), Component.empty()));
         }
         if (session.settlements.lackingHome(villager)) {
             details.add(text("panel.home_missing"));
