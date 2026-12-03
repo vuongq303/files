@@ -1,5 +1,9 @@
 # Báo cáo hiệu năng
 
+## Fabric 2.26.0 so với 2.25.0
+
+Hai JAR chạy trên các bản sao giống nhau của một công trình tháp canh đã thanh toán với cùng một thợ. Bộ đo ghi 500 tick ở nhịp máy chủ thông thường sau 120 tick làm nóng. Dữ liệu gồm TPS, MSPT, thời gian CPU luồng máy chủ, heap, lượt bị giới hạn CPU và tiến độ đặt khối. [Dữ liệu Dedicated Server](docs/test-reports/2.26.0/native-construction.md)
+
 ## Fabric 2.25.0 so với 2.24.0
 
 Phép đo trên Dedicated Server dùng các sân thử 50, 100 và 200 sinh vật. Báo cáo ghi TPS, MSPT, thời gian xử lý AI, lượt gọi tìm đường, bộ nhớ và số bước thi công trong từng cửa sổ 400 tick. [Phép đo và số liệu gốc](docs/test-reports/2.25.0/crowd-performance.md)

@@ -11,6 +11,7 @@ import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.ItemStack;
@@ -18,6 +19,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.HashSet;
@@ -29,7 +31,7 @@ public final class BlueprintScaffoldSmoke {
     private static final String DAY = "kingdoms_game_test:overworld_blueprint_working_day";
 
     @GameTest(structure = ARENA, environment = DAY, maxTicks = 36_000)
-    public void buildersReachTheWatchtowerAndRemoveTemporaryScaffolds(GameTestHelper test) {
+    public void oneBuilderReachesTheWatchtowerAndRemovesTemporaryScaffolds(GameTestHelper test) {
         var level = test.getLevel();
         var session = KingdomsMod.active(level.getServer());
         var origin = test.absolutePos(new BlockPos(27, 12, 33));
@@ -90,6 +92,9 @@ public final class BlueprintScaffoldSmoke {
             test.assertTrue(session.warehouse.deposit(realm, new ItemStack(Items.BREAD, 64)), "The warehouse accepts food");
         }
         var job = construction.start(session, owner, realm, design, "plains", origin, Rotation.NONE, true);
+        var assigned = construction.projects(realm).stream().filter(project -> project.id().equals(job))
+                .findFirst().orElseThrow().builders();
+        test.assertValueEqual(assigned.size(), 1, "One builder is assigned to the watchtower");
 
         var witnessed = new HashSet<BlockPos>();
         var climbed = new boolean[1];
@@ -98,6 +103,7 @@ public final class BlueprintScaffoldSmoke {
                 var cue = ProfessionActions.cue(actor);
                 if (cue != null && cue.prop() == Items.SCAFFOLDING && cue.target() != null
                         && BuilderScaffolding.isScaffold(level.getBlockState(cue.target()))) {
+                    test.assertTrue(assigned.contains(actor.getUUID()), "Only the assigned worker builds this scaffold");
                     witnessed.add(cue.target());
                     test.assertTrue(actor.getMainHandItem().isEmpty() && actor.getOffhandItem().isEmpty(),
                             "An access segment is shown as a prop without issuing an item");
@@ -110,16 +116,16 @@ public final class BlueprintScaffoldSmoke {
         test.startSequence().thenWaitUntil(() -> {
             var view = construction.projects(realm).stream().filter(project -> project.id().equals(job)).findFirst().orElseThrow();
             test.assertTrue(view.status() == BlueprintConstruction.Status.COMPLETE,
-                    "Workers complete the paid high work using physical access, actual " + view.status() + " "
+                    "One worker completes the paid high work using physical access, actual " + view.status() + " "
                             + view.completed() + "/" + view.total() + " " + view.reasonKey() + ", scaffold cells "
                             + witnessed.size() + ", crew " + first.blockPosition() + " / " + second.blockPosition());
             test.assertTrue(view.stock().isEmpty(), "Exactly the original bill is consumed");
-            test.assertTrue(witnessed.size() >= 3 && climbed[0], "Workers actually place and ascend a temporary scaffold");
+            test.assertTrue(witnessed.size() >= 3 && climbed[0], "The builder places and ascends a temporary scaffold");
             test.assertTrue(witnessed.stream().noneMatch(pos -> BuilderScaffolding.isScaffold(level.getBlockState(pos))),
                     "Completion removes each witnessed temporary segment");
             test.assertTrue(List.of(first, second).stream().allMatch(actor -> actor.isAlive()
                             && actor.getHealth() == actor.getMaxHealth()),
-                    "Both builders reach the work and leave it without taking fall damage");
+                    "The builder and the other nearby villager remain healthy");
             test.assertValueEqual(session.warehouse.count(realm, Items.SCAFFOLDING), 0,
                     "Temporary access neither spends nor returns scaffold items");
             test.assertTrue(level.getBlockState(vanillaScaffold).is(Blocks.SCAFFOLDING),
@@ -140,6 +146,85 @@ public final class BlueprintScaffoldSmoke {
     @GameTest(structure = ARENA, environment = DAY, maxTicks = 3_500)
     public void scaffoldProvidesRealAccessToTerraceRoof(GameTestHelper test) {
         assertHighWorkAccess(test, "house_terrace", new BlockPos(1, 16, -16), new BlockPos(1, 0, -18));
+    }
+
+    @GameTest(structure = ARENA, environment = DAY, maxTicks = 3_500)
+    public void builderReachesTheTargetAfterTheScaffoldRouteBreaks(GameTestHelper test) {
+        var level = test.getLevel();
+        var ground = test.absolutePos(new BlockPos(28, 12, 32));
+        var work = ground.south().above(8);
+        var firstShaft = ground.above();
+        var secondShaft = ground.east(2).south().above();
+        for (int x = -4; x <= 7; x++) {
+            for (int z = -4; z <= 6; z++) {
+                var floor = ground.offset(x, 0, z);
+                level.setBlock(floor, Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
+                for (int y = 1; y <= 10; y++) {
+                    level.setBlock(floor.above(y), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+                }
+            }
+        }
+        var worker = EntityTypes.VILLAGER.create(level, EntitySpawnReason.COMMAND);
+        if (worker == null) throw test.assertionException("Could not create a builder");
+        worker.snapTo(Vec3.atBottomCenterOf(ground.north().above()));
+        worker.setAge(0);
+        test.assertTrue(level.addFreshEntity(worker), "The builder starts on the prepared ground by the first shaft");
+        test.runBeforeTestEnd(worker::discard);
+        var access = new BuilderScaffoldAccess();
+        var owned = new HashSet<BlockPos>();
+        for (int y = 0; y < 5; y++) {
+            var segment = firstShaft.above(y);
+            level.setBlockAndUpdate(segment, BuilderScaffolding.state());
+            owned.add(segment);
+        }
+        var breakAt = firstShaft.above(4);
+        var broken = new boolean[1];
+        var largestStep = new double[1];
+        var previous = new Vec3[]{worker.position()};
+        var placements = new int[1];
+        test.runBeforeTestEnd(() -> {
+            for (var pos : owned) {
+                if (BuilderScaffolding.isScaffold(level.getBlockState(pos))) {
+                    level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
+                }
+            }
+        });
+        test.onEachTick(() -> {
+            Vec3 next = worker.position();
+            largestStep[0] = Math.max(largestStep[0], previous[0].distanceTo(next));
+            previous[0] = next;
+            var workers = List.of(worker);
+            access.tickMotion(level, workers, owned);
+            if (!broken[0] && shaftAt(worker.blockPosition(), firstShaft) && worker.getY() > ground.getY() + 2
+                    && !worker.getBoundingBox().intersects(new AABB(breakAt))) {
+                test.assertTrue(level.destroyBlock(breakAt, false), "A real scaffold segment is broken during ascent");
+                level.setBlockAndUpdate(breakAt, Blocks.OBSIDIAN.defaultBlockState());
+                broken[0] = true;
+            }
+            if (!BlueprintConstruction.canWorkAt(worker, work)) {
+                access.tryReach(level, workers, work, owned,
+                        pos -> shaftAt(pos, broken[0] ? secondShaft : firstShaft),
+                        level.getGameTime(), () -> placements[0]++);
+            }
+        });
+        test.startSequence().thenWaitUntil(() -> {
+            test.assertTrue(broken[0], "The builder really climbs before their scaffold route breaks, at " + worker.position());
+            test.assertTrue(BlueprintConstruction.canWorkAt(worker, work) && BuilderScaffoldAccess.onPlatform(worker),
+                    "The builder reaches the elevated position on a valid replacement route, at "
+                            + worker.position() + ", placed " + owned);
+        }).thenExecute(() -> {
+            test.assertTrue(largestStep[0] < 1.1D, "The builder reaches the position without a teleport");
+            test.assertTrue(worker.isAlive() && worker.getHealth() == worker.getMaxHealth(),
+                    "The builder remains healthy after changing routes");
+            test.assertTrue(level.getBlockState(breakAt).is(Blocks.OBSIDIAN)
+                            && owned.stream().anyMatch(pos -> shaftAt(pos, secondShaft)),
+                    "The second shaft is used without replacing the obstruction in the first");
+            test.assertTrue(placements[0] <= 14, "Recovery does not repeatedly rebuild access, placed " + placements[0]);
+        }).thenSucceed();
+    }
+
+    private static boolean shaftAt(BlockPos pos, BlockPos shaft) {
+        return pos.getX() == shaft.getX() && pos.getZ() == shaft.getZ() && pos.getY() >= shaft.getY();
     }
 
     private static void assertHighWorkAccess(GameTestHelper test, String design, BlockPos work, BlockPos approach) {

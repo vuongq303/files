@@ -86,6 +86,7 @@ final class Session {
         roster = NpcRoster.load(storage.resolve("citizens.dat"));
         work = WorldTasks.load(storage.resolve("work.dat"));
         blueprints = warehouse.loadConstruction(storage.resolve("blueprints.dat"));
+        wanderers = new Wanderers(server, kingdoms, roster);
         settlements = new SettlementService(server, kingdoms, roster);
         territories = TerritoryService.load(storage.resolve("territory.dat"), kingdoms, roster);
         territories.configure(Settings.current().territoryLimits());
@@ -93,6 +94,7 @@ final class Session {
         settlements.setOccupationStock(warehouse::canAbsorb, (winner, loser) -> {
             warehouse.absorb(winner, loser);
             blueprints.transferCompleted(this, loser, winner);
+            reconcileBuilderLimit(winner);
             if (!kingdoms.hasRealm(loser)) progression.remove(loser);
         });
         settlements.assignedProject(villager -> blueprints.hasAssignment(villager, this));
@@ -102,7 +104,6 @@ final class Session {
         campaigns = new Campaigns(this);
         defense = new BorderDefense(server, territories, () -> Settings.current().defense());
         gates = new GateService(server, kingdoms, roster, territories, settlements, () -> Settings.current().gates());
-        wanderers = new Wanderers(server, kingdoms, roster);
         settlements.manualFollow(wanderers::hasActiveFollow);
         actions = new GameplayActions(this);
         recruitment = new RecruitmentService(server, kingdoms, roster, wanderers, territories,
@@ -128,12 +129,17 @@ final class Session {
                 return level != null && territories.owns(level, base.pos(), owner);
             }
         });
+        kingdoms.all().forEach(realm -> wanderers.reconcileBuilderLimit(realm, blueprints::hasBuilderReservation));
         savedRevision = kingdoms.revision();
         savedTerritoryRevision = territories.revision();
     }
 
     long time() {
         return server.overworld().getGameTime();
+    }
+
+    void reconcileBuilderLimit(UUID owner) {
+        kingdoms.realm(owner).ifPresent(realm -> wanderers.reconcileBuilderLimit(realm, blueprints::hasBuilderReservation));
     }
 
     static Land land(ServerLevel level, BlockPos position) {

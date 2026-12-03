@@ -248,7 +248,7 @@ public final class BlueprintConstructionSmoke {
     }
 
     @GameTest(structure = ARENA, environment = DAY, maxTicks = 560)
-    public void nativeBuildersConsumeExactStockAndResumeAfterPause(GameTestHelper test) {
+    public void nativeBuilderConsumesExactStockAndResumesAfterPause(GameTestHelper test) {
         Rotation rotation = Rotation.CLOCKWISE_90;
         Blueprint model = requiredPlan(test, WORKSHOP).rotated(rotation);
         BlockPos relativeOrigin = new BlockPos(26, 12, 33);
@@ -267,7 +267,12 @@ public final class BlueprintConstructionSmoke {
         var second = builder(test, yard, relativeOrigin.offset(x, 0, 2));
         UUID project = construction.start(yard.session(), yard.ruler(), yard.owner(), fullId(WORKSHOP),
                 "plains", origin, rotation, false);
-        test.assertValueEqual(view(construction, yard.owner(), project).stock(), quote.required(),
+        var initial = view(construction, yard.owner(), project);
+        test.assertTrue(initial.builderLimit() == 1 && initial.builders().size() == 1,
+                "The workshop starts with one assigned builder while the other is idle");
+        var assigned = initial.builders().getFirst().equals(first.getUUID()) ? first : second;
+        var idle = assigned == first ? second : first;
+        test.assertValueEqual(initial.stock(), quote.required(),
                 "Confirmation reserves the exact material bill in the new project");
         for (Item item : quote.required().keySet()) {
             test.assertValueEqual(yard.session().warehouse.count(yard.owner(), item), 0,
@@ -276,28 +281,27 @@ public final class BlueprintConstructionSmoke {
         test.assertTrue(!construction.quote(yard.session(), yard.ruler(), yard.owner(), fullId(WORKSHOP),
                 "plains", origin, rotation, false).valid(), "The queued footprint prevents a duplicate overlapping project");
 
-        Set<UUID> workers = Set.of(first.getUUID(), second.getUUID());
-        var observedSwings = new HashSet<UUID>();
+        var observedSwing = new boolean[1];
+        var idleWorked = new boolean[1];
         var paused = new BlueprintConstruction.View[1];
         var previousProgress = new int[1];
         var exceededWorkerBudget = new boolean[1];
         var player = yard.ruler();
         addItems(test, player, new ItemStack(Items.DIAMOND, 3));
         test.startSequence().thenWaitUntil(() -> {
-            for (Villager worker : List.of(first, second)) {
-                var cue = ProfessionActions.cue(worker);
-                if (cue != null && cue.action() == ProfessionActions.Action.BUILD_PLACE) {
-                    observedSwings.add(worker.getUUID());
-                }
-            }
+            var assignedCue = ProfessionActions.cue(assigned);
+            var idleCue = ProfessionActions.cue(idle);
+            observedSwing[0] |= assignedCue != null && assignedCue.action() == ProfessionActions.Action.BUILD_PLACE;
+            idleWorked[0] |= idleCue != null && idleCue.action() == ProfessionActions.Action.BUILD_PLACE;
             var current = view(construction, yard.owner(), project);
-            exceededWorkerBudget[0] |= current.completed() - previousProgress[0] > workers.size();
+            exceededWorkerBudget[0] |= current.completed() - previousProgress[0] > 1;
             previousProgress[0] = current.completed();
-            test.assertTrue(current.completed() >= 2 && workers.equals(new HashSet<>(current.builders()))
-                            && observedSwings.containsAll(workers),
-                    "Both enrolled native builders advance the same site and swing their work tools");
+            test.assertTrue(current.completed() >= 2 && current.builders().equals(List.of(assigned.getUUID()))
+                            && observedSwing[0],
+                    "The assigned native builder advances the site and swings a work tool");
         }).thenExecute(() -> {
             var active = view(construction, yard.owner(), project);
+            test.assertTrue(!idleWorked[0], "The second nearby builder never places a block on this project");
             verifyReload(test, construction, active, yard.owner());
             verifyEscrowCheckpoint(test, yard, active);
             construction.action(yard.session(), player, yard.owner(), project, BlueprintConstruction.Action.PAUSE);
@@ -365,7 +369,7 @@ public final class BlueprintConstructionSmoke {
         quote.required().forEach((item, quantity) -> addStock(test, yard, item, quantity));
         addStock(test, yard, Items.BREAD, 64);
         int front = model.bounds().maxZ() + 2;
-        for (int x : new int[]{-2, 2}) builder(test, yard, relative.offset(x, 0, front));
+        builder(test, yard, relative.offset(0, 0, front));
         UUID project = construction.start(yard.session(), yard.ruler(), yard.owner(), fullId(WORKSHOP),
                 "plains", origin, Rotation.NONE, false);
         BlockPos lateObstruction = plan.steps().stream().filter(step -> step.phase() == BlueprintPlan.Phase.FOUNDATION
@@ -391,12 +395,12 @@ public final class BlueprintConstructionSmoke {
         }).thenWaitUntil(() -> {
             var current = view(construction, yard.owner(), project);
             test.assertTrue(current.status() == BlueprintConstruction.Status.COMPLETE,
-                    "Native builders finish every workshop group (status " + current.status() + ", progress "
+                    "The native builder finishes every workshop group (status " + current.status() + ", progress "
                             + current.completed() + "/" + current.total() + ", issue " + current.reasonKey() + ")");
         }).thenExecute(() -> {
             var finished = view(construction, yard.owner(), project);
             test.assertValueEqual(finished.completed(), finished.total(), "A complete workshop has no missing placements");
-            test.assertValueEqual(finished.builderLimit(), 2, "Only two builders can be scheduled for work");
+            test.assertValueEqual(finished.builderLimit(), 1, "The workshop has one assigned builder");
             test.assertTrue(finished.stock().isEmpty(), "The completed fixture consumed its exact quote");
             test.assertValueEqual(level.getBlockState(floorPos), floor.state(), "A correctly built block stays in place");
             test.assertTrue(level.getBlockState(sentinel).is(Blocks.EMERALD_BLOCK), "The work stays inside the authored footprint");
@@ -423,7 +427,7 @@ public final class BlueprintConstructionSmoke {
     }
 
     @GameTest(structure = ARENA, environment = DAY, maxTicks = 28_000)
-    public void twoWorkersDigPaidMineAndLeaveATraversableStaircase(GameTestHelper test) {
+    public void oneWorkerDigsPaidMineAndLeavesATraversableStaircase(GameTestHelper test) {
         Blueprint model = requiredPlan(test, KingdomMine.ID);
         BlockPos localOrigin = new BlockPos(26, 30, 33);
         BlockPos origin = test.absolutePos(localOrigin);
@@ -444,8 +448,7 @@ public final class BlueprintConstructionSmoke {
         test.assertTrue(quote.valid() && quote.grading() > 100 && quote.required().containsKey(Items.STONE_BRICK_STAIRS),
                 "The fixed mine quotes covered excavation and the paid staircase, issue " + quote.reasonKey());
         quote.required().forEach((item, quantity) -> addStock(test, yard, item, quantity));
-        var first = builder(test, yard, localOrigin.offset(-1, 0, 2));
-        var second = builder(test, yard, localOrigin.offset(1, 0, 2));
+        var worker = builder(test, yard, localOrigin.offset(-1, 0, 2));
         var beforePayment = session.warehouse.blueprintStock(yard.owner());
         try {
             construction.start(session, yard.ruler(), yard.owner(), fullId(KingdomMine.ID), "plains",
@@ -456,25 +459,25 @@ public final class BlueprintConstructionSmoke {
         }
         test.assertTrue(construction.projects(yard.owner()).isEmpty()
                         && session.warehouse.blueprintStock(yard.owner()).equals(beforePayment),
-                "The failed launch retains all materials and leaves builders free");
+                "The failed launch retains all materials and leaves the builder free");
         addStock(test, yard, Items.BREAD, 64);
         UUID id = construction.start(session, yard.ruler(), yard.owner(), fullId(KingdomMine.ID), "plains",
                 origin, Rotation.NONE, true);
         construction.changePriority(session, yard.ruler(), yard.owner(), id, 2);
-        int firstY = first.blockPosition().getY();
+        int firstY = worker.blockPosition().getY();
         boolean[] descended = {false};
         MiningCareerFixture.Cycle[] mining = new MiningCareerFixture.Cycle[1];
         test.startSequence().thenWaitUntil(() -> {
             var current = view(construction, yard.owner(), id);
-            descended[0] |= Math.min(first.blockPosition().getY(), second.blockPosition().getY()) <= firstY - 12;
+            descended[0] |= worker.blockPosition().getY() <= firstY - 12;
             test.assertTrue(current.status() == BlueprintConstruction.Status.COMPLETE,
-                    "Two native builders must finish the paid mine (status " + current.status() + ", progress "
+                    "One native builder must finish the paid mine (status " + current.status() + ", progress "
                             + current.completed() + "/" + current.total() + ", issue " + current.reasonKey()
-                            + ", workers " + first.blockPosition() + " and " + second.blockPosition() + ")");
+                            + ", worker " + worker.blockPosition() + ")");
         }).thenExecute(() -> {
             test.assertValueEqual(model.bounds().minY(), -KingdomMine.DEPTH, "The built tunnel is exactly 20 blocks deep");
             test.assertTrue(descended[0],
-                    "Builders really enter the quarry to finish work below surface reach");
+                    "The builder really enters the quarry to finish work below surface reach");
             test.assertTrue(session.warehouse.count(yard.owner(), Items.BREAD) < 64,
                     "Digging and placing blocks spends real common stock food");
             test.assertTrue(session.warehouse.count(yard.owner(), Items.COBBLESTONE) >= quote.grading(),
@@ -488,7 +491,7 @@ public final class BlueprintConstructionSmoke {
                 test.assertTrue(level.getBlockState(origin.offset(0, -i, -i)).getBlock() instanceof StairBlock,
                         "The center lane has its paid stair at depth " + i);
             }
-            var site = construction.worksite(level, yard.owner(), first, Set.of(KingdomMine.ID), Set.of());
+            var site = construction.worksite(level, yard.owner(), worker, Set.of(KingdomMine.ID), Set.of());
             test.assertTrue(site != null && construction.worksiteActive(level, site)
                             && site.station().pos().equals(origin.offset(KingdomMine.WORKSTATION)),
                     "Only the completed and physically supported mine supplies the registered underground worksite");
@@ -496,8 +499,8 @@ public final class BlueprintConstructionSmoke {
             test.assertTrue(route.getFirst().equals(site.entrance().pos()) && route.getLast().equals(site.station().pos()),
                     "The route covers the entrance, staircase and workroom");
             for (int i = 0; i + 1 < route.size(); i++) {
-                assertMineSegment(test, first, route.get(i), route.get(i + 1));
-                assertMineSegment(test, first, route.get(i + 1), route.get(i));
+                assertMineSegment(test, worker, route.get(i), route.get(i + 1));
+                assertMineSegment(test, worker, route.get(i + 1), route.get(i));
             }
         }).thenWaitUntil(() -> {
             BlockPos ore = origin.offset(KingdomMine.sampleOffsets().getFirst());
@@ -513,7 +516,7 @@ public final class BlueprintConstructionSmoke {
             test.assertValueEqual(level.getBlockState(iron), KingdomMine.display(Blocks.IRON_ORE),
                     "Kingdom level six updates the display to iron");
         }).thenExecute(() -> {
-            var site = construction.worksite(level, yard.owner(), first, Set.of(KingdomMine.ID), Set.of());
+            var site = construction.worksite(level, yard.owner(), worker, Set.of(KingdomMine.ID), Set.of());
             mining[0] = MiningCareerFixture.begin(test, session, yard.ruler(), yard.owner(), site);
         }).thenWaitUntil(() -> mining[0].assertUnderground(test))
                 .thenWaitUntil(() -> mining[0].assertDeposited(test))

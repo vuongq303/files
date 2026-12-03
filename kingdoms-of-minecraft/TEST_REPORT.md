@@ -1,5 +1,23 @@
 # Báo cáo kiểm thử
 
+## Fabric 2.26.0 cho Minecraft Java 26.3
+
+Trên JAR 2.25.0, thợ vẫn bám cột giàn cũ ở Y 20,25 khi hết 3.502 tick sau kịch bản phá một đoạn giàn giữa lượt leo. Một ca khác cho thấy tọa độ giàn đã lưu ở chunk chưa tải chặn việc dỡ một cụm độc lập ở chunk đang hoạt động. [Đối chiếu giàn bị phá](docs/test-reports/2.26.0/baseline-broken-scaffold.xml) · [Đối chiếu dỡ giàn](docs/test-reports/2.26.0/baseline-cleanup.xml)
+
+`BlueprintConstruction` giữ lượt giàn qua các lần chạy hàng đợi và phân công một thợ cho mỗi công trình. `BuilderScaffoldAccess` giới hạn thời gian tiếp cận, dựng và leo, kiểm tra các đoạn đã đặt và ưu tiên giữ đường đang có tiến triển. `BuilderScaffoldCleanup` giữ các cụm còn người phụ thuộc vào giàn và thử lại lối xuống khi lối cũ bị cản. `BlueprintMenu` bỏ điều chỉnh số thợ từng công trình, còn giới hạn nghề phía máy chủ xử lý tại `Wanderers` qua dữ liệu `NpcRoster`.
+
+Trước đây một tuyến giàn có thể gửi cùng điểm leo cho cả hai thợ và chỉ hủy lệnh của thợ dẫn đầu khi bỏ tuyến. Bộ lập lịch cũng có thể thay tuyến đang dùng khi cửa sổ chọn khối dịch chuyển. Bản mới ghi thợ, vị trí làm việc và các ô giữ chỗ cùng một lượt giàn. Một lượt hết hạn sau 100 tick không tiến triển, còn một lối vào có tối đa ba lần tìm đường. Sau khi đoạn giàn hỏng hoặc lượt hết hạn, máy chủ nhả lệnh di chuyển, tạm hoãn thử lại vị trí tương ứng và giữ phần thi công đã hoàn tất. Việc chờ bảo vệ người đang đứng trên giàn được xử lý riêng.
+
+Các lượt thử dài phát hiện cú rơi khi đổi từ giàn treo sang lệnh đi bộ và cú rơi khi thợ chạy quá gờ hạ hẹp. JAR bàn giao dùng lối xuống giàn đã kiểm tra, trừ khi thợ có thể bước ngay sang nền chắc bên cạnh. Đường có đoạn hạ từ hai block trở lên cần nền đỡ đủ rộng. Khi mở lại đúng bản lưu đã tái hiện hai cú rơi, thợ giữ 20 máu, giữ phân công và đưa tháp từ 509 lên 539/2.365 bước trong 3.200 tick.
+
+Trong lượt mở bản lưu cũ từng phân công hai thợ, máy chủ giao một thợ cho tháp và dùng thợ còn lại cho xưởng riêng. Sau khi bị phá một đoạn giàn, thợ tháp đặt được khối tiếp theo sau 36 tick. Sau 6.200 tick, xưởng đạt 117/134 bước và tháp đạt 446/2.365 bước. Cả hai thợ giữ đủ 20 máu. [Đối chiếu theo tick trên Dedicated Server](docs/test-reports/2.26.0/native-construction.md)
+
+**34/36 GameTest xây dựng và phân công đạt trên JAR bàn giao.** Các ca đạt gồm dựng giàn thay thế khi giàn bị phá, xuống giàn trước khi tháo, giữ giàn có người sử dụng, hoàn thành xưởng có 50 sinh vật và hoàn thành hai công trình riêng khi một thợ phải dỡ tải giữa chừng. Các ca giới hạn nghề xác nhận máy chủ chặn thợ thứ ba và giữ cư dân gốc khi nâng cấp dữ liệu. Năm ca xưởng vượt thời hạn ở bản thử trước đều đạt sau khi phép chọn chỗ đứng trên giàn dùng đúng điều kiện tầm với của thao tác đặt bản thiết kế. Thao tác phá khối và đặt giàn vẫn kiểm tra đường nhìn. [Kết quả chi tiết](docs/test-reports/2.26.0/packaged-gametest.xml)
+
+Hai ca chưa đạt là hoàn thành toàn bộ mỏ sâu (533/831 bước) và toàn bộ tháp canh (499/2.365 bước) trước hạn GameTest. Bộ kiểm thử rộng hơn trên một bản tích hợp trước đó đạt 169/174. Ba ca của lượt rộng chạm giới hạn 64 vương quốc khi lập dữ liệu thử, hai ca còn lại là mỏ và tháp. [Kết quả lượt tích hợp trước](docs/test-reports/2.26.0/integration-preflight.xml)
+
+Trong hai lượt đo 500 tick trên cùng bản lưu một thợ, TPS giữ khoảng 20 trên cả hai bản. MSPT trung bình tăng từ 3,009 lên 3,095 và P95 giảm từ 5,244 xuống 5,015 ms. Hai bản đều đặt thêm ba khối trong cửa sổ đo. Ở mốc 6.200 tick, 2.25.0 đạt 431/2.365 bước và JAR bàn giao đạt 454/2.365 bước. Thợ giữ đủ 20 máu ở cả hai lượt. [Số liệu gốc và cách đo](docs/test-reports/2.26.0/native-construction.md)
+
 ## Fabric 2.25.0 cho Minecraft Java 26.3
 
 Trên 2.24.0, hai UUID thợ biến mất khỏi danh sách phân công sau 340 tick dỡ tải giữa chừng. Ca này dùng công trình đã thanh toán qua hệ thống xây dựng thực tế. [Kết quả đối chiếu 2.24.0](docs/test-reports/2.25.0/baseline-builder-gametest.xml)

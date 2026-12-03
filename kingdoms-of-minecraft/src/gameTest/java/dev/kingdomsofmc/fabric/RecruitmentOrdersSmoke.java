@@ -118,6 +118,94 @@ public final class RecruitmentOrdersSmoke {
                 "The forced test chunk finishes entity registration and finds the original NPC")).thenSucceed();
     }
 
+    @GameTest(structure = "kingdoms_game_test:castle_arena", maxTicks = 180)
+    public void legacyBuilderCapKeepsTheOriginalResidentsAndCareerRecords(GameTestHelper test) {
+        var level = test.getLevel();
+        var session = KingdomsMod.active(level.getServer());
+        var player = test.makeMockServerPlayerInLevel();
+        var owner = player.getUUID();
+        var center = test.absolutePos(new BlockPos(8, 3, 8));
+        for (int x = -3; x <= 3; x++) for (int z = -3; z <= 3; z++) {
+            level.setBlockAndUpdate(center.offset(x, -1, z), Blocks.STONE.defaultBlockState());
+            for (int y = 0; y < 3; y++) {
+                level.setBlockAndUpdate(center.offset(x, y, z), Blocks.AIR.defaultBlockState());
+            }
+            level.setBlockAndUpdate(center.offset(x, 3, z), Blocks.STONE.defaultBlockState());
+        }
+        player.snapTo(Vec3.atBottomCenterOf(center));
+        session.territories.found(level, owner, "Legacy" + owner.toString().substring(0, 6), "Legacy Builders",
+                TerritoryBounds.between(level.dimension().identifier(), center.offset(-3, -1, -3),
+                        center.offset(3, 3, 3), false), RealmStyle.DEFAULT);
+
+        UUID retainedFirst = new UUID(Long.MIN_VALUE, UUID.randomUUID().getLeastSignificantBits());
+        UUID retainedSecond = new UUID(Long.MIN_VALUE, UUID.randomUUID().getLeastSignificantBits());
+        UUID loadedId = UUID.randomUUID();
+        UUID unloadedId = new UUID(Long.MAX_VALUE, UUID.randomUUID().getLeastSignificantBits());
+        for (UUID id : List.of(retainedFirst, retainedSecond, loadedId, unloadedId)) {
+            session.kingdoms.recruit(owner, id);
+            session.roster.register(id, null, true);
+            session.roster.assign(id, Role.BUILDER);
+        }
+        session.roster.addExperience(loadedId, 15);
+        session.roster.addExperience(unloadedId, 27);
+        var demoted = legacyBuilder(test, loadedId, center.offset(-1, 0, 1));
+        var late = legacyBuilder(test, unloadedId, center.offset(2, 0, 1));
+        test.runBeforeTestEnd(() -> {
+            for (var worker : List.of(demoted, late)) {
+                session.settlements.onReleased(worker);
+                worker.discard();
+            }
+            if (session.kingdoms.hasRealm(owner)) TestManagement.dissolve(player);
+            level.getServer().getPlayerList().remove(player);
+        });
+        test.assertTrue(level.addFreshEntity(demoted), "An old builder loads under the original UUID");
+        var head = center.north(3);
+        var bed = Blocks.BED.red().defaultBlockState().setValue(BedBlock.FACING, Direction.NORTH);
+        level.setBlockAndUpdate(head, bed.setValue(BedBlock.PART, BedPart.HEAD));
+        level.setBlockAndUpdate(head.south(), bed.setValue(BedBlock.PART, BedPart.FOOT));
+        test.startSequence().thenWaitUntil(() -> test.assertTrue(level.getEntity(loadedId) == demoted,
+                "The old resident reaches the entity registry")).thenExecute(() -> {
+            session.settlements.designateHome(player, demoted, head);
+            session.reconcileBuilderLimit(owner);
+            for (UUID retained : List.of(retainedFirst, retainedSecond)) {
+                test.assertValueEqual(session.roster.find(retained).orElseThrow().role(), Role.BUILDER,
+                        "The same two builder slots are retained deterministically");
+            }
+            test.assertTrue(demoted.isAlive() && level.getEntity(loadedId) == demoted
+                            && session.kingdoms.citizenOwner(loadedId).filter(owner::equals).isPresent(),
+                    "A migrated builder remains the same living resident");
+            test.assertTrue(session.settlements.hasAssignedHome(demoted), "Migration keeps the existing home");
+            test.assertTrue(session.actions.career(demoted) == null
+                            && session.roster.find(loadedId).orElseThrow().experience() == 15,
+                    "A migrated resident may choose a different career and keeps their experience");
+            test.assertTrue(session.roster.find(unloadedId).filter(profile -> profile.role() == Role.CIVILIAN
+                            && profile.experience() == 27).isPresent(),
+                    "An unloaded resident can be demoted without losing their existing profile");
+            test.assertTrue(level.addFreshEntity(late), "The unloaded resident keeps the original UUID");
+        }).thenWaitUntil(() -> {
+            test.assertTrue(level.getEntity(unloadedId) == late, "The old resident has reached the entity registry");
+            test.assertTrue(session.actions.career(late) == null && Wanderers.selectedCareer(late) == Career.CIVILIAN
+                            && VillagerPresentation.professionLook(late) == VillagerPresentation.ProfessionLook.CIVILIAN,
+                    "An old builder attachment cannot undo the saved demotion when its chunk loads");
+        }).thenSucceed();
+    }
+
+    private static Villager legacyBuilder(GameTestHelper test, UUID id, BlockPos position) {
+        var level = test.getLevel();
+        var late = EntityTypes.VILLAGER.create(level, EntitySpawnReason.LOAD);
+        if (late == null) throw test.assertionException("A native villager is needed for the migrated career");
+        var output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, level.registryAccess());
+        late.saveWithoutId(output);
+        var stored = output.buildResult();
+        var attachments = new CompoundTag();
+        attachments.putString("kingdomsofmc:resident_career", "builder");
+        stored.put("fabric:attachments", attachments);
+        late.load(TagValueInput.create(ProblemReporter.DISCARDING, level.registryAccess(), stored));
+        late.setUUID(id);
+        late.snapTo(Vec3.atBottomCenterOf(position));
+        return late;
+    }
+
     private static void rejectCareer(GameTestHelper test, Runnable action) {
         try {
             action.run();

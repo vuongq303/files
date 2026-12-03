@@ -254,6 +254,14 @@ public final class NpcRoster {
         return update(profile.withRole(role, null, profile.experience(), profile.morale()));
     }
 
+    /** Free an excess construction slot without changing the resident's training or family. */
+    public void releaseBuilder(UUID id) {
+        Profile profile = profiles.get(id);
+        if (profile != null && profile.role() == Role.BUILDER) {
+            update(profile.withRole(Role.CIVILIAN, profile.training(), profile.experience(), profile.morale()));
+        }
+    }
+
     public Profile train(UUID id, Role role, long now, int durationTicks) {
         Training training = new Training(role, durationTicks);
         advance(now);

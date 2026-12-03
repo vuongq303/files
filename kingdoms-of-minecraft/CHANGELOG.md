@@ -1,5 +1,11 @@
 # Nhật ký thay đổi
 
+## 2.26.0 cho Fabric 26.3
+
+- Mỗi công trình nhận một thợ xây qua Que Chỉ Huy. Tối đa hai thợ của vương quốc có thể làm hai công trình riêng cùng lúc.
+- Tách lượt tiếp cận, dựng giàn, leo, đặt khối và xuống giàn. Khi giàn bị phá hoặc lối leo ngừng tiến triển, thợ bỏ lệnh cũ và thử lối khác. Công trình giữ nguyên tiến độ và vật liệu đã thanh toán.
+- Dỡ giàn theo từng cụm có thể kiểm tra. Cụm còn người sử dụng hoặc trải qua chunk chưa tải được giữ lại để xử lý sau.
+
 ## 2.25.0 cho Fabric 26.3
 
 - Công trình giữ phân công và tiến độ khi khu vực tạm dỡ tải. Thợ thử vị trí hợp lệ khác khi bị cản và quay lại phần còn dở.

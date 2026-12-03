@@ -38,6 +38,7 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -45,9 +46,12 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 /** A wanderer remains the same native villager when recruited, trained or sent to a base. */
 public final class Wanderers {
+    public static final int MAX_BUILDERS_PER_REALM = 2;
     private static final String WANDERER_TAG = "kingdomsofmc.wanderer";
     private static final int MAX_UPDATES_PER_PASS = 24;
     private static final double HIRE_RANGE = 6.0;
@@ -311,18 +315,29 @@ public final class Wanderers {
     }
 
     public void onLoad(Villager villager) {
+        UUID id = villager.getUUID();
+        boolean resident = kingdoms.citizenOwner(id).isPresent();
+        if (resident) {
+            var profile = roster.find(id).orElse(null);
+            if (profile != null && profile.role() == Role.BUILDER && selectedCareer(villager) != Career.BUILDER) {
+                saveCareer(villager, Career.BUILDER);
+            } else if (profile != null && profile.role() != Role.BUILDER && hasSavedBuilderCareer(villager)) {
+                // The roster can be migrated while this villager's chunk is unloaded.
+                setResidentCareer(villager, Career.valueOf(profile.role().name()));
+            }
+        }
         if (!managed(villager)) return;
         var profile = profile(villager);
         if (profile != null && attachments(villager).getAttached(PROFILE) == null) {
             attachments(villager).setAttached(PROFILE, profile);
         }
         track(villager);
-        if (kingdoms.citizenOwner(villager.getUUID()).isEmpty()) {
+        if (!resident) {
             onRelease(villager);
         } else if (VillagerPresentation.outfit(villager) == VillagerPresentation.Outfit.WANDERER) {
             VillagerPresentation.setOutfit(villager, VillagerPresentation.Outfit.CIVILIAN);
         }
-        if (kingdoms.citizenOwner(villager.getUUID()).isPresent() && !careerPending(villager)) {
+        if (resident && !careerPending(villager)) {
             Career career = currentCareer(villager);
             if (career != null) saveCareer(villager, career);
         }
@@ -343,7 +358,8 @@ public final class Wanderers {
 
     public void discoverLoaded() {
         for (ServerLevel level : server.getAllLevels()) {
-            level.getEntities(EntityTypes.VILLAGER, Wanderers::managed).forEach(this::onLoad);
+            level.getEntities(EntityTypes.VILLAGER, villager -> managed(villager)
+                    || registeredBuilder(villager.getUUID())).forEach(this::onLoad);
         }
     }
 
@@ -502,8 +518,7 @@ public final class Wanderers {
         if (career.role().military() && career != Career.INFANTRY) return "profession.fixed";
         if (career == Career.BUILDER) {
             var realm = kingdoms.realm(owner).orElse(null);
-            if (realm == null || realm.citizens().stream().filter(id ->
-                    roster.find(id).map(profile -> profile.role() == Role.BUILDER).orElse(false)).limit(2).count() >= 2) {
+            if (realm == null || builderIds(realm).limit(MAX_BUILDERS_PER_REALM).count() >= MAX_BUILDERS_PER_REALM) {
                 return "profession.builder_cap";
             }
         } else if (!(villager.level() instanceof ServerLevel level) || CareerWorkplaces.find(level, owner, villager, career) == null) {
@@ -513,6 +528,7 @@ public final class Wanderers {
     }
 
     public void chooseCareer(ServerPlayer player, Villager villager, Career career) {
+        if (!server.isSameThread()) throw new IllegalStateException("kingdomsofmc.profession.fixed");
         UUID owner = requireControl(player, villager);
         if (!access.workerEligible(owner, villager)) throw new IllegalStateException("kingdomsofmc.profession.need_badge");
         String reason = selectionLock(owner, villager, career);
@@ -521,6 +537,38 @@ public final class Wanderers {
         if (career.role().military()) roster.commission(villager.getUUID(), career.role());
         else roster.assign(villager.getUUID(), career.role());
         clearOrder(villager);
+        setResidentCareer(villager, career);
+    }
+
+    public void reconcileBuilderLimit(Kingdoms.Realm realm, Predicate<UUID> hasReservation) {
+        // Keep the crew of already confirmed projects first, then choose consistently by UUID.
+        builderIds(realm).sorted(Comparator.comparingInt((UUID id) -> hasReservation.test(id) ? 0 : 1)
+                .thenComparing(Comparator.naturalOrder())).skip(MAX_BUILDERS_PER_REALM).forEach(id -> {
+            roster.releaseBuilder(id);
+            for (ServerLevel level : server.getAllLevels()) {
+                if (level.getEntity(id) instanceof Villager worker) {
+                    setResidentCareer(worker, Career.CIVILIAN);
+                    break;
+                }
+            }
+        });
+    }
+
+    private Stream<UUID> builderIds(Kingdoms.Realm realm) {
+        return realm.citizens().stream().filter(this::registeredBuilder);
+    }
+
+    private boolean registeredBuilder(UUID id) {
+        return roster.find(id).filter(profile -> profile.role() == Role.BUILDER).isPresent();
+    }
+
+    private static boolean hasSavedBuilderCareer(Villager villager) {
+        var assignment = profession(villager);
+        return selectedCareer(villager) == Career.BUILDER || intendedProfession(villager) == PastJob.BUILDER
+                || assignment != null && assignment.job() == PastJob.BUILDER;
+    }
+
+    private void setResidentCareer(Villager villager, Career career) {
         clearProfession(villager);
         if (villager.level() instanceof ServerLevel level) {
             releaseWorkPoi(villager, MemoryModuleType.JOB_SITE);

@@ -45,7 +45,7 @@ public final class BlueprintBuilderDispatchSmoke {
     private static final String WORKSHOP = "kingdomsofmc:fletcher";
 
     @GameTest(structure = ARENA, environment = DAY, maxTicks = 12_000)
-    public void distantBuildersCompleteTheirPaidJobWithoutAnAssignedBed(GameTestHelper test) {
+    public void oneDistantBuilderCompletesThePaidJobWithoutAnAssignedBed(GameTestHelper test) {
         Blueprint blueprint = BlueprintCatalog.get(Identifier.parse(WORKSHOP), "plains");
         var level = test.getLevel();
         var session = KingdomsMod.active(level.getServer());
@@ -85,7 +85,9 @@ public final class BlueprintBuilderDispatchSmoke {
         stock(session, realm, quote.required());
         stock(session, realm, Map.of(Items.BREAD, 64));
         UUID job = construction.start(session, owner, realm, WORKSHOP, "plains", origin, Rotation.NONE, true);
-        Set<UUID> expectedBuilders = Set.of(first.getUUID(), second.getUUID());
+        List<UUID> assigned = view(construction, realm, job).builders();
+        test.assertTrue(assigned.size() == 1 && Set.of(first.getUUID(), second.getUUID()).contains(assigned.getFirst()),
+                "Exactly one of the two available builders is assigned");
         Set<UUID> placed = new HashSet<>();
         var lastStrokes = new HashMap<UUID, Long>();
         var lastEyes = new HashMap<UUID, Vec3>();
@@ -127,14 +129,14 @@ public final class BlueprintBuilderDispatchSmoke {
         });
         test.startSequence().thenWaitUntil(() -> {
             var view = view(construction, realm, job);
-            test.assertTrue(view.status() != BlueprintConstruction.Status.COMPLETE && placed.containsAll(expectedBuilders)
-                            && expectedBuilders.equals(new HashSet<>(view.builders())) && cleared[0],
-                    "Both builders walk to the paid job, clear it and place blocks (status " + view.status()
+            test.assertTrue(view.status() != BlueprintConstruction.Status.COMPLETE && placed.equals(Set.copyOf(assigned))
+                            && assigned.equals(view.builders()) && cleared[0],
+                    "The assigned builder walks to the paid job, clears it and places blocks (status " + view.status()
                             + ", progress " + view.completed() + ", reason " + view.reasonKey() + ")");
         }).thenExecute(() -> {
             progressBeforePause[0] = view(construction, realm, job).completed();
             test.assertTrue(construction.action(session, owner, realm, job, BlueprintConstruction.Action.PAUSE),
-                    "Pause the active project after seeing both workers");
+                    "Pause the active project after seeing its builder at work");
         }).thenExecuteAfter(45, () -> {
             test.assertValueEqual(view(construction, realm, job).completed(), progressBeforePause[0],
                     "Paused construction cannot place new blocks");
@@ -221,7 +223,7 @@ public final class BlueprintBuilderDispatchSmoke {
     }
 
     @GameTest(structure = ARENA, environment = DAY, maxTicks = 12_000)
-    public void twoBuildersBypassOccupiedTilesAndCompleteAmongFiftyMobs(GameTestHelper test) {
+    public void oneBuilderBypassesOccupiedTilesAndCompletesAmongFiftyMobs(GameTestHelper test) {
         var yard = paidYard(test);
         var level = test.getLevel();
         var first = builder(test, yard.session(), yard.owner(), new BlockPos(24, 12, 36));
@@ -257,7 +259,9 @@ public final class BlueprintBuilderDispatchSmoke {
             crowd.forEach(Entity::discard);
         });
         UUID job = yard.start();
-        var expectedWorkers = Set.of(first.getUUID(), second.getUUID());
+        var assigned = yard.view(job).builders();
+        test.assertTrue(assigned.size() == 1 && Set.of(first.getUUID(), second.getUUID()).contains(assigned.getFirst()),
+                "Crowds do not cause the scheduler to assign a second worker");
         var worked = new HashSet<UUID>();
         test.onEachTick(() -> {
             for (var worker : List.of(first, second)) {
@@ -277,7 +281,7 @@ public final class BlueprintBuilderDispatchSmoke {
                 test.assertTrue(level.getBlockState(pos).isAir(),
                         "Construction cannot place through the physical occupant at " + pos);
             }
-            test.assertTrue(current.completed() >= 4 && expectedWorkers.equals(Set.copyOf(current.builders())),
+            test.assertTrue(current.completed() >= 4 && assigned.equals(current.builders()),
                     "Physical occupants must not stall all later work in the same phase, actual "
                             + current.completed() + "/" + current.total() + " " + current.reasonKey());
         }).thenExecute(() -> blockers.forEach(Entity::discard)).thenWaitUntil(() -> {
@@ -286,62 +290,77 @@ public final class BlueprintBuilderDispatchSmoke {
                     "The original paid job automatically revisits the skipped tiles and finishes, actual "
                             + current.completed() + "/" + current.total() + " " + current.reasonKey());
         }).thenExecute(() -> {
-            test.assertTrue(crowd.stream().allMatch(Entity::isAlive) && worked.equals(expectedWorkers),
-                    "Both builders placed authored blocks while all 50 animals stayed alive");
+            test.assertTrue(crowd.stream().allMatch(Entity::isAlive) && worked.equals(Set.copyOf(assigned)),
+                    "Only the assigned builder placed authored blocks, with all 50 animals still alive");
             test.assertTrue(occupied.stream().noneMatch(pos -> level.getBlockState(pos).isAir()) && yard.view(job).stock().isEmpty(),
                     "Every skipped tile was revisited, with no second material reserve");
         }).thenSucceed();
     }
 
     @GameTest(structure = ARENA, environment = DAY, maxTicks = 12_000)
-    public void assignedCrewSurvivesAnExtendedEntityUnloadAndContinuesThePaidJob(GameTestHelper test) {
+    public void assignedBuilderReturnsWhileTheSecondBuilderHandlesAnIndependentJob(GameTestHelper test) {
         var yard = paidYard(test);
         var level = test.getLevel();
         var first = builder(test, yard.session(), yard.owner(), new BlockPos(24, 12, 34));
         var second = builder(test, yard.session(), yard.owner(), new BlockPos(34, 12, 32));
-        var crew = List.of(first, second);
-        var checkpoints = new ArrayList<CompoundTag>();
+        var checkpoint = new CompoundTag[1];
         UUID job = yard.start();
+        var assigned = yard.view(job).builders();
+        test.assertValueEqual(assigned.size(), 1, "The first project mobilizes exactly one builder");
+        Villager worker = assigned.contains(first.getUUID()) ? first : second;
+        Villager other = worker == first ? second : first;
+        var otherSite = yard.origin().west(17);
+        clearYard(level, BlueprintCatalog.get(Identifier.parse(WORKSHOP), "plains"), otherSite);
+        var otherQuote = yard.session().blueprints.quote(yard.session(), yard.owner(), yard.realm(),
+                WORKSHOP, "plains", otherSite, Rotation.NONE, true);
+        test.assertTrue(otherQuote.valid() && otherQuote.grading() == 0, "The second project has its own clear pad");
+        stock(yard.session(), yard.realm(), otherQuote.required());
+        var otherJob = new UUID[1];
         var saved = new BlueprintConstruction.View[1];
         test.startSequence().thenWaitUntil(() -> test.assertTrue(yard.view(job).completed() >= 4,
-                "The live crew must spend some of the reserve before unloading"))
+                "The assigned builder must spend some of the reserve before unloading"))
                 .thenExecute(() -> {
                     saved[0] = yard.view(job);
-                    for (var worker : crew) {
-                        var output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, level.registryAccess());
-                        worker.saveWithoutId(output);
-                        checkpoints.add(output.buildResult());
-                        worker.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
-                    }
-                    test.assertTrue(saved[0].builders().stream().allMatch(id -> level.getEntity(id) == null),
-                            "The original entities really became absent during chunk-style unload");
+                    var output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, level.registryAccess());
+                    worker.saveWithoutId(output);
+                    checkpoint[0] = output.buildResult();
+                    worker.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+                    test.assertTrue(level.getEntity(worker.getUUID()) == null,
+                            "The original worker really became absent during chunk-style unload");
+                    otherJob[0] = yard.session().blueprints.start(yard.session(), yard.owner(), yard.realm(),
+                            WORKSHOP, "plains", otherSite, Rotation.NONE, true);
+                    test.assertValueEqual(yard.view(otherJob[0]).builders(), List.of(other.getUUID()),
+                            "The second worker receives the independent project");
                 }).thenExecuteAfter(340, () -> {
                     var current = yard.view(job);
                     test.assertValueEqual(current.builders(), saved[0].builders(),
-                            "Registered builders stay assigned beyond the old timeout while their entities are absent");
+                            "The original worker stays assigned while its entity is absent");
                     test.assertValueEqual(current.completed(), saved[0].completed(), "The live job keeps its progress");
-                    test.assertValueEqual(current.stock(), saved[0].stock(), "An absent crew must not spend escrow");
+                    test.assertValueEqual(current.stock(), saved[0].stock(), "An absent worker must not spend escrow");
+                    test.assertTrue(yard.view(otherJob[0]).completed() > 0, "The second worker builds while the first is absent");
                     try {
                         var restored = view(BlueprintConstruction.load(yard.session().blueprints.encode()), yard.realm(), job);
-                        test.assertValueEqual(restored.builders(), saved[0].builders(), "Disk data keeps the missing crew UUIDs");
+                        test.assertValueEqual(restored.builders(), saved[0].builders(), "Disk data keeps the missing worker UUID");
                         test.assertValueEqual(restored.completed(), saved[0].completed(), "Disk data keeps exact progress");
                         test.assertValueEqual(restored.stock(), saved[0].stock(), "Disk data keeps unspent escrow");
                     } catch (IOException failure) {
                         throw new IllegalStateException("Could not round-trip the interrupted job", failure);
                     }
-                    for (var checkpoint : checkpoints) {
-                        var worker = EntityTypes.VILLAGER.create(level, EntitySpawnReason.LOAD);
-                        if (worker == null) throw test.assertionException("Could not load the saved worker");
-                        worker.load(TagValueInput.create(ProblemReporter.DISCARDING, level.registryAccess(), checkpoint));
-                        test.assertTrue(level.addFreshEntity(worker), "The same saved worker returns once to the world");
-                        test.runBeforeTestEnd(worker::discard);
-                    }
+                    var reloaded = EntityTypes.VILLAGER.create(level, EntitySpawnReason.LOAD);
+                    if (reloaded == null) throw test.assertionException("Could not load the saved worker");
+                    reloaded.load(TagValueInput.create(ProblemReporter.DISCARDING, level.registryAccess(), checkpoint[0]));
+                    test.assertTrue(level.addFreshEntity(reloaded), "The same saved worker returns once to the world");
+                    test.runBeforeTestEnd(reloaded::discard);
                 }).thenWaitUntil(() -> {
                     var current = yard.view(job);
+                    var independent = yard.view(otherJob[0]);
                     test.assertTrue(current.status() == BlueprintConstruction.Status.COMPLETE && current.stock().isEmpty(),
-                            "Reattached builders finish the paid job without another interaction, actual "
+                            "The reattached builder finishes the paid job, actual "
                                     + current.completed() + "/" + current.total() + " " + current.status()
                                     + " " + current.stage() + " " + current.reasonKey());
+                    test.assertTrue(independent.status() == BlueprintConstruction.Status.COMPLETE && independent.stock().isEmpty(),
+                            "The second builder also completes its independent project, actual "
+                                    + independent.completed() + "/" + independent.total() + " " + independent.status());
                 }).thenSucceed();
     }
 
@@ -358,22 +377,17 @@ public final class BlueprintBuilderDispatchSmoke {
         var session = KingdomsMod.active(level.getServer());
         var origin = test.absolutePos(new BlockPos(29, 12, 37));
         var blueprint = BlueprintCatalog.get(Identifier.parse(WORKSHOP), "plains");
-        for (int x = 16; x <= 47; x++) {
+        for (int x = 4; x <= 47; x++) {
             for (int z = 22; z <= 47; z++) {
                 level.setBlock(test.absolutePos(new BlockPos(x, 11, z)), Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
             }
         }
-        for (var cell : blueprint.blocks()) {
-            level.setBlockAndUpdate(origin.offset(cell.position()), Blocks.AIR.defaultBlockState());
-        }
-        for (var cell : blueprint.clearance()) {
-            level.setBlockAndUpdate(origin.offset(cell), Blocks.AIR.defaultBlockState());
-        }
+        clearYard(level, blueprint, origin);
         var owner = test.makeMockServerPlayerInLevel();
         var realm = owner.getUUID();
         owner.snapTo(Vec3.atBottomCenterOf(origin.south(9)));
         session.territories.found(level, realm, "Recovery" + realm.toString().substring(0, 7), "Recovery test",
-                TerritoryBounds.between(level.dimension().identifier(), test.absolutePos(new BlockPos(16, 11, 22)),
+                TerritoryBounds.between(level.dimension().identifier(), test.absolutePos(new BlockPos(4, 11, 22)),
                         test.absolutePos(new BlockPos(47, 30, 47)), false), RealmStyle.DEFAULT);
         test.runBeforeTestEnd(() -> {
             session.territories.removeRealm(realm);
@@ -385,6 +399,15 @@ public final class BlueprintBuilderDispatchSmoke {
         stock(session, realm, quote.required());
         stock(session, realm, Map.of(Items.BREAD, 64));
         return new PaidYard(session, owner, origin, quote);
+    }
+
+    private static void clearYard(net.minecraft.server.level.ServerLevel level, Blueprint blueprint, BlockPos origin) {
+        for (var cell : blueprint.blocks()) {
+            level.setBlockAndUpdate(origin.offset(cell.position()), Blocks.AIR.defaultBlockState());
+        }
+        for (var cell : blueprint.clearance()) {
+            level.setBlockAndUpdate(origin.offset(cell), Blocks.AIR.defaultBlockState());
+        }
     }
 
     private static Villager builder(GameTestHelper test, Session session, ServerPlayer owner, BlockPos relative) {

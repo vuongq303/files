@@ -1,5 +1,11 @@
 # Báo cáo nâng cấp dữ liệu
 
+## Fabric 2.26.0
+
+Tệp công trình phiên bản 5 đọc được các bản lưu từ phiên bản 1 đến 4. Với công trình cũ có nhiều thợ đã phân công, máy chủ giữ một thợ theo thứ tự trong bản lưu. Những thợ còn đứng trên giàn được chuyển sang nhiệm vụ xuống giàn trước khi nhận công trình khác. Tọa độ giàn, tiến độ và vật liệu đã thanh toán tiếp tục được lưu. Để mở lại bằng 2.25.0, dùng bản sao thế giới được lưu trước khi chạy 2.26.0.
+
+Khi mở thế giới hoặc sáp nhập vương quốc, máy chủ ưu tiên giữ thợ đang được phân công rồi dùng thứ tự UUID để giữ tối đa hai thợ. Thợ vượt giới hạn trở về nghề dân thường và có thể chọn nghề khác. Cư dân giữ UUID, quan hệ gia đình và chỗ ở. Chunk tải muộn sẽ đồng bộ nghề mới vào chính thực thể cũ.
+
 ## Fabric 2.24.0
 
 Tệp công trình phiên bản 4 lưu tọa độ giàn giáo tạm, mục tiêu tiếp cận và trạng thái tháo dỡ cùng tiến độ thi công. Bộ đọc tiếp tục nhận phiên bản 1 đến 3. Khi mở lại thế giới, thợ tìm đường từ vị trí hiện tại trên các khối giàn còn tồn tại và dùng khoản vật liệu đã dành riêng cho công trình.

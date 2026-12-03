@@ -77,4 +77,23 @@ public final class BuilderScaffoldCleanupSmoke {
             test.assertTrue(owned.isEmpty(), "The abandoned tower is removed after losing its last occupant");
         }).thenSucceed();
     }
+
+    @GameTest(maxTicks = 110, structure = "kingdoms_game_test:royal_castle_arena")
+    public void unloadedTowerDoesNotBlockCleanupOfSeparateLoadedTower(GameTestHelper test) {
+        var level = test.getLevel();
+        var foundation = new BlockPos(30, 16, 30);
+        test.setBlock(foundation, Blocks.STONE);
+        BlockPos local = test.absolutePos(foundation.above());
+        BlockPos unavailable = local.offset(16_384, 0, 0);
+        test.assertTrue(!level.isPositionEntityTicking(unavailable), "The second component starts unloaded");
+        level.setBlock(local, BuilderScaffolding.state(), Block.UPDATE_ALL);
+        Set<BlockPos> savedPositions = new HashSet<>(Set.of(local, unavailable));
+        var helper = new BuilderScaffoldCleanup();
+        test.onEachTick(() -> helper.tick(level, savedPositions, List.of(), null, Set.of(), level.getGameTime(), true));
+        test.startSequence().thenWaitUntil(() -> {
+            test.assertTrue(level.getBlockState(local).isAir(), "The loaded scaffold is reclaimed independently");
+            test.assertValueEqual(savedPositions, Set.of(unavailable), "The unloaded scaffold remains reserved");
+            test.assertTrue(!level.isPositionEntityTicking(unavailable), "Cleanup does not load any remote chunk");
+        }).thenSucceed();
+    }
 }

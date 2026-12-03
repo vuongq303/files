@@ -231,8 +231,6 @@ final class BlueprintMenu {
             boolean pause = !status.equals("PAUSED") && !status.equals("BLOCKED");
             actions.add(action(pause ? "blueprint_pause" : "blueprint_resume",
                     pause ? "pause" : "resume", "minecraft:clock", lock, EMPTY));
-            if (project.builderLimit() < 2) actions.add(action("blueprint_add_builder", "add_builder", "minecraft:iron_shovel", lock, EMPTY));
-            if (project.builderLimit() > 1) actions.add(action("blueprint_remove_builder", "remove_builder", "minecraft:wooden_shovel", lock, EMPTY));
             actions.add(action("blueprint_raise", "raise", "minecraft:arrow", lock, EMPTY));
             actions.add(action("blueprint_lower", "lower", "minecraft:arrow", lock, EMPTY));
             actions.add(action("blueprint_cancel", "cancel", "minecraft:barrier", lock, CONFIRM));
@@ -340,8 +338,6 @@ final class BlueprintMenu {
     private static void changeProject(Session session, ServerPlayer player, UUID realm, UUID project, String action) {
         if (project == null) throw denied("project_missing");
         boolean changed = switch (action) {
-            case "blueprint_add_builder" -> session.blueprints.changeBuilders(session, player, realm, project, 1);
-            case "blueprint_remove_builder" -> session.blueprints.changeBuilders(session, player, realm, project, -1);
             case "blueprint_raise" -> session.blueprints.changePriority(session, player, realm, project, 1);
             case "blueprint_lower" -> session.blueprints.changePriority(session, player, realm, project, -1);
             default -> session.blueprints.action(session, player, realm, project, BlueprintConstruction.Action.valueOf(

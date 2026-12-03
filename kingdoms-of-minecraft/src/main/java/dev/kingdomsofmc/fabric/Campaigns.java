@@ -236,6 +236,7 @@ final class Campaigns {
                 () -> session.kingdoms.annex(winner, defender.owner(), residents));
         session.warehouse.absorb(winner, defender.owner());
         session.blueprints.transferCompleted(session, defender.owner(), winner);
+        session.reconcileBuilderLimit(winner);
         for (UUID id : defender.citizens()) {
             if (residents.contains(id)) continue;
             if (session.roster.find(id).isEmpty()) continue;

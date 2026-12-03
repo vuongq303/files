@@ -19,7 +19,6 @@ import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.phys.Vec3;
 
 import java.io.IOException;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -97,15 +96,23 @@ public final class BlueprintMobilizationSmoke {
                         && construction.action(session, owner, realm, another, BlueprintConstruction.Action.CANCEL),
                 "Cancellation releases both builders and returns unused materials");
 
-        UUID pair = start(construction, session, owner, secondSite);
-        var pairView = construction.projects(realm).stream().filter(candidate -> candidate.id().equals(pair)).findFirst().orElseThrow();
-        test.assertValueEqual(new HashSet<>(pairView.builders()), Set.of(first.getUUID(), second.getUUID()),
-                "Both idle builders are enlisted in one confirmation");
-        test.assertValueEqual(BuildMaterials.totals(pairView.stock()), BuildMaterials.totals(materials),
+        UUID reopened = start(construction, session, owner, secondSite);
+        var reopenedView = construction.project(realm, reopened);
+        test.assertTrue(reopenedView.builderLimit() == 1 && reopenedView.builders().size() == 1,
+                "A project enlists exactly one builder even with both idle");
+        test.assertValueEqual(BuildMaterials.totals(reopenedView.stock()), BuildMaterials.totals(materials),
                 "Admission reserves exactly one grouped material bill");
+        UUID parallel = start(construction, session, owner, firstSite);
+        var parallelView = construction.project(realm, parallel);
+        test.assertTrue(parallelView.builderLimit() == 1 && parallelView.builders().size() == 1
+                        && !parallelView.builders().equals(reopenedView.builders()),
+                "The second project immediately reserves the other builder");
+        test.assertValueEqual(Set.of(reopenedView.builders().getFirst(), parallelView.builders().getFirst()),
+                Set.of(first.getUUID(), second.getUUID()), "The realm can run both separate projects");
         test.assertValueEqual(session.warehouse.count(realm, Items.BREAD), 16,
                 "Admission leaves worker meals in the warehouse until actual work");
-        construction.action(session, owner, realm, pair, BlueprintConstruction.Action.CANCEL);
+        construction.action(session, owner, realm, reopened, BlueprintConstruction.Action.CANCEL);
+        construction.action(session, owner, realm, parallel, BlueprintConstruction.Action.CANCEL);
         test.succeed();
     }
 

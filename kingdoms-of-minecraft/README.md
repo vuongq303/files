@@ -1,9 +1,9 @@
 # Kingdoms of Minecraft
 
-Kingdoms of Minecraft 2.25.0 là mod quản lý vương quốc cho Minecraft Java Edition 26.3 chạy Fabric. Cầm **Que Chỉ Huy** để quản lý lãnh thổ, dân cư, quân đội và kho trong game. Máy chủ kiểm tra quyền quản lý và lưu dữ liệu. JAR chứa cả giao diện, model dân làng và huy hiệu.
+Kingdoms of Minecraft 2.26.0 là mod quản lý vương quốc cho Minecraft Java Edition 26.3 chạy Fabric. Cầm **Que Chỉ Huy** để quản lý lãnh thổ, dân cư, quân đội và kho trong game. Máy chủ kiểm tra quyền quản lý và lưu dữ liệu. JAR chứa cả giao diện, model dân làng và huy hiệu.
 
 - Minecraft Java 26.3 · Java 25 · Fabric Loader từ 0.20.0, khuyến nghị 0.20.1 · Fabric API 0.167.0+26.3
-- Cài cùng bản trên client và Dedicated Server. [JAR 2.25.0](releases/kingdoms-of-minecraft-fabric-26.3-2.25.0.jar) · [Cài đặt, build và quản trị](INSTALL.md)
+- Cài cùng bản trên client và Dedicated Server. [JAR 2.26.0](releases/kingdoms-of-minecraft-fabric-26.3-2.26.0.jar) · [Cài đặt, build và quản trị](INSTALL.md)
 - [Nhật ký thay đổi](CHANGELOG.md) · [Báo cáo build](BUILD_REPORT.md) · [Báo cáo kiểm thử](TEST_REPORT.md) · [Hiệu năng](PERFORMANCE_REPORT.md) · [Báo cáo chuyển đổi dữ liệu](MIGRATION_REPORT.md)
 - [JAR 2.4.0 cho thế giới chưa nâng cấp](releases/kingdoms-of-minecraft-fabric-26.3-2.4.0.jar)
 
@@ -81,7 +81,7 @@ Trong Sinh tồn, mỗi lần nối dùng một dây. Để tháo, chọn một 
 - Mở Que Chỉ Huy bằng cách nhấp phải vào không khí, chọn **Xây dựng** và chọn bản thiết kế. Đứng phía muốn đặt mặt tiền rồi nhấp block dưới lối vào để chốt hướng. Xem lại tên, vị trí và hướng rồi xác nhận. Máy chủ kiểm tra thợ rảnh, thức ăn và toàn bộ vật liệu trước khi huy động thợ và thu vật liệu. Có thể đặt công trình ngoài lãnh thổ nếu vị trí đáp ứng điều kiện kỹ thuật.
 - Thợ xây tiến đến vị trí thao tác, nhìn vào khối đang thi công và đổi vật phẩm ở tay phải theo thao tác. Khối đặt hiển thị đúng theo bản thiết kế. Vật phẩm thu được khi dọn vật cản về kho chung. Nếu kho hết chỗ, thợ xây chờ có chỗ trước khi gỡ khối.
 - Khi cần lên cao, thợ xây dùng giàn giáo tre do công trường quản lý. Giàn giáo tạm được lưu cùng công trình, tự dỡ khi không còn cần và không tính vào vật liệu của bản thiết kế.
-- Tối đa hai thợ xây rảnh được huy động cùng lúc và đi đến công trường. Công trình giữ phân công cùng tiến độ khi chunk tạm dỡ tải. Thợ chuyển sang khối có thể thao tác khi một vị trí đang bị chặn. Mục **Xây dựng** cập nhật giai đoạn, phần trăm và nguyên nhân tạm dừng. Có thể đổi mức ưu tiên, tiếp tục, hủy hoặc sửa chữa. Rương đặt từ bản thiết kế được để rỗng.
+- Mỗi công trình huy động một thợ xây. Hai thợ của cùng vương quốc có thể nhận hai công trình riêng. Công trình giữ tiến độ và phân công khi chunk tạm dỡ tải. Thợ thử lối khác khi đường bị chặn hoặc giàn giáo hỏng. Mục **Xây dựng** hiển thị giai đoạn, tiến độ và lý do tạm dừng. Có thể đổi mức ưu tiên, tiếp tục, hủy hoặc sửa chữa. Rương đặt từ bản thiết kế được để rỗng.
 - Khi bật sinh làng trung cổ, thành mới rộng mặc định 128 × 128 block. Lâu đài có cổng vòm nhô ra, bốn tháp mái tối và tường răng cưa. Hai tầng nổi và kho báu tầng hầm nối bằng cầu thang. Đội hình mặc định có 80 lính và 8 golem vương quốc, gồm 20 lính nội thành và 20 lính tuần tra trên bốn mặt tường. Thành đã lưu giữ quy mô cũ.
 - Cư dân làm việc ban ngày và về ngủ trên giường được phân vào ban đêm. Khi thiếu giường, mục Dân cư của Que Chỉ Huy hiển thị số cư dân đang được tải cần chỗ ngủ. Dân thường tìm chỗ trú khi có báo động. Các nhiệm vụ dân sự đã giao tiếp tục vào giờ làm việc.
 - Khu dân cư của thành mới có nhà mái bằng viền gỗ đỏ, nhà gỗ mái chữ A và nhà khung gỗ mái đồng xanh. Các lô nằm trong nội thành và lối vào nối với phố chính. Mỗi nhà có hai tầng sinh hoạt, cầu thang trong nhà và tầng hầm riêng với hai rương loot. Các nghề hiện có có công trình và khu làm việc nhận biết được qua hình dáng và vật dụng trưng bày. [Ảnh và báo cáo kiểm thử](TEST_REPORT.md)
@@ -90,4 +90,4 @@ Trong Sinh tồn, mỗi lần nối dùng một dây. Để tháo, chọn một 
 
 ## English overview
 
-Kingdoms of Minecraft 2.25.0 runs on Fabric for Minecraft Java 26.3. Use the Command Stick to recruit eligible villagers inside your territory for 10 emeralds. Right-click an NPC on your Chain Rope with an empty main hand to release that NPC and recover the rope. Install the same mod JAR and Fabric API on both client and server. [Installation and administration](INSTALL.md) · [Test coverage](TEST_REPORT.md)
+Kingdoms of Minecraft 2.26.0 runs on Fabric for Minecraft Java 26.3. Use the Command Stick to recruit eligible villagers inside your territory for 10 emeralds. Right-click an NPC on your Chain Rope with an empty main hand to release that NPC and recover the rope. Install the same mod JAR and Fabric API on both client and server. [Installation and administration](INSTALL.md) · [Test coverage](TEST_REPORT.md)

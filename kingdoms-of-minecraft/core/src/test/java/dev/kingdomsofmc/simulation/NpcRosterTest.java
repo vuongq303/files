@@ -84,12 +84,24 @@ public final class NpcRosterTest {
             NpcRoster roster = NpcRoster.load(path);
             require(roster.all().isEmpty(), "Missing file starts a new roster");
             roster.register(MALE, "Trần Minh", true);
+            roster.register(FEMALE, "Mai Lê", true);
+            roster.linkPartners(MALE, FEMALE);
+            roster.assign(MALE, Role.BUILDER);
+            roster.addExperience(MALE, 30);
+            roster.assign(FEMALE, Role.FARMER);
             roster.train(MALE, Role.GUARD, 50, 40);
             NpcRoster.Snapshot snapshot = roster.takeSnapshot();
             require(!roster.dirty(), "Taking a snapshot clears the pending write");
             roster.advance(60);
             require(roster.dirty() && snapshot.profiles().getFirst().training().remainingTicks() == 40,
                     "Snapshots preserve the captured state as the roster advances");
+            roster.releaseBuilder(MALE);
+            roster.releaseBuilder(FEMALE);
+            Profile formerBuilder = profile(roster, MALE);
+            require(formerBuilder.role() == Role.CIVILIAN && formerBuilder.partner().equals(FEMALE)
+                            && formerBuilder.experience() == 30 && formerBuilder.training().remainingTicks() == 30
+                            && profile(roster, FEMALE).role() == Role.FARMER,
+                    "An excess builder keeps training, experience and family while other occupations stay intact");
             snapshot.save(path);
             roster.save(path);
             NpcRoster reloaded = NpcRoster.load(path);

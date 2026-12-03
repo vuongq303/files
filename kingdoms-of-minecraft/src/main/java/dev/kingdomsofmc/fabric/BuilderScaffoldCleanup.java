@@ -8,13 +8,18 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.entity.EntityTypeTest;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.BooleanOp;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.Shapes;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -34,6 +39,9 @@ final class BuilderScaffoldCleanup {
     private static final int MAX_REMOVALS = 3;
     private static final int WINDUP = 5;
     private static final int TIMEOUT = 50;
+    private static final int EGRESS_RETRY = 28;
+    private static final int MAX_EGRESS_RETRY = 144;
+    private static final int EGRESS_SEARCH_LIMIT = BuilderScaffoldAccess.MAX_BLOCKS * 2;
     private static final double MOVEMENT = 0.14;
     private static final double ARRIVAL = 0.09;
     private static final Comparator<BlockPos> TOP_FIRST = Comparator.comparingInt((BlockPos pos) -> pos.getY()).reversed()
@@ -41,16 +49,27 @@ final class BuilderScaffoldCleanup {
     private static final Direction[] NEIGHBORS = Direction.values();
 
     private final Map<UUID, Egress> departures = new HashMap<>();
+    private final Map<UUID, Retry> retries = new HashMap<>();
     private final Map<BlockPos, Long> coolSince = new HashMap<>();
     private Pending pending;
     private long nextProbe;
 
-    private record Egress(ArrayDeque<BlockPos> route, BlockPos landing, long lastMovedAt, Vec3 checkedPosition) {}
+    private record Egress(ArrayDeque<BlockPos> route, BlockPos landing, long lastProgress, double remaining) {}
+    private record Retry(BlockPos rejected, long retryAt, int failures) {}
     private record Pending(UUID worker, BlockPos target, long impactAt) {}
 
     boolean controls(Villager worker) {
         UUID id = worker.getUUID();
         return departures.containsKey(id) || pending != null && pending.worker().equals(id);
+    }
+
+    boolean descending(Villager worker) {
+        return departures.containsKey(worker.getUUID());
+    }
+
+    boolean backoff(Villager worker, long now) {
+        Retry retry = retries.get(worker.getUUID());
+        return retry != null && now < retry.retryAt();
     }
 
     int tick(ServerLevel level, Set<BlockPos> owned, List<Villager> workers, BlockPos target, Set<BlockPos> activeRoute,
@@ -62,32 +81,43 @@ final class BuilderScaffoldCleanup {
              long now, boolean finalCleanup, List<Villager> departing) {
         List<Villager> evacuating = finalCleanup ? workers : departing;
         for (Villager worker : workers) {
-            if (!owned.isEmpty() && evacuating.contains(worker)) leave(level, owned, worker, now);
-            else stopDeparture(worker);
+            if (!owned.isEmpty() && evacuating.contains(worker)) {
+                if (!descending(worker) && BuilderScaffoldAccess.suspendedOnScaffold(worker, owned)) {
+                    worker.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
+                    if (worker.getNavigation().isInProgress()) worker.getNavigation().stop();
+                    worker.setDeltaMovement(Vec3.ZERO);
+                }
+                leave(level, owned, worker, now);
+            } else stopDeparture(worker);
         }
+        departures.keySet().removeIf(id -> evacuating.stream().noneMatch(worker -> id.equals(worker.getUUID())));
+        retries.keySet().removeIf(id -> evacuating.stream().noneMatch(worker -> id.equals(worker.getUUID())));
         if (owned.isEmpty()) {
             departures.clear();
+            retries.clear();
             coolSince.clear();
             pending = null;
             return 0;
         }
         if (now < nextProbe && (pending == null || now < pending.impactAt())) return 0;
         nextProbe = now + PROBE_INTERVAL;
-        if (pending != null && now - pending.impactAt() > TIMEOUT) pending = null;
-
-        // Don't traverse an unknown component while any of its chunks are absent. This also keeps
-        // routes across chunk seams intact until an unloaded occupant can be observed again.
-        if (owned.stream().anyMatch(pos -> !level.isPositionEntityTicking(pos))) return 0;
+        if (pending != null && (now - pending.impactAt() > TIMEOUT || !level.isPositionEntityTicking(pending.target())
+                || workers.stream().noneMatch(worker -> worker.getUUID().equals(pending.worker())))) pending = null;
         int stale = pruneStale(level, owned);
+        if (pending != null && !owned.contains(pending.target())) pending = null;
         if (owned.isEmpty()) return stale;
         coolSince.keySet().retainAll(owned);
         for (Set<BlockPos> component : components(owned)) {
+            // Treat an unloaded part of this component as occupied. Separate platforms can still
+            // be reclaimed without observing or force-loading an unrelated chunk.
+            if (component.stream().anyMatch(pos -> !level.isPositionEntityTicking(pos))) continue;
             if (!evacuating.isEmpty()) directOccupantsToGround(level, component, evacuating, now);
             if (!finalCleanup && keepForWork(component, activeRoute, target, now)) continue;
-            var occupants = occupants(level, component);
-            if (!occupants.isEmpty() && (!finalCleanup || occupants.stream()
-                    .anyMatch(actor -> !departures.containsKey(actor.getUUID())))) continue;
-            int removed = removeTop(level, owned, component, workers, occupants, now, finalCleanup);
+            if (hasOccupants(level, component)) {
+                if (pending != null && component.contains(pending.target())) pending = null;
+                continue;
+            }
+            int removed = removeTop(level, owned, component, workers, now, finalCleanup);
             if (removed != 0 || pending != null) return stale + removed;
         }
         return stale;
@@ -95,7 +125,7 @@ final class BuilderScaffoldCleanup {
 
     private static int pruneStale(ServerLevel level, Set<BlockPos> owned) {
         int before = owned.size();
-        owned.removeIf(pos -> !BuilderScaffolding.isScaffold(level.getBlockState(pos)));
+        owned.removeIf(pos -> level.isPositionEntityTicking(pos) && !BuilderScaffolding.isScaffold(level.getBlockState(pos)));
         return before - owned.size();
     }
 
@@ -132,9 +162,9 @@ final class BuilderScaffoldCleanup {
         return found;
     }
 
-    private static List<Entity> occupants(ServerLevel level, Set<BlockPos> component) {
-        var bounds = componentBounds(component);
-        return level.getEntitiesOfClass(Entity.class, bounds, actor -> !actor.isSpectator() && dependsOn(actor, component));
+    private static boolean hasOccupants(ServerLevel level, Set<BlockPos> component) {
+        return level.hasEntities(EntityTypeTest.forClass(Entity.class), componentBounds(component),
+                actor -> !actor.isSpectator() && dependsOnScaffold(actor, component));
     }
 
     private static AABB componentBounds(Set<BlockPos> component) {
@@ -147,7 +177,8 @@ final class BuilderScaffoldCleanup {
         return new AABB(minX - 0.05, minY - 0.1, minZ - 0.05, maxX + 1.05, maxY + 2.4, maxZ + 1.05);
     }
 
-    private static boolean dependsOn(Entity actor, Set<BlockPos> component) {
+    static boolean dependsOnScaffold(Entity actor, Set<BlockPos> component) {
+        if (component.isEmpty()) return false;
         AABB body = actor.getBoundingBox();
         double support = actor.onGround() ? 1.05 : 2.4;
         // An actor flush with the side of a scaffold can already be on permanent ground.
@@ -160,19 +191,33 @@ final class BuilderScaffoldCleanup {
     }
 
     private void directOccupantsToGround(ServerLevel level, Set<BlockPos> component, List<Villager> workers, long now) {
-        for (Villager worker : workers) {
-            if (departures.containsKey(worker.getUUID()) || !worker.isAlive() || worker.isSleeping()
-                    || worker.isPassenger() || !dependsOn(worker, component)) continue;
-            BlockPos cell = worker.blockPosition();
-            BlockPos start = component.contains(cell) ? cell : cell.below();
-            if (!component.contains(start)) continue;
-            Egress route = findGround(level, worker, component, start, now);
-            if (route != null) departures.put(worker.getUUID(), route);
+        var reserved = new HashSet<BlockPos>();
+        for (Egress active : departures.values()) {
+            reserved.add(active.landing());
+            reserved.addAll(active.route());
+        }
+        // The lower worker has priority where both workers need the same narrow column.
+        for (Villager worker : workers.stream().sorted(Comparator.comparingDouble(Villager::getY)).toList()) {
+            UUID id = worker.getUUID();
+            if (departures.containsKey(id) || backoff(worker, now) || !worker.isAlive() || worker.isSleeping()
+                    || worker.isPassenger() || !dependsOnScaffold(worker, component)) continue;
+            Retry retry = retries.get(id);
+            Egress route = findGround(level, worker, component, reserved, retry == null ? null : retry.rejected(), now);
+            if (route == null) {
+                // Retry later without permanently excluding the only exit.
+                retry(worker, null, now);
+                continue;
+            }
+            departures.put(id, route);
+            reserved.add(route.landing());
+            reserved.addAll(route.route());
         }
     }
 
-    private static Egress findGround(ServerLevel level, Villager worker, Set<BlockPos> component, BlockPos start,
-                                     long now) {
+    private static Egress findGround(ServerLevel level, Villager worker, Set<BlockPos> component, Set<BlockPos> reserved,
+                                     BlockPos rejected, long now) {
+        BlockPos start = startOnScaffold(level, worker, component, reserved);
+        if (start == null) return null;
         Map<BlockPos, BlockPos> previous = new HashMap<>();
         ArrayDeque<BlockPos> open = new ArrayDeque<>();
         previous.put(start, start);
@@ -181,93 +226,146 @@ final class BuilderScaffoldCleanup {
         BlockPos approach = null;
         while (!open.isEmpty()) {
             BlockPos node = open.removeFirst();
-            // Ground next to the column's base can sit one step below its bottom platform.
             for (Direction direction : Direction.Plane.HORIZONTAL) {
-                for (int rise = 0; rise <= 1; rise++) {
-                    BlockPos candidate = node.relative(direction).above(rise);
-                    if ((exit == null || candidate.getY() < exit.getY()) && isLanding(level, worker, candidate)) {
-                        exit = candidate;
-                        approach = node;
-                    }
+                BlockPos candidate = node.relative(direction);
+                if ((exit == null || candidate.getY() < exit.getY()) && !reserved.contains(candidate)
+                        && !candidate.equals(rejected) && isLanding(level, worker, candidate)
+                        && !blocksWorker(level, worker, Vec3.atBottomCenterOf(candidate))) {
+                    exit = candidate;
+                    approach = node;
                 }
             }
-            addStep(component, previous, open, node, node.below());
-            for (Direction side : Direction.Plane.HORIZONTAL) {
-                addStep(component, previous, open, node, node.relative(side));
+            if (previous.size() >= EGRESS_SEARCH_LIMIT) continue;
+            for (Direction direction : NEIGHBORS) {
+                BlockPos next = node.relative(direction);
+                if (!previous.containsKey(next) && !reserved.contains(next)
+                        && atScaffold(next, component) && terrainClear(level, worker, Vec3.atBottomCenterOf(next))) {
+                    previous.put(next, node);
+                    open.addLast(next);
+                }
             }
-            addStep(component, previous, open, node, node.above());
         }
         if (exit == null) return null;
         ArrayDeque<BlockPos> route = new ArrayDeque<>();
         for (BlockPos next = approach; !next.equals(start); next = previous.get(next)) route.addFirst(next);
-        if (exit.getY() == approach.getY()) route.addLast(approach);
-        return new Egress(route, exit, now, worker.position());
+        route.addFirst(start);
+        return new Egress(route, exit, now, Double.POSITIVE_INFINITY);
     }
 
-    private static void addStep(Set<BlockPos> component, Map<BlockPos, BlockPos> previous, ArrayDeque<BlockPos> open,
-                                BlockPos node, BlockPos next) {
-        if (component.contains(next) && previous.putIfAbsent(next, node) == null) open.addLast(next);
+    private static BlockPos startOnScaffold(ServerLevel level, Villager worker, Set<BlockPos> component, Set<BlockPos> reserved) {
+        BlockPos cell = worker.blockPosition();
+        BlockPos start = null;
+        double nearest = 2.25D;
+        for (BlockPos pos : BlockPos.betweenClosed(cell.offset(-1, -1, -1), cell.offset(1, 1, 1))) {
+            double distance = Vec3.atBottomCenterOf(pos).distanceToSqr(worker.position());
+            if (distance < nearest && atScaffold(pos, component) && !reserved.contains(pos)
+                    && terrainClear(level, worker, Vec3.atBottomCenterOf(pos))) {
+                start = pos.immutable();
+                nearest = distance;
+            }
+        }
+        return start;
+    }
+
+    private static boolean atScaffold(BlockPos feet, Set<BlockPos> component) {
+        return component.contains(feet) || component.contains(feet.below());
     }
 
     private static boolean isLanding(ServerLevel level, Villager worker, BlockPos stand) {
         if (!level.isPositionEntityTicking(stand) || !level.isInsideBuildHeight(stand.above())
                 || !level.getFluidState(stand).isEmpty()) return false;
         BlockPos below = stand.below();
-        if (BuilderScaffolding.isScaffold(level.getBlockState(below))
+        if (BuilderScaffolding.isScaffold(level.getBlockState(stand)) || BuilderScaffolding.isScaffold(level.getBlockState(below))
                 || !level.getBlockState(below).isFaceSturdy(level, below, Direction.UP)) return false;
-        return level.noCollision(worker, worker.getBoundingBox().move(Vec3.atBottomCenterOf(stand).subtract(worker.position())));
+        return terrainClear(level, worker, Vec3.atBottomCenterOf(stand));
+    }
+
+    private static boolean terrainClear(ServerLevel level, Villager worker, Vec3 position) {
+        AABB body = worker.getBoundingBox().move(position.subtract(worker.position()));
+        if (!level.noBorderCollision(worker, body)) return false;
+        var min = BlockPos.containing(body.minX, body.minY, body.minZ);
+        var max = BlockPos.containing(Math.nextDown(body.maxX), Math.nextDown(body.maxY), Math.nextDown(body.maxZ));
+        for (BlockPos pos : BlockPos.betweenClosed(min, max)) {
+            if (!level.isPositionEntityTicking(pos)) return false;
+            var state = level.getBlockState(pos);
+            if (state.isAir() || BuilderScaffolding.isScaffold(state)) continue;
+            var collision = state.getCollisionShape(level, pos, CollisionContext.of(worker));
+            if (Shapes.joinIsNotEmpty(collision, Shapes.create(body.move(-pos.getX(), -pos.getY(), -pos.getZ())),
+                    BooleanOp.AND)) return false;
+        }
+        return true;
+    }
+
+    private static boolean blocksWorker(ServerLevel level, Villager worker, Vec3 position) {
+        AABB current = worker.getBoundingBox();
+        AABB next = current.move(position.subtract(worker.position()));
+        return level.hasEntities(EntityTypeTest.forClass(Entity.class), next, other -> other != worker
+                && other.isAlive() && !other.isSpectator() && (other instanceof LivingEntity || other.canBeCollidedWith(worker))
+                && (!other.getBoundingBox().intersects(current)
+                || other.position().distanceToSqr(position) < other.position().distanceToSqr(worker.position())));
     }
 
     private void leave(ServerLevel level, Set<BlockPos> owned, Villager worker, long now) {
         UUID id = worker.getUUID();
         Egress egress = departures.get(id);
         if (egress == null) return;
-        if (pending != null && pending.worker().equals(id)) {
-            worker.setShiftKeyDown(false);
+        if (!worker.isAlive() || worker.isSleeping() || worker.isPassenger()) {
+            stopDeparture(worker);
             return;
         }
-        if (!worker.isAlive() || worker.isSleeping() || worker.isPassenger() || !isLanding(level, worker, egress.landing())) {
-            stopDeparture(worker);
+        if (!isLanding(level, worker, egress.landing())) {
+            retry(worker, egress.landing(), now);
             return;
         }
         Vec3 here = worker.position();
-        if (here.distanceToSqr(egress.checkedPosition()) >= 0.08) {
-            egress = new Egress(egress.route(), egress.landing(), now, here);
-            departures.put(id, egress);
-        } else if (now - egress.lastMovedAt() >= TIMEOUT) {
-            stopDeparture(worker);
-            return;
-        }
-
         BlockPos next = egress.route().peekFirst();
-        if (next != null && (!owned.contains(next) || !level.isPositionEntityTicking(next)
-                || !BuilderScaffolding.isScaffold(level.getBlockState(next)))) {
-            stopDeparture(worker);
+        if (next != null && !scaffoldAt(level, owned, next) && !scaffoldAt(level, owned, next.below())) {
+            retry(worker, egress.landing(), now);
             return;
         }
-        Vec3 goal = Vec3.atBottomCenterOf(next == null ? egress.landing() : next.above());
-        // At the base, descend within the last scaffold before stepping onto the adjacent ground.
-        if (next != null && egress.route().size() == 1 && egress.landing().getY() == next.getY()) {
-            goal = Vec3.atBottomCenterOf(next);
-        }
-        if (here.distanceToSqr(goal) <= ARRIVAL * ARRIVAL) {
-            if (next == null) stopDeparture(worker);
-            else {
-                worker.setShiftKeyDown(false);
+        Vec3 goal = Vec3.atBottomCenterOf(next == null ? egress.landing() : next);
+        double remaining = here.distanceToSqr(goal);
+        if (remaining <= ARRIVAL * ARRIVAL) {
+            if (next == null) {
+                retries.remove(id);
+                stopDeparture(worker);
+            } else {
                 egress.route().removeFirst();
+                departures.put(id, new Egress(egress.route(), egress.landing(), now, Double.POSITIVE_INFINITY));
             }
             return;
         }
+        if (remaining + 0.006D < egress.remaining()) {
+            departures.put(id, new Egress(egress.route(), egress.landing(), now, remaining));
+        } else if (now - egress.lastProgress() >= TIMEOUT) {
+            retry(worker, egress.landing(), now);
+            return;
+        }
 
-        worker.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
-        worker.getNavigation().stop();
+        if (worker.getBrain().hasMemoryValue(MemoryModuleType.WALK_TARGET)) worker.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
+        if (worker.getNavigation().isInProgress()) worker.getNavigation().stop();
         BuilderFocus.clear(worker);
         Vec3 delta = goal.subtract(here);
         boolean vertical = Math.abs(delta.y) > ARRIVAL;
-        worker.setShiftKeyDown(vertical && delta.y < 0);
-        worker.setDeltaMovement(Mth.clamp(delta.x, -MOVEMENT, MOVEMENT),
+        Vec3 movement = new Vec3(Mth.clamp(delta.x, -MOVEMENT, MOVEMENT),
                 vertical ? Mth.clamp(delta.y, -MOVEMENT, MOVEMENT) : worker.getDeltaMovement().y,
                 Mth.clamp(delta.z, -MOVEMENT, MOVEMENT));
+        boolean blocked = blocksWorker(level, worker, here.add(movement));
+        worker.setShiftKeyDown(!blocked && vertical && delta.y < 0);
+        if (!blocked) worker.setDeltaMovement(movement);
+    }
+
+    private static boolean scaffoldAt(ServerLevel level, Set<BlockPos> owned, BlockPos pos) {
+        return owned.contains(pos) && level.isPositionEntityTicking(pos) && BuilderScaffolding.isScaffold(level.getBlockState(pos));
+    }
+
+    private void retry(Villager worker, BlockPos rejected, long now) {
+        stopDeparture(worker);
+        UUID id = worker.getUUID();
+        Retry previous = retries.get(id);
+        int failures = previous == null ? 1 : Math.min(previous.failures() + 1, 5);
+        retries.put(id, new Retry(rejected, now + Math.min(EGRESS_RETRY * failures, MAX_EGRESS_RETRY)
+                + Math.floorMod(id.hashCode(), 7), failures));
     }
 
     private void stopDeparture(Villager worker) {
@@ -275,17 +373,15 @@ final class BuilderScaffoldCleanup {
     }
 
     private int removeTop(ServerLevel level, Set<BlockPos> owned, Set<BlockPos> component, List<Villager> workers,
-                          List<Entity> occupants, long now, boolean finalCleanup) {
+                          long now, boolean finalCleanup) {
         if (pending != null && !component.contains(pending.target())) return 0;
         int count = 0;
         var candidates = pending == null ? component.stream().sorted(TOP_FIRST).limit(MAX_REMOVALS).toList()
                 : List.of(pending.target());
         for (BlockPos pos : candidates) {
             var state = level.getBlockState(pos);
-            if (!BuilderScaffolding.isScaffold(state) || !safeAfterRemoval(pos, occupants)) continue;
-            if (finalCleanup && count == 0 && scheduleRemoval(level, workers, pos, now)) return 0;
-            // Keep the physical climb and its spare exits until the crew is on stable ground.
-            if (!occupants.isEmpty() && pending == null) continue;
+            if (!BuilderScaffolding.isScaffold(state)) continue;
+            if (finalCleanup && count == 0 && scheduleRemoval(level, workers, owned, pos, now)) return 0;
             if (!level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL)) return count;
             state.getBlock().spawnDestroyParticles(level, pos, state);
             owned.remove(pos);
@@ -301,17 +397,8 @@ final class BuilderScaffoldCleanup {
         return count;
     }
 
-    private boolean safeAfterRemoval(BlockPos target, List<Entity> occupants) {
-        for (Entity actor : occupants) {
-            Egress departure = departures.get(actor.getUUID());
-            if (departure == null || departure.route().contains(target) || dependsOn(actor, Set.of(target))
-                    || actor.getBoundingBox().intersects(new AABB(target))) return false;
-        }
-        return true;
-    }
-
     /** Uses the ordinary bare-hand work cue on dismantling a segment reachable from the landing. */
-    private boolean scheduleRemoval(ServerLevel level, List<Villager> workers, BlockPos pos, long now) {
+    private boolean scheduleRemoval(ServerLevel level, List<Villager> workers, Set<BlockPos> owned, BlockPos pos, long now) {
         if (pending != null) {
             if (now < pending.impactAt()) return true;
             if (level.getEntity(pending.worker()) instanceof Villager worker && BlueprintConstruction.canWorkAt(worker, pos)) {
@@ -321,7 +408,8 @@ final class BuilderScaffoldCleanup {
             return false;
         }
         for (Villager worker : workers) {
-            if (!worker.isAlive() || worker.isSleeping() || worker.isPassenger()
+            if (!worker.isAlive() || worker.isSleeping() || worker.isPassenger() || descending(worker)
+                    || dependsOnScaffold(worker, owned)
                     || ProfessionActions.cue(worker) != null || !BlueprintConstruction.canWorkAt(worker, pos)) continue;
             worker.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
             worker.getNavigation().stop();
