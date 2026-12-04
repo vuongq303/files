@@ -81,6 +81,7 @@ final class BuilderScaffoldAccess {
         double bestDistance = Double.MAX_VALUE;
         Vec3 waypoint;
         WalkTarget entryOrder;
+        BlockPos approachFooting;
         Climb climb;
         Stroke stroke;
 
@@ -127,6 +128,7 @@ final class BuilderScaffoldAccess {
             retry(task, now);
             return false;
         }
+        if (task.approachFooting != null) return true;
         Villager worker = task.worker;
         Route route = task.route;
         if (onLanding(worker, route.landing())) {
@@ -471,9 +473,7 @@ final class BuilderScaffoldAccess {
         int index = task.installed;
         Route plan = task.route;
         if (index == 0) {
-            if (deferUnsafeWalk(task, owned, now)) return false;
-            approach(task, now);
-            return true;
+            return approach(level, task, owned, now);
         }
         BlockPos next = plan.blocks().get(index);
         BlockPos previous = plan.blocks().get(index - 1);
@@ -489,49 +489,31 @@ final class BuilderScaffoldAccess {
     private boolean moveTo(ServerLevel level, Lease task, BlockPos station, double feet, Set<BlockPos> owned, long now) {
         BlockPos base = task.route.tower().base();
         Villager worker = task.worker;
-        if (!nearCurrentAccess(worker, task.route) && deferUnsafeWalk(task, owned, now)) return false;
-        if (!ownedAt(level, owned, base)) {
-            approach(task, now);
-            return true;
-        }
+        if (!ownedAt(level, owned, base)) return approach(level, task, owned, now);
         workHolds.remove(worker.getUUID());
         var climb = new Climb(station, feet);
         if (!climb.equals(task.climb)) task.climb = climb;
-        if (!nearCurrentAccess(worker, task.route)) approach(task, now);
-        else {
-            stopApproach(task);
-            changeStage(task, Stage.CLIMBING, now);
-        }
+        if (!nearCurrentAccess(level, worker, task.route, owned)) return approach(level, task, owned, now);
+        stopApproach(task);
+        changeStage(task, Stage.CLIMBING, now);
         return true;
     }
 
-    private boolean deferUnsafeWalk(Lease task, Set<BlockPos> owned, long now) {
-        BlockPos feet = task.worker.blockPosition();
-        if (!(task.worker.level() instanceof ServerLevel level)
-                || !ownedAt(level, owned, feet) && !ownedAt(level, owned, feet.below())
-                || BlueprintConstruction.safeScaffoldStep(task.worker, task.route.tower().entry())) return false;
-        // A ground route removes the hold at a bridge rung before the NPC has footing.
-        // Transfer to scaffold egress while the worker is still inside the rung.
-        retry(task, now);
-        task.worker.setDeltaMovement(Vec3.ZERO);
-        return true;
-    }
-
-    private static boolean nearCurrentAccess(Villager worker, Route route) {
+    private static boolean nearCurrentAccess(ServerLevel level, Villager worker, Route route, Set<BlockPos> owned) {
         if (closeToEntry(worker, route.tower().base())) return true;
-        if (!(withinScaffold(worker) || onPlatform(worker))) return false;
+        if (!hasClimbContact(level, worker, owned)) return false;
         if (sameColumn(worker.blockPosition(), route.tower().base())) return true;
         return route.bridge().stream().anyMatch(pos -> sameColumn(worker.blockPosition(), pos)
                 && Math.abs(worker.getY() - pos.getY()) <= 1.15D);
     }
 
-    private static void approach(Lease task, long now) {
+    private boolean approach(ServerLevel level, Lease task, Set<BlockPos> owned, long now) {
+        if (task.approachFooting != null) return true;
         Villager worker = task.worker;
         var navigation = worker.getNavigation();
         var brain = worker.getBrain();
         var tower = task.route.tower();
         changeStage(task, Stage.APPROACHING, now);
-        BuilderMotion.release(worker);
         trackDistance(task, Vec3.atBottomCenterOf(tower.entry()), now);
         Path route = navigation.getPath();
         if (route != null && navigation.isInProgress() && !navigation.isStuck()
@@ -539,20 +521,94 @@ final class BuilderScaffoldAccess {
             int node = route.getNextNodeIndex();
             if (node > task.pathNode) task.lastProgress = now;
             task.pathNode = node;
-            return;
+            return true;
         }
-        if (now < task.retryEntryAt || task.entryRetries >= 3) return;
+        if (now < task.retryEntryAt || task.entryRetries >= 3) return true;
         task.retryEntryAt = now + SURVEY_TICKS;
-        Path prepared = task.entryRetries++ == 0 ? tower.entryPath() : null;
+        BlockPos rung = currentRung(level, worker, owned);
+        Path prepared = task.entryRetries++ == 0 && rung == null ? tower.entryPath() : null;
         if (prepared == null) prepared = navigation.createPath(tower.entry(), 0);
         task.pathNode = -1;
-        if (!BlueprintConstruction.safeWalkingPath(worker, prepared) || !prepared.canReach()) {
+        boolean safe = BlueprintConstruction.safeWalkingPath(worker, prepared) && prepared.canReach();
+        if (rung != null && (!safe || !safeDeparture(level, worker, prepared))) {
+            // Exit on a real floor via intact rungs before handing off to ground navigation.
+            BlockPos footing = approachFooting(level, rung, owned);
+            if (footing != null && worker.getY() > footing.getY() + .05D) {
+                stopApproach(task);
+                task.climb = null;
+                task.approachFooting = footing;
+                workHolds.remove(worker.getUUID());
+                return lowerToFooting(level, task, owned, now);
+            }
+            retry(task, now);
+            worker.setDeltaMovement(Vec3.ZERO);
+            return false;
+        }
+        BuilderMotion.release(worker);
+        if (!safe) {
             stopApproach(task);
-            return;
+            return true;
         }
         task.entryOrder = new WalkTarget(tower.entry(), .75F, 0);
         navigation.moveTo(prepared, .75D);
         brain.setMemory(MemoryModuleType.WALK_TARGET, task.entryOrder);
+        return true;
+    }
+
+    private static boolean safeDeparture(ServerLevel level, Villager worker, Path path) {
+        BlockPos here = worker.blockPosition();
+        for (int i = path.getNextNodeIndex(); i < path.getNodeCount(); i++) {
+            BlockPos step = path.getNodePos(i);
+            if (step.equals(here)) continue;
+            if (BlueprintConstruction.safeScaffoldStep(worker, step)) return true;
+            int x = step.getX() - here.getX();
+            int z = step.getZ() - here.getZ();
+            return step.getY() == here.getY() && Math.abs(x) == 1 && Math.abs(z) == 1
+                    && permanentFloor(level, step.below())
+                    && BlueprintConstruction.safeScaffoldStep(worker, here.offset(x, 0, 0))
+                    && BlueprintConstruction.safeScaffoldStep(worker, here.offset(0, 0, z));
+        }
+        return false;
+    }
+
+    private static BlockPos approachFooting(ServerLevel level, BlockPos rung, Set<BlockPos> owned) {
+        BlockPos next = rung;
+        for (int depth = 0; depth < MAX_RISE; depth++) {
+            BlockPos lower = next.below();
+            if (!ownedAt(level, owned, lower)) return permanentFloor(level, lower) ? next : null;
+            next = lower;
+        }
+        return null;
+    }
+
+    private static boolean permanentFloor(ServerLevel level, BlockPos pos) {
+        if (!level.hasChunkAt(pos)) return false;
+        var state = level.getBlockState(pos);
+        return !BuilderScaffolding.isScaffold(state) && !BuilderRescue.isTemporary(state)
+                && state.isFaceSturdy(level, pos, Direction.UP);
+    }
+
+    private boolean lowerToFooting(ServerLevel level, Lease task, Set<BlockPos> owned, long now) {
+        Villager worker = task.worker;
+        BlockPos footing = task.approachFooting;
+        var goal = Vec3.atBottomCenterOf(footing);
+        if (worker.position().distanceToSqr(goal) <= .0025D) {
+            task.approachFooting = null;
+            task.entryRetries = 0;
+            task.retryEntryAt = now + 2;
+            task.lastProgress = now;
+            BuilderMotion.release(worker);
+            return true;
+        }
+        BlockPos rung = currentRung(level, worker, owned);
+        if (rung == null || !sameColumn(rung, footing)
+                || rung.getY() > footing.getY() && !ownedAt(level, owned, rung.below())
+                || !permanentFloor(level, footing.below())) {
+            retry(task, now);
+            return false;
+        }
+        move(level, task, footing, footing.getY(), rung, owned, now);
+        return true;
     }
 
     private static void stopApproach(Lease task) {
@@ -577,6 +633,7 @@ final class BuilderScaffoldAccess {
         long now = level.getGameTime();
         if (task != null && !workers.contains(task.worker)) releaseTarget();
         else if (task != null && !valid(level, task, accessible, now)) retry(task, now);
+        else if (task != null && task.approachFooting != null) lowerToFooting(level, task, accessible, now);
         else if (task != null && task.climb != null) tickClimb(level, task, accessible, now);
         workHolds.keySet().removeIf(id -> workers.stream().noneMatch(worker -> worker.getUUID().equals(id)));
         for (Villager worker : workers) {
@@ -593,7 +650,7 @@ final class BuilderScaffoldAccess {
         Climb climb = task.climb;
         Route route = task.route;
         BlockPos base = route.tower().base();
-        boolean inTower = sameColumn(worker.blockPosition(), base) && (withinScaffold(worker) || onPlatform(worker));
+        boolean inTower = sameColumn(worker.blockPosition(), base) && hasClimbContact(level, worker, owned);
         if (task.installed == route.blocks().size() && atWorkPosition(task)) {
             task.climb = null;
             changeStage(task, Stage.READY, now);
@@ -631,7 +688,7 @@ final class BuilderScaffoldAccess {
         }
         BlockPos rail = nextRailStep(task, base);
         if (ownedAt(level, owned, rail)) {
-            if (onPlatform(worker) || withinScaffold(worker)) move(level, task, rail, climb.feet(), rail, owned, now);
+            if (hasClimbContact(level, worker, owned)) move(level, task, rail, climb.feet(), rail, owned, now);
             else if (worker.onGround() && horizontalDistance(worker, rail) < .85D) {
                 move(level, task, rail, worker.getY(), rail, owned, now);
             }
@@ -685,6 +742,13 @@ final class BuilderScaffoldAccess {
         if (ownedAt(level, owned, feet)) return feet;
         BlockPos below = feet.below();
         return ownedAt(level, owned, below) ? below : null;
+    }
+
+    private static boolean hasClimbContact(ServerLevel level, Villager worker, Set<BlockPos> owned) {
+        if (withinScaffold(worker) || onPlatform(worker)) return true;
+        BlockPos rung = currentRung(level, worker, owned);
+        // Vanilla's onGround flag settles on the tick after the worker reaches a real rung's top.
+        return rung != null && worker.getY() <= rung.getY() + 1.15D;
     }
 
     private static double horizontalDistance(Villager worker, BlockPos pos) {
@@ -796,8 +860,13 @@ final class BuilderScaffoldAccess {
 
     Set<BlockPos> protectedPositions(long now) {
         Set<BlockPos> route = lease == null ? Set.of() : lease.route.reserved();
-        if (workHolds.isEmpty()) return route;
+        BlockPos footing = lease == null ? null : lease.approachFooting;
+        if (workHolds.isEmpty() && footing == null) return route;
         var reserved = new java.util.HashSet<>(route);
+        if (footing != null) {
+            int height = Math.min(MAX_RISE, lease.worker.getBlockY() - footing.getY());
+            for (int level = 0; level <= height; level++) reserved.add(footing.above(level));
+        }
         for (WorkHold hold : workHolds.values()) reserved.add(hold.support());
         return reserved;
     }

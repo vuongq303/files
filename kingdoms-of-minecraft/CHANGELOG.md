@@ -1,5 +1,12 @@
 # Nhật ký thay đổi
 
+## 2.28.0 cho Fabric 26.3
+
+- Phân loại ô theo trạng thái thực tế trước khi thi công. Thợ giữ khối đã khớp, đặt trực tiếp vào nước, không khí hoặc lớp phủ có thể thay thế và chỉ đào khi gặp khối rắn cần dọn.
+- Thợ ưu tiên đặt sàn theo bản thiết kế, nối giàn từng đoạn từ vị trí đang đứng và giữ nước nguồn khi thu dọn giàn ngập nước.
+- Thợ có thể tiếp cận ô ngập bằng lối bơi kiểm tra va chạm, lên lấy hơi khi cần và tiếp tục công trình từ phần đã lưu. Cột giàn hỏng được đổi qua lối có điểm tựa.
+- Thợ cập nhật điểm đứng an toàn từ va chạm thực tế để đi xuống bậc thang và phiến đá mà không kích hoạt nhầm cứu hộ hố sâu.
+
 ## 2.27.0 cho Fabric 26.3
 
 - Thợ xây nối lối đi từng đoạn qua khoảng trống khi tiếp cận công trường hoặc đào mỏ. Các phần đã thông được giữ trống. Kho chỉ thanh toán vật liệu của bản thiết kế.

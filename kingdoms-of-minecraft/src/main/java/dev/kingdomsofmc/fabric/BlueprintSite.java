@@ -1,13 +1,20 @@
 package dev.kingdomsofmc.fabric;
 
+import dev.kingdomsofmc.fabric.medieval.world.BuilderScaffolding;
 import dev.kingdomsofmc.fabric.medieval.world.Blueprint;
 import dev.kingdomsofmc.fabric.medieval.world.KingdomMine;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 
 import java.util.ArrayList;
@@ -21,6 +28,7 @@ final class BlueprintSite {
 
     record Cut(BlockPos position, BlockState previous) {}
     record Survey(String issue, List<Cut> cuts) {}
+    enum CellWork { COMPLETE, PLACE, EXCAVATE }
 
     private BlueprintSite() {}
 
@@ -72,15 +80,55 @@ final class BlueprintSite {
                                      List<Cut> cuts) {
         if (session.gates.managed(level, pos)) return "occupied";
         BlockState current = level.getBlockState(pos);
-        if (!obstructs(current, expected)) return null;
+        if (BuilderScaffolding.isScaffold(current) || BuilderRescue.isTemporary(current)) return "occupied";
+        CellWork work = classify(current, expected);
+        if (work == CellWork.COMPLETE) return null;
         if (current.getDestroySpeed(level, pos) < 0) return "unbreakable";
-        cuts.add(new Cut(pos, current));
+        if (work == CellWork.EXCAVATE) cuts.add(new Cut(pos, current));
         return null;
     }
 
     static boolean obstructs(BlockState current, BlockState expected) {
-        return !current.isAir() && (expected == null
-                || !BlueprintConstruction.matches(current, expected) && !BlueprintConstruction.replaceable(current, expected));
+        return classify(current, expected) == CellWork.EXCAVATE;
+    }
+
+    static CellWork classify(BlockState current, BlockState expected) {
+        if (expected == null || expected.isAir()) {
+            return current.isAir() || ambientWater(current) ? CellWork.COMPLETE : CellWork.EXCAVATE;
+        }
+        if (BlueprintConstruction.matches(current, expected)) return CellWork.COMPLETE;
+        return replaceable(current, expected) ? CellWork.PLACE : CellWork.EXCAVATE;
+    }
+
+    static boolean replaceable(BlockState current, BlockState expected) {
+        if (current.isAir() || ambientWater(current)) return true;
+        if (current.getBlock() instanceof LiquidBlock) {
+            // A source already placed by this design may flow into the next source cell.
+            return current.is(expected.getBlock()) && expected.getFluidState().isSource()
+                    && !current.getFluidState().isSource();
+        }
+        if (current.is(Blocks.SNOW)) return current.getValue(BlockStateProperties.LAYERS) == 1;
+        return !current.hasBlockEntity() && current.canBeReplaced();
+    }
+
+    static BlockState placementState(BlockState current, BlockState expected) {
+        var fluid = current.getFluidState();
+        if (fluid.isSource() && fluid.is(FluidTags.WATER) && expected.hasProperty(BlockStateProperties.WATERLOGGED)
+                && !(expected.getBlock() instanceof SlabBlock && expected.getValue(SlabBlock.TYPE) == SlabType.DOUBLE)) {
+            return expected.setValue(BlockStateProperties.WATERLOGGED, true);
+        }
+        return expected;
+    }
+
+    static BlockState afterExcavation(BlockState current) {
+        // A waterlogged obstacle drops its block while the surrounding water stays in place.
+        return current.getFluidState().is(FluidTags.WATER) ? current.getFluidState().createLegacyBlock()
+                : Blocks.AIR.defaultBlockState();
+    }
+
+    private static boolean ambientWater(BlockState state) {
+        return (state.getBlock() instanceof LiquidBlock || state.is(Blocks.BUBBLE_COLUMN))
+                && state.getFluidState().is(FluidTags.WATER);
     }
 
     static String placementIssue(Session session, ServerLevel level, BlockPos pos) {

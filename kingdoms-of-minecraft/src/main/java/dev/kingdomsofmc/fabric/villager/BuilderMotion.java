@@ -5,10 +5,13 @@ import dev.kingdomsofmc.fabric.medieval.world.BuilderScaffolding;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.level.entity.EntityTypeTest;
 import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 
@@ -20,6 +23,7 @@ public final class BuilderMotion {
     private static final double DESCENT_SPEED = .11D;
     private static final double STEP_EPSILON = 1.0E-6D;
     private static final long RENEWAL_TICKS = 2;
+    private static final double SWIM_SPEED = .16D;
 
     public interface Carrier {
         BuilderMotion kingdoms$getBuilderMotion();
@@ -34,6 +38,9 @@ public final class BuilderMotion {
     private long nextWarning;
     private int stalledMoves;
     private Vec3 previousEnd;
+    private Swim swim;
+
+    private record Swim(Vec3 target, boolean working, long expiresAt) {}
 
     public static void move(Villager actor, Vec3 target, BlockPos support, String phase) {
         if (!(actor.level() instanceof ServerLevel level) || !(actor instanceof Carrier carrier)) return;
@@ -42,6 +49,7 @@ public final class BuilderMotion {
             motion = new BuilderMotion();
             carrier.kingdoms$setBuilderMotion(motion);
         }
+        motion.swim = null;
         if (motion.target == null) {
             actor.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
             actor.getNavigation().stop();
@@ -57,7 +65,38 @@ public final class BuilderMotion {
     public static boolean controlling(Villager actor) {
         if (!(actor instanceof Carrier carrier) || !(actor.level() instanceof ServerLevel level)) return false;
         BuilderMotion motion = carrier.kingdoms$getBuilderMotion();
-        return motion != null && motion.target != null && level.getGameTime() <= motion.expiresAt;
+        return motion != null && (motion.target != null && level.getGameTime() <= motion.expiresAt
+                || motion.swim != null && level.getGameTime() <= motion.swim.expiresAt());
+    }
+
+    public static void swim(Villager actor, Vec3 target, boolean working) {
+        if (!(actor.level() instanceof ServerLevel level) || !(actor instanceof Carrier carrier)) return;
+        BuilderMotion motion = carrier.kingdoms$getBuilderMotion();
+        if (motion == null) {
+            motion = new BuilderMotion();
+            carrier.kingdoms$setBuilderMotion(motion);
+        }
+        if (motion.swim == null) {
+            motion.finish(actor);
+            actor.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
+            actor.getNavigation().stop();
+        }
+        motion.swim = new Swim(target, working, level.getGameTime() + RENEWAL_TICKS);
+    }
+
+    public static boolean aquaticWorking(Villager actor) {
+        if (!(actor instanceof Carrier carrier) || !(actor.level() instanceof ServerLevel level)) return false;
+        BuilderMotion motion = carrier.kingdoms$getBuilderMotion();
+        Swim command = motion == null ? null : motion.swim;
+        return command != null && command.working() && level.getGameTime() <= command.expiresAt()
+                && actor.isInWater() && actor.position().distanceToSqr(command.target()) <= .09D
+                && actor.getAirSupply() >= 75;
+    }
+
+    public static void releaseSwim(Villager actor) {
+        if (actor instanceof Carrier carrier && carrier.kingdoms$getBuilderMotion() != null) {
+            carrier.kingdoms$getBuilderMotion().swim = null;
+        }
     }
 
     public static void release(Villager actor) {
@@ -73,6 +112,7 @@ public final class BuilderMotion {
     }
 
     public boolean travel(Villager actor) {
+        if (swim != null) return travelWater(actor);
         if (target == null || !(actor.level() instanceof ServerLevel level)) return false;
         long now = level.getGameTime();
         Vec3 current = actor.position();
@@ -126,6 +166,46 @@ public final class BuilderMotion {
         return true;
     }
 
+    private boolean travelWater(Villager actor) {
+        if (!(actor.level() instanceof ServerLevel level) || level.getGameTime() > swim.expiresAt()
+                || !actor.isAlive() || actor.isSleeping() || actor.isPassenger()) {
+            swim = null;
+            return false;
+        }
+        BlockPos origin = actor.blockPosition();
+        BlockPos targetCell = BlockPos.containing(swim.target());
+        if (!level.isPositionEntityTicking(origin) || !level.isPositionEntityTicking(targetCell)) {
+            swim = null;
+            return false;
+        }
+        // A shore step can leave the fluid before the move finishes. Once the actor is dry
+        // and standing on land, the temporary command must no longer hold them there.
+        boolean wet = actor.isInWater() || level.getFluidState(origin).is(FluidTags.WATER)
+                || level.getFluidState(origin.below()).is(FluidTags.WATER)
+                || level.getFluidState(targetCell).is(FluidTags.WATER)
+                || level.getFluidState(targetCell.below()).is(FluidTags.WATER);
+        if (!wet && actor.onGround()) {
+            swim = null;
+            return false;
+        }
+        Vec3 current = actor.position();
+        Vec3 offset = swim.target().subtract(current);
+        double distance = offset.length();
+        Vec3 step = distance > SWIM_SPEED ? offset.scale(SWIM_SPEED / distance) : offset;
+        var body = actor.getBoundingBox();
+        var end = body.move(step);
+        var swept = body.minmax(end);
+        Vec3 next = current.add(step);
+        if (distance > STEP_EPSILON && level.noBlockCollision(actor, swept) && level.noBorderCollision(actor, swept)
+                && !level.hasEntities(EntityTypeTest.forClass(LivingEntity.class), end,
+                other -> other != actor && other.isAlive() && !other.isSpectator()
+                        && (!other.getBoundingBox().intersects(body) || other.distanceToSqr(next) < other.distanceToSqr(current)))) {
+            actor.move(MoverType.SELF, step);
+        }
+        actor.setDeltaMovement(actor.position().subtract(current));
+        return true;
+    }
+
     private String invalidSupport(ServerLevel level, Vec3 current) {
         if (!level.hasChunkAt(support)) return "support chunk unloaded";
         if (!level.getBlockState(support).is(BlockTags.CLIMBABLE)) return "support block broken";
@@ -148,6 +228,7 @@ public final class BuilderMotion {
     }
 
     private void finish(Villager actor) {
+        swim = null;
         if (target == null) return;
         target = null;
         support = null;

@@ -1,21 +1,34 @@
 package dev.kingdomsofmc.fabric.medieval.world;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Explosion;
+import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.ScheduledTickAccess;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.level.material.PushReaction;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
+
+import java.util.function.BiConsumer;
 
 /** A work platform whose placement and removal are managed by the construction project. */
 public final class BuilderScaffolding extends Block {
@@ -27,6 +40,7 @@ public final class BuilderScaffolding extends Block {
 
     private BuilderScaffolding(Properties properties) {
         super(properties);
+        registerDefaultState(defaultBlockState().setValue(BlockStateProperties.WATERLOGGED, false));
     }
 
     public static void register() {
@@ -41,8 +55,33 @@ public final class BuilderScaffolding extends Block {
         return block.defaultBlockState();
     }
 
+    public static BlockState placementState(BlockState replaced) {
+        if (replaced.isAir()) return state();
+        if (replaced.is(Blocks.WATER) && replaced.getFluidState().isSource()) {
+            return state().setValue(BlockStateProperties.WATERLOGGED, true);
+        }
+        return null;
+    }
+
     public static boolean isScaffold(BlockState state) {
         return state.getBlock() == block;
+    }
+
+    @Override
+    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+        builder.add(BlockStateProperties.WATERLOGGED);
+    }
+
+    @Override
+    protected FluidState getFluidState(BlockState state) {
+        return state.getValue(BlockStateProperties.WATERLOGGED) ? Fluids.WATER.getSource(false) : super.getFluidState(state);
+    }
+
+    @Override
+    protected BlockState updateShape(BlockState state, LevelReader level, ScheduledTickAccess ticks, BlockPos pos,
+                                     Direction direction, BlockPos neighbor, BlockState neighborState, RandomSource random) {
+        if (state.getValue(BlockStateProperties.WATERLOGGED)) ticks.scheduleTick(pos, Fluids.WATER, Fluids.WATER.getTickDelay(level));
+        return super.updateShape(state, level, ticks, pos, direction, neighbor, neighborState, random);
     }
 
     @Override
@@ -64,5 +103,15 @@ public final class BuilderScaffolding extends Block {
     @Override
     public boolean dropFromExplosion(Explosion explosion) {
         return false;
+    }
+
+    @Override
+    protected void onExplosionHit(BlockState state, ServerLevel level, BlockPos pos, Explosion explosion,
+                                  BiConsumer<ItemStack, BlockPos> dropped) {
+        if (!state.getValue(BlockStateProperties.WATERLOGGED)) {
+            super.onExplosionHit(state, level, pos, explosion, dropped);
+        } else if (explosion.getBlockInteraction() != Explosion.BlockInteraction.TRIGGER_BLOCK) {
+            level.setBlockAndUpdate(pos, state.getFluidState().createLegacyBlock());
+        }
     }
 }

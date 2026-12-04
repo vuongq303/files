@@ -2,34 +2,47 @@ package dev.kingdomsofmc.fabric;
 
 import dev.kingdomsofmc.fabric.medieval.world.BuilderScaffolding;
 import dev.kingdomsofmc.fabric.villager.BuilderFocus;
+import dev.kingdomsofmc.fabric.villager.BuilderMotion;
 import dev.kingdomsofmc.fabric.villager.ProfessionActions;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.ai.memory.WalkTarget;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.entity.EntityTypeTest;
+import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Predicate;
 
-/** Crosses a short, level gap without changing the construction plan or filling the space below it. */
+/** Connects solid footing to work across water or open space with temporary, supported deck steps. */
 final class BuilderGapAccess {
-    private static final int MAX_APPROACH = 2;
+    private static final int MAX_APPROACH = 10;
     private static final int MAX_GAP = 12;
+    private static final int SHORE_PATHS = 3;
     private static final int RETRY_TICKS = 32;
     private static final int STALL_TICKS = 72;
     private static final int PLACE_TICKS = 5;
     private static final double SPEED = .16D;
     private static final double ARRIVAL = .19D;
 
-    private record Span(BlockPos anchor, List<BlockPos> floors, Set<BlockPos> reserved) {
-        BlockPos landing() { return floors.getLast(); }
+    private record Span(BlockPos anchor, List<BlockPos> floors, Set<BlockPos> reserved) {}
+    private record Choice(Span span, BlockPos work, int rank, int deck, double advance, double remaining) {
+        private static final Comparator<Choice> ORDER = Comparator.comparingInt(Choice::rank).reversed()
+                .thenComparingInt(choice -> choice.rank == 3 ? choice.deck : 0)
+                .thenComparingDouble(Choice::remaining).thenComparingInt(Choice::deck)
+                .thenComparing(Comparator.comparingDouble(Choice::advance).reversed());
     }
 
     private Villager worker;
@@ -40,6 +53,9 @@ final class BuilderGapAccess {
     private long lastProgress;
     private long impactAt;
     private double bestDistance;
+    private Path shorePath;
+    private WalkTarget shoreOrder;
+    private int shoreNode;
 
     boolean start(ServerLevel level, Villager actor, BlockPos work, Set<BlockPos> owned,
                   Predicate<BlockPos> permitted, long now) {
@@ -58,56 +74,117 @@ final class BuilderGapAccess {
         nextSurvey = now + RETRY_TICKS;
         BlockPos stand = actor.blockPosition();
         BlockPos anchor = stand.below();
-        if (Math.abs(actor.getY() - stand.getY()) > .12D || !permanentFloor(level, anchor)) return null;
+        if (Math.abs(actor.getY() - stand.getY()) > .12D || !supported(level, owned, shared, anchor)) return null;
 
-        Span best = null;
-        BlockPos aim = null;
-        double bestAdvance = 1D;
-        double bestRemainder = Double.POSITIVE_INFINITY;
+        Choice best = null;
         for (Direction direction : Direction.Plane.HORIZONTAL) {
-            Span candidate = survey(level, actor, anchor, direction, owned, shared, permitted);
-            if (candidate == null) continue;
-            for (BlockPos target : targets) {
-                double remaining = horizontalDistance(candidate.landing(), target);
-                double advance = horizontalDistance(stand, target) - remaining;
-                if (advance <= 1D || advance < bestAdvance
-                        || advance == bestAdvance && remaining >= bestRemainder) continue;
-                best = candidate;
-                aim = target;
-                bestAdvance = advance;
-                bestRemainder = remaining;
-            }
+            Choice candidate = survey(level, actor, anchor, direction, targets, owned, shared, permitted);
+            if (better(candidate, best)) best = candidate;
+        }
+        if (best == null && permanentFloor(level, anchor)) {
+            best = approachShore(level, actor, anchor, targets, owned, shared, permitted);
         }
         if (best == null) return null;
         worker = actor;
-        span = best;
-        destination = aim;
+        span = best.span();
+        destination = best.work();
         index = 0;
         impactAt = 0;
         lastProgress = now;
         bestDistance = Double.POSITIVE_INFINITY;
-        return aim;
+        return destination;
     }
 
-    private static Span survey(ServerLevel level, Villager actor, BlockPos anchor, Direction direction,
-                               Set<BlockPos> owned, Set<BlockPos> shared, Predicate<BlockPos> permitted) {
+    private static Choice survey(ServerLevel level, Villager actor, BlockPos anchor, Direction direction,
+                                 List<BlockPos> targets, Set<BlockPos> owned, Set<BlockPos> shared,
+                                 Predicate<BlockPos> permitted) {
         var floors = new ArrayList<BlockPos>();
-        int unsupported = 0;
+        boolean crossing = scaffoldFloor(level, owned, shared, anchor);
+        int deck = 0;
+        int newDeck = 0;
+        int bestLength = 0;
+        Choice best = null;
         for (int i = 1; i <= MAX_APPROACH + MAX_GAP + 1; i++) {
             BlockPos floor = anchor.relative(direction, i);
-            if (!open(level, actor, floor) || BlueprintConstruction.occupied(level, standingBody(actor, floor), actor)) return null;
+            if (!open(level, actor, floor)) break;
+            boolean land = permanentFloor(level, floor);
+            if (!land) {
+                boolean placed = scaffoldFloor(level, owned, shared, floor);
+                if (++deck > MAX_GAP || !placed && (!permitted.test(floor)
+                        || BuilderScaffolding.placementState(level.getBlockState(floor)) == null)) break;
+                crossing = true;
+                if (!placed) newDeck++;
+            } else if (!crossing && i > MAX_APPROACH) break;
             floors.add(floor);
-            if (permanentFloor(level, floor)) {
-                if (unsupported == 0) {
-                    if (i > MAX_APPROACH) return null;
-                    continue;
+            if (!crossing) continue;
+            var footing = Vec3.atBottomCenterOf(floor.above());
+            var eye = footing.add(0D, actor.getEyeHeight(), 0D);
+            for (BlockPos target : targets) {
+                double remaining = horizontalDistance(floor, target);
+                double advance = horizontalDistance(anchor, target) - remaining;
+                if (advance < .55D) continue;
+                boolean reachable = target.distToCenterSqr(eye) <= BlueprintConstruction.WORK_REACH_SQUARED
+                        && !standingBody(actor, floor).intersects(new AABB(target));
+                // A deck at the wrong elevation should give way to the vertical access planner.
+                double rise = target.getY() + .5D - eye.y;
+                if (!reachable && !land && rise * rise > BlueprintConstruction.WORK_REACH_SQUARED) continue;
+                int rank = reachable ? 3 : land ? 2 : 1;
+                Choice candidate = new Choice(null, target, rank, newDeck, advance, remaining);
+                if (better(candidate, best)) {
+                    best = candidate;
+                    bestLength = floors.size();
                 }
-                return new Span(anchor, List.copyOf(floors), Set.copyOf(floors));
             }
-            if (++unsupported > MAX_GAP || !scaffoldFloor(level, owned, shared, floor)
-                    && (!permitted.test(floor) || !level.getBlockState(floor).isAir())) return null;
+            if (land) break;
+        }
+        if (best == null) return null;
+        var route = List.copyOf(floors.subList(0, bestLength));
+        var reserved = new HashSet<>(route);
+        reserved.add(anchor);
+        var span = new Span(anchor, route, Set.copyOf(reserved));
+        return new Choice(span, best.work(), best.rank(), best.deck(), best.advance(), best.remaining());
+    }
+
+    private static boolean better(Choice candidate, Choice best) {
+        return candidate != null && (best == null || Choice.ORDER.compare(candidate, best) < 0);
+    }
+
+    private Choice approachShore(ServerLevel level, Villager actor, BlockPos start, List<BlockPos> targets,
+                                 Set<BlockPos> owned, Set<BlockPos> shared, Predicate<BlockPos> permitted) {
+        var choices = new ArrayList<Choice>();
+        for (Direction direction : Direction.Plane.HORIZONTAL) {
+            for (int distance : new int[]{2, 4, 6, 8}) {
+                var row = start.relative(direction, distance);
+                for (int side = -2; side <= 2; side += 2) {
+                    var candidate = row.relative(direction.getClockWise(), side);
+                    for (int height = -2; height <= 2; height++) {
+                        var anchor = candidate.above(height);
+                        var deck = anchor.relative(direction);
+                        if (!open(level, actor, deck) || permanentFloor(level, deck)
+                                || !permanentFloor(level, anchor) || !open(level, actor, anchor)) continue;
+                        Choice choice = survey(level, actor, anchor, direction, targets, owned, shared, permitted);
+                        if (choice != null) choices.add(choice);
+                    }
+                }
+            }
+        }
+        choices.sort(Choice.ORDER.thenComparingDouble(choice -> choice.span().anchor().distToCenterSqr(actor.position())));
+        for (Choice choice : choices.stream().limit(SHORE_PATHS).toList()) {
+            Path path = actor.getNavigation().createPath(choice.span().anchor().above(), 0);
+            if (!safeShorePath(level, actor, path)) continue;
+            shorePath = path;
+            return choice;
         }
         return null;
+    }
+
+    private static boolean safeShorePath(ServerLevel level, Villager actor, Path path) {
+        if (path == null || !path.canReach() || !BlueprintConstruction.safeWalkingPath(actor, path)) return false;
+        for (int index = path.getNextNodeIndex(); index < path.getNodeCount(); index++) {
+            var node = path.getNodePos(index);
+            if (!level.hasChunkAt(node) || !level.getFluidState(node).isEmpty()) return false;
+        }
+        return true;
     }
 
     /** Advances by a physical step on a placed block, or by a placement from the last supported step. */
@@ -123,6 +200,7 @@ final class BuilderGapAccess {
                 || now - lastProgress >= STALL_TICKS || !supportedSoFar(level, owned, shared)) {
             return abort(now);
         }
+        if (shorePath != null && !takeShorePath(level, actor, now)) return span != null;
 
         BlockPos floor = span.floors().get(index);
         BlockPos location = actor.blockPosition();
@@ -130,13 +208,13 @@ final class BuilderGapAccess {
                 || Math.abs(actor.getY() - floor.getY() - 1D) > .2D || !open(level, actor, floor)) {
             return abort(now);
         }
-        if (permanentFloor(level, floor) || scaffoldFloor(level, owned, shared, floor)) {
-            walk(level, actor, floor, now);
+        if (supported(level, owned, shared, floor)) {
+            walk(level, actor, floor, owned, shared, now);
             return span != null;
         }
 
-        if (!permitted.test(floor) || !level.getBlockState(floor).isAir()
-                || owned.size() >= BuilderScaffoldAccess.MAX_BLOCKS) {
+        var platform = BuilderScaffolding.placementState(level.getBlockState(floor));
+        if (!permitted.test(floor) || platform == null || owned.size() >= BuilderScaffoldAccess.MAX_BLOCKS) {
             return abort(now);
         }
         if (!actor.onGround() || !location.equals(previousFloor().above())
@@ -148,17 +226,44 @@ final class BuilderGapAccess {
             impactAt = now + PLACE_TICKS;
             ProfessionActions.playBuildStroke(actor, ProfessionActions.Action.BUILD_PLACE, PLACE_TICKS, floor, Items.SCAFFOLDING);
         } else if (now >= impactAt && BuilderFocus.facing(actor, floor)
-                && level.setBlock(floor, BuilderScaffolding.state(), Block.UPDATE_ALL)) {
+                && level.setBlock(floor, platform, Block.UPDATE_ALL)) {
             impactAt = 0;
             owned.add(floor);
             markDirty.run();
             lastProgress = now;
             ProfessionActions.playBuildImpact(actor, ProfessionActions.Action.BUILD_PLACE, floor, Items.SCAFFOLDING);
-            var sound = BuilderScaffolding.state().getSoundType();
+            var sound = platform.getSoundType();
             level.playSound(null, floor, sound.getPlaceSound(), SoundSource.BLOCKS,
                     (sound.getVolume() + 1F) / 2F, sound.getPitch() * .8F);
         }
         return true;
+    }
+
+    private boolean takeShorePath(ServerLevel level, Villager actor, long now) {
+        var stand = span.anchor().above();
+        if (actor.blockPosition().equals(stand) && actor.onGround()
+                && Math.abs(actor.getY() - stand.getY()) <= .12D) {
+            clearShorePath();
+            return true;
+        }
+        if (!open(level, actor, span.anchor()) || actor.isInWater()) return abort(now);
+        if (shoreOrder == null) {
+            shoreOrder = new WalkTarget(stand, .75F, 0);
+            actor.getBrain().setMemory(MemoryModuleType.WALK_TARGET, shoreOrder);
+            actor.getNavigation().moveTo(shorePath, .75D);
+        }
+        Path active = actor.getNavigation().getPath();
+        if (active == null || active.isDone() || actor.getNavigation().isStuck()) return abort(now);
+        if (active != shorePath) {
+            if (!safeShorePath(level, actor, active)) return abort(now);
+            shorePath = active;
+            shoreNode = 0;
+        }
+        if (active.getNextNodeIndex() > shoreNode) {
+            shoreNode = active.getNextNodeIndex();
+            lastProgress = now;
+        }
+        return false;
     }
 
     private boolean abort(long now) {
@@ -167,7 +272,7 @@ final class BuilderGapAccess {
         return false;
     }
 
-    private void walk(ServerLevel level, Villager actor, BlockPos floor, long now) {
+    private void walk(ServerLevel level, Villager actor, BlockPos floor, Set<BlockPos> owned, Set<BlockPos> shared, long now) {
         if (impactAt != 0) ProfessionActions.stop(actor);
         impactAt = 0;
         BuilderFocus.clear(actor);
@@ -175,6 +280,7 @@ final class BuilderGapAccess {
         Vec3 delta = target.subtract(actor.position());
         double distance = delta.horizontalDistance();
         if (actor.onGround() && actor.blockPosition().equals(floor.above()) && distance <= ARRIVAL) {
+            BuilderMotion.release(actor);
             stopHorizontal(actor);
             if (++index == span.floors().size()) {
                 stop();
@@ -188,18 +294,19 @@ final class BuilderGapAccess {
             lastProgress = now;
             bestDistance = distance;
         }
-        if (!actor.onGround()) {
-            stopHorizontal(actor);
-            return;
-        }
         double ratio = Math.min(1D, SPEED / distance);
         Vec3 step = new Vec3(delta.x * ratio, 0D, delta.z * ratio);
         AABB body = actor.getBoundingBox();
         AABB swept = body.minmax(body.move(step));
-        if (level.noBlockCollision(actor, swept) && level.noBorderCollision(actor, swept)
-                && !BlueprintConstruction.occupied(level, swept, actor)) {
-            actor.setDeltaMovement(step.x, actor.getDeltaMovement().y, step.z);
-        } else stopHorizontal(actor);
+        boolean blocked = !level.noBlockCollision(actor, swept) || !level.noBorderCollision(actor, swept)
+                || level.hasEntities(EntityTypeTest.forClass(LivingEntity.class), swept, other -> other != actor && other.isAlive()
+                        && !other.isSpectator() && (!other.getBoundingBox().intersects(body)
+                        || other.position().distanceToSqr(actor.position().add(step)) < other.distanceToSqr(actor)));
+        var rung = scaffoldFloor(level, owned, shared, previousFloor()) ? previousFloor() : floor;
+        if (scaffoldFloor(level, owned, shared, rung)) {
+            BuilderMotion.move(actor, blocked ? actor.position() : target, rung, "crossing temporary deck");
+        } else if (actor.onGround() && !blocked) actor.setDeltaMovement(step.x, actor.getDeltaMovement().y, step.z);
+        else stopHorizontal(actor);
     }
 
     private BlockPos previousFloor() {
@@ -207,12 +314,15 @@ final class BuilderGapAccess {
     }
 
     private boolean supportedSoFar(ServerLevel level, Set<BlockPos> owned, Set<BlockPos> shared) {
-        if (!permanentFloor(level, span.anchor()) || !permanentFloor(level, span.landing())) return false;
+        if (!supported(level, owned, shared, span.anchor())) return false;
         for (int i = 0; i < index; i++) {
-            BlockPos floor = span.floors().get(i);
-            if (!permanentFloor(level, floor) && !scaffoldFloor(level, owned, shared, floor)) return false;
+            if (!supported(level, owned, shared, span.floors().get(i))) return false;
         }
         return true;
+    }
+
+    private static boolean supported(ServerLevel level, Set<BlockPos> owned, Set<BlockPos> shared, BlockPos floor) {
+        return permanentFloor(level, floor) || scaffoldFloor(level, owned, shared, floor);
     }
 
     private static boolean open(ServerLevel level, Villager worker, BlockPos floor) {
@@ -258,6 +368,8 @@ final class BuilderGapAccess {
 
     void stop() {
         if (worker != null) {
+            clearShorePath();
+            BuilderMotion.release(worker);
             stopHorizontal(worker);
             BuilderFocus.clear(worker);
             if (impactAt != 0) ProfessionActions.stop(worker);
@@ -266,5 +378,16 @@ final class BuilderGapAccess {
         span = null;
         destination = null;
         impactAt = 0;
+    }
+
+    private void clearShorePath() {
+        if (shoreOrder != null
+                && worker.getBrain().getMemory(MemoryModuleType.WALK_TARGET).orElse(null) == shoreOrder) {
+            worker.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
+            worker.getNavigation().stop();
+        }
+        shorePath = null;
+        shoreOrder = null;
+        shoreNode = 0;
     }
 }

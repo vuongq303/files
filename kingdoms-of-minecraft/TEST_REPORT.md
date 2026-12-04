@@ -1,5 +1,25 @@
 # Báo cáo kiểm thử
 
+## Fabric 2.28.0 cho Minecraft Java 26.3
+
+Trên đúng JAR 2.27.0, phép khảo sát xưởng ngập nước đếm 486 ô phải đào trong khi khu vực chỉ có một khối rắn cản trở. Xử lý sau đó có thể đào một ô nước rồi gặp nước chảy lại trước lúc đặt. Bản cập nhật dùng chung quy tắc khảo sát và thi công, giữ nước tự nhiên trong ô mở và ghi nhận vật liệu đã sử dụng khi đặt khối thật. [GameTest đối chứng](docs/test-reports/2.28.0/baseline-2.27-submerged-gametest.xml)
+
+Lối tiếp cận cũ cần có nền vững ở phía bên kia khoảng trống. Tuyến mới nối từng đoạn từ chỗ đang đứng và cho thợ bước lên nền đã xây. Trong lượt thử tích hợp dưới nước, thợ còn đến đúng tầm ô đang chờ nhưng hàng đợi đã cuộn khỏi vị trí đó. Máy chủ nay giữ bước được chọn khi thợ lặn tới, kiểm tra tầm đặt toàn bộ các phần của bước rồi mới chuyển mục tiêu.
+
+Bản thử đầu kích hoạt cứu hộ hố sâu ở tick 70 khi thợ đi xuống cầu thang còn nguyên. Trước đó, mặt bậc đỡ được thợ nhưng không thỏa điều kiện mặt khối nguyên. Bộ theo dõi nay nhận điểm tựa từ va chạm thực tế và lưu bậc hoặc nền nơi thợ đặt chân. Giàn hay trụ cứu hộ tạm không được ghi làm đích để leo về sau khi chúng bị dỡ. [Ca tái hiện đi cầu thang](docs/test-reports/2.28.0/stair-water-draft-baseline-gametest.xml)
+
+**4/4 ca thi công có thanh toán đạt** trên Fabric Dedicated Server độc lập với đúng JAR bàn giao. Thợ đi qua hồ rồi xây xong xưởng. Hai thợ cùng thi công hai xưởng riêng ngoài biển và qua vực có cao độ khác nhau. Cả hai đạt 134/134 bước, thu hết giàn tạm và trả nước nguồn. Xưởng chìm đạt 135/135 bước, gồm một khối rắn phải đào, giữ nước ở các ô mở và thu hồi đúng một phiến gỗ. Một thợ khác xuống cầu thang thật, chạm ít nhất ba bậc rồi hoàn thành xưởng bên dưới. Các ca đối chiếu từng khối với bản thiết kế và xác nhận vật liệu chỉ dùng một lượt. [Kết quả thi công địa hình](docs/test-reports/2.28.0/paid-terrain-gametest.xml)
+
+Fabric Client dùng đúng JAR bàn giao vào được thế giới Sinh tồn trên Dedicated Server 26.3 với Fabric Loader 0.20.1 và Fabric API 0.167.0+26.3. Cả hai tiến trình thoát với mã 0 sau khi máy chủ lưu thế giới. Lượt máy khách xác nhận khả năng vào thế giới và hiển thị Que Chỉ Huy với tiếng Việt. [Ảnh Client trong thế giới](docs/test-reports/2.28.0/client-survival.png)
+
+Hai ca GameTest cứu hộ nước đạt trên cùng JAR. Thợ bơi lại bờ sau cú rơi và giữ nguyên UUID. Trong ca thứ hai, thợ đến được hai ô cần đặt từ một vị trí làm việc rồi ngoi lên lấy hơi, không mất máu và không dịch chuyển tức thời. [Kết quả cứu hộ nước](docs/test-reports/2.28.0/water-recovery-gametest.xml)
+
+Ca thoát hố chạy riêng đạt. Cùng một thợ leo thang, giữ UUID, tiến độ và vật liệu đã thanh toán khi dỡ rồi nạp lại chunk, sau đó hoàn thành xưởng với đầy máu. Thợ thu dỡ thang tạm và đáy hố vẫn trống. [Kết quả thoát hố và nạp lại chunk](docs/test-reports/2.28.0/pit-reload-gametest.xml)
+
+**32/34 ca GameTest xây dựng đạt** trong lượt mở rộng trên JAR bàn giao. Ca đào mỏ gặp hang bỏ qua cả ô đã rỗng trước khi tính chi phí lẫn ô mở ra sau khi nhận việc, chỉ thu một viên đá cuội từ ô thực sự đào. Bộ thử cũng đạt các ca thợ mỏ leo lại sau cú rơi, thợ đổi đường khi cột giàn bị hỏng và đặt khối khi có 50 sinh vật. [Kết quả mở rộng](docs/test-reports/2.28.0/packaged-construction-gametest.xml)
+
+Hai kịch bản dài đã từng hết hạn trên 2.27.0 vẫn chưa hoàn thành trong lượt mở rộng. Ca đào toàn bộ mỏ trong đá đặc đạt 475/831 bước và báo chờ thợ ở tick 28.002. Ca xây toàn bộ tháp canh còn đang thi công ở bước 567/2.365 tại tick 36.002. [Đối chiếu 2.27.0](docs/test-reports/2.27.0/packaged-gametest.xml)
+
 ## Fabric 2.27.0 cho Minecraft Java 26.3
 
 Bản 2.26.0 ghi vận tốc leo ở cuối tick máy chủ. Ở tick sau, Navigation, Brain và MoveControl có thể thay chuyển động trước khi Minecraft xử lý va chạm và trọng lực. Thợ cũng có thể chọn lối vào ở một cột giàn xa dù đang đứng trên sàn giàn có thể nối tiếp. Bản cập nhật giữ một bộ điều khiển cho mỗi chặng leo, kiểm tra khối đỡ thực tế ngay khi di chuyển và ưu tiên nối lối từ sàn hiện tại. [Ca đối chứng vượt khe trên 2.26.0](docs/test-reports/2.27.0/baseline-gap.xml)

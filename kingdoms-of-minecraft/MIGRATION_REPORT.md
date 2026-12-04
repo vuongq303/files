@@ -1,5 +1,9 @@
 # Báo cáo nâng cấp dữ liệu
 
+## Fabric 2.28.0
+
+Máy chủ đọc định dạng công trình phiên bản 6 và tiếp tục từ số bước, vật liệu đã thanh toán và tọa độ giàn đã lưu. Hàng đợi đào của công trình cũ được đối chiếu lại với trạng thái khối hiện tại, nên các ô nước đã được ghi vào hàng đợi trước đây có thể được bỏ qua. Giàn cũ được đọc với trạng thái khô mặc định. Giàn mới đặt trong nước nguồn lưu thuộc tính ngập nước của khối và trả lại nguồn khi tháo dỡ.
+
 ## Fabric 2.27.0
 
 Định dạng công trình phiên bản 6 đọc dữ liệu phiên bản 1–5. Dữ liệu mới ghi tọa độ khối cứu hộ tạm, UUID của thợ đang tự cứu và mốc thoát an toàn. Sau khi máy chủ mở lại thế giới, thợ tìm đường từ vị trí thực tế và các khối hỗ trợ đã tồn tại. Tiến độ bản thiết kế, phân công và vật liệu đã thanh toán tiếp tục dùng dữ liệu đã lưu. Dùng bản sao lưu trước khi nâng cấp nếu cần mở thế giới bằng phiên bản trước.

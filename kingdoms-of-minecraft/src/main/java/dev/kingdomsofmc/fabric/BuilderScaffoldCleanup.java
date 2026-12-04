@@ -14,7 +14,6 @@ import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.entity.EntityTypeTest;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -399,7 +398,7 @@ final class BuilderScaffoldCleanup {
             var state = level.getBlockState(pos);
             if (!BuilderScaffolding.isScaffold(state)) continue;
             if (finalCleanup && count == 0 && scheduleRemoval(level, workers, owned, pos, now)) return 0;
-            if (!level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL)) return count;
+            if (!level.setBlock(pos, state.getFluidState().createLegacyBlock(), Block.UPDATE_ALL)) return count;
             state.getBlock().spawnDestroyParticles(level, pos, state);
             owned.remove(pos);
             if (pending != null && pending.target().equals(pos)) {

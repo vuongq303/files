@@ -1,5 +1,11 @@
 # Báo cáo build và khởi động
 
+## Fabric 2.28.0 cho Minecraft Java 26.3
+
+`./gradlew --offline clean build --stacktrace` hoàn thành 18 tác vụ trong 29 giây bằng Temurin 25.0.5.1+2, Gradle Wrapper 9.8.2 và Fabric Loom 1.19.6. Các bộ kiểm thử `core`, tác vụ `verifyReleaseJar` và kiểm tra ZIP đều đạt. Cả 358 tệp trong `assets/` và `data/` khớp từng byte với bản 2.27.0.
+
+JAR nặng 2.404.309 byte, SHA-256 `55fc2cdebcbbd7de3bb6718ba91128dc8c426f3f94cbf491c49641db221e3b54`. Yêu cầu Java 25, Fabric Loader từ 0.20.0 và Fabric API từ 0.167.0+26.3. [JAR 2.28.0](releases/kingdoms-of-minecraft-fabric-26.3-2.28.0.jar) · [Báo cáo kiểm thử](TEST_REPORT.md)
+
 ## Fabric 2.27.0 cho Minecraft Java 26.3
 
 `./gradlew --offline clean build --stacktrace` hoàn thành 18 tác vụ trong 25 giây bằng Temurin 25.0.5.1+2, Gradle Wrapper 9.8.2 và Fabric Loom 1.19.6. Ba bộ kiểm thử của module `core`, `verifyReleaseJar` và kiểm tra ZIP đều đạt. Trong số tài nguyên phát hành, 355 tệp khớp từng byte với 2.26.0. Gói cập nhật danh sách khối leo được và thêm hai cấu hình hiển thị cho thang, điểm tựa tạm.
