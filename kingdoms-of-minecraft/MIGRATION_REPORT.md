@@ -1,5 +1,11 @@
 # Báo cáo nâng cấp dữ liệu
 
+## Fabric 2.29.0
+
+Định dạng công trình phiên bản 7 bổ sung dấu hiệu công trình được đặt dưới địa tầng khi khảo sát. Bộ đọc tiếp tục nhận phiên bản 1–6. Các công trình đã có sử dụng phạm vi tầng ngầm của bản thiết kế. Máy chủ giữ vật liệu đã thanh toán, tiến độ, UUID thợ và cấu trúc đã xây. Dữ liệu lưu giữ trạng thái tạm dừng, lý do và mục tiêu thoát hiểm. Sau khi nạp lại, thợ chọn đường từ vị trí và địa hình thực tế.
+
+Tệp cấu hình cũ tự dùng giá trị mặc định cho các khóa `undergroundTerrain` còn thiếu. [Cấu hình khảo sát công trình ngầm](INSTALL.md)
+
 ## Fabric 2.28.0
 
 Máy chủ đọc định dạng công trình phiên bản 6 và tiếp tục từ số bước, vật liệu đã thanh toán và tọa độ giàn đã lưu. Hàng đợi đào của công trình cũ được đối chiếu lại với trạng thái khối hiện tại, nên các ô nước đã được ghi vào hàng đợi trước đây có thể được bỏ qua. Giàn cũ được đọc với trạng thái khô mặc định. Giàn mới đặt trong nước nguồn lưu thuộc tính ngập nước của khối và trả lại nguồn khi tháo dỡ.

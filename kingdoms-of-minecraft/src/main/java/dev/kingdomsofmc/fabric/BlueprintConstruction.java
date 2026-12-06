@@ -21,6 +21,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
@@ -54,6 +55,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.gamerules.GameRules;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
@@ -110,7 +112,7 @@ public final class BlueprintConstruction {
 
     private record Model(Blueprint blueprint, Plan plan, Map<BlockPos, Integer> stepsByPosition, Map<Block, List<BlockPos>> stations,
                          List<Blueprint.Block> integrity, Map<BlockPos, BlockState> blocks, List<BlockPos> clearance,
-                         Set<BlockPos> clearanceCells) {}
+                         Set<BlockPos> clearanceCells, boolean underground) {}
     private record Style(Identifier id, String province, Rotation rotation) {}
     private record Candidate(int index, Villager actor) {}
     private record WorkAim(BlockPos position, boolean clearing, int index) {}
@@ -121,7 +123,7 @@ public final class BlueprintConstruction {
     private record Approach(BlockPos stand, net.minecraft.world.level.pathfinder.Path path) {}
     private enum PlacementResult { WAITING, PLACED, BLOCKED }
 
-    private static final int FORMAT = 6;
+    private static final int FORMAT = 7;
     private static final int MAX_SAVED_PROJECTS = 1_000_000;
     private static final int MAX_REALM_ACTIVE = 8;
     private static final int MAX_BUILDERS = Wanderers.MAX_BUILDERS_PER_REALM;
@@ -140,6 +142,9 @@ public final class BlueprintConstruction {
     private static final int PROJECTS_PER_TICK = 4;
     private static final int SCHEDULE_PROBES_PER_TICK = 32;
     private static final int PROBE_STEPS_PER_TICK = 96;
+    private static final int TERRAIN_SAMPLES_PER_PROJECT = 224;
+    private static final int TERRAIN_SAMPLES_PER_TICK = 672;
+    private static final int TERRAIN_RECHECK_TICKS = 64;
     private static final int CLEAR_WINDUP_TICKS = 7;
     private static final int CLEAR_RECOVERY_TICKS = 24;
     private static final int PLACE_WINDUP_TICKS = 5;
@@ -173,6 +178,7 @@ public final class BlueprintConstruction {
     private boolean dirty;
     private int cursor;
     private int mineCursor;
+    private int terrainSamples;
 
     private static final class Project {
         final UUID id;
@@ -201,6 +207,15 @@ public final class BlueprintConstruction {
         final BuilderGapAccess gap = new BuilderGapAccess();
         final BuilderWaterAccess water = new BuilderWaterAccess();
         final BuilderRescue rescue = new BuilderRescue();
+        final BuilderTerrainRetreat terrainRetreat = new BuilderTerrainRetreat();
+        UndergroundSurvey.Scan terrainScan;
+        UndergroundSurvey.Result terrainFailure;
+        final Set<BlockPos> terrainImpactPending = new HashSet<>();
+        Set<BlockPos> terrainImpactChecked = Set.of();
+        long terrainImpactExpires;
+        boolean buried;
+        boolean terrainChecked;
+        long nextTerrainSurvey;
         UUID rescueWorker;
         BlockPos rescueExit;
         BlockPos lastFooting;
@@ -263,17 +278,63 @@ public final class BlueprintConstruction {
     private record Walk(WorkAim work, BlockPos stand, WalkTarget order, long retryAt, long expiresAt,
                         Vec3 checkedPosition, long movedAt, int node, int attempts) {}
 
-    public Quote quote(Session session, ServerPlayer actor, UUID realm, String blueprint, String province,
-                       BlockPos origin, Rotation rotation, boolean grade) {
+    static final class Admission {
+        private final UUID actor;
+        private final UUID realm;
+        private final GlobalPos site;
+        private final Style style;
+        private final Quote preliminary;
+        private final UndergroundSurvey.Scan terrain;
+        private final boolean buried;
+
+        private Admission(ServerPlayer actor, UUID realm, BlockPos origin, Style style, Quote preliminary,
+                          UndergroundSurvey.Scan terrain, boolean buried) {
+            this.actor = actor.getUUID();
+            this.realm = realm;
+            this.site = GlobalPos.of(actor.level().dimension(), origin.immutable());
+            this.style = style;
+            this.preliminary = preliminary;
+            this.terrain = terrain;
+            this.buried = buried;
+        }
+
+        boolean pending() {
+            return terrain != null && terrain.result() == null;
+        }
+
+        void advance(ServerLevel level, int budget) {
+            if (pending() && site.dimension().equals(level.dimension())) terrain.advance(level, budget);
+        }
+
+        Quote quote() {
+            String reason = pending() ? "underground_scanning" : terrain == null ? null : terrain.result().issue();
+            return reason == null ? preliminary : new Quote(preliminary.blueprint(), preliminary.plan(),
+                    false, key(reason), preliminary.grading(), preliminary.required());
+        }
+    }
+
+    Admission review(Session session, ServerPlayer actor, UUID realm, String blueprint, String province,
+                     BlockPos origin, Rotation rotation) {
         Style style = style(blueprint, province, rotation);
         Model model = model(style);
-        if (model == null) return new Quote(null, null, false, key("invalid_blueprint"), 0, Map.of());
-        if (!realmMember(session, actor, realm)) return quote(model, "realm", 0);
-        String issue = siteCollision(actor.level(), model.blueprint(), origin);
-        if (issue != null) return quote(model, issue, 0);
-        var survey = BlueprintSite.inspect(session, actor, model.blueprint(), origin, rotation,
-                model.blocks(), model.clearanceCells());
-        return quote(model, survey.issue(), survey.cuts().size());
+        if (model == null) return new Admission(actor, realm, origin, style,
+                new Quote(null, null, false, key("invalid_blueprint"), 0, Map.of()), null, false);
+        String issue = realmMember(session, actor, realm) ? siteCollision(actor.level(), model.blueprint(), origin) : "realm";
+        if (issue != null) return new Admission(actor, realm, origin, style, quote(model, issue, 0), null, false);
+        var survey = BlueprintSite.inspect(session, actor, model.blueprint(), origin, rotation, model.blocks(), model.clearanceCells());
+        var quote = quote(model, survey.issue(), survey.cuts().size());
+        boolean buried = quote.valid() && UndergroundSurvey.buried(actor.level(), model.blueprint(), origin);
+        var terrain = quote.valid() && (buried || UndergroundSurvey.applies(model.blueprint()))
+                ? UndergroundSurvey.begin(model.blueprint(), origin, Settings.current().undergroundTerrain(), buried) : null;
+        return new Admission(actor, realm, origin, style, quote, terrain, buried);
+    }
+
+    // GameTests can drive the same safety verdict synchronously. The menu advances reviews on server ticks.
+    Quote quote(Session session, ServerPlayer actor, UUID realm, String blueprint, String province,
+                BlockPos origin, Rotation rotation, boolean grade) {
+        var admission = review(session, actor, realm, blueprint, province, origin, rotation);
+        while (admission.pending()) admission.advance(actor.level(), 512);
+        return admission.quote();
     }
 
     private static Quote quote(Model model, String issue, int grading) {
@@ -281,22 +342,41 @@ public final class BlueprintConstruction {
                 grading, model.plan().required());
     }
 
-    public UUID start(Session session, ServerPlayer actor, UUID realm, String blueprint, String province,
-                      BlockPos origin, Rotation rotation, boolean grade) {
+    UUID start(Session session, ServerPlayer actor, UUID realm, String blueprint, String province,
+               BlockPos origin, Rotation rotation, boolean grade) {
         if (!Settings.current().work()) throw new IllegalStateException("kingdomsofmc.panel.work_disabled");
-        Style style = style(blueprint, province, rotation);
+        var admission = review(session, actor, realm, blueprint, province, origin, rotation);
+        while (admission.pending()) admission.advance(actor.level(), 512);
+        return startReviewed(session, actor, realm, admission);
+    }
+
+    UUID startReviewed(Session session, ServerPlayer actor, UUID realm, Admission admission) {
+        if (!Settings.current().work()) throw new IllegalStateException("kingdomsofmc.panel.work_disabled");
+        if (!actor.getUUID().equals(admission.actor) || !Objects.equals(realm, admission.realm)
+                || !actor.level().dimension().equals(admission.site.dimension()) || !realmMember(session, actor, realm)) {
+            throw rejected("realm");
+        }
+        var result = admission.quote();
+        if (!result.valid()) throw new IllegalStateException(result.reasonKey());
+        Style style = admission.style;
+        BlockPos origin = admission.site.pos();
         Model model = model(style);
         if (model == null) throw rejected("invalid_blueprint");
-        if (!realmMember(session, actor, realm)) throw rejected("realm");
         String overlap = siteCollision(actor.level(), model.blueprint(), origin);
         if (overlap != null) throw rejected(overlap);
         if (activeCount(realm) >= MAX_REALM_ACTIVE) throw rejected("limit");
-        var survey = BlueprintSite.inspect(session, actor, model.blueprint(), origin, rotation,
+        var survey = BlueprintSite.inspect(session, actor, model.blueprint(), origin, style.rotation(),
                 model.blocks(), model.clearanceCells());
         if (survey.issue() != null) throw rejected(survey.issue());
         ServerLevel level = actor.level();
+        if (UndergroundSurvey.buried(level, model.blueprint(), origin) != admission.buried) {
+            throw rejected("underground_unstable");
+        }
         var project = new Project(UUID.randomUUID(), realm, actor.getUUID(), GlobalPos.of(level.dimension(), origin.immutable()),
                 style, model.plan().fingerprint(), survey.cuts());
+        project.buried = admission.buried;
+        project.terrainChecked = true;
+        project.nextTerrainSurvey = session.time() + TERRAIN_RECHECK_TICKS;
         List<Villager> crew = availableCrew(session, level, project);
         Map<Item, Integer> cost = model.plan().required();
         Map<Item, Integer> groupedCost = BuildMaterials.totals(cost);
@@ -582,6 +662,7 @@ public final class BlueprintConstruction {
             }
             case RESUME -> {
                 if (project.status != Status.PAUSED && project.status != Status.BLOCKED) return false;
+                if (project.rescueWorker != null && terrainRetreat(project)) return false;
                 project.manager = actor.getUUID();
                 project.status = project.repairing ? Status.REPAIRING : Status.ACTIVE;
                 project.stage = WorkStage.MOBILIZING;
@@ -590,6 +671,12 @@ public final class BlueprintConstruction {
                 project.nextBuilders = 0;
                 project.accessSince = -1;
                 project.lastPhysicalWork = -1;
+                project.terrainChecked = false;
+                project.terrainScan = null;
+                project.terrainImpactPending.clear();
+                project.terrainImpactChecked = Set.of();
+                project.terrainImpactExpires = 0;
+                project.nextTerrainSurvey = 0;
                 if (!schedule.contains(project)) schedule.add(project);
             }
             case CANCEL -> {
@@ -599,7 +686,7 @@ public final class BlueprintConstruction {
                 project.inspection = -1;
                 project.repairTotal = 0;
                 project.repairs.clear();
-                project.reason = null;
+                if (project.rescueWorker == null || !terrainRetreat(project)) project.reason = null;
                 release(project, session.server.getLevel(project.site.dimension()));
                 if (project.status == Status.COMPLETE) addCompleted(project);
                 if (project.prepaid) refundToWarehouse(session, project);
@@ -617,6 +704,12 @@ public final class BlueprintConstruction {
                 project.reason = null;
                 project.nextUpdate = 0;
                 project.nextBuilders = 0;
+                project.terrainChecked = false;
+                project.terrainScan = null;
+                project.terrainImpactPending.clear();
+                project.terrainImpactChecked = Set.of();
+                project.terrainImpactExpires = 0;
+                project.nextTerrainSurvey = 0;
                 if (!schedule.contains(project)) schedule.add(project);
                 removeCompleted(project);
             }
@@ -690,6 +783,7 @@ public final class BlueprintConstruction {
 
     public void tick(Session session, long now) {
         boolean enabled = Settings.current().work();
+        terrainSamples = TERRAIN_SAMPLES_PER_TICK;
         tickScaffolds(session, now, enabled);
         if (enabled && now % 20 == 0) updateMineDisplays(session);
         if (!session.server.getPlayerList().getPlayers().isEmpty() && !schedule.isEmpty()) {
@@ -847,8 +941,9 @@ public final class BlueprintConstruction {
         project.gap.stop();
         worker.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
         worker.getNavigation().stop();
-        LOGGER.warn("Worker {} entering pit recovery project={} position={} velocity={} safe={}",
-                project.rescueWorker, project.id, worker.position(), worker.getDeltaMovement(), project.rescueExit);
+        LOGGER.warn("Worker {} entering {} project={} position={} velocity={} safe={}",
+                project.rescueWorker, terrainRetreat(project) ? "terrain evacuation" : "pit recovery", project.id,
+                worker.position(), worker.getDeltaMovement(), project.rescueExit);
         dirty = true;
         return true;
     }
@@ -860,7 +955,9 @@ public final class BlueprintConstruction {
                 finishRescue(project, worker, now);
             } else if (level.isPositionEntityTicking(worker.blockPosition())) {
                 BlockPos feet = worker.blockPosition();
-                if (!project.rescue.controls(worker) && worker.onGround() && !supportedByClimb(level, feet)
+                if (terrainRetreat(project)) {
+                    tickTerrainRetreat(session, level, project, worker, now);
+                } else if (!project.rescue.controls(worker) && worker.onGround() && !supportedByClimb(level, feet)
                         && (worker.getY() >= project.rescueExit.getY() - 0.5D || atRescueExit(worker, project.rescue.exit()))) {
                     if (project.builders.contains(id)) project.lastFooting = feet.immutable();
                     finishRescue(project, worker, now);
@@ -890,6 +987,46 @@ public final class BlueprintConstruction {
                 && project.rescue.cleanup(level, project.rescueBlocks, now, protectedScaffolds) > 0) dirty = true;
     }
 
+    private static boolean terrainRetreat(Project project) {
+        return project.reason != null && project.reason.startsWith("kingdomsofmc.blueprint.issue.underground_")
+                && (project.status == Status.PAUSED || project.status == Status.CANCELLED || project.status == Status.COMPLETE);
+    }
+
+    private void tickTerrainRetreat(Session session, ServerLevel level, Project project, Villager worker, long now) {
+        if (project.terrainRetreat.arrived(level, worker, project.rescueExit)) {
+            finishRescue(project, worker, now);
+            return;
+        }
+        if (worker.isInWater()) {
+            project.terrainRetreat.stop(worker);
+            if (project.rescue.controls(worker)) project.rescue.stop(worker);
+            project.water.recover(level, worker, project.rescueExit, now);
+            return;
+        }
+        if (project.water.controls(worker)) project.water.stop(worker);
+        Direction outward = project.style.rotation().rotate(Direction.SOUTH);
+        if (!project.rescue.controls(worker) && project.terrainRetreat.walk(level, worker, project.rescueExit, outward, now)) return;
+        if (now < project.nextRescueAttempt) return;
+        Model model = verifiedModel(project);
+        if (model == null) return;
+        BlockPos feet = worker.blockPosition();
+        int surface = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, feet.getX(), feet.getZ());
+        BlockPos climbGoal = feet.atY(Math.max(surface, project.rescueExit.getY()));
+        Predicate<BlockPos> allowed = position -> position.getY() <= climbGoal.getY()
+                && lateralDistanceSquared(worker, position) <= 81D
+                && BlueprintSite.placementIssue(session, level, position) == null
+                && freeTemporaryPosition(level, project, model, position);
+        if (project.rescue.controls(worker)) {
+            project.rescue.tickMotion(level, worker, project.rescueBlocks, allowed, now, () -> dirty = true);
+        } else if (worker.getY() < climbGoal.getY() - 1D) {
+            var occupied = peerReservedColumns(level, project);
+            if (!project.rescue.tryReach(level, worker, climbGoal, project.rescueBlocks,
+                    pos -> !occupied.contains(pos.atY(0)), allowed, now, () -> dirty = true)) {
+                project.nextRescueAttempt = now + 42;
+            }
+        }
+    }
+
     private static boolean atRescueExit(Villager worker, BlockPos exit) {
         BlockPos feet = worker.blockPosition();
         return exit != null && feet.getX() == exit.getX() && feet.getZ() == exit.getZ()
@@ -904,13 +1041,18 @@ public final class BlueprintConstruction {
     }
 
     private void finishRescue(Project project, Villager worker, long now) {
-        if (worker != null) project.rescue.stop(worker);
+        if (worker != null) {
+            project.rescue.stop(worker);
+            project.terrainRetreat.stop(worker);
+            if (terrainRetreat(project)) project.water.stop(worker);
+        }
         else project.rescue.stop();
         recoveringWorkers.remove(project.rescueWorker, project);
         project.rescueWorker = null;
         project.rescueExit = null;
         project.nextRescueAttempt = 0;
         project.nextUpdate = now;
+        if (terrainRetreat(project) && project.status != Status.PAUSED) project.reason = null;
         dirty = true;
     }
 
@@ -971,6 +1113,7 @@ public final class BlueprintConstruction {
         if (level == null || !level.hasChunkAt(project.site.pos())) return suspend(project, level, Status.BLOCKED, "unloaded");
         Model model = verifiedModel(project);
         if (model == null) return suspend(project, level, Status.BLOCKED, "changed_blueprint");
+        if (!terrainReady(session, level, project, model, now)) return 0;
         if (project.waterWork != null && !pendingWork(project, model, level, project.waterWork)) project.waterWork = null;
         if (project.rescueWorker != null && project.builders.contains(project.rescueWorker)
                 && !relieveRecoveringBuilder(session, level, project, now)) {
@@ -1033,10 +1176,115 @@ public final class BlueprintConstruction {
                 ProfessionActions.stop(worker);
             }
         }
-        if (project.grading < project.cuts.size() && !project.repairing) {
-            return grade(session, level, project, model, workers, now, budget);
+        int placed = project.grading < project.cuts.size() && !project.repairing
+                ? grade(session, level, project, model, workers, now, budget)
+                : construct(session, level, project, model, workers, now, budget);
+        handleTerrainFailure(session, level, project, model, now);
+        return placed;
+    }
+
+    private boolean terrainReady(Session session, ServerLevel level, Project project, Model model, long now) {
+        if (!project.buried && !model.underground()) return true;
+        if (now < project.nextTerrainSurvey && project.terrainScan == null) return project.terrainChecked;
+        if (terrainSamples > 0) {
+            if (project.terrainScan == null) {
+                project.terrainScan = UndergroundSurvey.beginRuntime(model.blueprint(), project.site.pos(),
+                        Settings.current().undergroundTerrain(), project.buried);
+            }
+            terrainSamples -= project.terrainScan.advance(level, Math.min(terrainSamples, TERRAIN_SAMPLES_PER_PROJECT));
+            UndergroundSurvey.Result result = project.terrainScan.result();
+            if (result != null) {
+                project.terrainScan = null;
+                if (result.issue() != null) {
+                    project.terrainFailure = result;
+                    handleTerrainFailure(session, level, project, model, now);
+                    return false;
+                }
+                project.terrainChecked = true;
+                project.nextTerrainSurvey = now + TERRAIN_RECHECK_TICKS;
+                if (!project.terrainImpactPending.isEmpty()) {
+                    project.terrainImpactChecked = Set.copyOf(project.terrainImpactPending);
+                    project.terrainImpactPending.clear();
+                    project.terrainImpactExpires = now + TERRAIN_RECHECK_TICKS;
+                }
+                return true;
+            }
         }
-        return construct(session, level, project, model, workers, now, budget);
+        if (!project.terrainChecked) {
+            waitFor(project, Status.BLOCKED, "underground_scanning");
+            project.nextUpdate = Math.min(project.nextUpdate, now + 1);
+        }
+        return project.terrainChecked;
+    }
+
+    private void handleTerrainFailure(Session session, ServerLevel level, Project project, Model model, long now) {
+        var failure = project.terrainFailure;
+        if (failure == null) return;
+        project.terrainFailure = null;
+        project.terrainScan = null;
+        project.terrainChecked = false;
+        project.terrainImpactChecked = Set.of();
+        project.terrainImpactExpires = 0;
+        project.nextTerrainSurvey = now + 20;
+        if ("underground_scanning".equals(failure.issue())) {
+            project.nextTerrainSurvey = now;
+            waitFor(project, Status.BLOCKED, failure.issue());
+            project.nextUpdate = now + 1;
+            return;
+        }
+        project.terrainImpactPending.clear();
+        if ("underground_unloaded".equals(failure.issue())) {
+            suspend(project, level, Status.BLOCKED, failure.issue());
+            return;
+        }
+
+        project.status = Status.PAUSED;
+        project.reason = key(failure.issue());
+        for (UUID id : project.builders) {
+            if (!project.id.equals(builderAssignments.get(id)) || !(level.getEntity(id) instanceof Villager worker)) continue;
+            BlockPos goal = terrainExit(project, model);
+            if (project.rescueWorker == null) beginRescue(project, worker, goal);
+            else if (id.equals(project.rescueWorker)) {
+                project.rescue.stop(worker);
+                project.rescueExit = goal;
+                project.nextRescueAttempt = 0;
+            }
+        }
+        release(project, level);
+        var manager = session.server.getPlayerList().getPlayer(project.manager);
+        if (manager != null) manager.sendSystemMessage(Component.translatable("kingdomsofmc.blueprint.safety_paused",
+                Component.translatable(project.reason)));
+        LOGGER.info("Paused underground project {} at {} ({})", project.id, failure.position(), failure.issue());
+        dirty = true;
+    }
+
+    private static BlockPos terrainExit(Project project, Model model) {
+        BlockPos origin = project.site.pos();
+        Direction outward = project.style.rotation().rotate(Direction.SOUTH);
+        var bounds = model.blueprint().bounds();
+        int frontage = switch (outward) {
+            case NORTH -> -bounds.minZ();
+            case SOUTH -> bounds.maxZ();
+            case WEST -> -bounds.minX();
+            case EAST -> bounds.maxX();
+            default -> 0;
+        };
+        return origin.relative(outward, Math.max(2, frontage + 2)).above();
+    }
+
+    private boolean safeImpact(ServerLevel level, Project project, BlockPos target) {
+        if (project.terrainFailure != null && !"underground_scanning".equals(project.terrainFailure.issue())) return false;
+        Model model = verifiedModel(project);
+        if (model == null || !project.buried && !model.underground()) return true;
+        var hazard = UndergroundSurvey.hazardAt(level, model.blueprint(), project.site.pos(), target,
+                Settings.current().undergroundTerrain(), project.buried);
+        if (hazard == null || hazard.issue() == null) return true;
+        if ("underground_scanning".equals(hazard.issue())) {
+            if (project.terrainImpactExpires > level.getGameTime() && project.terrainImpactChecked.contains(target)) return true;
+            project.terrainImpactPending.add(target.immutable());
+        }
+        project.terrainFailure = hazard;
+        return false;
     }
 
     private boolean relieveRecoveringBuilder(Session session, ServerLevel level, Project project, long now) {
@@ -1567,6 +1815,7 @@ public final class BlueprintConstruction {
             project.nextUpdate = Math.min(project.nextUpdate, now + 1);
             return "";
         }
+        if (!safeImpact(level, project, position)) return "";
 
         var blockEntity = level.getBlockEntity(position);
         if (blockEntity instanceof RandomizableContainer container) container.unpackLootTable(null);
@@ -1637,6 +1886,9 @@ public final class BlueprintConstruction {
                 project.nextUpdate = Math.min(project.nextUpdate, now + 1);
                 return PlacementResult.WAITING;
             }
+            boolean safe = true;
+            for (Change change : changed) safe = safeImpact(level, project, change.position()) && safe;
+            if (!safe) return PlacementResult.WAITING;
             if (!paid(session, project, unit.costs(), () -> stage(level, project, changed))) {
                 project.placeStrokes.remove(worker);
                 BuilderFocus.clear(candidate.actor());
@@ -2713,7 +2965,7 @@ public final class BlueprintConstruction {
             for (Cell cell : plan.steps().get(index).cells()) stepsByPosition.put(cell.offset(), index);
         }
         Model result = new Model(blueprint, plan, Map.copyOf(stepsByPosition), stations, integrity(blueprint, style.rotation()),
-                Map.copyOf(blocks), clearance, Set.copyOf(clearanceCells));
+                Map.copyOf(blocks), clearance, Set.copyOf(clearanceCells), UndergroundSurvey.applies(blueprint));
         if (models.size() >= 24) models.pollFirstEntry();
         models.put(style, result);
         return result;
@@ -2787,6 +3039,7 @@ public final class BlueprintConstruction {
             copy.rescueWorker = project.rescueWorker;
             copy.rescueExit = project.rescueExit;
             copy.lastFooting = project.lastFooting;
+            copy.buried = project.buried;
             copy.accessTarget = project.accessTarget;
             copy.clearingScaffolds = project.clearingScaffolds;
             copy.status = project.status;
@@ -2946,6 +3199,7 @@ public final class BlueprintConstruction {
         }
         out.writeBoolean(project.lastFooting != null);
         if (project.lastFooting != null) out.writeLong(project.lastFooting.asLong());
+        out.writeBoolean(project.buried);
     }
 
     private static Project readProject(DataInputStream in, int format) throws IOException {
@@ -3033,6 +3287,7 @@ public final class BlueprintConstruction {
             }
             if (in.readBoolean()) project.lastFooting = BlockPos.of(in.readLong());
         }
+        if (format >= 7) project.buried = in.readBoolean();
         if (project.scaffolds.isEmpty()) project.evacuating.clear();
         return project;
     }

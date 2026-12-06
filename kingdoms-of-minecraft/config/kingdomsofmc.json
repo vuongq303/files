@@ -129,6 +129,12 @@
   "borderProtection": {
     "preventNaturalHostileSpawns": true
   },
+  "undergroundTerrain": {
+    "maxCavityCells": 32,
+    "maxWaterCells": 4,
+    "minimumFloorThickness": 2,
+    "floorProbeDepth": 8
+  },
   "borderDefense": {
     "detectionRange": 10,
     "chaseRange": 32

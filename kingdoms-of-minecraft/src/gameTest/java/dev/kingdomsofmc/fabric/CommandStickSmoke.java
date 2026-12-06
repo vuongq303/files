@@ -1,9 +1,13 @@
 package dev.kingdomsofmc.fabric;
 
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.TextColor;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.network.protocol.game.ServerboundSetCreativeModeSlotPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.NameAndId;
@@ -20,6 +24,27 @@ import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.phys.Vec3;
 
 public final class CommandStickSmoke {
+    @GameTest
+    public void joinNoticeUsesThreeStyledLinesAndThePackagedVersion(GameTestHelper test) {
+        var lines = CommandStick.joinNotice();
+        test.assertValueEqual(lines.size(), 3, "The join notice has exactly three lines");
+        test.assertTrue(lines.getFirst().getString().equals("Kingdoms of Minecraft")
+                        && TextColor.fromLegacyFormat(ChatFormatting.GOLD).equals(lines.getFirst().getStyle().getColor()),
+                "The first line is the gold mod title");
+        var metadata = FabricLoader.getInstance().getModContainer("kingdomsofmc").orElseThrow().getMetadata();
+        test.assertTrue(lines.get(1).getContents() instanceof TranslatableContents version
+                        && version.getKey().equals("kingdomsofmc.loaded.version")
+                        && version.getArgs().length == 1
+                        && metadata.getVersion().getFriendlyString().equals(version.getArgs()[0])
+                        && TextColor.fromLegacyFormat(ChatFormatting.BLUE).equals(lines.get(1).getStyle().getColor()),
+                "The second line is blue and localizes the actual installed mod version on the client");
+        test.assertTrue(lines.getLast().getContents() instanceof TranslatableContents loaded
+                        && loaded.getKey().equals("kingdomsofmc.loaded")
+                        && TextColor.fromLegacyFormat(ChatFormatting.GREEN).equals(lines.getLast().getStyle().getColor()),
+                "The final line is a localized green success message");
+        test.succeed();
+    }
+
     @GameTest
     public void heldAndMenuDrops(GameTestHelper test) {
         var player = makePlayer(test);

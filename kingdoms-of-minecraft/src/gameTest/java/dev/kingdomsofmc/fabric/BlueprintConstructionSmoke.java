@@ -37,6 +37,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.RandomizableContainer;
@@ -684,21 +685,18 @@ public final class BlueprintConstructionSmoke {
         BlockPos localOrigin = new BlockPos(27, 28, 36);
         BlockPos origin = test.absolutePos(localOrigin);
         var level = test.getLevel();
+        undergroundCover(level, origin, model.bounds());
+        int flags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
         for (var block : model.blocks()) {
-            level.setBlock(origin.offset(block.position()), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+            level.setBlock(origin.offset(block.position()), block.state(), flags);
         }
         for (var air : model.clearance()) {
-            level.setBlock(origin.offset(air), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
-        }
-        for (int x = -3; x <= 3; x++) {
-            for (int z = 0; z <= 4; z++) {
-                level.setBlock(origin.offset(x, -1, z), Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
-            }
+            level.setBlock(origin.offset(air), Blocks.AIR.defaultBlockState(), flags);
         }
         var existed = new BlockPos(-1, 0, -1);
         var opened = new BlockPos(0, 0, -1);
         var mined = new BlockPos(1, 0, -1);
-        var cavity = origin.offset(1, -3, -1);
+        var cavity = origin.offset(model.bounds().minX() - 1, -3, -1);
         level.setBlockAndUpdate(cavity, Blocks.CAVE_AIR.defaultBlockState());
         for (var cut : List.of(existed, opened, mined)) {
             test.assertTrue(model.clearance().contains(cut), "This is an authored mine excavation cell");
@@ -712,7 +710,9 @@ public final class BlueprintConstructionSmoke {
         level.setBlockAndUpdate(origin.offset(existed), Blocks.CAVE_AIR.defaultBlockState());
         var quote = construction.quote(session, yard.ruler(), yard.owner(), fullId(KingdomMine.ID), "plains",
                 origin, Rotation.NONE, true);
-        test.assertTrue(solid.valid() && quote.valid(), "The same mine can be quoted with either existing stone or an open cave");
+        test.assertTrue(solid.valid() && quote.valid(),
+                "The lined mine accepts an isolated crack and either state of the scheduled cut (" + solid.reasonKey()
+                        + ", " + quote.reasonKey() + ")");
         test.assertValueEqual(quote.grading(), solid.grading() - 1, "Pre-existing cave air does not enter the cut ledger");
         test.assertValueEqual(quote.required(), solid.required(), "Cave air does not invent filler material");
         quote.required().forEach((item, quantity) -> addStock(test, yard, item, quantity));
@@ -746,6 +746,7 @@ public final class BlueprintConstructionSmoke {
         var entrance = origin.offset(KingdomMine.ENTRANCE);
         var drop = entrance.south(2);
         int flags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+        undergroundCover(level, origin, model.bounds());
         for (BlockPos cell : model.clearance()) {
             level.setBlock(origin.offset(cell), Blocks.AIR.defaultBlockState(), flags);
         }
@@ -771,7 +772,7 @@ public final class BlueprintConstructionSmoke {
         var builder = registerBuilder(test, yard, relative.offset(2, 1, 4));
         var quote = construction.quote(session, yard.ruler(), yard.owner(), fullId(KingdomMine.ID), "plains",
                 origin, Rotation.NONE, true);
-        test.assertTrue(quote.valid(), "The prepared mine uses the normal project admission");
+        test.assertTrue(quote.valid(), "The prepared mine uses the normal project admission: " + quote.reasonKey());
         quote.required().forEach((item, count) -> addStock(test, yard, item, count));
         addStock(test, yard, Items.BREAD, 16);
         UUID project = construction.start(session, yard.ruler(), yard.owner(), fullId(KingdomMine.ID), "plains",
@@ -839,14 +840,7 @@ public final class BlueprintConstructionSmoke {
         BlockPos localOrigin = new BlockPos(26, 30, 33);
         BlockPos origin = test.absolutePos(localOrigin);
         var level = test.getLevel();
-        var extent = model.bounds();
-        for (int x = extent.minX() - 3; x <= extent.maxX() + 3; x++) {
-            for (int z = extent.minZ() - 2; z <= extent.maxZ() + 5; z++) {
-                for (int y = -KingdomMine.DEPTH - 2; y < 0; y++) {
-                    level.setBlock(origin.offset(x, y, z), Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
-                }
-            }
-        }
+        undergroundCover(level, origin, model.bounds());
         var yard = estate(test, origin, origin.offset(-14, -23, -31), origin.offset(14, 8, 12), false);
         var session = yard.session();
         var construction = session.blueprints;
@@ -1102,15 +1096,7 @@ public final class BlueprintConstructionSmoke {
         Blueprint plan = requiredPlan(test, RESIDENCE).rotated(Rotation.CLOCKWISE_180);
         BlockPos origin = test.absolutePos(new BlockPos(26, 12, 33));
         var level = test.getLevel();
-        var designCells = new HashSet<>(plan.clearance());
-        plan.blocks().forEach(cell -> designCells.add(cell.position()));
-        for (var cell : plan.blocks()) {
-            var local = cell.position();
-            if (local.getY() <= 0 && !designCells.contains(local.below())
-                    && cell.state().isCollisionShapeFullBlock(level, origin.offset(local))) {
-                level.setBlockAndUpdate(origin.offset(local).below(), Blocks.STONE.defaultBlockState());
-            }
-        }
+        undergroundCover(level, origin, plan.bounds());
         Estate yard = estate(test, origin, origin.offset(-19, 0, -19), origin.offset(0, 26, 22), true);
         var copper = test.makeMockServerPlayerInLevel();
         copper.snapTo(yard.ruler().position());
@@ -1167,6 +1153,17 @@ public final class BlueprintConstructionSmoke {
         for (int x = footprint.minX() - 4; x <= footprint.maxX() + 4; x++) {
             for (int z = footprint.minZ() - 4; z <= footprint.maxZ() + 4; z++) {
                 level.setBlockAndUpdate(new BlockPos(origin.getX() + x, y, origin.getZ() + z), Blocks.STONE.defaultBlockState());
+            }
+        }
+    }
+
+    private static void undergroundCover(ServerLevel level, BlockPos origin, BoundingBox footprint) {
+        int bottom = footprint.minY() - Settings.current().undergroundTerrain().floorProbeDepth();
+        for (int x = footprint.minX() - 2; x <= footprint.maxX() + 2; x++) {
+            for (int z = footprint.minZ() - 2; z <= footprint.maxZ() + 5; z++) {
+                for (int y = bottom; y < 0; y++) {
+                    level.setBlock(origin.offset(x, y, z), Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
+                }
             }
         }
     }

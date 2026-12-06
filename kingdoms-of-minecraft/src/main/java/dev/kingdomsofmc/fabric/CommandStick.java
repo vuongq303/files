@@ -12,6 +12,7 @@ import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.Registry;
 import net.minecraft.core.component.DataComponents;
@@ -50,6 +51,7 @@ public final class CommandStick extends Item {
     static void register() {
         var grant = AttachmentRegistry.<Boolean>create(Identifier.fromNamespaceAndPath("kingdomsofmc", "command_stick_given"),
                 builder -> builder.persistent(Codec.BOOL).copyOnDeath());
+        var welcome = joinNotice();
         ServerPlayConnectionEvents.JOIN.register((connection, sender, server) -> {
             ServerPlayer player = connection.player;
             if (!player.getAttachedOrElse(grant, false)) {
@@ -57,7 +59,7 @@ public final class CommandStick extends Item {
                 player.setAttached(grant, true);
             }
             deliver(player);
-            if (KingdomsMod.active(server) != null) player.sendSystemMessage(Component.translatable("kingdomsofmc.loaded"));
+            if (KingdomsMod.active(server) != null) welcome.forEach(player::sendSystemMessage);
         });
         ServerTickEvents.END_SERVER_TICK.register(server -> server.getPlayerList().getPlayers().forEach(CommandStick::deliver));
         ServerPlayConnectionEvents.DISCONNECT.register((connection, server) -> {
@@ -98,6 +100,15 @@ public final class CommandStick extends Item {
             }
             return InteractionResult.SUCCESS;
         });
+    }
+
+    static List<Component> joinNotice() {
+        var metadata = FabricLoader.getInstance().getModContainer("kingdomsofmc").orElseThrow().getMetadata();
+        return List.of(
+                Component.literal(metadata.getName()).withStyle(ChatFormatting.GOLD),
+                Component.translatable("kingdomsofmc.loaded.version", metadata.getVersion().getFriendlyString())
+                        .withStyle(ChatFormatting.BLUE),
+                Component.translatable("kingdomsofmc.loaded").withStyle(ChatFormatting.GREEN));
     }
 
     static boolean held(ServerPlayer player) {

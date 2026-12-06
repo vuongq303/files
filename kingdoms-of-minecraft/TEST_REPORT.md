@@ -1,5 +1,19 @@
 # Báo cáo kiểm thử
 
+## Fabric 2.29.0 cho Minecraft Java 26.3
+
+JAR 2.28.0 chấp nhận vị trí có hang lớn dưới nền trong ca đối chứng. Bản mới khảo sát các ô công trình ngầm, khối sát công trình và các lớp dưới nền. Phép thử xác nhận một khe nhỏ đủ nền đỡ vẫn hợp lệ. [GameTest đối chứng trên 2.28.0](docs/test-reports/2.29.0/baseline-2.28-underground-gametest.xml)
+
+**4/4 ca khảo sát và thi công tập trung đạt** trên Fabric Dedicated Server với đúng JAR bàn giao. Máy chủ từ chối hang lớn, hồ nước ngầm, dung nham, nền mỏng và sỏi dễ sập trước khi trừ vật liệu, thức ăn hay phân công thợ. Ca dùng yêu cầu xác nhận thực tế từ Que Chỉ Huy thêm dung nham sau một bản xem trước hợp lệ. Vật liệu, thức ăn, phân công và vị trí người chơi chọn được giữ nguyên trong lúc kiểm tra và sau khi từ chối. [GameTest khảo sát](docs/test-reports/2.29.0/underground-gametest.xml) · [GameTest xác nhận bằng Que Chỉ Huy](docs/test-reports/2.29.0/command-stick-confirmation-gametest.xml)
+
+Ca đang đào ghi nhận thợ thực hiện việc dọn đá trước khi xuất hiện dung nham. Khi hệ thống phát hiện nguy hiểm, công trình chuyển sang tạm dừng và giữ vật liệu còn lại. Cùng thợ đi bộ ra nền khô với đầy máu. Dung nham và tiến độ tại lúc dừng vẫn giữ nguyên. Ca xây xưởng trên mặt đất phía trên một khoang sâu cũng hoàn thành đúng từng khối. [Kết quả thi công thực tế](docs/test-reports/2.29.0/underground-gametest.xml)
+
+Minecraft Client dùng đúng JAR bàn giao mở một thế giới chơi đơn đã có và kết nối Dedicated Server Fabric 26.3. Phiên chơi đơn tiếng Anh và phiên máy chủ riêng tiếng Việt đều ghi đúng ba dòng chat một lần khi vào. Ảnh xác nhận tên màu vàng, `v2.29.0` màu xanh dương và thông báo thành công màu xanh lá. Các tiến trình đều thoát với mã 0. [Chơi đơn tiếng Anh](docs/test-reports/2.29.0/chat-singleplayer-en.png) · [Dedicated Server tiếng Việt](docs/test-reports/2.29.0/chat-dedicated-vi.png)
+
+**4/4 ca hồi quy địa hình 2.28.0 đạt** trong lượt riêng trên JAR bàn giao. Thợ qua hồ, thi công song song ngoài biển và qua vực, xây chìm và xuống cầu thang có nền đỡ. [Kết quả hồi quy địa hình](docs/test-reports/2.29.0/surface-terrain-gametest.xml)
+
+**37/39 ca GameTest xây dựng đạt** trong lượt mở rộng. Các ca đạt gồm cấu hình cũ và ngưỡng tự chỉnh, giữ khe hang nhỏ khi đào, leo ra khỏi hố trong mỏ, cùng tầng hầm kéo xuống dưới giới hạn Y của lãnh thổ. Hai ca dài từng hết hạn trên 2.28.0 vẫn chưa hoàn thành. Mỏ sâu dừng ở 206/831 bước với lỗi tiếp cận, tháp canh ở 461/2.365 bước với trạng thái chờ thợ. [Kết quả mở rộng 2.29.0](docs/test-reports/2.29.0/packaged-construction-gametest.xml) · [Kết quả 2.28.0](docs/test-reports/2.28.0/packaged-construction-gametest.xml)
+
 ## Fabric 2.28.0 cho Minecraft Java 26.3
 
 Trên đúng JAR 2.27.0, phép khảo sát xưởng ngập nước đếm 486 ô phải đào trong khi khu vực chỉ có một khối rắn cản trở. Xử lý sau đó có thể đào một ô nước rồi gặp nước chảy lại trước lúc đặt. Bản cập nhật dùng chung quy tắc khảo sát và thi công, giữ nước tự nhiên trong ô mở và ghi nhận vật liệu đã sử dụng khi đặt khối thật. [GameTest đối chứng](docs/test-reports/2.28.0/baseline-2.27-submerged-gametest.xml)

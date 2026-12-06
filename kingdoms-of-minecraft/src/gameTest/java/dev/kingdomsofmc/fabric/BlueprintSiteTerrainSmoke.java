@@ -1,5 +1,6 @@
 package dev.kingdomsofmc.fabric;
 
+import com.google.gson.JsonObject;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.level.block.Blocks;
@@ -11,6 +12,20 @@ import net.minecraft.world.level.block.state.properties.SlabType;
 import java.util.List;
 
 public final class BlueprintSiteTerrainSmoke {
+    @GameTest
+    public void undergroundTerrainThresholdsSupportOlderAndCustomSettings(GameTestHelper test) {
+        var config = new JsonObject();
+        test.assertValueEqual(Settings.undergroundLimits(config), UndergroundSurvey.Limits.defaults(),
+                "An old config without underground settings keeps the survey defaults");
+        config.addProperty("maxCavityCells", 12);
+        config.addProperty("maxWaterCells", 0);
+        config.addProperty("minimumFloorThickness", 6);
+        config.addProperty("floorProbeDepth", 3);
+        test.assertValueEqual(Settings.undergroundLimits(config), new UndergroundSurvey.Limits(12, 0, 6, 6),
+                "Custom hazard thresholds take effect and the probe checks the complete required thickness");
+        test.succeed();
+    }
+
     @GameTest
     public void classifiesActualSolidAndReplaceableTerrain(GameTestHelper test) {
         var wall = Blocks.STONE_BRICKS.defaultBlockState();

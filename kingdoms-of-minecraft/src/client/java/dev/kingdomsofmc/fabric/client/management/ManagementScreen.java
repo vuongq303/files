@@ -812,7 +812,8 @@ final class ManagementScreen extends Screen {
     }
 
     void showFeedback(Feedback response) {
-        boolean completedForm = pending != 0 && response.sequence() == pending && response.success() && form != null;
+        boolean completedForm = pending != 0 && response.sequence() == pending && form != null
+                && (response.success() || confirmingBlueprint());
         if (response.sequence() == pending || response.sequence() == 0) {
             pending = 0;
         }

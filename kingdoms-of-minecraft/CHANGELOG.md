@@ -1,5 +1,11 @@
 # Nhật ký thay đổi
 
+## 2.29.0 cho Fabric 26.3
+
+- Khảo sát hầm, mỏ và công trình đặt dưới địa tầng trước khi giao thợ và giữ vật liệu. Menu hiển thị trạng thái khảo sát và lý do từ chối tại vị trí đã chọn.
+- Kiểm tra lại địa hình trong quá trình thi công. Khi phát hiện nguy hiểm, công trình giữ tiến độ và vật liệu còn lại, còn thợ tìm đường ra vị trí khô ráo và có nền đỡ.
+- Mỗi lần vào thế giới, khung chat hiển thị tên mod, phiên bản lấy từ metadata Fabric và thông báo tải thành công theo ngôn ngữ của người chơi.
+
 ## 2.28.0 cho Fabric 26.3
 
 - Phân loại ô theo trạng thái thực tế trước khi thi công. Thợ giữ khối đã khớp, đặt trực tiếp vào nước, không khí hoặc lớp phủ có thể thay thế và chỉ đào khi gặp khối rắn cần dọn.

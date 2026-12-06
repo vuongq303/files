@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "kingdoms_game_test",
-  "version": "2.28.0",
+  "version": "2.29.0",
   "name": "Kingdoms of Minecraft GameTests",
   "environment": "*",
   "entrypoints": {
@@ -44,6 +44,7 @@
       "dev.kingdomsofmc.fabric.AccessManagementSmoke",
       "dev.kingdomsofmc.fabric.BlueprintConstructionSmoke",
       "dev.kingdomsofmc.fabric.BlueprintTerrainSmoke",
+      "dev.kingdomsofmc.fabric.BlueprintUndergroundSmoke",
       "dev.kingdomsofmc.fabric.BlueprintSiteTerrainSmoke",
       "dev.kingdomsofmc.fabric.BuilderWaterAccessSmoke",
       "dev.kingdomsofmc.fabric.BlueprintBuilderDispatchSmoke",

@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'dev.kingdomsofmc'
-version = '2.28.0'
+version = '2.29.0'
 
 base {
     archivesName = 'kingdoms-of-minecraft-fabric-26.3'
@@ -164,6 +164,8 @@ tasks.register('verifyReleaseJar') {
                 throw new GradleException('Release JAR has an incomplete Runestone Warden model')
             }
             requireEntry('dev/kingdomsofmc/fabric/BlueprintConstruction.class')
+            requireEntry('dev/kingdomsofmc/fabric/UndergroundSurvey.class')
+            requireEntry('dev/kingdomsofmc/fabric/BuilderTerrainRetreat.class')
             requireEntry('dev/kingdomsofmc/fabric/BuilderScaffoldAccess.class')
             requireEntry('dev/kingdomsofmc/fabric/BuilderScaffoldCleanup.class')
             requireEntry('dev/kingdomsofmc/fabric/BuilderGapAccess.class')
@@ -233,6 +235,10 @@ tasks.register('verifyReleaseJar') {
                                        'kingdomsofmc.blueprint.issue.unbreakable', 'kingdomsofmc.blueprint.issue.warehouse_full',
                                        'kingdomsofmc.blueprint.issue.no_builders', 'kingdomsofmc.blueprint.issue.builders_busy',
                                        'kingdomsofmc.blueprint.issue.builders_unavailable', 'kingdomsofmc.blueprint.issue.builder_schedule',
+                                       'kingdomsofmc.loaded', 'kingdomsofmc.loaded.version', 'kingdomsofmc.blueprint.safety_paused',
+                                       'kingdomsofmc.blueprint.issue.underground_scanning', 'kingdomsofmc.blueprint.issue.underground_cavity',
+                                       'kingdomsofmc.blueprint.issue.underground_water', 'kingdomsofmc.blueprint.issue.underground_lava',
+                                       'kingdomsofmc.blueprint.issue.underground_floor', 'kingdomsofmc.blueprint.issue.underground_unstable',
                                        'kingdomsofmc.blueprint.stage.mobilizing', 'kingdomsofmc.blueprint.stage.travelling',
                                        'kingdomsofmc.blueprint.stage.clearing', 'kingdomsofmc.blueprint.reason.manual_pause',
                                        'kingdomsofmc.blueprint.position', 'kingdomsofmc.blueprint.required_materials',

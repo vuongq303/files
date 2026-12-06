@@ -1,9 +1,9 @@
 # Kingdoms of Minecraft
 
-Kingdoms of Minecraft 2.28.0 là mod quản lý vương quốc cho Minecraft Java Edition 26.3 chạy Fabric. Cầm **Que Chỉ Huy** để quản lý lãnh thổ, dân cư, quân đội và kho trong game. Máy chủ kiểm tra quyền quản lý và lưu dữ liệu. JAR chứa cả giao diện, model dân làng và huy hiệu.
+Kingdoms of Minecraft 2.29.0 là mod quản lý vương quốc cho Minecraft Java Edition 26.3 chạy Fabric. Cầm **Que Chỉ Huy** để quản lý lãnh thổ, dân cư, quân đội và kho trong game. Máy chủ kiểm tra quyền quản lý và lưu dữ liệu. JAR chứa cả giao diện, model dân làng và huy hiệu.
 
 - Minecraft Java 26.3 · Java 25 · Fabric Loader từ 0.20.0, khuyến nghị 0.20.1 · Fabric API 0.167.0+26.3
-- Cài cùng bản trên client và Dedicated Server. [JAR 2.28.0](releases/kingdoms-of-minecraft-fabric-26.3-2.28.0.jar) · [Cài đặt, build và quản trị](INSTALL.md)
+- Cài cùng bản trên client và Dedicated Server. [JAR 2.29.0](releases/kingdoms-of-minecraft-fabric-26.3-2.29.0.jar) · [Cài đặt, build và quản trị](INSTALL.md)
 - [Nhật ký thay đổi](CHANGELOG.md) · [Báo cáo build](BUILD_REPORT.md) · [Báo cáo kiểm thử](TEST_REPORT.md) · [Hiệu năng](PERFORMANCE_REPORT.md) · [Báo cáo chuyển đổi dữ liệu](MIGRATION_REPORT.md)
 - [JAR 2.4.0 cho thế giới chưa nâng cấp](releases/kingdoms-of-minecraft-fabric-26.3-2.4.0.jar)
 
@@ -90,4 +90,4 @@ Trong Sinh tồn, mỗi lần nối dùng một dây. Để tháo, chọn một 
 
 ## English overview
 
-Kingdoms of Minecraft 2.28.0 runs on Fabric for Minecraft Java 26.3. Use the Command Stick to recruit eligible villagers inside your territory for 10 emeralds. Right-click an NPC on your Chain Rope with an empty main hand to release that NPC and recover the rope. Install the same mod JAR and Fabric API on both client and server. [Installation and administration](INSTALL.md) · [Test coverage](TEST_REPORT.md)
+Kingdoms of Minecraft 2.29.0 runs on Fabric for Minecraft Java 26.3. Use the Command Stick to recruit eligible villagers inside your territory for 10 emeralds. Right-click an NPC on your Chain Rope with an empty main hand to release that NPC and recover the rope. Install the same mod JAR and Fabric API on both client and server. [Installation and administration](INSTALL.md) · [Test coverage](TEST_REPORT.md)

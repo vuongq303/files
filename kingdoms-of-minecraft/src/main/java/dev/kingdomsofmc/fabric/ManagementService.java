@@ -37,11 +37,14 @@ import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 /** Management and selection state is bound to one authenticated player and one dimension. */
@@ -52,6 +55,8 @@ final class ManagementService {
     static final int GREEN = 0x52df70;
     static final int RED = 0xf15656;
     static final int BLUE = 0x51a3f1;
+    private static final int BLUEPRINT_SURVEYS_PER_TICK = 4;
+    private static final int BLUEPRINT_SAMPLES_PER_SURVEY = 256;
 
     enum Mode { NONE, FOUND, CLAIM, RESIZE, GATE, ORDER, LINK_FORGE, HOME,
         DEFENSE_WALL, CAPITAL_SEAT, BLUEPRINT_SITE }
@@ -116,6 +121,8 @@ final class ManagementService {
 
     private final Session session;
     private final Map<UUID, View> views = new HashMap<>();
+    private final ArrayDeque<UUID> blueprintSurveyQueue = new ArrayDeque<>();
+    private final Set<UUID> queuedBlueprintSurveys = new HashSet<>();
 
     ManagementService(Session session) {
         this.session = session;
@@ -129,6 +136,39 @@ final class ManagementService {
     }
 
     void disconnect(UUID player) { views.remove(player); }
+
+    void queueBlueprintSurvey(UUID player) {
+        if (queuedBlueprintSurveys.add(player)) blueprintSurveyQueue.addLast(player);
+    }
+
+    private void advanceBlueprintSurveys() {
+        int count = Math.min(BLUEPRINT_SURVEYS_PER_TICK, blueprintSurveyQueue.size());
+        while (count-- > 0) {
+            UUID id = blueprintSurveyQueue.removeFirst();
+            queuedBlueprintSurveys.remove(id);
+            var player = session.server.getPlayerList().getPlayer(id);
+            if (player == null) continue;
+            var view = current(player);
+            if (view == null || view.mode != Mode.BLUEPRINT_SITE || view.building.admission == null) continue;
+            if (!CommandStick.held(player) || !player.isAlive() || player.isSpectator()) {
+                BlueprintMenu.clear(player, view);
+                reset(view);
+                continue;
+            }
+            var result = BlueprintMenu.advanceSurvey(session, player, view, BLUEPRINT_SAMPLES_PER_SURVEY);
+            if (result == null) {
+                view.expiry = session.time() + VIEW_TICKS;
+                queueBlueprintSurvey(id);
+                continue;
+            }
+            if (!result.feedback().getString().isBlank()) {
+                if (result.started()) note(player, result.feedback());
+                send(player, new Feedback(view.token, 0, result.started(), result.feedback()));
+            }
+            if (result.started()) update(player, view, Page.BUILDINGS);
+            else refreshBlueprintSurvey(player, view);
+        }
+    }
 
     void open(ServerPlayer player, Entity target, boolean quick) {
         if (!CommandStick.held(player) || !player.isAlive() || player.isSpectator()) return;
@@ -360,10 +400,13 @@ final class ManagementService {
             } else {
                 Component message = switch (request.action()) {
                     case "recruit_existing" -> ManagementPayloads.text("recruitment.success_civilian");
-                    case "blueprint_start" -> ManagementPayloads.text("blueprint.stage.mobilizing");
+                    case "blueprint_start" -> ManagementPayloads.text(view.building.confirming
+                            ? "blueprint.issue.underground_scanning" : "blueprint.stage.mobilizing");
                     default -> action.label();
                 };
-                if (!request.action().equals("select_soldier") && !BlueprintMenu.transientAction(request.action())) note(player, message);
+                boolean pendingStart = request.action().equals("blueprint_start") && view.building.confirming;
+                if (!pendingStart && !request.action().equals("select_soldier")
+                        && !BlueprintMenu.transientAction(request.action())) note(player, message);
                 send(player, new Feedback(view.token, request.sequence(), true, message));
                 update(player, view, next);
             }
@@ -373,6 +416,7 @@ final class ManagementService {
                 view.selectionError = validate(player, view);
                 update(player, view, overviewPage(player, view));
             }
+            if (request.action().equals("blueprint_start")) refreshBlueprintSurvey(player, view);
         }
     }
 
@@ -842,6 +886,17 @@ final class ManagementService {
         ServerPlayNetworking.send(player, new BlueprintProjects(view.token, view.revision, current));
     }
 
+    private void refreshBlueprintSurvey(ServerPlayer player, View view) {
+        var section = new ManagementPages(session, player, view).buildings();
+        var actions = new HashMap<>(view.offered);
+        actions.keySet().removeIf(key -> key.action().startsWith("blueprint_"));
+        actions.putAll(sectionActions(section));
+        view.offered = Map.copyOf(actions);
+        if (ServerPlayNetworking.canSend(player, BlueprintProjects.TYPE)) {
+            ServerPlayNetworking.send(player, new BlueprintProjects(view.token, view.revision, section));
+        } else if (!view.closedForWorld) update(player, view, Page.BUILDINGS);
+    }
+
     private Page contextual(ServerPlayer player, Entity actor) {
         return actor instanceof IronGolem ? Page.GOLEMS : Page.CONTEXT;
     }
@@ -863,6 +918,7 @@ final class ManagementService {
     }
 
     void tick(long time) {
+        advanceBlueprintSurveys();
         if (time % 10 != 0) return;
         views.entrySet().removeIf(entry -> entry.getValue().expiry < time || session.server.getPlayerList().getPlayer(entry.getKey()) == null);
         for (ServerPlayer player : session.server.getPlayerList().getPlayers()) {

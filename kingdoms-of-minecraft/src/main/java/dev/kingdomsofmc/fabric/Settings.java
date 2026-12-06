@@ -28,6 +28,7 @@ record Settings(boolean work, boolean families, boolean army, boolean recruitmen
                 int trainingTicks, int activeSoldiers, GolemOptions golems,
                 TerritoryService.Limits territoryLimits, GateOptions gates, boolean preventNaturalHostileSpawns,
                 BorderDefense.Options defense, RecruitmentService.Options recruiting, ZombieTactics.Options zombieTactics,
+                UndergroundSurvey.Limits undergroundTerrain,
                 JsonObject values) {
     private static Settings current = parse(new JsonObject());
 
@@ -82,7 +83,18 @@ record Settings(boolean work, boolean families, boolean army, boolean recruitmen
                 RecruitmentService.Options.fromJson(group(root, "recruitment"),
                         bool(villagers, "enableRecruitment", true)),
                 new ZombieTactics.Options(bool(zombies, "tacticsEnabled", zombieDefaults.enabled()),
-                        number(zombies, "nightSpawnMultiplier", zombieDefaults.nightSpawnMultiplier(), 0, 4)), root);
+                        number(zombies, "nightSpawnMultiplier", zombieDefaults.nightSpawnMultiplier(), 0, 4)),
+                undergroundLimits(group(root, "undergroundTerrain")), root);
+    }
+
+    static UndergroundSurvey.Limits undergroundLimits(JsonObject config) {
+        var defaults = UndergroundSurvey.Limits.defaults();
+        int thickness = integer(config, "minimumFloorThickness", defaults.minimumFloorThickness(), 1, 8);
+        int probeDepth = integer(config, "floorProbeDepth", defaults.floorProbeDepth(), 2, 24);
+        return new UndergroundSurvey.Limits(
+                integer(config, "maxCavityCells", defaults.maxCavityCells(), 0, 4096),
+                integer(config, "maxWaterCells", defaults.maxWaterCells(), 0, 4096),
+                thickness, Math.max(thickness, probeDepth));
     }
 
     void configureGameplay() {
@@ -195,6 +207,13 @@ record Settings(boolean work, boolean families, boolean army, boolean recruitmen
         defense.addProperty("detectionRange", 10);
         defense.addProperty("chaseRange", 32);
         root.add("borderDefense", defense);
+        var underground = new JsonObject();
+        var undergroundDefaults = UndergroundSurvey.Limits.defaults();
+        underground.addProperty("maxCavityCells", undergroundDefaults.maxCavityCells());
+        underground.addProperty("maxWaterCells", undergroundDefaults.maxWaterCells());
+        underground.addProperty("minimumFloorThickness", undergroundDefaults.minimumFloorThickness());
+        underground.addProperty("floorProbeDepth", undergroundDefaults.floorProbeDepth());
+        root.add("undergroundTerrain", underground);
         root.add("recruitment", RecruitmentService.Options.defaultsJson());
         root.add("realmProgression", RealmProgression.defaultsJson());
         return root;

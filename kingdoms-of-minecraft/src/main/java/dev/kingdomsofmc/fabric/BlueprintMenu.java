@@ -56,6 +56,8 @@ final class BlueprintMenu {
         BlockPos entrance;
         Rotation rotation = Rotation.NONE;
         BlueprintConstruction.Quote quote;
+        BlueprintConstruction.Admission admission;
+        boolean confirming;
         boolean projectsOpen;
         UUID project;
         int page;
@@ -73,6 +75,8 @@ final class BlueprintMenu {
             entrance = null;
             rotation = Rotation.NONE;
             quote = null;
+            admission = null;
+            confirming = false;
             projectsOpen = false;
             project = null;
             page = 0;
@@ -86,6 +90,8 @@ final class BlueprintMenu {
 
     record ProjectsView(Section section, UUID realm, List<UUID> ids,
                         List<BlueprintConstruction.ProjectProgress> progress, long stockRevision) {}
+
+    record SurveyUpdate(Component feedback, boolean started) {}
 
     static Section section(Session session, ServerPlayer player, ManagementService.View view, UUID owner,
                            Row legacy, List<Action> legacyActions) {
@@ -308,27 +314,23 @@ final class BlueprintMenu {
                 selection.entrance = null;
                 selection.rotation = Rotation.NONE;
                 selection.quote = null;
+                selection.admission = null;
+                selection.confirming = false;
                 view.mode = ManagementService.Mode.BLUEPRINT_SITE;
                 view.closedForWorld = true;
             }
             case "blueprint_show" -> {
                 UUID realm = requireConstructionRealm(session, player);
                 requireSite(view);
-                survey(session, player, realm, view);
+                if (selection.admission == null) survey(session, player, realm, view, false);
                 view.closedForWorld = true;
             }
             case "blueprint_start" -> {
                 UUID realm = requireConstructionRealm(session, player);
                 requireSite(view);
-                String province = selection.province;
-                UUID project = session.blueprints.start(session, player, realm, selection.blueprint.id().toString(),
-                        province, selection.origin, selection.rotation, true);
-                clear(player, view);
-                selection.reset();
-                selection.province = province;
-                selection.projectsOpen = true;
-                selection.project = project;
-                view.mode = ManagementService.Mode.NONE;
+                if (!selection.quote.valid()) throw new IllegalStateException(selection.quote.reasonKey());
+                var admission = survey(session, player, realm, view, true);
+                if (!admission.pending()) finishStart(session, player, view, realm, admission);
             }
             default -> changeProject(session, player, session.actions.require(player, Permission.BUILD).owner(),
                     selection.project, request.action());
@@ -356,7 +358,7 @@ final class BlueprintMenu {
             selection.rotation = facing(frontage.facing(), player.position(), player.getDirection(), entrance);
             selection.entrance = entrance.immutable();
             selection.origin = entrance.subtract(frontage.entranceOffset().rotate(selection.rotation));
-            survey(session, player, realm, view);
+            survey(session, player, realm, view, false);
             view.expiry = session.time() + ManagementService.VIEW_TICKS;
             return true;
         } catch (IllegalArgumentException | IllegalStateException failure) {
@@ -383,13 +385,66 @@ final class BlueprintMenu {
         return towardsPlayer == frontage.getClockWise() ? Rotation.CLOCKWISE_90 : Rotation.COUNTERCLOCKWISE_90;
     }
 
-    private static void survey(Session session, ServerPlayer player, UUID realm, ManagementService.View view) {
+    private static BlueprintConstruction.Admission survey(Session session, ServerPlayer player, UUID realm,
+                                                           ManagementService.View view, boolean confirming) {
         var selection = view.building;
         selection.surveyedAt = session.time();
-        selection.quote = session.blueprints.quote(session, player, realm, selection.blueprint.id().toString(),
-                selection.province, selection.origin, selection.rotation, true);
-        show(player, view, BlueprintVisuals.Mode.PLACEMENT, selection.quote.blueprint(),
-                selection.origin, selection.quote.valid());
+        var admission = session.blueprints.review(session, player, realm, selection.blueprint.id().toString(),
+                selection.province, selection.origin, selection.rotation);
+        selection.quote = admission.quote();
+        if (admission.pending()) {
+            selection.admission = admission;
+            selection.confirming = confirming;
+            session.management.queueBlueprintSurvey(player.getUUID());
+        } else if (!confirming || !selection.quote.valid()) showPlacement(player, view);
+        return admission;
+    }
+
+    static SurveyUpdate advanceSurvey(Session session, ServerPlayer player, ManagementService.View view, int budget) {
+        var selection = view.building;
+        var admission = selection.admission;
+        if (admission == null) return null;
+        admission.advance(player.level(), budget);
+        if (admission.pending()) return null;
+        boolean confirming = selection.confirming;
+        selection.admission = null;
+        selection.confirming = false;
+        selection.quote = admission.quote();
+        if (!confirming) {
+            showPlacement(player, view);
+            return new SurveyUpdate(EMPTY, false);
+        }
+        try {
+            finishStart(session, player, view, requireConstructionRealm(session, player), admission);
+            return new SurveyUpdate(text("blueprint.stage.mobilizing"), true);
+        } catch (IllegalArgumentException | IllegalStateException failure) {
+            showPlacement(player, view);
+            return new SurveyUpdate(reason(failure.getMessage()), false);
+        }
+    }
+
+    private static void finishStart(Session session, ServerPlayer player, ManagementService.View view, UUID realm,
+                                    BlueprintConstruction.Admission admission) {
+        if (!CommandStick.held(player) || !player.isAlive() || player.isSpectator()) {
+            throw new IllegalStateException("kingdomsofmc.panel.hold_stick");
+        }
+        var selection = view.building;
+        UUID project = session.blueprints.startReviewed(session, player, realm, admission);
+        String province = selection.province;
+        clear(player, view);
+        selection.reset();
+        selection.province = province;
+        selection.projectsOpen = true;
+        selection.project = project;
+        view.mode = ManagementService.Mode.NONE;
+    }
+
+    private static void showPlacement(ServerPlayer player, ManagementService.View view) {
+        var selection = view.building;
+        var quote = selection.quote;
+        if (quote != null && quote.blueprint() != null && selection.admission == null) {
+            show(player, view, BlueprintVisuals.Mode.PLACEMENT, quote.blueprint(), selection.origin, quote.valid());
+        }
     }
 
     private static void show(ServerPlayer player, ManagementService.View view, BlueprintVisuals.Mode mode,
